@@ -962,6 +962,8 @@ permissions:
       allium.settpr: true
       allium.rtp.biome: true
       allium.rtp.bypass.cost: true
+      allium.rtp.portal: true
+      allium.rtp.portal.use: true
       allium.worth: true
       allium.sell: true
       allium.sell.hand: true
@@ -1444,6 +1446,12 @@ permissions:
   allium.rtp.bypass.cost:
     description: Random teleport for free when rtp.yml sets a cost
     default: op
+  allium.rtp.portal:
+    description: Make, list and remove random teleport portals with /rtp portal
+    default: op
+  allium.rtp.portal.use:
+    description: Be sent to a random spot by walking into a random teleport portal
+    default: true
   allium.worth:
     description: See what items sell for with /worth (/price)
     default: true

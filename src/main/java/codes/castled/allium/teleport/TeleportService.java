@@ -1014,7 +1014,7 @@ public final class TeleportService implements Listener {
             try { regionalArrival.accept(mover); }
             catch(RuntimeException failure) { plugin.logger().warning("Could not start companion follow: "+failure); }
         }
-        boolean position=operation.anchor()==null&&java.util.Set.of("tp","tpo","tppos","top","bottom","jump","rtp").contains(operation.command());
+        boolean position=operation.anchor()==null&&java.util.Set.of("tp","tpo","tppos","top","bottom","jump","rtp","rtpportal").contains(operation.command());
         saveHistory(session,session.back,operation.command(),until,0,()->{
             if(position){send(mover,Messages.TELEPORT_POSITION,"{x}",coordinate(landed.getX()),"{y}",coordinate(landed.getY()),"{z}",coordinate(landed.getZ()),"{world}",landed.getWorld()==null?"?":landed.getWorld().getName());return;}
             if(operation.command().equals("world")){send(mover,Messages.TELEPORT_WORLD_SUCCESS,"{world}",landed.getWorld()==null?"?":landed.getWorld().getName());return;}

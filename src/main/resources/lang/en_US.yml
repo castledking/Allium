@@ -2776,6 +2776,36 @@ rtp:
   save-failed:
     - "{prefix} &cCould not save rtp.yml: {reason}"
     - "[sound] block.note_block.bass 0.75"
+  portal:
+    corner:
+      - "{prefix} &aPortal corner &f{corner} &aset to &f{x}, {y}, {z}&a."
+      - "[sound] ui.button.click 1.4"
+    ready:
+      - "{prefix} &7Both corners are set. Run &f/rtp portal create <name> [location]&7."
+    no-selection:
+      - "{prefix} &cMark both corners in one world first, with &f/rtp portal pos1 &cand &f/rtp portal pos2&c."
+      - "[sound] block.note_block.bass 0.75"
+    exists:
+      - "{prefix} &cA portal named &f{portal} &calready exists. Remove it first."
+      - "[sound] block.note_block.bass 0.75"
+    created:
+      - "{prefix} &aCreated the portal &f{portal} &a({size} blocks), sending players to &f{location}&a."
+      - "[sound] entity.experience_orb.pickup 1.2"
+    removed:
+      - "{prefix} &eRemoved the portal &f{portal}&e."
+      - "[sound] ui.button.click 1.25"
+    unknown:
+      - "{prefix} &cNo portal named &f{portal}&c."
+      - "[sound] block.note_block.bass 0.75"
+    none:
+      - "{prefix} &7There are no random teleport portals yet. Make one with &f/rtp portal pos1&7."
+    list:
+      - "{prefix} &dRandom teleport portals (&f{count}&d):"
+    list-entry:
+      - " &8- &f{portal}&7: &f{world} {from} &7to &f{to}&7, to &f{location}"
+    wait:
+      - "{prefix} &cWait &f{time} &cbefore using a portal again."
+      - "[sound] block.note_block.bass 0.75"
 worth:
   each:
     - "{prefix} &f{item} &7is worth &a{each} &7each."

@@ -84,6 +84,9 @@ on-death:
   enabled: false
   location: '{world}'
 
+# Seconds before a player who used a portal can use one again (0: no wait).
+portal-cooldown: 5
+
 # Named locations. Every setting is optional:
 #   world: the world (default: the location's name)
 #   center: {x: 0, z: 0} (default: the world border's centre)
@@ -100,3 +103,17 @@ on-death:
 #     max-range: 10000
 #     shape: circle
 locations: {}
+
+# Portals: boxes of blocks that send a player who walks into them to a random spot of a location.
+# Make them in game: look at one corner block and run /rtp portal pos1, look at the opposite corner
+# and run /rtp portal pos2, then /rtp portal create <name> [location] (a location above or a world;
+# without one, default-location in the portal's world). /rtp portal list and /rtp portal remove
+# <name> manage them; allium.rtp.portal is needed to, and allium.rtp.portal.use (everyone, by
+# default) to be sent by one. A portal's teleport is free and skips the warmup and the /rtp
+# cooldown, like a first-join one. Example:
+#   spawn:
+#     world: world
+#     from: {x: -2, y: 64, z: 10}
+#     to: {x: 2, y: 68, z: 10}
+#     location: wild
+portals: {}

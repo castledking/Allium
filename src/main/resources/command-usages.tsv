@@ -435,6 +435,11 @@ U	<location|world> <player>	Sends another player to a random spot	allium.rtp.oth
 U	biome <biome[,biome...]> [location]	Teleports you to a random spot in one of those biomes	allium.rtp.biome
 U	info [location]	Shows a location's centre, range, shape and heights	
 U	list	Lists the random teleport locations	
+U	portal pos1	Marks a portal's first corner at the block you look at	allium.rtp.portal
+U	portal pos2	Marks a portal's second corner at the block you look at	allium.rtp.portal
+U	portal create <name> [location]	Makes the marked box a portal to a random spot of a location	allium.rtp.portal
+U	portal remove <name>	Deletes a portal	allium.rtp.portal
+U	portal list	Lists the portals	allium.rtp.portal
 C	rules		Show the server rules
 U		Shows the server rules	
 U	<chapter> [page]	Shows a chapter of the rules	

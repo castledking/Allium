@@ -17,7 +17,8 @@ import java.util.Locale;
 
 /**
  * {@code /rtp} ({@code /tpr}, {@code /tprandom}): {@code [location] [player]} as in Essentials' {@code /tpr},
- * plus {@code info [location]} and {@code list}. From the console a single argument is a player.
+ * plus {@code info [location]}, {@code list}, {@code biome} and {@code portal} (the portals,
+ * {@link codes.castled.allium.rtp.RtpPortals}). From the console a single argument is a player.
  */
 public final class RtpCommand implements SpecCommandHandler {
 
@@ -48,6 +49,10 @@ public final class RtpCommand implements SpecCommandHandler {
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("list")) {
             rtp.list(sender);
+            return;
+        }
+        if (args.length >= 1 && (args[0].equalsIgnoreCase("portal") || args[0].equalsIgnoreCase("portals"))) {
+            rtp.portals().command(sender, java.util.Arrays.copyOfRange(args, 1, args.length), context::sendInvalidArgs);
             return;
         }
         if (args.length >= 1 && args[0].equalsIgnoreCase("biome")) {
@@ -129,6 +134,9 @@ public final class RtpCommand implements SpecCommandHandler {
         }
         String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
         List<String> values = new ArrayList<>();
+        if (args.length >= 2 && (args[0].equalsIgnoreCase("portal") || args[0].equalsIgnoreCase("portals"))) {
+            return rtp.portals().complete(sender, java.util.Arrays.copyOfRange(args, 1, args.length));
+        }
         if (args.length >= 2 && args[0].equalsIgnoreCase("biome")) {
             if (!sender.hasPermission(RtpService.PERMISSION_BIOME)) return List.of();
             if (args.length == 3) {
@@ -146,6 +154,7 @@ public final class RtpCommand implements SpecCommandHandler {
             values.add("info");
             values.add("list");
             if (sender.hasPermission(RtpService.PERMISSION_BIOME)) values.add("biome");
+            if (sender.hasPermission(RtpService.PERMISSION_PORTAL)) values.add("portal");
             if (!(sender instanceof Player) && sender.hasPermission(RtpService.PERMISSION_OTHERS)) {
                 onlineNames(sender, values);
             }

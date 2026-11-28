@@ -16,18 +16,65 @@ import java.util.Set;
 /**
  * {@code rtp.yml}: how {@code /rtp} picks a spot. A location is a named area ({@code locations.<name>});
  * any world name also works as an area with the defaults, which is what {@code default-location:
- * '{world}'} gives a player in their own world.
+ * '{world}'} gives a player in their own world. A portal ({@code portals.<name>}) is a box of
+ * blocks that sends whoever walks into it to a random spot of its location.
  */
 public record RtpSettings(String defaultLocation, boolean perLocationPermission, int findAttempts, int cacheSize,
                           double defaultMaxRange, Set<String> excludedBiomes, List<String> avoidBlocks, boolean avoidClaims,
                           Set<String> disabledWorlds, @Nullable String disabledWorldRedirect,
                           boolean firstJoin, String firstJoinLocation, Map<String, Area> locations,
-                          Money cost, Map<String, Long> cooldownTiers, boolean onDeath, String onDeathLocation, int biomeScan) {
+                          Money cost, Map<String, Long> cooldownTiers, boolean onDeath, String onDeathLocation, int biomeScan,
+                          Map<String, Portal> portals, long portalCooldownSeconds) {
 
     /** Seconds; the permission {@code allium.rtp.cooldown.<tier>} selects a tier, the shortest held wins. */
     public static final String COOLDOWN_TIER_PERMISSION = "allium.rtp.cooldown.";
 
     public enum Shape { SQUARE, CIRCLE }
+
+    /** Coordinates kept to Minecraft's world limits, so a typo cannot make a portal of the whole world's height. */
+    static final int MAX_COORDINATE = 30_000_000;
+    static final int MIN_PORTAL_Y = -2048;
+    static final int MAX_PORTAL_Y = 4096;
+
+    /**
+     * A portal: the blocks from {@code (minX, minY, minZ)} to {@code (maxX, maxY, maxZ)} in {@code world},
+     * both corners included. Walking into it sends a player to a random spot of {@code location} (a
+     * location or world name), or of {@code default-location} in the portal's world when that is null.
+     */
+    public record Portal(String name, String world, int minX, int minY, int minZ, int maxX, int maxY, int maxZ,
+                         @Nullable String location) {
+
+        public Portal {
+            if (!validName(name)) throw new IllegalArgumentException("invalid portal name '" + name + "'");
+            if (world == null || world.isBlank()) throw new IllegalArgumentException("portal " + name + " needs a world");
+            if (location != null && !validName(location)) {
+                throw new IllegalArgumentException("portals." + name + ".location must be a location or world name");
+            }
+            for (int value : new int[]{minX, minZ, maxX, maxZ}) {
+                if (Math.abs(value) > MAX_COORDINATE) throw new IllegalArgumentException("portal " + name + " is outside the world");
+            }
+            for (int value : new int[]{minY, maxY}) {
+                if (value < MIN_PORTAL_Y || value > MAX_PORTAL_Y) throw new IllegalArgumentException("portal " + name + " is outside the world's height");
+            }
+            int lowX = Math.min(minX, maxX), lowY = Math.min(minY, maxY), lowZ = Math.min(minZ, maxZ);
+            maxX = Math.max(minX, maxX);
+            maxY = Math.max(minY, maxY);
+            maxZ = Math.max(minZ, maxZ);
+            minX = lowX;
+            minY = lowY;
+            minZ = lowZ;
+        }
+
+        /** Whether the block at {@code (x, y, z)} of {@code worldName} is part of the portal. */
+        public boolean contains(String worldName, int x, int y, int z) {
+            return world.equals(worldName) && x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ;
+        }
+
+        /** How many blocks the portal spans. */
+        public long volume() {
+            return (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        }
+    }
 
     /**
      * Where to search. A null centre is the world border's centre, a null maximum range is
@@ -75,6 +122,18 @@ public record RtpSettings(String defaultLocation, boolean perLocationPermission,
             }
         }
         if (biomeScan < 1 || biomeScan > 4096) throw new IllegalArgumentException("biome-scan must be 1 to 4096");
+        portals = Map.copyOf(portals);
+        if (portalCooldownSeconds < 0 || portalCooldownSeconds > 86_400) {
+            throw new IllegalArgumentException("portal-cooldown must be 0 to 86400 seconds");
+        }
+    }
+
+    /** The portal holding the block at {@code (x, y, z)} of {@code world}, if any. */
+    public Optional<Portal> portalAt(String world, int x, int y, int z) {
+        for (Portal portal : portals.values()) {
+            if (portal.contains(world, x, y, z)) return Optional.of(portal);
+        }
+        return Optional.empty();
     }
 
     /** The price of a random teleport to {@code area}: its own cost, else the global one. */
@@ -139,7 +198,33 @@ public record RtpSettings(String defaultLocation, boolean perLocationPermission,
                 tiers,
                 c.getBoolean("on-death.enabled", false),
                 c.getString("on-death.location", "{world}"),
-                c.getInt("biome-scan", 256));
+                c.getInt("biome-scan", 256),
+                readPortals(c),
+                c.getLong("portal-cooldown", 5));
+    }
+
+    private static Map<String, Portal> readPortals(ConfigurationSection c) {
+        Map<String, Portal> portals = new LinkedHashMap<>();
+        ConfigurationSection section = c.getConfigurationSection("portals");
+        if (section == null) return portals;
+        for (String name : section.getKeys(false)) {
+            ConfigurationSection portal = section.getConfigurationSection(name);
+            if (portal == null) throw new IllegalArgumentException("portals." + name + " must be a section");
+            for (String corner : new String[]{"from", "to"}) {
+                for (String axis : new String[]{"x", "y", "z"}) {
+                    if (!portal.isInt(corner + "." + axis)) {
+                        throw new IllegalArgumentException("portals." + name + "." + corner + "." + axis + " must be a whole number");
+                    }
+                }
+            }
+            String location = portal.getString("location", "");
+            Portal read = new Portal(name.toLowerCase(Locale.ROOT), portal.getString("world", ""),
+                    portal.getInt("from.x"), portal.getInt("from.y"), portal.getInt("from.z"),
+                    portal.getInt("to.x"), portal.getInt("to.y"), portal.getInt("to.z"),
+                    location == null || location.isBlank() ? null : location);
+            if (portals.put(read.name(), read) != null) throw new IllegalArgumentException("two portals are named " + read.name());
+        }
+        return portals;
     }
 
     /** {@code 12.50}, {@code 12}, never negative or with more than two decimals. */

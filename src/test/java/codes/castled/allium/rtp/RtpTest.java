@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.UUID;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -45,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -373,6 +375,167 @@ class RtpTest {
         verify(messages).send(console, Messages.RTP_REMOVED, "{location}", "wild");
         assertTrue(Files.exists(folder.resolve("rtp.yml.before-edit")));
         rtp.disable();
+    }
+
+    // -- Portals ---------------------------------------------------------------------------------
+
+    @Test
+    void portalsReadWithTheirCornersInOrderAndAreFoundByBlock() throws Exception {
+        assertTrue(settings().portals().isEmpty());
+        assertEquals(5, settings().portalCooldownSeconds());
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("portals.Spawn.world", "world");
+        yaml.set("portals.Spawn.from.x", 2);
+        yaml.set("portals.Spawn.from.y", 70);
+        yaml.set("portals.Spawn.from.z", 5);
+        yaml.set("portals.Spawn.to.x", -2);
+        yaml.set("portals.Spawn.to.y", 64);
+        yaml.set("portals.Spawn.to.z", 5);
+        yaml.set("portals.Spawn.location", "wild");
+        yaml.set("portal-cooldown", 0);
+        RtpSettings read = RtpSettings.read(yaml);
+        RtpSettings.Portal spawn = read.portals().get("spawn");
+        assertEquals(new RtpSettings.Portal("spawn", "world", -2, 64, 5, 2, 70, 5, "wild"), spawn);
+        assertEquals(5 * 7, spawn.volume());
+        assertTrue(spawn.contains("world", 0, 64, 5));
+        assertTrue(spawn.contains("world", 2, 70, 5), "both corners are inside");
+        assertFalse(spawn.contains("world", 3, 66, 5));
+        assertFalse(spawn.contains("world_nether", 0, 66, 5));
+        assertEquals(spawn, read.portalAt("world", -1, 65, 5).orElseThrow());
+        assertTrue(read.portalAt("world", -1, 65, 6).isEmpty());
+        assertEquals(0, read.portalCooldownSeconds());
+
+        yaml.set("portals.Spawn.location", "not a name");
+        assertThrows(IllegalArgumentException.class, () -> RtpSettings.read(yaml));
+        yaml.set("portals.Spawn.location", null);
+        assertNull(RtpSettings.read(yaml).portals().get("spawn").location());
+        yaml.set("portals.Spawn.to.y", "high");
+        assertThrows(IllegalArgumentException.class, () -> RtpSettings.read(yaml), "corners are whole numbers");
+        yaml.set("portals.Spawn.to.y", 64);
+        yaml.set("portals.Spawn.world", "");
+        assertThrows(IllegalArgumentException.class, () -> RtpSettings.read(yaml));
+        yaml.set("portals.Spawn.world", "world");
+        yaml.set("portal-cooldown", -1);
+        assertThrows(IllegalArgumentException.class, () -> RtpSettings.read(yaml));
+    }
+
+    private record PortalLab(RtpService rtp, MessageManager messages, Player admin, World world, Path folder) {
+    }
+
+    private PortalLab portalLab(Path folder) throws Exception {
+        PluginStart plugin = mock(PluginStart.class);
+        Server server = mock(Server.class);
+        when(plugin.getServer()).thenReturn(server);
+        when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
+        when(plugin.getDataFolder()).thenReturn(folder.toFile());
+        when(plugin.getScheduler()).thenReturn(mock(TaskScheduler.class));
+        when(plugin.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
+        MessageManager messages = mock(MessageManager.class);
+        when(plugin.getMessageManager()).thenReturn(messages);
+        try (var bundled = getClass().getClassLoader().getResourceAsStream("rtp.yml")) {
+            Files.copy(bundled, folder.resolve("rtp.yml"));
+        }
+        RtpService rtp = new RtpService(plugin, () -> null);
+        rtp.enable();
+        World world = mock(World.class);
+        when(world.getName()).thenReturn("world");
+        when(server.getWorld("world")).thenReturn(world);
+        Player admin = mock(Player.class);
+        when(admin.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(admin.getName()).thenReturn("Admin");
+        when(admin.hasPermission(anyString())).thenReturn(true);
+        return new PortalLab(rtp, messages, admin, world, folder);
+    }
+
+    private static void lookAt(Player player, World world, int x, int y, int z) {
+        Block block = mock(Block.class);
+        when(block.getType()).thenReturn(Material.OBSIDIAN);
+        when(block.getLocation()).thenReturn(new Location(world, x, y, z));
+        when(player.getTargetBlockExact(RtpPortals.REACH)).thenReturn(block);
+    }
+
+    @Test
+    void aPortalIsMadeFromTwoMarkedCornersSavedListedAndRemoved(@TempDir Path folder) throws Exception {
+        PortalLab lab = portalLab(folder);
+        RtpPortals portals = lab.rtp().portals();
+        Player admin = lab.admin();
+        List<String> usages = new ArrayList<>();
+
+        portals.command(admin, new String[]{"create", "spawn"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_NO_SELECTION);
+        lookAt(admin, lab.world(), 10, 64, -3);
+        portals.command(admin, new String[]{"pos1"}, usages::add);
+        lookAt(admin, lab.world(), 12, 67, -3);
+        portals.command(admin, new String[]{"pos2"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_READY);
+        portals.command(admin, new String[]{"create", "Spawn", "nowhere"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_UNKNOWN_LOCATION, "{location}", "nowhere");
+        portals.command(admin, new String[]{"create", "Spawn", "world"}, usages::add);
+        assertTrue(usages.isEmpty(), usages.toString());
+        assertEquals(new RtpSettings.Portal("spawn", "world", 10, 64, -3, 12, 67, -3, "world"),
+                lab.rtp().settings().portals().get("spawn"));
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_CREATED, "{portal}", "spawn", "{size}", "12", "{location}", "world");
+        YamlConfiguration onDisk = YamlConfiguration.loadConfiguration(folder.resolve("rtp.yml").toFile());
+        assertEquals(67, onDisk.getInt("portals.spawn.to.y"));
+        assertNull(portals.selection(admin.getUniqueId()), "the marks are used up");
+
+        lookAt(admin, lab.world(), 0, 64, 0);
+        portals.command(admin, new String[]{"pos1"}, usages::add);
+        portals.command(admin, new String[]{"pos2"}, usages::add);
+        portals.command(admin, new String[]{"create", "spawn"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_EXISTS, "{portal}", "spawn");
+
+        portals.command(admin, new String[]{"list"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_LIST, "{count}", "1");
+        assertEquals(List.of("remove"), portals.complete(admin, new String[]{"rem"}));
+        assertEquals(List.of("spawn"), portals.complete(admin, new String[]{"remove", "sp"}));
+        portals.command(admin, new String[]{"remove", "spawn"}, usages::add);
+        assertTrue(lab.rtp().settings().portals().isEmpty());
+        portals.command(admin, new String[]{"remove", "spawn"}, usages::add);
+        verify(lab.messages()).send(admin, Messages.RTP_PORTAL_UNKNOWN, "{portal}", "spawn");
+        portals.command(admin, new String[]{"fly"}, usages::add);
+        assertEquals(List.of("/rtp portal"), usages);
+
+        Player guest = mock(Player.class);
+        portals.command(guest, new String[]{"list"}, usages::add);
+        verify(lab.messages()).send(guest, Messages.NO_PERMISSION);
+        lab.rtp().disable();
+    }
+
+    @Test
+    void steppingIntoAPortalFromOutsideSendsThePlayerAndPortalsThenWait(@TempDir Path folder) throws Exception {
+        PortalLab lab = portalLab(folder);
+        RtpPortals portals = lab.rtp().portals();
+        lookAt(lab.admin(), lab.world(), 0, 64, 0);
+        portals.command(lab.admin(), new String[]{"pos1"}, usage -> fail(usage));
+        lookAt(lab.admin(), lab.world(), 0, 65, 2);
+        portals.command(lab.admin(), new String[]{"pos2"}, usage -> fail(usage));
+        portals.command(lab.admin(), new String[]{"create", "gate"}, usage -> fail(usage));
+
+        Player walker = mock(Player.class);
+        UUID id = UUID.randomUUID();
+        when(walker.getUniqueId()).thenReturn(id);
+        when(walker.hasPermission(RtpService.PERMISSION_PORTAL_USE)).thenReturn(true);
+        World world = lab.world();
+        portals.onMove(new org.bukkit.event.player.PlayerMoveEvent(walker, new Location(world, 0.5, 64, -0.5), new Location(world, 0.5, 64, -0.2)));
+        assertNull(portals.lastUse(id), "moving within one block outside does nothing");
+        portals.onMove(new org.bukkit.event.player.PlayerMoveEvent(walker, new Location(world, 0.5, 64, -0.5), new Location(world, 0.5, 64, 0.5)));
+        Long used = portals.lastUse(id);
+        assertNotNull(used, "stepping in sends the player");
+        portals.onMove(new org.bukkit.event.player.PlayerMoveEvent(walker, new Location(world, 0.5, 64, 0.5), new Location(world, 0.5, 64, 1.5)));
+        assertEquals(used, portals.lastUse(id), "walking around inside does not fire again");
+
+        RtpSettings.Portal gate = lab.rtp().settings().portals().get("gate");
+        portals.enter(walker, gate, 5, used + 2_000);
+        verify(lab.messages()).send(walker, Messages.RTP_PORTAL_WAIT, "{time}", "3s");
+        portals.enter(walker, gate, 5, used + 5_000);
+        assertEquals(used + 5_000, portals.lastUse(id), "after the wait it fires again");
+
+        Player barred = mock(Player.class);
+        when(barred.getUniqueId()).thenReturn(UUID.randomUUID());
+        portals.enter(barred, gate, 5, used);
+        assertNull(portals.lastUse(barred.getUniqueId()), "allium.rtp.portal.use is needed");
+        lab.rtp().disable();
     }
 
     private static YamlConfiguration bundled() throws Exception {

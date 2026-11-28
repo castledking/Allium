@@ -70,7 +70,15 @@ public final class RtpService implements Listener {
     public static final String PERMISSION_LOCATION = "allium.rtp.location.";
     public static final String PERMISSION_BIOME = "allium.rtp.biome";
     public static final String PERMISSION_FREE = "allium.rtp.bypass.cost";
+    public static final String PERMISSION_PORTAL = "allium.rtp.portal";
+    public static final String PERMISSION_PORTAL_USE = "allium.rtp.portal.use";
     static final String COMMAND = "rtp";
+    /**
+     * The teleport a portal makes is the console's, like a first-join one, so it skips the warmup (a
+     * player walking through would cancel it) and the cooldown; under its own name, so it neither
+     * reads nor resets the player's {@code /rtp} cooldown.
+     */
+    static final String PORTAL_COMMAND = "rtpportal";
     /** How long a found spot's chunk is kept loaded for the warmup that follows. */
     static final long HOLD_MILLIS = 60_000L;
     static final List<String> SET_KEYS = List.of("center", "minrange", "maxrange", "shape", "miny", "maxy", "world", "remove");
@@ -84,6 +92,7 @@ public final class RtpService implements Listener {
     private final Map<UUID, Run> searching = new ConcurrentHashMap<>();
     private final ThreadPoolExecutor io;
     private final PaidActionService paidActions;
+    private final RtpPortals portals;
     private volatile boolean closed;
 
     private record Configuration(RtpSettings settings, Map<String, CachedSpots> cache) {
@@ -105,12 +114,19 @@ public final class RtpService implements Listener {
         this.search = new RtpSearch(plugin, safety, plugin::getProtectionService);
         this.io = plugin.getScheduler().boundedPool("Allium-RTP-Payments", 1, 64);
         this.paidActions = new PaidActionService(plugin, io);
+        this.portals = new RtpPortals(plugin, this);
+    }
+
+    /** The portal selections, commands and walk-in trigger. */
+    public RtpPortals portals() {
+        return portals;
     }
 
     public void enable() throws IOException, InvalidConfigurationException {
         if (!Files.exists(file)) plugin.saveResource("rtp.yml", false);
         configuration = new Configuration(RtpSettings.read(read()));
         plugin.getServer().getPluginManager().registerEvents(this, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
+        plugin.getServer().getPluginManager().registerEvents(portals, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
     }
 
     public void disable() {
@@ -119,6 +135,8 @@ public final class RtpService implements Listener {
         TeleportService tp = teleports.get();
         if (tp != null) tp.cooldownProvider(COMMAND, null);
         HandlerList.unregisterAll(this);
+        HandlerList.unregisterAll(portals);
+        portals.clear();
         configuration.cache().clear();
         searching.clear();
     }
@@ -186,8 +204,19 @@ public final class RtpService implements Listener {
             send(actor, Messages.MODULE_DISABLED);
             return;
         }
-        var request = new Request(actor, target, requested, biomes == null ? null : Set.copyOf(biomes), signPrice, valid, configuration, null);
+        var request = new Request(actor, target, requested, biomes == null ? null : Set.copyOf(biomes), signPrice, valid, configuration,
+                null, false);
         dispatchRequest(request);
+    }
+
+    /**
+     * Sends {@code player}, who walked into {@code portal}, to a random spot of its location: free,
+     * without the warmup or the {@code /rtp} cooldown, and without the per-location permission (the
+     * portal's maker chose the location). Messages go to the player.
+     */
+    void portal(Player player, RtpSettings.Portal portal) {
+        if (closed || teleports.get() == null) return;
+        dispatchRequest(new Request(player, player, portal.location(), null, null, null, configuration, null, true));
     }
 
     private void randomWithFallback(CommandSender actor, Player target, @Nullable String requested, @Nullable Runnable onFailure) {
@@ -195,14 +224,14 @@ public final class RtpService implements Listener {
             if (onFailure != null) onFailure.run();
             return;
         }
-        dispatchRequest(new Request(actor, target, requested, null, null, null, configuration, onFailure));
+        dispatchRequest(new Request(actor, target, requested, null, null, null, configuration, onFailure, false));
     }
 
     private void dispatchRequest(Request request) {
         CommandSender actor = request.actor();
         Player target = request.target();
         BukkitServerThread.onOwner(plugin, plugin.getScheduler(), actor, () -> {
-            if (!actor.hasPermission(request.self() ? PERMISSION : PERMISSION_OTHERS)) {
+            if (!actor.hasPermission(request.permission())) {
                 send(actor, Messages.NO_PERMISSION);
                 runFallback(request.onFailure());
                 return;
@@ -213,8 +242,10 @@ public final class RtpService implements Listener {
 
     private record Request(CommandSender actor, Player target, @Nullable String location, @Nullable Set<String> biomes,
                            @Nullable Money signPrice, @Nullable BooleanSupplier valid, Configuration configuration,
-                           @Nullable Runnable onFailure) {
+                           @Nullable Runnable onFailure, boolean portal) {
         boolean self() { return actor == target; }
+
+        String permission() { return portal ? PERMISSION_PORTAL_USE : self() ? PERMISSION : PERMISSION_OTHERS; }
     }
 
     private void resolveForTarget(Request request) {
@@ -261,20 +292,21 @@ public final class RtpService implements Listener {
         Player target = request.target();
         RtpSettings current = request.configuration().settings();
         String locationPermission = PERMISSION_LOCATION + where.name();
-        if (!actor.hasPermission(request.self() ? PERMISSION : PERMISSION_OTHERS)
-                || current.perLocationPermission() && !actor.hasPermission(locationPermission)) {
+        if (!actor.hasPermission(request.permission())
+                || !request.portal() && current.perLocationPermission() && !actor.hasPermission(locationPermission)) {
             send(actor, Messages.NO_PERMISSION);
             runFallback(request.onFailure());
             return;
         }
-        long cooldown = tp.cooldownSeconds(actor, target.getUniqueId(), COMMAND);
+        long cooldown = request.portal() ? 0 : tp.cooldownSeconds(actor, target.getUniqueId(), COMMAND);
         if (cooldown > 0) {
             send(actor, Messages.COOLDOWN_ACTIVE, "{time}", cooldown + "s");
             runFallback(request.onFailure());
             return;
         }
-        // Staff, first-join and death teleports do not pay the location cost.
-        Money price = request.self() && !actor.hasPermission(PERMISSION_FREE) ? current.costOf(where.area()) : new Money(0);
+        // Staff, first-join, death and portal teleports do not pay the location cost.
+        Money price = request.self() && !request.portal() && !actor.hasPermission(PERMISSION_FREE)
+                ? current.costOf(where.area()) : new Money(0);
         if (request.signPrice() != null) {
             if (request.signPrice().minor() > Money.HARD - price.minor()) {
                 send(actor, Messages.RTP_COST_UNAVAILABLE);
@@ -285,7 +317,7 @@ public final class RtpService implements Listener {
         }
         BooleanSupplier canUseSign = request.valid() == null ? null : () -> validSign(request, locationPermission);
         var run = new Run(actor, target, request.self(), where, world, request.configuration(), request.biomes(), price, canUseSign,
-                actor.hasPermission("allium.teleport.unsafe"), request.onFailure());
+                actor.hasPermission("allium.teleport.unsafe"), request.onFailure(), request.portal());
         BukkitServerThread.onOwner(plugin, plugin.getScheduler(), target, () -> begin(run));
     }
 
@@ -329,7 +361,7 @@ public final class RtpService implements Listener {
     /** One random teleport in progress. */
     private record Run(CommandSender actor, Player target, boolean self, RtpSettings.Resolved where, World world,
                        Configuration configuration, @Nullable Set<String> biomes, Money price, @Nullable BooleanSupplier valid,
-                       boolean unsafe, @Nullable Runnable onFailure) {
+                       boolean unsafe, @Nullable Runnable onFailure, boolean portal) {
     }
 
     private static void runFallback(@Nullable Runnable onFailure) {
@@ -431,7 +463,9 @@ public final class RtpService implements Listener {
                     Consumer<Boolean> outcome = arrived -> {
                         if (complete != null) complete.accept(PaidActionOutcome.of(arrived));
                     };
-                    if (run.self() && run.valid() != null) {
+                    if (run.portal()) {
+                        now.forceLocation(plugin.getServer().getConsoleSender(), target, spot, PORTAL_COMMAND, outcome);
+                    } else if (run.self() && run.valid() != null) {
                         now.teleport(target, spot::clone, COMMAND, run.valid(), outcome);
                     } else if (run.self()) {
                         now.teleport(target, spot, COMMAND, outcome);
@@ -795,6 +829,20 @@ public final class RtpService implements Listener {
     private static String describeCenter(YamlConfiguration yaml, String path) {
         return (long) Math.floor(yaml.getDouble(path + ".center.x")) + ", " + (long) Math.floor(yaml.getDouble(path + ".center.z"))
                 + " in " + yaml.getString(path + ".world");
+    }
+
+    /**
+     * Reads {@code rtp.yml}, applies {@code change}, and saves and publishes it only when the result
+     * still reads as valid settings; the change's result is returned. For the portal commands.
+     */
+    synchronized <T> T edit(java.util.function.Function<YamlConfiguration, T> change)
+            throws IOException, InvalidConfigurationException {
+        YamlConfiguration yaml = read();
+        T result = change.apply(yaml);
+        RtpSettings next = RtpSettings.read(yaml);
+        save(yaml);
+        configuration = new Configuration(next);
+        return result;
     }
 
     private void save(YamlConfiguration yaml) throws IOException {

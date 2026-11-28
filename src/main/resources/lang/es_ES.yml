@@ -2776,6 +2776,36 @@ rtp:
   save-failed:
     - "{prefix} &cNo se pudo guardar rtp.yml: {reason}"
     - "[sound] block.note_block.bass 0.75"
+  portal:
+    corner:
+      - "{prefix} &aEsquina &f{corner} &adel portal fijada en &f{x}, {y}, {z}&a."
+      - "[sound] ui.button.click 1.4"
+    ready:
+      - "{prefix} &7Las dos esquinas están fijadas. Usa &f/rtp portal create <nombre> [ubicación]&7."
+    no-selection:
+      - "{prefix} &cPrimero marca las dos esquinas en un mismo mundo, con &f/rtp portal pos1 &cy &f/rtp portal pos2&c."
+      - "[sound] block.note_block.bass 0.75"
+    exists:
+      - "{prefix} &cYa existe un portal llamado &f{portal}&c. Bórralo primero."
+      - "[sound] block.note_block.bass 0.75"
+    created:
+      - "{prefix} &aPortal &f{portal} &acreado ({size} bloques); envía a los jugadores a &f{location}&a."
+      - "[sound] entity.experience_orb.pickup 1.2"
+    removed:
+      - "{prefix} &ePortal &f{portal} &eborrado."
+      - "[sound] ui.button.click 1.25"
+    unknown:
+      - "{prefix} &cNo hay ningún portal llamado &f{portal}&c."
+      - "[sound] block.note_block.bass 0.75"
+    none:
+      - "{prefix} &7Todavía no hay portales de teletransporte aleatorio. Crea uno con &f/rtp portal pos1&7."
+    list:
+      - "{prefix} &dPortales de teletransporte aleatorio (&f{count}&d):"
+    list-entry:
+      - " &8- &f{portal}&7: &f{world} {from} &7a &f{to}&7, hacia &f{location}"
+    wait:
+      - "{prefix} &cEspera &f{time} &cantes de volver a usar un portal."
+      - "[sound] block.note_block.bass 0.75"
 worth:
   each:
     - "{prefix} &f{item} &7vale &a{each} &7cada uno."

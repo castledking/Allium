@@ -233,7 +233,10 @@ public final class LegacyImportService {
         ledger.startRun(runId, LegacyDestinationPlan.SOURCE, read.snapshot().sha256(), read.plan().sha256());
         List<LegacyDestinationApplier.Outcome> outcomes;
         try {
-            var targets = new LegacyDestinationApplier.Targets(serverOrigin(), economyEngine(), travel, teleports, moderation, mail, preferences);
+            var names = new codes.castled.allium.naming.PlayerNameRepository(plugin.getDatabaseManager().connectionSource(),
+                    plugin.getDatabaseManager().dialect(), System::currentTimeMillis);
+            var targets = new LegacyDestinationApplier.Targets(serverOrigin(), economyEngine(), travel, teleports, moderation, mail,
+                    preferences, names);
             outcomes = LegacyDestinationApplier.apply(read.plan(), runId, ledger, targets);
         } catch (SQLException | RuntimeException failure) {
             ledger.finishRun(runId, "failed: " + failure.getMessage());
@@ -241,6 +244,16 @@ public final class LegacyImportService {
         }
         var counts = LegacyDestinationApplier.counts(outcomes);
         ledger.finishRun(runId, "applied " + counts);
+        if (plugin.getPlayerNames() != null) {
+            var nameCache = plugin.getPlayerNames().cache();
+            for (var o : outcomes) {
+                var record = o.record();
+                if (record.domain() == Domain.NAME && o.result() == LegacyDestinationApplier.Result.APPLIED && record.owner() != null
+                        && codes.castled.allium.naming.NameCache.isValidName(record.name())) {
+                    nameCache.put(record.owner(), record.name(), record.seenAt() > 0 ? record.seenAt() : 1L);
+                }
+            }
+        }
         writeOutcomes(dir.resolve("apply.jsonl"), outcomes);
         writeSummary(dir.resolve("apply-summary.txt"), runId, settings, read, outcomes);
         var freshWarps = travel.warpEntries();
@@ -269,6 +282,7 @@ public final class LegacyImportService {
         boolean mail = !tablesMayBeMissing || ImportLifecycle.tableExists(db.connectionSource(), "allium_mail");
         boolean prefs = !tablesMayBeMissing || ImportLifecycle.tableExists(db.connectionSource(), PreferenceRepository.TABLE);
         boolean records = !tablesMayBeMissing || ImportLifecycle.tableExists(db.connectionSource(), ImportLedger.RECORDS);
+        boolean names = !tablesMayBeMissing || ImportLifecycle.tableExists(db.connectionSource(), "allium_player_names");
         Map<UUID, ExistingAccount> balances = readEconomy ? readBalances() : Map.of();
         return new Destination(homes ? travel.allHomes() : Map.of(), warps ? travel.warps() : Map.of(),
                 locations ? teleports.slot("logout") : Map.of(),
@@ -276,7 +290,23 @@ public final class LegacyImportService {
                 notes ? moderation.loadNoteFingerprints() : Set.of(),
                 mail ? readMailRefs() : Set.of(),
                 prefs ? readPvpPreferences() : Map.of(),
-                records ? ledger.hashes(LegacyDestinationPlan.SOURCE) : Map.of());
+                records ? ledger.hashes(LegacyDestinationPlan.SOURCE) : Map.of(),
+                names ? readNames() : Map.of());
+    }
+
+    private Map<UUID, String> readNames() throws SQLException {
+        Map<UUID, String> out = new HashMap<>();
+        try (Connection c = plugin.getDatabaseManager().connectionSource().connection();
+             PreparedStatement ps = c.prepareStatement("SELECT uuid, name FROM allium_player_names");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                try {
+                    out.put(UUID.fromString(rs.getString(1)), rs.getString(2));
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return out;
     }
 
     private Map<UUID, Boolean> readPvpPreferences() throws SQLException {
@@ -307,14 +337,36 @@ public final class LegacyImportService {
     }
 
     private Map<UUID, ExistingAccount> readBalances() throws SQLException {
+        return readAccounts(plugin.getDatabaseManager().connectionSource());
+    }
+
+    /**
+     * Every account with its balance, holds, the starting balance it was opened with (if it was) and
+     * whether an import already set it: what the balance plan needs to replace a starting balance.
+     */
+    public static Map<UUID, ExistingAccount> readAccounts(codes.castled.allium.storage.ConnectionSource connections) throws SQLException {
         Map<UUID, ExistingAccount> out = new HashMap<>();
-        try (Connection c = plugin.getDatabaseManager().connectionSource().connection();
-             PreparedStatement ps = c.prepareStatement("SELECT account_uuid, balance_minor, reserved_minor FROM " + EconomySchema.ACCOUNTS);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                try {
-                    out.put(UUID.fromString(rs.getString(1)), new ExistingAccount(rs.getLong(2), rs.getLong(3)));
-                } catch (IllegalArgumentException ignored) {
+        try (Connection c = connections.connection()) {
+            Map<String, Long> grants = new HashMap<>();
+            try (PreparedStatement ps = c.prepareStatement("SELECT source_uuid, amount_minor FROM " + EconomySchema.OPERATIONS
+                    + " WHERE kind = 'OPEN' AND state = 'COMMITTED'");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) grants.put(rs.getString(1), rs.getLong(2));
+            }
+            Set<String> imported = new HashSet<>();
+            try (PreparedStatement ps = c.prepareStatement("SELECT DISTINCT e.account_uuid FROM " + EconomySchema.ENTRIES + " e JOIN "
+                    + EconomySchema.OPERATIONS + " o ON o.operation_id = e.operation_id WHERE o.origin LIKE 'import:%'");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) imported.add(rs.getString(1));
+            }
+            try (PreparedStatement ps = c.prepareStatement("SELECT account_uuid, balance_minor, reserved_minor FROM " + EconomySchema.ACCOUNTS);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String id = rs.getString(1);
+                    try {
+                        out.put(UUID.fromString(id), new ExistingAccount(rs.getLong(2), rs.getLong(3), grants.get(id), imported.contains(id)));
+                    } catch (IllegalArgumentException ignored) {
+                    }
                 }
             }
         }
@@ -502,6 +554,7 @@ public final class LegacyImportService {
                 case NOTE -> "Staff notes";
                 case MAIL -> "Text mail";
                 case PVP -> "PvP preferences";
+                case NAME -> "Player names";
             }).append(": ").append(outcomes == null ? line(read.plan(), d) : applied(outcomes, d)).append('\n');
         }
         out.append("HOME rows without a name (legacy never used them): ").append(read.data().unnamedHomes()).append('\n');

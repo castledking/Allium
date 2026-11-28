@@ -5,6 +5,7 @@ import codes.castled.allium.economy.EconomyRequest;
 import codes.castled.allium.economy.EconomyResult;
 import codes.castled.allium.economy.EconomySchema;
 import codes.castled.allium.importer.ImportLedger;
+import codes.castled.allium.importer.OpeningBalances;
 import codes.castled.allium.importer.legacy.LegacyDestinationPlan.Domain;
 import codes.castled.allium.importer.legacy.LegacyDestinationPlan.Record;
 import codes.castled.allium.importer.legacy.LegacyDestinationPlan.Status;
@@ -14,6 +15,7 @@ import codes.castled.allium.mail.MailRecord;
 import codes.castled.allium.mail.MailRepository;
 import codes.castled.allium.mail.MailState;
 import codes.castled.allium.moderation.ModerationRepository;
+import codes.castled.allium.naming.PlayerNameRepository;
 import codes.castled.allium.preference.PreferenceChange;
 import codes.castled.allium.preference.PreferenceKey;
 import codes.castled.allium.preference.PreferenceRepository;
@@ -54,8 +56,21 @@ public final class LegacyDestinationApplier {
             TeleportRepository teleports,
             @Nullable ModerationRepository moderation,
             @Nullable MailRepository mail,
-            @Nullable PreferenceRepository preferences
+            @Nullable PreferenceRepository preferences,
+            @Nullable PlayerNameRepository names
     ) {
+        public Targets(
+                String serverOrigin,
+                @Nullable EconomyEngine economy,
+                TravelRepository travel,
+                TeleportRepository teleports,
+                @Nullable ModerationRepository moderation,
+                @Nullable MailRepository mail,
+                @Nullable PreferenceRepository preferences
+        ) {
+            this(serverOrigin, economy, travel, teleports, moderation, mail, preferences, null);
+        }
+
         public Targets(
                 String serverOrigin,
                 @Nullable EconomyEngine economy,
@@ -158,6 +173,14 @@ public final class LegacyDestinationApplier {
                 targets.preferences().apply(c, r.owner(), PreferenceChange.set(PreferenceKey.PVP_ENABLED, r.pvpEnabled()));
                 yield Result.APPLIED;
             }
+            case NAME -> {
+                if (r.status() == Status.PRESENT) yield Result.ADOPTED;
+                if (targets.names() == null || r.name() == null) yield Result.SKIPPED;
+                // A name this server learned since the dry run is newer than legacy's.
+                if (targets.names().byUuid(c, r.owner()).isPresent()) yield Result.SKIPPED;
+                targets.names().record(c, r.owner(), r.name(), r.seenAt() > 0 ? r.seenAt() : 1L);
+                yield Result.APPLIED;
+            }
             default -> Result.SKIPPED;
         };
         if (result == Result.APPLIED || result == Result.ADOPTED) {
@@ -189,7 +212,12 @@ public final class LegacyDestinationApplier {
         });
         if (mutation instanceof EconomyResult.Committed) return Result.APPLIED;
         if (mutation instanceof EconomyResult.Rejected rejected) {
-            if ("ACCOUNT_EXISTS".equals(rejected.reason())) return adoptBalance(r, runId, ledger, engine.dialect());
+            if ("ACCOUNT_EXISTS".equals(rejected.reason())) {
+                // Only a reviewed replacement replaces; an account that appeared after the review is kept.
+                Result replaced = OpeningBalances.replacesOpening(r.reason())
+                        ? replaceOpening(r, runId, ledger, engine, source, "import:legacy") : null;
+                return replaced != null ? replaced : adoptBalance(r, runId, ledger, engine.dialect());
+            }
             if ("SETTINGS_CHANGED".equals(rejected.reason())) throw new SQLException("Economy settings changed during import");
             if (!"WORKFLOW_REFUSED".equals(rejected.reason())) return Result.CONFLICT;
         }
@@ -201,6 +229,20 @@ public final class LegacyDestinationApplier {
             if (mutation instanceof EconomyResult.Unavailable unavailable) detail = unavailable.diagnostic();
             throw new SQLException("Could not confirm imported legacy balance for " + r.owner() + ": " + detail);
         });
+    }
+
+    /** {@link OpeningBalances#replace}, as this applier's result; null when the account had no starting balance to replace. */
+    private static @Nullable Result replaceOpening(Record r, String runId, ImportLedger ledger, EconomyEngine engine,
+                                                   String source, String origin) throws SQLException {
+        var outcome = OpeningBalances.replace(engine, ledger, source, origin, r.domain().id(), r.key(), r.payloadHash(),
+                r.owner(), r.money(), runId, null);
+        if (outcome == null) return null;
+        return switch (outcome) {
+            case APPLIED -> Result.APPLIED;
+            case ADOPTED -> Result.ADOPTED;
+            case REPLAYED -> Result.REPLAYED;
+            case CONFLICT -> Result.CONFLICT;
+        };
     }
 
     private static Result adoptBalance(Record r, String runId, ImportLedger ledger, SqlDialect dialect) throws SQLException {
@@ -225,6 +267,6 @@ public final class LegacyDestinationApplier {
 
     /** Domains in report order. */
     public static List<Domain> domains() {
-        return List.of(Domain.HOME, Domain.WARP, Domain.LOGOUT, Domain.BALANCE, Domain.NOTE, Domain.MAIL, Domain.PVP);
+        return List.of(Domain.HOME, Domain.WARP, Domain.LOGOUT, Domain.BALANCE, Domain.NOTE, Domain.MAIL, Domain.PVP, Domain.NAME);
     }
 }

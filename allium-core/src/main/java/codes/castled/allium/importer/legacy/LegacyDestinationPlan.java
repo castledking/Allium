@@ -7,6 +7,7 @@ import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.HomeRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.LogoutRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.MailRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.MaxHomesRow;
+import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.NameRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.NoteRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.Point;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.PvpRow;
@@ -47,6 +48,11 @@ import java.util.regex.Pattern;
  *       position already saved by this server is newer than legacy's and is kept.</li>
  *   <li>A ledger entry with the same payload is {@code REPLAYED}; with a different payload it is a
  *       {@code CONFLICT}.</li>
+ *   <li>A balance replaces the starting balance an account was opened with (by a join, or by a plugin
+ *       asking Vault to open accounts for every known player) as long as no import has set the account
+ *       yet: the account ends with the legacy balance plus whatever changed since it opened. Other
+ *       accounts with a different balance are a {@code CONFLICT} left as they are.</li>
+ *   <li>Player names fill in accounts this server has no name for; a name it already knows is kept.</li>
  * </ul>
  */
 public final class LegacyDestinationPlan {
@@ -55,13 +61,27 @@ public final class LegacyDestinationPlan {
     public static final String SOURCE = "legacy-allium";
     static final double HORIZONTAL_LIMIT = 30_000_000;
 
-    public enum Domain { HOME, WARP, LOGOUT, BALANCE, NOTE, MAIL, PVP;
+    public enum Domain { HOME, WARP, LOGOUT, BALANCE, NOTE, MAIL, PVP, NAME;
         public String id() { return name().toLowerCase(java.util.Locale.ROOT); }
     }
 
     public enum Status { IMPORT, PRESENT, REPLAYED, CONFLICT, BLOCKED, SKIPPED }
 
-    public record ExistingAccount(long balanceMinor, long reservedMinor) {}
+    /**
+     * An account this server holds. {@code openingGrantMinor} is the starting balance it was opened with
+     * (null when it was not opened that way, e.g. by an earlier import), and {@code imported} whether any
+     * import has already set it.
+     */
+    public record ExistingAccount(long balanceMinor, long reservedMinor, @Nullable Long openingGrantMinor, boolean imported) {
+        public ExistingAccount(long balanceMinor, long reservedMinor) {
+            this(balanceMinor, reservedMinor, null, false);
+        }
+
+        /** Whether an imported balance may take the place of the starting balance this account opened with. */
+        public boolean replaceableOpening() {
+            return openingGrantMinor != null && !imported && reservedMinor == 0;
+        }
+    }
 
     public record NotePayload(String actorName, String reason, long createdAt) {}
 
@@ -77,7 +97,14 @@ public final class LegacyDestinationPlan {
     public record Record(Domain domain, String key, Status status, String reason, String payloadHash,
                          UUID owner, String name, SavedLocation location, String legacy,
                          @Nullable Money money, @Nullable NotePayload note, @Nullable MailPayload mail,
-                         @Nullable Boolean pvpEnabled) {
+                         @Nullable Boolean pvpEnabled, long seenAt) {
+        public Record(Domain domain, String key, Status status, String reason, String payloadHash,
+                      UUID owner, String name, SavedLocation location, String legacy,
+                      @Nullable Money money, @Nullable NotePayload note, @Nullable MailPayload mail,
+                      @Nullable Boolean pvpEnabled) {
+            this(domain, key, status, reason, payloadHash, owner, name, location, legacy, money, note, mail, pvpEnabled, 0L);
+        }
+
         public Record(Domain domain, String key, Status status, String reason, String payloadHash,
                       UUID owner, String name, SavedLocation location, String legacy,
                       @Nullable Money money, @Nullable NotePayload note, @Nullable MailPayload mail) {
@@ -102,7 +129,14 @@ public final class LegacyDestinationPlan {
     public record Destination(Map<UUID, Map<String, SavedLocation>> homes, Map<String, SavedLocation> warps,
                               Map<UUID, SavedLocation> logouts, Map<UUID, ExistingAccount> balances,
                               Set<String> noteFingerprints, Set<String> mailSourceRefs,
-                              Map<UUID, Boolean> pvpPreferences, Map<String, String> ledger) {
+                              Map<UUID, Boolean> pvpPreferences, Map<String, String> ledger, Map<UUID, String> names) {
+        public Destination(Map<UUID, Map<String, SavedLocation>> homes, Map<String, SavedLocation> warps,
+                           Map<UUID, SavedLocation> logouts, Map<UUID, ExistingAccount> balances,
+                           Set<String> noteFingerprints, Set<String> mailSourceRefs,
+                           Map<UUID, Boolean> pvpPreferences, Map<String, String> ledger) {
+            this(homes, warps, logouts, balances, noteFingerprints, mailSourceRefs, pvpPreferences, ledger, Map.of());
+        }
+
         public Destination(Map<UUID, Map<String, SavedLocation>> homes, Map<String, SavedLocation> warps,
                            Map<UUID, SavedLocation> logouts, Map<UUID, ExistingAccount> balances,
                            Set<String> noteFingerprints, Set<String> mailSourceRefs, Map<String, String> ledger) {
@@ -177,8 +211,49 @@ public final class LegacyDestinationPlan {
         planNotes(snapshot, destination, nowMillis, out);
         planMail(snapshot, destination, nowMillis, out);
         planPvp(snapshot, destination, out);
+        planNames(snapshot, destination, out);
         List<MaxHomesRow> limits = snapshot.maxHomes().stream().filter(r -> r.maxHomes() >= 1 && uuid(r.owner()) != null).toList();
         return new LegacyDestinationPlan(out, limits);
+    }
+
+    /** Account names for accounts this server has none for; ones it knows are kept. */
+    private static void planNames(LegacyAlliumSnapshot snapshot, Destination destination, List<Record> out) {
+        for (NameRow row : snapshot.names()) {
+            String legacy = "player_data " + row.owner() + " (name " + row.name() + ")";
+            UUID owner = uuid(row.owner());
+            String name = row.name() == null ? "" : row.name().trim();
+            if (owner == null) {
+                out.add(blocked(Domain.NAME, String.valueOf(row.owner()), "invalid player UUID", null, null, legacy));
+                continue;
+            }
+            String key = owner.toString();
+            if (!codes.castled.allium.naming.NameCache.isValidName(name)) {
+                out.add(blocked(Domain.NAME, key, "not a Minecraft account name: " + name, owner, null, legacy));
+                continue;
+            }
+            String hash = sha256("name|" + key + "|" + name);
+            String ledgered = destination.ledger().get(Destination.ledgerKey(Domain.NAME, key));
+            Status status;
+            String reason;
+            if (ledgered != null) {
+                status = ledgered.equals(hash) ? Status.REPLAYED : Status.SKIPPED;
+                reason = status == Status.REPLAYED ? "already imported" : "a different name was imported earlier";
+            } else {
+                String existing = destination.names().get(owner);
+                if (existing == null) {
+                    status = Status.IMPORT;
+                    reason = "";
+                } else if (existing.equalsIgnoreCase(name)) {
+                    status = Status.PRESENT;
+                    reason = "already recorded";
+                } else {
+                    status = Status.SKIPPED;
+                    reason = "this server knows a newer name (" + existing + ")";
+                }
+            }
+            out.add(new Record(Domain.NAME, key, status, reason, hash, owner, name, null, legacy,
+                    null, null, null, null, row.lastSeen()));
+        }
     }
 
     private static void planPvp(LegacyAlliumSnapshot snapshot, Destination destination, List<Record> out) {
@@ -256,6 +331,15 @@ public final class LegacyDestinationPlan {
                 } else if (existing.reservedMinor() > 0) {
                     status = Status.CONFLICT;
                     reason = "account has active reservation holds";
+                } else if (existing.replaceableOpening()) {
+                    long change = existing.balanceMinor() - existing.openingGrantMinor();
+                    if (change == 0 && existing.balanceMinor() == parsed.minor()) {
+                        status = Status.PRESENT;
+                        reason = "matches the starting balance the account opened with";
+                    } else {
+                        status = Status.IMPORT;
+                        reason = codes.castled.allium.importer.OpeningBalances.reason(existing.openingGrantMinor(), change);
+                    }
                 } else if (existing.balanceMinor() == parsed.minor()) {
                     status = Status.PRESENT;
                     reason = "matches existing balance";

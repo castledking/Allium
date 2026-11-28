@@ -499,13 +499,40 @@ public final class EconomyRuntime implements Listener, AutoCloseable {
                 s.setString(1,id.toString());
                 try(var r=s.executeQuery()){if(r.next())return r.getString(1);}
             }catch(SQLException ignored){}
-            return id.toString();
+            return serverKnownName(id);
         }
         try(var c=plugin.getDatabaseManager().getConnection();var s=c.prepareStatement("SELECT name FROM allium_player_names WHERE uuid=?")){
             s.setString(1,id.toString());
             try(var r=s.executeQuery()){if(r.next())return r.getString(1);}
         }catch(SQLException ignored){}
-        return id.toString();
+        return serverKnownName(id);
+    }
+    /** Accounts the server could not name, and when that was found, so a miss is not looked up on disk again for a while. */
+    private final Map<UUID,Long> unnamed=new java.util.concurrent.ConcurrentHashMap<>();
+    /** Names the server knew for accounts Allium has none for: shown only, never used to find a player by name. */
+    private final Map<UUID,String> serverNames=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long UNNAMED_RETRY_MILLIS=600_000L;
+    /**
+     * For an account Allium has no name for yet (an imported account whose player has not joined since,
+     * or a Bedrock player): the name the server itself last saw (its user cache, or the player's saved
+     * data); the UUID when the server has none either. Kept for display only, so an old account can never
+     * take a name another player now uses for /pay.
+     */
+    private String serverKnownName(UUID id){
+        String remembered=serverNames.get(id);
+        if(remembered!=null)return remembered;
+        Long missed=unnamed.get(id);
+        if(missed!=null&&System.currentTimeMillis()-missed<UNNAMED_RETRY_MILLIS)return id.toString();
+        String known=null;
+        try{known=plugin.getServer().getOfflinePlayer(id).getName();}catch(RuntimeException|LinkageError unavailable){}
+        if(known==null||!codes.castled.allium.naming.NameCache.isValidName(known)){
+            if(unnamed.size()>10_000)unnamed.clear();
+            unnamed.put(id,System.currentTimeMillis());
+            return id.toString();
+        }
+        if(serverNames.size()>10_000)serverNames.clear();
+        serverNames.put(id,known);
+        return known;
     }
     /** What PlaceholderAPI reads: online players' available balances and the top accounts, refreshed off the server thread. */
     public record PlaceholderSnapshot(Map<UUID,BigDecimal> balances,List<TopEntry> top){

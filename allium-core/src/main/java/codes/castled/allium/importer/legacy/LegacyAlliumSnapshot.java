@@ -21,7 +21,17 @@ public record LegacyAlliumSnapshot(String h2Version, List<HomeRow> homes, List<S
                                    long unnamedHomes, List<LogoutRow> logouts, long supersededLogouts, List<WarpRow> warps,
                                    List<MaxHomesRow> maxHomes, Map<String, Long> otherLocationTypes, List<String> notes,
                                    List<BalanceRow> balances, List<NoteRow> staffNotes, List<MailRow> mailMessages,
-                                   Map<String, Long> historicalInventoryCounts, List<PvpRow> pvpPreferences) {
+                                   Map<String, Long> historicalInventoryCounts, List<PvpRow> pvpPreferences,
+                                   List<NameRow> names) {
+
+    public LegacyAlliumSnapshot(String h2Version, List<HomeRow> homes, List<SupersededHome> supersededHomes,
+                                long unnamedHomes, List<LogoutRow> logouts, long supersededLogouts, List<WarpRow> warps,
+                                List<MaxHomesRow> maxHomes, Map<String, Long> otherLocationTypes, List<String> notes,
+                                List<BalanceRow> balances, List<NoteRow> staffNotes, List<MailRow> mailMessages,
+                                Map<String, Long> historicalInventoryCounts, List<PvpRow> pvpPreferences) {
+        this(h2Version, homes, supersededHomes, unnamedHomes, logouts, supersededLogouts, warps, maxHomes,
+                otherLocationTypes, notes, balances, staffNotes, mailMessages, historicalInventoryCounts, pvpPreferences, List.of());
+    }
 
     public LegacyAlliumSnapshot {
         homes = List.copyOf(homes);
@@ -36,6 +46,7 @@ public record LegacyAlliumSnapshot(String h2Version, List<HomeRow> homes, List<S
         mailMessages = mailMessages == null ? List.of() : List.copyOf(mailMessages);
         historicalInventoryCounts = historicalInventoryCounts == null ? Map.of() : Map.copyOf(historicalInventoryCounts);
         pvpPreferences = pvpPreferences == null ? List.of() : List.copyOf(pvpPreferences);
+        names = names == null ? List.of() : List.copyOf(names);
     }
 
     public LegacyAlliumSnapshot(String h2Version, List<HomeRow> homes, List<SupersededHome> supersededHomes,
@@ -89,5 +100,9 @@ public record LegacyAlliumSnapshot(String h2Version, List<HomeRow> homes, List<S
 
     /** {@code player_data.pvp_enabled}: legacy per-player PvP preference. */
     public record PvpRow(String owner, boolean pvpEnabled) {
+    }
+
+    /** A player's account name as legacy last saw it ({@code player_data.name}), and when (0: unknown). */
+    public record NameRow(String owner, String name, long lastSeen) {
     }
 }

@@ -176,7 +176,20 @@ public record EssentialsImportPlan(
         Optional<ResolvedWorld> resolve(@Nullable String worldUuidOrName, @Nullable String worldName);
     }
 
-    public record ExistingAccount(long balanceMinor, long reservedMinor) {}
+    /**
+     * An account this server holds; {@code openingGrantMinor} is the starting balance it was opened with
+     * (null when it was not) and {@code imported} whether an import already set it.
+     */
+    public record ExistingAccount(long balanceMinor, long reservedMinor, @Nullable Long openingGrantMinor, boolean imported) {
+        public ExistingAccount(long balanceMinor, long reservedMinor) {
+            this(balanceMinor, reservedMinor, null, false);
+        }
+
+        /** Whether an imported balance may take the place of the starting balance this account opened with. */
+        public boolean replaceableOpening() {
+            return openingGrantMinor != null && !imported && reservedMinor == 0;
+        }
+    }
 
     public record Destination(
             Map<UUID, ExistingAccount> balances,
@@ -778,6 +791,15 @@ public record EssentialsImportPlan(
             } else if (existing.reservedMinor() > 0) {
                 st = Status.CONFLICT;
                 reason = "account has active reservation holds";
+            } else if (existing.replaceableOpening()) {
+                long change = existing.balanceMinor() - existing.openingGrantMinor();
+                if (change == 0 && existing.balanceMinor() == parsed.minor()) {
+                    st = Status.PRESENT;
+                    reason = "matches the starting balance the account opened with";
+                } else {
+                    st = Status.IMPORT;
+                    reason = codes.castled.allium.importer.OpeningBalances.reason(existing.openingGrantMinor(), change);
+                }
             } else if (existing.balanceMinor() == parsed.minor()) {
                 st = Status.PRESENT;
                 reason = "matches existing balance";

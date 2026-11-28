@@ -454,15 +454,10 @@ public final class EssentialsImportService {
 
     private Map<UUID, ExistingAccount> readBalances() throws SQLException {
         Map<UUID, ExistingAccount> out = new HashMap<>();
-        try (Connection c = plugin.getDatabaseManager().connectionSource().connection();
-             PreparedStatement ps = c.prepareStatement("SELECT account_uuid, balance_minor, reserved_minor FROM " + EconomySchema.ACCOUNTS);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                try {
-                    out.put(UUID.fromString(rs.getString(1)), new ExistingAccount(rs.getLong(2), rs.getLong(3)));
-                } catch (IllegalArgumentException ignored) {
-                }
-            }
+        var accounts = codes.castled.allium.importer.LegacyImportService.readAccounts(plugin.getDatabaseManager().connectionSource());
+        for (var entry : accounts.entrySet()) {
+            var a = entry.getValue();
+            out.put(entry.getKey(), new ExistingAccount(a.balanceMinor(), a.reservedMinor(), a.openingGrantMinor(), a.imported()));
         }
         return out;
     }

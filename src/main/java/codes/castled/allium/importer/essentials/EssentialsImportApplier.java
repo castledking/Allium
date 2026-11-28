@@ -312,7 +312,23 @@ public final class EssentialsImportApplier {
         });
         if (mutation instanceof EconomyResult.Committed) return Result.APPLIED;
         if (mutation instanceof EconomyResult.Rejected rejected) {
-            if ("ACCOUNT_EXISTS".equals(rejected.reason())) return adoptBalance(r, runId, ledger, engine.dialect(), beforeLedger);
+            if ("ACCOUNT_EXISTS".equals(rejected.reason())) {
+                // Only a reviewed replacement replaces; an account that appeared after the review is kept.
+                var replaced = !codes.castled.allium.importer.OpeningBalances.replacesOpening(r.reason()) ? null
+                        : codes.castled.allium.importer.OpeningBalances.replace(engine, ledger, source, "import:essentials",
+                        r.domain().id(), r.key(), r.payloadHash(), r.owner(), r.money(), runId,
+                        beforeLedger == null ? null : (c, outcome) -> beforeLedger.beforeRecord(c, r,
+                                outcome == codes.castled.allium.importer.OpeningBalances.Outcome.APPLIED ? Result.APPLIED : Result.ADOPTED));
+                if (replaced != null) {
+                    return switch (replaced) {
+                        case APPLIED -> Result.APPLIED;
+                        case ADOPTED -> Result.ADOPTED;
+                        case REPLAYED -> Result.REPLAYED;
+                        case CONFLICT -> Result.CONFLICT;
+                    };
+                }
+                return adoptBalance(r, runId, ledger, engine.dialect(), beforeLedger);
+            }
             if ("SETTINGS_CHANGED".equals(rejected.reason())) throw new SQLException("Economy settings changed during import");
             if (!"WORKFLOW_REFUSED".equals(rejected.reason())) return Result.CONFLICT;
         }

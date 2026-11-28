@@ -5,6 +5,7 @@ import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.HomeRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.LogoutRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.MailRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.MaxHomesRow;
+import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.NameRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.NoteRow;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.Point;
 import codes.castled.allium.importer.legacy.LegacyAlliumSnapshot.PvpRow;
@@ -222,8 +223,24 @@ public final class LegacyAlliumReader {
             }
         }
 
+        List<NameRow> names = new ArrayList<>();
+        if (tables.contains("PLAYER_DATA") && columns(meta, "PLAYER_DATA").contains("NAME")) {
+            boolean seenColumn = columns(meta, "PLAYER_DATA").contains("LAST_SEEN_DATE");
+            long seen = 0;
+            try (PreparedStatement s = c.prepareStatement("SELECT uuid, name, " + (seenColumn ? "last_seen_date" : "NULL")
+                    + " FROM player_data WHERE name IS NOT NULL ORDER BY uuid")) {
+                s.setFetchSize(1000);
+                try (ResultSet r = s.executeQuery()) {
+                    while (r.next()) {
+                        if (++seen > ROW_LIMIT) throw new SQLException("more than " + ROW_LIMIT + " PLAYER_DATA rows");
+                        names.add(new NameRow(r.getString(1), r.getString(2), seenColumn ? timestampMillis(r, 3) : 0L));
+                    }
+                }
+            }
+        }
+
         return new LegacyAlliumSnapshot(version, homes, superseded, unnamed, logouts, olderLogouts, warps, limits,
-                other, notes, balances, staffNotes, mailMessages, historicalCounts, pvpPreferences);
+                other, notes, balances, staffNotes, mailMessages, historicalCounts, pvpPreferences, names);
     }
 
     private static long countTable(Connection c, String sql) {

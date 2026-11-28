@@ -284,6 +284,92 @@ class LegacyImportTest {
     }
 
     @Test
+    void startingBalancesOpenedBeforeTheImportAreReplacedKeepingWhatChangedSince(@TempDir Path dir) throws Exception {
+        UUID untouched = UUID.fromString("00000000-0000-0000-0009-000007b10b88");
+        UUID zero = UUID.randomUUID();
+        UUID earned = UUID.randomUUID();
+        UUID overspent = UUID.randomUUID();
+        UUID named = UUID.randomUUID();
+        long now = 1_800_000_000_000L;
+
+        LegacyAlliumSnapshot snapshot;
+        try (Connection legacy = DriverManager.getConnection("jdbc:sqlite::memory:");
+             java.sql.Statement st = legacy.createStatement()) {
+            st.execute("CREATE TABLE player_balances (uuid VARCHAR(36) PRIMARY KEY, balance DECIMAL(20,2) NOT NULL)");
+            st.execute("CREATE TABLE player_data (uuid VARCHAR(36) PRIMARY KEY, name VARCHAR(16) NOT NULL, pvp_enabled BOOLEAN, last_seen_date TIMESTAMP)");
+            st.execute("INSERT INTO player_balances VALUES ('" + untouched + "', 784089.50)");
+            st.execute("INSERT INTO player_balances VALUES ('" + zero + "', 0.00)");
+            st.execute("INSERT INTO player_balances VALUES ('" + earned + "', 150.00)");
+            st.execute("INSERT INTO player_balances VALUES ('" + overspent + "', 0.00)");
+            st.execute("INSERT INTO player_data VALUES ('" + untouched + "', '.Bedrock_One', NULL, NULL)");
+            st.execute("INSERT INTO player_data VALUES ('" + zero + "', 'Zero', NULL, NULL)");
+            st.execute("INSERT INTO player_data VALUES ('" + earned + "', 'not a name', NULL, NULL)");
+            st.execute("INSERT INTO player_data VALUES ('" + named + "', 'OldName', NULL, NULL)");
+            snapshot = LegacyAlliumReader.read(legacy);
+        }
+        assertEquals(4, snapshot.names().size());
+
+        ConnectionSource cs = () -> DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("allium.db"));
+        var travel = new TravelRepository(cs, SqlDialect.SQLITE, () -> now);
+        var teleports = new TeleportRepository(cs, SqlDialect.SQLITE, () -> now);
+        var ledger = new ImportLedger(cs, SqlDialect.SQLITE, () -> now);
+        var names = new codes.castled.allium.naming.PlayerNameRepository(cs, SqlDialect.SQLITE, () -> now);
+        travel.migrate();
+        teleports.migrate();
+        ledger.migrate();
+        names.migrate();
+        names.record(named, "NewName", now);
+        var settings = codes.castled.allium.economy.EconomySettings.defaults();
+        var economy = new codes.castled.allium.economy.EconomyEngine(cs, settings, (c, from, to) -> true);
+        long start = settings.starting().minor();
+        // A plugin had every known player's account opened with the starting balance before the import ran.
+        for (UUID id : List.of(untouched, zero, earned, overspent)) {
+            assertInstanceOf(codes.castled.allium.economy.EconomyResult.Committed.class, economy.execute(economy.request(
+                    UUID.nameUUIDFromBytes(("Allium-OPEN:" + id).getBytes(java.nio.charset.StandardCharsets.US_ASCII)), "OPEN",
+                    id.toString(), codes.castled.allium.economy.EconomyRequest.Kind.OPEN, "SYSTEM", id, null, settings.starting())));
+        }
+        // Since then one player earned 50 and one spent 80 of their starting balance.
+        assertInstanceOf(codes.castled.allium.economy.EconomyResult.Committed.class, economy.execute(economy.request(UUID.randomUUID(),
+                "VAULT", "earn", codes.castled.allium.economy.EconomyRequest.Kind.DEPOSIT, "VAULT", earned, null, new codes.castled.allium.economy.Money(5_000))));
+        assertInstanceOf(codes.castled.allium.economy.EconomyResult.Committed.class, economy.execute(economy.request(UUID.randomUUID(),
+                "VAULT", "spend", codes.castled.allium.economy.EconomyRequest.Kind.WITHDRAW, "VAULT", overspent, null, new codes.castled.allium.economy.Money(8_000))));
+
+        Map<UUID, LegacyDestinationPlan.ExistingAccount> accounts = Map.of(
+                untouched, new LegacyDestinationPlan.ExistingAccount(start, 0L, start, false),
+                zero, new LegacyDestinationPlan.ExistingAccount(start, 0L, start, false),
+                earned, new LegacyDestinationPlan.ExistingAccount(start + 5_000, 0L, start, false),
+                overspent, new LegacyDestinationPlan.ExistingAccount(start - 8_000, 0L, start, false));
+        Destination dest = new Destination(Map.of(), Map.of(), Map.of(), accounts, Set.of(), Set.of(), Map.of(),
+                ledger.hashes(LegacyDestinationPlan.SOURCE), Map.of(named, "NewName"));
+        var plan = LegacyDestinationPlan.build(snapshot, name -> Optional.empty(), dest, now, settings);
+        assertEquals(4L, plan.counts(Domain.BALANCE).get(Status.IMPORT), "every starting balance is replaced");
+        assertTrue(plan.records().stream().anyMatch(r -> r.domain() == Domain.BALANCE && r.owner().equals(earned)
+                && r.reason().contains("+50.00")), "the report shows the change that is kept");
+        assertEquals(2L, plan.counts(Domain.NAME).get(Status.IMPORT));
+        assertEquals(1L, plan.counts(Domain.NAME).get(Status.BLOCKED), "a name with a space is not an account name");
+        assertEquals(1L, plan.counts(Domain.NAME).get(Status.SKIPPED), "a name this server knows is kept");
+
+        var targets = new LegacyDestinationApplier.Targets("srv-1", economy, travel, teleports, null, null, null, names);
+        var applied = LegacyDestinationApplier.apply(plan, "legacy-20261128-231750", ledger, targets);
+        assertEquals(6L, LegacyDestinationApplier.counts(applied).get(Result.APPLIED));
+        java.util.function.Function<UUID, Long> balance = id -> assertInstanceOf(
+                codes.castled.allium.economy.EconomyResult.Found.class, economy.balance(id)).book().minor();
+        assertEquals(78_408_950L, balance.apply(untouched));
+        assertEquals(0L, balance.apply(zero));
+        assertEquals(20_000L, balance.apply(earned), "150 from legacy plus the 50 earned since");
+        assertEquals(0L, balance.apply(overspent), "spent more of the starting balance than legacy held: empty, never negative");
+        assertEquals(".Bedrock_One", names.byUuid(untouched).orElseThrow().name());
+        assertEquals("NewName", names.byUuid(named).orElseThrow().name());
+
+        var again = LegacyDestinationApplier.apply(plan, "legacy-20261128-231751", ledger, targets);
+        assertEquals(0L, LegacyDestinationApplier.counts(again).get(Result.APPLIED));
+        assertEquals(78_408_950L, balance.apply(untouched), "a second apply changes nothing");
+        assertNull(codes.castled.allium.importer.OpeningBalances.replace(economy, ledger, "essentials", "import:essentials",
+                "balance", untouched.toString(), "other", untouched, new codes.castled.allium.economy.Money(10_000), "essentials-run", null),
+                "once an import set an account, another import does not replace it");
+    }
+
+    @Test
     void legacyPvpPreferencesImportAndRespectExistingOverrides(@TempDir Path dir) throws Exception {
         UUID alice = UUID.randomUUID();
         UUID bob = UUID.randomUUID();

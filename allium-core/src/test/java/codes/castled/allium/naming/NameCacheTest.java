@@ -101,4 +101,14 @@ class NameCacheTest {
         }
     }
 
+
+    @org.junit.jupiter.api.Test
+    void floodgateNamesWithAnyUsualPrefixAreAccountNames() {
+        for (String name : java.util.List.of("Steve", ".Bedrock_One", "*GingerGiraffe55", "!Echo", "~Tilde_9")) {
+            org.junit.jupiter.api.Assertions.assertTrue(NameCache.isValidName(name), name);
+        }
+        for (String name : java.util.List.of("", "*", "**Two", "has space", "*Seventeen_chars1", "@Selector", "x.y")) {
+            org.junit.jupiter.api.Assertions.assertFalse(NameCache.isValidName(name), name);
+        }
+    }
 }

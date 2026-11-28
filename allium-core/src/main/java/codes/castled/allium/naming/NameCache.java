@@ -20,9 +20,12 @@ import java.util.function.Predicate;
  */
 public final class NameCache {
 
-    /** Accepts standard Java usernames and Floodgate/Geyser dot-prefixed Bedrock names (max 16 chars). */
+    /**
+     * Accepts standard Java usernames and Floodgate/Geyser Bedrock names, which start with the server's
+     * {@code username-prefix}: one character Java names cannot use, '.' by default, often '*' (max 16 chars).
+     */
     public static boolean isValidName(String name) {
-        return name != null && name.length() <= 16 && name.matches("\\.?[A-Za-z0-9_]+");
+        return name != null && name.length() <= 16 && name.matches("[.*!~#+\\-]?[A-Za-z0-9_]+");
     }
 
     public record Entry(UUID uuid, String name, long lastSeen) {

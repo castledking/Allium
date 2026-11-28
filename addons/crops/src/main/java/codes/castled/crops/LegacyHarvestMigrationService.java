@@ -822,9 +822,14 @@ final class LegacyHarvestMigrationService implements Listener, AutoCloseable {
                         + ". Pass an explicit file path: /crops migrate <path-to-harvest.mv.db|harvest.db>"));
     }
 
+    /** Allium's own data folder (plugins/Allium), where legacy Allium kept harvest/ and its import/ jar; never this addon's. */
     private Path alliumDataFolder() {
-        var alliumPlugin = plugin.connection().plugin();
-        if (alliumPlugin != null) return alliumPlugin.getDataFolder().toPath();
+        try {
+            var allium = plugin.getServer().getPluginManager().getPlugin("Allium");
+            if (allium != null) return allium.getDataFolder().toPath();
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Fall back to the sibling folder below.
+        }
         Path parent = plugin.getDataFolder().toPath().toAbsolutePath().normalize().getParent();
         return parent == null ? plugin.getDataFolder().toPath() : parent.resolve("Allium");
     }

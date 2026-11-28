@@ -206,8 +206,25 @@ class LegacyHarvestMigrationTest {
         assertTrue(snap.notes().stream().anyMatch(n -> n.contains("harvest_sprinklers")));
     }
 
+    @Test
+    void anH2DatabaseCreatedWithoutAUserNameReadsAsLegacyHarvestMadeIt(@TempDir Path dir) throws Exception {
+        // Legacy Allium's Harvest pool never named an H2 user, so H2 made the empty name the database's owner.
+        Path base = dir.resolve("harvest");
+        createLegacyV2Schema("jdbc:h2:" + base.toAbsolutePath() + ";MODE=MySQL", "", UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), 1_800_000_000_000L, "");
+        LegacyHarvestReader.Snapshot snapshot = LegacyHarvestReader.copyAndRead(
+                dir.resolve("harvest.mv.db"), dir.resolve("run/source.mv.db"), "", null);
+        assertEquals(7, snapshot.crops().size());
+        assertEquals(2, snapshot.sprinklers().size());
+    }
+
     private static void createLegacyV2Schema(String jdbcUrl, String prefix, UUID worldId, UUID missingWorld,
                                              UUID alice, UUID bob, long now) throws Exception {
+        createLegacyV2Schema(jdbcUrl, prefix, worldId, missingWorld, alice, bob, now, "sa");
+    }
+
+    private static void createLegacyV2Schema(String jdbcUrl, String prefix, UUID worldId, UUID missingWorld,
+                                             UUID alice, UUID bob, long now, String user) throws Exception {
         String crops = prefix + "harvest_crops";
         String cells = prefix + "harvest_crop_cells";
         String soil = prefix + "harvest_soil";
@@ -221,7 +238,7 @@ class LegacyHarvestMigrationTest {
         UUID missingWorldId = UUID.randomUUID();
         UUID orphanParent = UUID.randomUUID();
 
-        try (Connection c = DriverManager.getConnection(jdbcUrl, "sa", ""); Statement st = c.createStatement()) {
+        try (Connection c = DriverManager.getConnection(jdbcUrl, user, ""); Statement st = c.createStatement()) {
             st.executeUpdate("CREATE TABLE " + crops + " ("
                     + "instance_uuid VARCHAR(36) PRIMARY KEY, crop_id VARCHAR(128) NOT NULL, "
                     + "path_id VARCHAR(128) NOT NULL, world_uuid VARCHAR(36) NOT NULL, "

@@ -218,26 +218,55 @@ final class LegacyHarvestReader {
         }
         // Fallback: try H2 on current classpath (useful in tests or when server supplies H2).
         for (String driverClass : H2_DRIVERS) {
+            Driver driver;
             try {
-                Driver driver = (Driver) Class.forName(driverClass).getDeclaredConstructor().newInstance();
-                return openH2AndRead(driver, copy, sha256, tablePrefix);
+                driver = (Driver) Class.forName(driverClass).getDeclaredConstructor().newInstance();
             } catch (ReflectiveOperationException | LinkageError ignored) {
+                continue;
+            }
+            try {
+                return openH2AndRead(driver, copy, sha256, tablePrefix);
+            } catch (SQLException failed) {
+                if (failed.getErrorCode() == FILE_CORRUPTED) {
+                    // Legacy Allium's bundled H2 stores its own class names in the file, so another H2 reads it as corrupt.
+                    throw new IOException("This harvest database was written by legacy Allium's bundled H2, which only that jar can read: "
+                            + "place the legacy Allium jar in " + (h2DriverDir == null ? "plugins/Allium/import/" : h2DriverDir)
+                            + " and run the migration again (" + failed.getMessage().split("\n")[0] + ")", failed);
+                }
+                throw failed;
             }
         }
         throw new IOException("No H2 driver jar found in " + (h2DriverDir == null ? "plugins/Allium/import/" : h2DriverDir)
                 + "; place the legacy Allium jar (which wrote harvest.mv.db) there to read H2 databases");
     }
 
+    /** H2's "file corrupted" error, also what an H2 reports for a file whose stored class names it lacks. */
+    static final int FILE_CORRUPTED = 90030;
+    /** H2's "wrong user name or password" error. */
+    static final int WRONG_LOGIN = 28000;
+    /**
+     * The H2 logins legacy Allium used: its Harvest pool never named a user (H2 then makes the empty name the
+     * owner), while its core database used {@code sa}. Both with an empty password.
+     */
+    static final List<String> H2_USERS = List.of("", "sa");
+
     private static Snapshot openH2AndRead(Driver driver, Path copy, String sha256, String tablePrefix) throws SQLException {
         String file = copy.toAbsolutePath().toString();
         String base = file.substring(0, file.length() - ".mv.db".length()).replace('\\', '/');
-        Properties props = new Properties();
-        props.setProperty("user", "sa");
-        props.setProperty("password", "");
-        try (Connection c = driver.connect("jdbc:h2:" + base + ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE;MODE=MySQL", props)) {
-            if (c == null) throw new SQLException("H2 driver refused URL for " + copy.getFileName());
-            return read(c, tablePrefix, sha256);
+        SQLException refused = null;
+        for (String user : H2_USERS) {
+            Properties props = new Properties();
+            props.setProperty("user", user);
+            props.setProperty("password", "");
+            try (Connection c = driver.connect("jdbc:h2:" + base + ";ACCESS_MODE_DATA=r;IFEXISTS=TRUE;MODE=MySQL", props)) {
+                if (c == null) throw new SQLException("H2 driver refused URL for " + copy.getFileName());
+                return read(c, tablePrefix, sha256);
+            } catch (SQLException failed) {
+                if (failed.getErrorCode() != WRONG_LOGIN) throw failed;
+                refused = failed;
+            }
         }
+        throw new SQLException("The legacy harvest database accepted neither of legacy Allium's H2 logins", refused);
     }
 
     @Nullable

@@ -25,78 +25,91 @@ public final class Warps {
     }
 
     public int set(String rawName, Homes.Position position, Consumer<String> reply) {
+        return set(rawName, position, NativeSay.plain(reply));
+    }
+
+    public int set(String rawName, Homes.Position position, NativeSay say) {
         String name = normalize(rawName);
-        if (name.isEmpty()) {
-            reply.accept("Use 1-32 letters, digits, underscores or hyphens for a warp name.");
-            return 0;
-        }
+        if (name.isEmpty()) return invalidName(say);
         try {
             Properties warps = read();
             warps.setProperty(name, position.encode());
             save(warps);
-            reply.accept("Warp '" + name + "' set.");
+            say.say("warp.set", "Warp '{name}' set.", "{name}", name);
             return 1;
         } catch (IOException | IllegalArgumentException failure) {
-            reply.accept("Warp data could not be saved.");
+            say.say("warp.storage-failed", "Warp data could not be saved.");
             return 0;
         }
     }
 
     public int visit(String rawName, Predicate<Homes.Position> teleport, Consumer<String> reply) {
+        return visit(rawName, teleport, NativeSay.plain(reply));
+    }
+
+    public int visit(String rawName, Predicate<Homes.Position> teleport, NativeSay say) {
         String name = normalize(rawName);
-        if (name.isEmpty()) {
-            reply.accept("Use 1-32 letters, digits, underscores or hyphens for a warp name.");
-            return 0;
-        }
+        if (name.isEmpty()) return invalidName(say);
         try {
             Properties warps = read();
             String saved = warps.getProperty(name);
             if (saved == null) {
-                reply.accept("Warp '" + name + "' was not found.");
+                say.say("warp.not-found", "Warp '{name}' was not found.", "{name}", name);
                 return 0;
             }
             if (!teleport.test(Homes.Position.decode(saved))) {
-                reply.accept("Could not warp to '" + name + "'. The destination may be unavailable.");
+                say.say("teleport.failed", "Could not warp to '{name}'. The destination may be unavailable.", "{name}", name);
                 return 0;
             }
-            reply.accept("Warped to '" + name + "'.");
+            say.say("teleport.success", "Warped to '{name}'.", "{name}", name, "{target}", name);
             return 1;
         } catch (IOException | IllegalArgumentException failure) {
-            reply.accept("Warp data could not be read.");
+            say.say("warp.storage-failed", "Warp data could not be read.");
             return 0;
         }
     }
 
     public int delete(String rawName, Consumer<String> reply) {
+        return delete(rawName, NativeSay.plain(reply));
+    }
+
+    public int delete(String rawName, NativeSay say) {
         String name = normalize(rawName);
-        if (name.isEmpty()) {
-            reply.accept("Use 1-32 letters, digits, underscores or hyphens for a warp name.");
-            return 0;
-        }
+        if (name.isEmpty()) return invalidName(say);
         try {
             Properties warps = read();
             if (warps.remove(name) == null) {
-                reply.accept("Warp '" + name + "' was not found.");
+                say.say("warp.not-found", "Warp '{name}' was not found.", "{name}", name);
                 return 0;
             }
             save(warps);
-            reply.accept("Warp '" + name + "' deleted.");
+            say.say("warp.deleted", "Warp '{name}' deleted.", "{name}", name);
             return 1;
         } catch (IOException failure) {
-            reply.accept("Warp data could not be saved.");
+            say.say("warp.storage-failed", "Warp data could not be saved.");
             return 0;
         }
     }
 
     public int list(Consumer<String> reply) {
+        return list(NativeSay.plain(reply));
+    }
+
+    public int list(NativeSay say) {
         try {
             List<String> names = names(read(), "");
-            reply.accept(names.isEmpty() ? "No warps are available." : "Warps: " + String.join(", ", names));
+            if (names.isEmpty()) say.say("warp.none", "No warps are available.");
+            else say.say("warp.list", "Warps: {warps}", "{warps}", String.join(", ", names));
             return 1;
         } catch (IOException failure) {
-            reply.accept("Warp data could not be read.");
+            say.say("warp.storage-failed", "Warp data could not be read.");
             return 0;
         }
+    }
+
+    private static int invalidName(NativeSay say) {
+        say.say("travel.name-invalid", "Use 1-32 letters, digits, underscores or hyphens for a warp name.");
+        return 0;
     }
 
     public List<String> suggestions(String prefix) {

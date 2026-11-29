@@ -6,19 +6,19 @@ import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeSettings;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.PlayerNameSearch;
 import codes.castled.allium.portable.Spawns;
 import codes.castled.allium.portable.TeleportRequests;
-import codes.castled.allium.portable.UtilityMessages;
 import codes.castled.allium.portable.Warps;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -27,6 +27,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
+import static codes.castled.allium.brigadier.NativeMessages.say;
+import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * Shared Brigadier command suite for all native Fabric (1.14–26.3) and NeoForge (1.20.2–26.3) adapters.
@@ -80,6 +83,33 @@ public final class NativeCommands {
                                        NativeTextPages.BroadcastState broadcastState,
                                        NativeModeration.SessionState modState,
                                        NativeDiscordRelay discord) {
+        register(dispatcher, platform, teleports, messages, payConfirmations, playerSessions, broadcastState,
+                modState, discord, new NativeRtpRuntime());
+    }
+
+    public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                       TeleportRequests teleports, DirectMessages messages,
+                                       NativeEconomy.PendingConfirmations payConfirmations,
+                                       NativePlayerInfo.SessionState playerSessions,
+                                       NativeTextPages.BroadcastState broadcastState,
+                                       NativeModeration.SessionState modState,
+                                       NativeDiscordRelay discord,
+                                       NativeRtpRuntime rtp) {
+        register(dispatcher, platform, teleports, messages, payConfirmations, playerSessions, broadcastState,
+                modState, discord, rtp, new NativeHide());
+    }
+
+    public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                       TeleportRequests teleports, DirectMessages messages,
+                                       NativeEconomy.PendingConfirmations payConfirmations,
+                                       NativePlayerInfo.SessionState playerSessions,
+                                       NativeTextPages.BroadcastState broadcastState,
+                                       NativeModeration.SessionState modState,
+                                       NativeDiscordRelay discord,
+                                       NativeRtpRuntime rtp,
+                                       NativeHide hide) {
+        NativeCommandTree<S> tree = NativeCommandTree.bind(dispatcher,
+                (context, card) -> NativeUsageCards.show(platform, context, card));
         SuggestionProvider<S> onlinePlayers = (ctx, builder) -> {
             String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
             boolean canSeeVanished = platform.isGamemaster(ctx.getSource());
@@ -131,14 +161,49 @@ public final class NativeCommands {
         NativeTextCommands.register(dispatcher, platform, broadcastState, onlinePlayers);
         NativeModerationCommands.register(dispatcher, platform, modState, discord, onlinePlayers);
         NativeChatCommands.register(dispatcher, platform, playerSessions, modState, discord);
+        NativeRtpCommands.register(dispatcher, platform, rtp, teleports, modState, onlinePlayers);
+        NativeGameplayCommands.register(dispatcher, platform, teleports, onlinePlayers);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
+        NativeHelpCommands.register(dispatcher, platform, tree);
+        registerAllium(dispatcher, platform, tree, hide);
+    }
+
+    // ==================== /allium ====================
+
+    /** {@code /allium} ({@code /core}): help, version, reload and the hide.yml editor. */
+    private static <S, P> void registerAllium(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                              NativeCommandTree<S> tree, NativeHide hide) {
+        LiteralArgumentBuilder<S> allium = LiteralArgumentBuilder.<S>literal("allium:allium")
+                .then(LiteralArgumentBuilder.<S>literal("help")
+                        .executes(ctx -> NativeHelpCommands.alliumPage(platform, tree, ctx.getSource(), 1))
+                        .then(RequiredArgumentBuilder.<S, Integer>argument("page", IntegerArgumentType.integer(1))
+                                .executes(ctx -> NativeHelpCommands.alliumPage(platform, tree, ctx.getSource(),
+                                        IntegerArgumentType.getInteger(ctx, "page")))))
+                .then(LiteralArgumentBuilder.<S>literal("version").executes(ctx -> {
+                    NativeMessages.line(platform, ctx.getSource(), platform.versionLine(ctx.getSource()));
+                    return 1;
+                }))
+                .then(LiteralArgumentBuilder.<S>literal("reload").requires(platform::isGamemaster).executes(ctx -> {
+                    S source = ctx.getSource();
+                    String reply = platform.reloadAll(source);
+                    String hideProblem = hide.reload(platform.dataDirectory(source));
+                    NativeMessages.line(platform, source, reply);
+                    if (hideProblem != null) {
+                        NativeMessages.say(platform, source, "hide.failed",
+                                "{prefix} &cHide configuration was refused. Check console for details.");
+                    }
+                    return 1;
+                }))
+                .then(hide.adminCommand(platform));
+        registerAliases(dispatcher, allium, "allium", "core");
     }
 
     // ==================== Homes ====================
 
     private static <S, P> void registerHomes(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                              TeleportRequests teleports, SuggestionProvider<S> homeNames) {
-        HomeCommands.register(dispatcher, source -> homesFor(platform, teleports, source), platform::reply);
+        HomeCommands.registerLocalized(dispatcher, source -> homesFor(platform, teleports, source),
+                source -> NativeMessages.sayer(platform, source));
 
         LiteralArgumentBuilder<S> rename = LiteralArgumentBuilder.<S>literal("allium:renamehome")
                 .then(RequiredArgumentBuilder.<S, String>argument("oldName", StringArgumentType.word())
@@ -148,13 +213,13 @@ public final class NativeCommands {
                                     S source = ctx.getSource();
                                     Homes homes = homesFor(platform, teleports, source);
                                     if (homes == null) {
-                                        platform.reply(source, Homes.PLAYERS_ONLY);
+                                        say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
                                         return 0;
                                     }
                                     return homes.rename(
                                             StringArgumentType.getString(ctx, "oldName"),
                                             StringArgumentType.getString(ctx, "newName"),
-                                            msg -> platform.reply(source, msg));
+                                            NativeMessages.sayer(platform, source));
                                 })));
         registerAliases(dispatcher, rename, "renamehome");
     }
@@ -185,14 +250,14 @@ public final class NativeCommands {
                             if (player == null) return 0;
                             Warps warps = new Warps(platform.dataDirectory(source));
                             return warps.set(StringArgumentType.getString(ctx, "name"),
-                                    platform.positionOf(player), msg -> platform.reply(source, msg));
+                                    platform.positionOf(player), NativeMessages.sayer(platform, source));
                         }));
         registerAliases(dispatcher, setWarp, "setwarp", "createwarp");
 
         LiteralArgumentBuilder<S> warp = LiteralArgumentBuilder.<S>literal("allium:warp")
                 .executes(ctx -> {
                     S source = ctx.getSource();
-                    return new Warps(platform.dataDirectory(source)).list(msg -> platform.reply(source, msg));
+                    return new Warps(platform.dataDirectory(source)).list(NativeMessages.sayer(platform, source));
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .suggests(warpNames)
@@ -203,7 +268,7 @@ public final class NativeCommands {
                             Warps warps = new Warps(platform.dataDirectory(source));
                             return warps.visit(StringArgumentType.getString(ctx, "name"),
                                     dest -> teleportWithBack(platform, teleports, source, player, dest),
-                                    msg -> platform.reply(source, msg));
+                                    NativeMessages.sayer(platform, source));
                         }));
         registerAliases(dispatcher, warp, "warp");
 
@@ -215,14 +280,14 @@ public final class NativeCommands {
                             S source = ctx.getSource();
                             Warps warps = new Warps(platform.dataDirectory(source));
                             return warps.delete(StringArgumentType.getString(ctx, "name"),
-                                    msg -> platform.reply(source, msg));
+                                    NativeMessages.sayer(platform, source));
                         }));
         registerAliases(dispatcher, delWarp, "delwarp", "remwarp", "rmwarp");
 
         LiteralArgumentBuilder<S> warpsList = LiteralArgumentBuilder.<S>literal("allium:warps")
                 .executes(ctx -> {
                     S source = ctx.getSource();
-                    return new Warps(platform.dataDirectory(source)).list(msg -> platform.reply(source, msg));
+                    return new Warps(platform.dataDirectory(source)).list(NativeMessages.sayer(platform, source));
                 });
         registerAliases(dispatcher, warpsList, "warps");
     }
@@ -238,7 +303,7 @@ public final class NativeCommands {
                     P player = requirePlayer(platform, source);
                     if (player == null) return 0;
                     return new Spawns(platform.dataDirectory(source))
-                            .set(platform.positionOf(player), msg -> platform.reply(source, msg));
+                            .set(platform.positionOf(player), NativeMessages.sayer(platform, source));
                 });
         registerAliases(dispatcher, setSpawn, "setspawn");
 
@@ -250,7 +315,7 @@ public final class NativeCommands {
                     return new Spawns(platform.dataDirectory(source)).visit(
                             () -> platform.defaultSpawn(source),
                             dest -> teleportWithBack(platform, teleports, source, player, dest),
-                            msg -> platform.reply(source, msg));
+                            NativeMessages.sayer(platform, source));
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .requires(platform::isGamemaster)
@@ -262,9 +327,10 @@ public final class NativeCommands {
                             int ok = new Spawns(platform.dataDirectory(source)).visit(
                                     () -> platform.defaultSpawn(source),
                                     dest -> teleportWithBack(platform, teleports, source, target, dest),
-                                    msg -> platform.send(target, msg));
+                                    NativeMessages.teller(platform, source, target));
                             if (ok == 1) {
-                                platform.reply(source, "Sent " + platform.name(target) + " to spawn.");
+                                say(platform, source, "spawn.sent-other", "{prefix} &aSent &f{player} &ato spawn.",
+                                        "{player}", platform.name(target));
                             }
                             return ok;
                         }));
@@ -298,28 +364,30 @@ public final class NativeCommands {
                     if (target == null) return 0;
                     TeleportRequests.Request req = teleports.consumeIncoming(platform.id(target));
                     if (req == null) {
-                        platform.reply(source, "You have no pending teleport requests.");
+                        say(platform, source, "teleport.no-pending", "{prefix} &cYou have no pending teleport requests.");
                         return 0;
                     }
                     P from = findById(platform, source, req.sender);
                     if (from == null) {
-                        platform.reply(source, "That player is no longer online.");
+                        say(platform, source, "teleport.requester-offline", "{prefix} &cThat player is no longer online.");
                         return 0;
                     }
                     if (req.here) {
                         if (!teleportWithBack(platform, teleports, source, target, platform.positionOf(from))) {
-                            platform.reply(source, "Could not complete teleport.");
+                            say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                             return 0;
                         }
-                        platform.reply(source, "Teleported to " + platform.name(from) + ".");
-                        platform.send(from, platform.name(target) + " accepted your teleport request.");
+                        say(platform, source, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
+                                "{target}", platform.name(from));
+                        tell(platform, source, from, "teleport.accepted", "{prefix} &aTeleport request accepted.");
                     } else {
                         if (!teleportWithBack(platform, teleports, source, from, platform.positionOf(target))) {
-                            platform.reply(source, "Could not complete teleport.");
+                            say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                             return 0;
                         }
-                        platform.send(from, "Teleported to " + platform.name(target) + ".");
-                        platform.reply(source, "Accepted teleport request from " + platform.name(from) + ".");
+                        tell(platform, source, from, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
+                                "{target}", platform.name(target));
+                        say(platform, source, "teleport.accepted", "{prefix} &aTeleport request accepted.");
                     }
                     return 1;
                 });
@@ -332,14 +400,12 @@ public final class NativeCommands {
                     if (target == null) return 0;
                     TeleportRequests.Request req = teleports.consumeIncoming(platform.id(target));
                     if (req == null) {
-                        platform.reply(source, "You have no pending teleport requests.");
+                        say(platform, source, "teleport.no-pending", "{prefix} &cYou have no pending teleport requests.");
                         return 0;
                     }
-                    platform.reply(source, "Denied teleport request.");
-                    P from = findById(platform, source, req.sender);
-                    if (from != null) {
-                        platform.send(from, platform.name(target) + " denied your teleport request.");
-                    }
+                    say(platform, source, "teleport.denied", "{prefix} &cTeleport request denied.");
+                    tell(platform, source, findById(platform, source, req.sender), "teleport.denied",
+                            "{prefix} &cTeleport request denied.");
                     return 1;
                 });
         registerAliases(dispatcher, tpDeny, "tpdeny", "tpno");
@@ -351,14 +417,13 @@ public final class NativeCommands {
                     if (sender == null) return 0;
                     UUID cancelledTarget = teleports.cancelOutgoing(platform.id(sender));
                     if (cancelledTarget == null) {
-                        platform.reply(source, "You have no pending outgoing teleport requests.");
+                        say(platform, source, "teleport.no-pending-outgoing",
+                                "{prefix} &cYou have no pending outgoing teleport requests.");
                         return 0;
                     }
-                    platform.reply(source, "Cancelled your pending teleport request.");
-                    P target = findById(platform, source, cancelledTarget);
-                    if (target != null) {
-                        platform.send(target, platform.name(sender) + " cancelled their teleport request.");
-                    }
+                    say(platform, source, "teleport.request-cancelled", "{prefix} &cTeleport request cancelled.");
+                    tell(platform, source, findById(platform, source, cancelledTarget), "teleport.request-cancelled",
+                            "{prefix} &cTeleport request cancelled.");
                     return 1;
                 });
         registerAliases(dispatcher, tpCancel, "tpacancel", "tpcancel");
@@ -374,11 +439,13 @@ public final class NativeCommands {
                             P target = resolvePlayer(platform, source, StringArgumentType.getString(ctx, "player"));
                             if (target == null) return 0;
                             if (!teleportWithBack(platform, teleports, source, target, platform.positionOf(staff))) {
-                                platform.reply(source, "Could not teleport " + platform.name(target) + ".");
+                                say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                                 return 0;
                             }
-                            platform.reply(source, "Teleported " + platform.name(target) + " to you.");
-                            platform.send(target, "You were teleported to " + platform.name(staff) + ".");
+                            say(platform, source, "teleport.here-success", "{prefix} &aTeleported &f{player} &ato you.",
+                                    "{player}", platform.name(target));
+                            tell(platform, source, target, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
+                                    "{target}", platform.name(staff));
                             return 1;
                         }));
         registerAliases(dispatcher, tpHere, "tphere", "s");
@@ -390,14 +457,14 @@ public final class NativeCommands {
                     if (player == null) return 0;
                     Homes.Position previous = teleports.backOf(platform.id(player));
                     if (previous == null) {
-                        platform.reply(source, "You have no previous location to return to.");
+                        say(platform, source, "teleport.no-back", "{prefix} &cNo previous location to return to.");
                         return 0;
                     }
                     if (!teleportWithBack(platform, teleports, source, player, previous)) {
-                        platform.reply(source, "Could not teleport to your previous location.");
+                        say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                         return 0;
                     }
-                    platform.reply(source, "Returned to your previous location.");
+                    say(platform, source, "teleport.back", "{prefix} &aReturned to your previous location.");
                     return 1;
                 });
         registerAliases(dispatcher, back, "back", "return");
@@ -416,45 +483,55 @@ public final class NativeCommands {
         UUID fromId = platform.id(from);
         UUID targetId = platform.id(target);
         if (!platform.isGamemaster(source) && modState.isVanished(targetId)) {
-            platform.reply(source, "Player '" + query + "' is not online.");
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
             return 0;
         }
         if (fromId.equals(targetId)) {
-            platform.reply(source, "You cannot send a teleport request to yourself.");
+            say(platform, source, "teleport.self", "{prefix} &cYou can't request a teleport to yourself.");
             return 0;
         }
         NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
         if (!platform.isGamemaster(source) && settings.isIgnoring(targetId, fromId)) {
-            platform.reply(source, platform.name(target) + " is not accepting teleport requests.");
+            say(platform, source, "teleport.not-accepting", "{prefix} &f{player} &cis not accepting teleport requests.",
+                    "{player}", platform.name(target));
             return 0;
         }
         if (!platform.isGamemaster(source) && !settings.get(targetId, NativeSettings.Toggle.TPA)) {
-            platform.reply(source, platform.name(target) + " is not accepting teleport requests.");
+            say(platform, source, "teleport.not-accepting", "{prefix} &f{player} &cis not accepting teleport requests.",
+                    "{player}", platform.name(target));
             return 0;
         }
         if (settings.get(targetId, NativeSettings.Toggle.TP_AUTO)) {
             if (here) {
                 if (!teleportWithBack(platform, teleports, source, target, platform.positionOf(from))) {
-                    platform.reply(source, "Could not complete teleport.");
+                    say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                     return 0;
                 }
-                platform.send(target, "Auto-accepted teleport to " + platform.name(from) + ".");
-                platform.reply(source, platform.name(target) + " auto-accepted your teleport request.");
+                tell(platform, source, target, "teleport.auto-accepted",
+                        "{prefix} &aAutomatically accepted teleport request from &f{player}&a.", "{player}", platform.name(from));
+                say(platform, source, "teleport.accepted", "{prefix} &aTeleport request accepted.");
             } else {
                 if (!teleportWithBack(platform, teleports, source, from, platform.positionOf(target))) {
-                    platform.reply(source, "Could not complete teleport.");
+                    say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
                     return 0;
                 }
-                platform.reply(source, "Teleported to " + platform.name(target) + " (auto-accepted).");
-                platform.send(target, "Auto-accepted teleport request from " + platform.name(from) + ".");
+                say(platform, source, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
+                        "{target}", platform.name(target));
+                tell(platform, source, target, "teleport.auto-accepted",
+                        "{prefix} &aAutomatically accepted teleport request from &f{player}&a.", "{player}", platform.name(from));
             }
             return 1;
         }
         teleports.create(fromId, targetId, here);
-        platform.reply(source, "Teleport request sent to " + platform.name(target) + ".");
-        platform.send(target, platform.name(from) + (here
-                ? " wants you to teleport to them. Use /tpaccept or /tpdeny."
-                : " wants to teleport to you. Use /tpaccept or /tpdeny."));
+        say(platform, source, "teleport.request-sent", "{prefix} &aTeleport request sent to &f{player}&a.",
+                "{player}", platform.name(target));
+        if (here) {
+            tell(platform, source, target, "teleport.here-received",
+                    "{prefix} &f{player} &awants you to teleport to them. &f/tpaccept &aor &f/tpdeny", "{player}", platform.name(from));
+        } else {
+            tell(platform, source, target, "teleport.request-received",
+                    "{prefix} &f{player} &awants to teleport to you. &f/tpaccept &aor &f/tpdeny", "{player}", platform.name(from));
+        }
         return 1;
     }
 
@@ -483,12 +560,12 @@ public final class NativeCommands {
                             boolean toLastRecipient = settings.get(platform.id(sender), NativeSettings.Toggle.REPLY_LAST_RECIPIENT);
                             UUID targetId = messages.replyTarget(platform.id(sender), toLastRecipient);
                             if (targetId == null) {
-                                platform.reply(source, "You have nobody to reply to.");
+                                say(platform, source, "messaging.no-reply-target", "{prefix} &cYou have nobody to reply to.");
                                 return 0;
                             }
                             P target = findById(platform, source, targetId);
                             if (target == null) {
-                                platform.reply(source, "That player is no longer online.");
+                                say(platform, source, "messaging.reply-offline", "{prefix} &cThat player is no longer online.");
                                 return 0;
                             }
                             return sendPrivateMessage(platform, messages, modState, source, target,
@@ -504,12 +581,16 @@ public final class NativeCommands {
                     NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
                     boolean next = !settings.get(platform.id(player), NativeSettings.Toggle.REPLY_LAST_RECIPIENT);
                     if (!settings.set(platform.id(player), NativeSettings.Toggle.REPLY_LAST_RECIPIENT, next)) {
-                        platform.reply(source, "Your setting could not be saved.");
+                        say(platform, source, "error.setting-save-failed", "{prefix} &cYour setting could not be saved.");
                         return 0;
                     }
-                    platform.reply(source, next
-                            ? "/reply now targets the last player you messaged."
-                            : "/reply now targets the last player who messaged you.");
+                    if (next) {
+                        say(platform, source, "utility.reply-last-recipient",
+                                "{prefix} &aReply now targets the last player you messaged.");
+                    } else {
+                        say(platform, source, "utility.reply-last-sender",
+                                "{prefix} &aReply now targets the last player who messaged you.");
+                    }
                     return 1;
                 });
         registerAliases(dispatcher, rtoggle, "rtoggle", "replytoggle");
@@ -526,15 +607,17 @@ public final class NativeCommands {
                             P target = resolvePlayer(platform, source, StringArgumentType.getString(ctx, "player"));
                             if (target == null) return 0;
                             if (platform.id(player).equals(platform.id(target))) {
-                                platform.reply(source, "You cannot ignore yourself.");
+                                say(platform, source, "messaging.ignore.self", "{prefix} &cYou can't ignore yourself.");
                                 return 0;
                             }
                             NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
                             if (!settings.ignore(platform.id(player), platform.id(target), platform.name(target))) {
-                                platform.reply(source, "You are already ignoring " + platform.name(target) + ".");
+                                say(platform, source, "messaging.ignore.already", "{prefix} &cYou are already ignoring &f{player}&c.",
+                                        "{player}", platform.name(target));
                                 return 0;
                             }
-                            platform.reply(source, "Now ignoring " + platform.name(target) + ".");
+                            say(platform, source, "messaging.ignore.added", "{prefix} &aYou are now ignoring &f{player}&a.",
+                                    "{player}", platform.name(target));
                             return 1;
                         }));
         registerAliases(dispatcher, ignore, "ignore");
@@ -564,10 +647,12 @@ public final class NativeCommands {
                                 }
                             }
                             if (targetId == null || !settings.unignore(platform.id(player), targetId)) {
-                                platform.reply(source, "You are not ignoring '" + query + "'.");
+                                say(platform, source, "messaging.ignore.not-ignored", "{prefix} &cYou are not ignoring &f{player}&c.",
+                                        "{player}", query);
                                 return 0;
                             }
-                            platform.reply(source, "Stopped ignoring " + displayName + ".");
+                            say(platform, source, "messaging.ignore.removed", "{prefix} &aYou are no longer ignoring &f{player}&a.",
+                                    "{player}", displayName);
                             return 1;
                         }));
         registerAliases(dispatcher, unignore, "unignore");
@@ -580,11 +665,12 @@ public final class NativeCommands {
                     Map<UUID, String> ignored = new NativeSettings(platform.dataDirectory(source))
                             .ignoredPlayers(platform.id(player));
                     if (ignored.isEmpty()) {
-                        platform.reply(source, "You are not ignoring anyone.");
+                        say(platform, source, "messaging.ignore.list-empty", "{prefix} &7You are not ignoring anyone.");
                     } else {
                         List<String> names = new ArrayList<String>(ignored.values());
                         Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-                        platform.reply(source, "Ignored players: " + String.join(", ", names));
+                        say(platform, source, "messaging.ignore.list", "{prefix} &7You are ignoring: &f{players}",
+                                "{players}", String.join(", ", names));
                     }
                     return 1;
                 });
@@ -600,12 +686,13 @@ public final class NativeCommands {
             UUID senderId = platform.id(sender);
             UUID targetId = platform.id(target);
             if (senderId.equals(targetId)) {
-                platform.reply(source, "You cannot message yourself.");
+                say(platform, source, "messaging.self", "{prefix} &cYou can't message yourself.");
                 return 0;
             }
             if (!platform.isGamemaster(source)) {
                 if (modState.isVanished(targetId)) {
-                    platform.reply(source, "Player '" + platform.name(target) + "' is not online.");
+                    say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.",
+                            "{player}", platform.name(target));
                     return 0;
                 }
                 long now = System.currentTimeMillis();
@@ -614,22 +701,28 @@ public final class NativeCommands {
                 if (mute != null) {
                     String rem = mute.isPermanent() ? "permanent"
                             : NativePlayerInfo.formatDuration(mute.remainingMillis(now));
-                    platform.reply(source, "You are muted (" + rem + "): " + mute.reason);
+                    say(platform, source, "moderation.mute-blocked",
+                            "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}",
+                            "{remaining}", rem, "{reason}", mute.reason);
                     return 0;
                 }
             }
             NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
             if (!platform.isGamemaster(source)) {
                 if (settings.isIgnoring(targetId, senderId) || !settings.get(targetId, NativeSettings.Toggle.MSG)) {
-                    platform.reply(source, platform.name(target) + " is not accepting private messages.");
+                    say(platform, source, "messaging.cannot-receive", "{prefix} &c{player} can't receive messages right now.",
+                            "{player}", platform.name(target));
                     return 0;
                 }
             }
             messages.recordExchange(senderId, targetId);
         }
-        String senderName = sender == null ? "Console" : platform.name(sender);
-        platform.reply(source, "[You -> " + platform.name(target) + "] " + body);
-        platform.send(target, "[" + senderName + " -> You] " + body);
+        String senderName = sender == null
+                ? NativeMessages.text(platform, source, "messaging.console-name", "Console") : platform.name(sender);
+        say(platform, source, "messaging.sent", "&7[&fme &7\u2192 &f{recipient}&7] &f{message}",
+                "{recipient}", platform.name(target), "{message}", body);
+        tell(platform, source, target, "messaging.received", "&7[&f{sender} &7\u2192 &fme&7] &f{message}",
+                "{sender}", senderName, "{message}", body);
         return 1;
     }
 
@@ -641,45 +734,37 @@ public final class NativeCommands {
         // /heal [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "heal", true, (source, target, self) -> {
             platform.heal(target);
-            if (self) {
-                platform.reply(source, "You have been healed.");
-            } else {
-                platform.reply(source, "Healed " + platform.name(target) + ".");
-                platform.send(target, "You have been healed.");
-            }
+            if (!self) say(platform, source, "player.heal-other", "{prefix} &aHealed &f{player}&a.", "{player}", platform.name(target));
+            tell(platform, source, target, "player.heal", "{prefix} &aYou have been healed.");
         }, "heal");
 
         // /feed [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "feed", true, (source, target, self) -> {
             platform.feed(target);
-            if (self) {
-                platform.reply(source, "Your hunger has been satisfied.");
-            } else {
-                platform.reply(source, "Fed " + platform.name(target) + ".");
-                platform.send(target, "Your hunger has been satisfied.");
-            }
+            if (!self) say(platform, source, "player.feed-other", "{prefix} &aFed &f{player}&a.", "{player}", platform.name(target));
+            tell(platform, source, target, "player.feed", "{prefix} &aYou have been fed.");
         }, "feed", "eat");
 
         // /fly [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "fly", true, (source, target, self) -> {
             boolean enabled = platform.toggleFly(target);
-            if (self) {
-                platform.reply(source, enabled ? "Flight enabled." : "Flight disabled.");
-            } else {
-                platform.reply(source, (enabled ? "Enabled" : "Disabled") + " flight for " + platform.name(target) + ".");
-                platform.send(target, enabled ? "Flight enabled." : "Flight disabled.");
+            String state = enabled ? "\u00a7aenabled" : "\u00a7cdisabled";
+            if (!self) {
+                say(platform, source, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
+                        "{state}", state, "{player}", platform.name(target));
             }
+            tell(platform, source, target, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
+                    "{state}", state, "{player}", platform.name(target));
         }, "fly");
 
         // /clearinventory [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self) -> {
             platform.clearInventory(target);
-            if (self) {
-                platform.reply(source, "Your inventory has been cleared.");
-            } else {
-                platform.reply(source, "Cleared " + platform.name(target) + "'s inventory.");
-                platform.send(target, "Your inventory has been cleared.");
+            if (!self) {
+                say(platform, source, "utility.inventory-cleared-other", "{prefix} &aCleared &f{player}&a's inventory.",
+                        "{player}", platform.name(target));
             }
+            tell(platform, source, target, "utility.inventory-cleared", "{prefix} &aYour inventory has been cleared.");
         }, "clearinventory", "ci");
 
         // Gamemode shortcuts: /gmc, /gms, /gma, /gmsp
@@ -694,8 +779,16 @@ public final class NativeCommands {
                     S source = ctx.getSource();
                     P player = requirePlayer(platform, source);
                     if (player == null) return 0;
-                    int y = (int) Math.floor(platform.positionOf(player).y);
-                    platform.reply(source, UtilityMessages.depth(y, platform.seaLevel(player)));
+                    int diff = (int) Math.floor(platform.positionOf(player).y) - platform.seaLevel(player);
+                    if (diff == 0) {
+                        say(platform, source, "utility.depth.level", "{prefix} &7You are at sea level.");
+                    } else if (diff > 0) {
+                        say(platform, source, "utility.depth.above", "{prefix} &7You are &f{blocks} &7block(s) above sea level.",
+                                "{blocks}", Integer.toString(diff));
+                    } else {
+                        say(platform, source, "utility.depth.below", "{prefix} &7You are &f{blocks} &7block(s) below sea level.",
+                                "{blocks}", Integer.toString(-diff));
+                    }
                     return 1;
                 });
         registerAliases(dispatcher, depth, "depth", "height");
@@ -712,9 +805,15 @@ public final class NativeCommands {
                         names.add(vanished ? platform.name(online) + " [V]" : platform.name(online));
                     }
                     Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-                    platform.reply(source, names.isEmpty()
-                            ? "Online (0): none"
-                            : "Online (" + names.size() + "): " + String.join(", ", names));
+                    String max = Integer.toString(platform.maxPlayers(source));
+                    if (names.isEmpty()) {
+                        say(platform, source, "info.list.empty", "{prefix} &7There are &f0&7/&f{max} &7players online.",
+                                "{max}", max);
+                    } else {
+                        say(platform, source, "info.list.header", "{prefix} &fOnline players &7({online}/{max}):",
+                                "{online}", Integer.toString(names.size()), "{max}", max);
+                        platform.reply(source, "\u00a7f" + String.join("\u00a77, \u00a7f", names));
+                    }
                     return 1;
                 });
         registerAliases(dispatcher, list, "list", "who", "online");
@@ -724,8 +823,9 @@ public final class NativeCommands {
                 .requires(platform::isGamemaster)
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
                         .executes(ctx -> {
-                            platform.broadcast(ctx.getSource(),
-                                    "[Broadcast] " + StringArgumentType.getString(ctx, "message"));
+                            platform.broadcast(ctx.getSource(), NativeMessages.text(platform, ctx.getSource(),
+                                    "chat.broadcast", "&4[Broadcast] &c{message}",
+                                    "{message}", StringArgumentType.getString(ctx, "message")));
                             return 1;
                         }));
         registerAliases(dispatcher, broadcast, "broadcast", "bc", "bcast");
@@ -774,15 +874,15 @@ public final class NativeCommands {
                                                         String mode, String... labels) {
         registerPlayerAction(dispatcher, platform, onlinePlayers, name, true, (source, target, self) -> {
             if (!platform.setGameMode(target, mode)) {
-                platform.reply(source, "Could not change game mode to " + mode + ".");
+                say(platform, source, "player.gamemode-failed", "{prefix} &cCould not change the gamemode to &f{mode}&c.",
+                        "{mode}", mode);
                 return;
             }
-            if (self) {
-                platform.reply(source, "Game mode set to " + mode + ".");
-            } else {
-                platform.reply(source, "Set " + platform.name(target) + "'s game mode to " + mode + ".");
-                platform.send(target, "Game mode set to " + mode + ".");
+            if (!self) {
+                say(platform, source, "player.gamemode-other", "{prefix} &aSet &f{player}&a's gamemode to &f{mode}&a.",
+                        "{player}", platform.name(target), "{mode}", mode);
             }
+            tell(platform, source, target, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.", "{mode}", mode);
         }, labels);
     }
 
@@ -793,10 +893,11 @@ public final class NativeCommands {
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     if (!platform.setTime(source, ticks)) {
-                        platform.reply(source, "Could not change world time.");
+                        say(platform, source, "utility.time-failed", "{prefix} &cCould not change the time.");
                         return 0;
                     }
-                    platform.reply(source, "Time set to " + name + ".");
+                    say(platform, source, "utility.time-set", "{prefix} &aTime set to &f{time} &ain &f{world}&a.",
+                            "{time}", name, "{world}", worldLabel(platform, source));
                     return 1;
                 });
         registerAliases(dispatcher, root, labels);
@@ -809,10 +910,11 @@ public final class NativeCommands {
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     if (!platform.setWeather(source, weatherMode)) {
-                        platform.reply(source, "Could not change weather.");
+                        say(platform, source, "utility.weather-failed", "{prefix} &cCould not change the weather.");
                         return 0;
                     }
-                    platform.reply(source, "Weather set to " + name + ".");
+                    say(platform, source, "utility.weather-set", "{prefix} &aWeather set to &f{weather} &ain &f{world}&a.",
+                            "{weather}", name, "{world}", worldLabel(platform, source));
                     return 1;
                 });
         registerAliases(dispatcher, root, labels);
@@ -844,18 +946,46 @@ public final class NativeCommands {
         } else if ("off".equalsIgnoreCase(rawState)) {
             next = false;
         } else {
-            platform.reply(source, "Use 'on' or 'off'.");
+            say(platform, source, "error.on-off", "{prefix} &cUse &fon &cor &foff&c.");
             return 0;
         }
         if (!settings.set(id, toggle, next)) {
-            platform.reply(source, "Your setting could not be saved.");
+            say(platform, source, "error.setting-save-failed", "{prefix} &cYour setting could not be saved.");
             return 0;
         }
-        platform.reply(source, toggle.title + (next ? " enabled." : " disabled."));
+        String name = platform.name(player);
+        switch (toggle) {
+            case MSG:
+                if (next) say(platform, source, "messaging.toggle.on", "{prefix} &aYou now accept private messages.");
+                else say(platform, source, "messaging.toggle.off", "{prefix} &cYou no longer accept private messages.");
+                break;
+            case TPA:
+                if (next) say(platform, source, "teleport.toggle-on", "{prefix} &a{player} now accepts teleport requests.", "{player}", name);
+                else say(platform, source, "teleport.toggle-off",
+                        "{prefix} &c{player} no longer accepts teleport requests. Incoming requests cancelled.", "{player}", name);
+                break;
+            case TP_AUTO:
+                if (next) say(platform, source, "teleport.auto-on", "{prefix} &aAuto-accept teleport requests enabled for &f{player}&a.",
+                        "{player}", name);
+                else say(platform, source, "teleport.auto-off", "{prefix} &7Auto-accept teleport requests disabled for &f{player}&7.",
+                        "{player}", name);
+                break;
+            default:
+                say(platform, source, next ? "utility.setting-on" : "utility.setting-off",
+                        next ? "{prefix} &a{setting} enabled." : "{prefix} &7{setting} disabled.", "{setting}", toggle.title);
+        }
         return 1;
     }
 
     // ==================== Shared Helpers ====================
+
+    /** The sender's world for messages, or "every world" for the console. */
+    private static <S, P> String worldLabel(NativePlatform<S, P> platform, S source) {
+        P player = platform.playerOrNull(source);
+        if (player == null) return "every world";
+        String id = platform.positionOf(player).world;
+        return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
+    }
 
     private static <S, P> boolean teleportWithBack(NativePlatform<S, P> platform, TeleportRequests teleports,
                                                    S source, P player, Homes.Position dest) {
@@ -870,7 +1000,7 @@ public final class NativeCommands {
     private static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
         P player = platform.playerOrNull(source);
         if (player == null) {
-            platform.reply(source, "Only players can use this command.");
+            say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
         }
         return player;
     }
@@ -878,7 +1008,7 @@ public final class NativeCommands {
     private static <S, P> P resolvePlayer(NativePlatform<S, P> platform, S source, String query) {
         P found = findPlayerSilently(platform, source, query);
         if (found == null) {
-            platform.reply(source, "Player '" + query + "' is not online.");
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
         }
         return found;
     }
@@ -906,16 +1036,6 @@ public final class NativeCommands {
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                             String... labels) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias)
-                            .requires(node.getRequirement())
-                            .executes(node.getCommand())
-                            .redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, labels);
     }
 }

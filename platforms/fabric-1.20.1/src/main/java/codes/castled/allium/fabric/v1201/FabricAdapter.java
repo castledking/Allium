@@ -4,6 +4,10 @@ import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.UtilityMessages;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -24,7 +28,16 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
                 FabricAdapter::levelOf,
                 level -> level.dimension().location().toString(),
                 FabricAdapter::spawnPos,
-                FabricAdapter::teleport);
+                FabricAdapter::teleport,
+                FabricAdapter::clickable);
+    }
+
+    /** Clickable text for 1.20.1, where click and hover events take an action. */
+    private static MutableComponent clickable(MutableComponent text, String command, boolean run, Component hover) {
+        ClickEvent click = command == null ? null
+                : new ClickEvent(run ? ClickEvent.Action.RUN_COMMAND : ClickEvent.Action.SUGGEST_COMMAND, command);
+        HoverEvent show = hover == null ? null : new HoverEvent(HoverEvent.Action.SHOW_TEXT, hover);
+        return text.withStyle(style -> style.withClickEvent(click).withHoverEvent(show));
     }
 
     private static int latencyOf(ServerPlayer player) {

@@ -26,7 +26,9 @@ public final class NativeConfig {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml"
+            "worth.yml",
+            "rtp.yml",
+            "hide.yml"
     );
 
     private final Path dataDirectory;
@@ -86,17 +88,96 @@ public final class NativeConfig {
 
     /** Formats a localized message from {@code plugins/Allium/lang/<locale>.yml}, expanding {@code {prefix}}. */
     public String format(String key, String fallback, String... placeholders) {
+        return message(key, fallback, placeholders).text;
+    }
+
+    /**
+     * A localized message and its sound. A lang entry is a string, a {@code text:} section, or a list of
+     * lines where a {@code [sound] <id> [pitch] [volume]} line names the sound and other lines are the
+     * text; {@code [actionbar]} lines are left out. A sound's missing volume and pitch fall back to
+     * {@code sounds.defaults} in config.yml, and its volume is scaled by
+     * {@code sounds.messages.fallback-volume}.
+     */
+    public Message message(String key, String fallback, String... placeholders) {
         String template = lang.getString(key + ".text", null);
-        if (template == null) template = lang.getString(key, fallback);
-        if (template == null) template = "";
+        String sound = null;
+        float volume = -1F;
+        float pitch = -1F;
+        if (template == null) template = lang.getString(key, null);
+        if (template == null) {
+            List<String> lines = lang.getStringList(key);
+            if (!lines.isEmpty()) {
+                StringBuilder text = new StringBuilder();
+                for (String line : lines) {
+                    String trimmed = line.trim();
+                    if (trimmed.startsWith("[sound]")) {
+                        if (sound != null) continue;
+                        String[] parts = trimmed.substring("[sound]".length()).trim().split("\\s+");
+                        if (parts.length == 0 || parts[0].isEmpty() || "none".equalsIgnoreCase(parts[0])) {
+                            sound = "";
+                            continue;
+                        }
+                        sound = parts[0];
+                        if (parts.length >= 2) pitch = number(parts[1], -1F);
+                        if (parts.length >= 3) volume = number(parts[2], -1F);
+                    } else if (!trimmed.startsWith("[actionbar]")) {
+                        if (text.length() > 0) text.append('\n');
+                        text.append(line);
+                    }
+                }
+                template = text.toString();
+            }
+        }
+        if (template == null) template = fallback == null ? "" : fallback;
         String prefixRaw = lang.getString("prefix", "&8[&dAllium&8]&r");
-        String resolved = template.replace("{prefix}", prefixRaw);
+        // Colours belong to the template: values (names, reasons, chat) go in as typed, so players cannot colour them.
+        String text = NativePlayerInfo.translateColorCodes(template.replace("{prefix}", prefixRaw));
         for (int i = 0; i + 1 < placeholders.length; i += 2) {
             String token = placeholders[i];
             String val = placeholders[i + 1] == null ? "" : placeholders[i + 1];
-            if (token != null) resolved = resolved.replace(token, val);
+            if (token != null) text = text.replace(token, val);
         }
-        return NativePlayerInfo.translateColorCodes(resolved);
+        if (sound == null || sound.isEmpty() || !Message.SOUND_ID.matcher(sound).matches()) {
+            return new Message(text, null, 0F, 0F);
+        }
+        if (volume < 0F) volume = number(config.getString("sounds.defaults.volume", "1.0"), 1F);
+        if (pitch < 0F) pitch = number(config.getString("sounds.defaults.pitch", "1.0"), 1F);
+        float scale = number(config.getString("sounds.messages.fallback-volume", "1.0"), 1F);
+        float played = Math.max(0F, volume * Math.max(0F, Math.min(1F, scale)));
+        if (played <= 0F) return new Message(text, null, 0F, 0F);
+        return new Message(text, sound.contains(":") ? sound : "minecraft:" + sound, played,
+                Math.max(0.5F, Math.min(2F, pitch)));
+    }
+
+    private static float number(String raw, float fallback) {
+        try {
+            float value = Float.parseFloat(raw.trim());
+            return Float.isNaN(value) || Float.isInfinite(value) ? fallback : value;
+        } catch (RuntimeException invalid) {
+            return fallback;
+        }
+    }
+
+    /** A message's text (colour codes applied) and its optional sound. */
+    public static final class Message {
+        static final java.util.regex.Pattern SOUND_ID = java.util.regex.Pattern.compile("[a-z0-9_.-]+(:[a-z0-9_./-]+)?");
+
+        public final String text;
+        /** A namespaced sound id, or null for none. */
+        public final String sound;
+        public final float volume;
+        public final float pitch;
+
+        public Message(String text, String sound, float volume, float pitch) {
+            this.text = text;
+            this.sound = sound;
+            this.volume = volume;
+            this.pitch = pitch;
+        }
+
+        public static Message plain(String text) {
+            return new Message(text, null, 0F, 0F);
+        }
     }
 
     public boolean isModuleEnabled(String module) {
@@ -112,7 +193,8 @@ public final class NativeConfig {
         ClassLoader cl = NativeConfig.class.getClassLoader();
         for (String rel : DEFAULT_FILES) {
             Path target = dataDirectory.resolve(rel);
-            if (Files.exists(target)) continue;
+            // A placeholder this class wrote when its JAR had no defaults is replaced; anything else is the admin's.
+            if (Files.exists(target) && !isPlaceholder(target)) continue;
             InputStream in = cl == null ? null : cl.getResourceAsStream(RESOURCE_PREFIX + rel);
             if (in == null && cl != null) {
                 in = cl.getResourceAsStream(rel);
@@ -137,11 +219,26 @@ public final class NativeConfig {
         // Fallback minimal config.yml if running in an environment without bundled resources (e.g. unit tests)
         Path cfgFile = dataDirectory.resolve("config.yml");
         if (!Files.exists(cfgFile)) {
-            writeFallback(cfgFile, "# Allium Configuration\nsettings:\n  locale: en_US\n");
+            writeFallback(cfgFile, CONFIG_PLACEHOLDER);
         }
         Path enLang = dataDirectory.resolve("lang").resolve("en_US.yml");
         if (!Files.exists(enLang)) {
-            writeFallback(enLang, "prefix: '&8[&dAllium&8]&r'\ncore:\n  reload-success: '{prefix} &aConfiguration reloaded.'\n");
+            writeFallback(enLang, LANG_PLACEHOLDER);
+        }
+    }
+
+    private static final String CONFIG_PLACEHOLDER = "# Allium Configuration\nsettings:\n  locale: en_US\n";
+    private static final String LANG_PLACEHOLDER =
+            "prefix: '&8[&dAllium&8]&r'\ncore:\n  reload-success: '{prefix} &aConfiguration reloaded.'\n";
+
+    /** Whether {@code file} is exactly the stand-in written when no bundled defaults were found. */
+    private static boolean isPlaceholder(Path file) {
+        try {
+            if (Files.size(file) > 256) return false;
+            String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+            return content.equals(CONFIG_PLACEHOLDER) || content.equals(LANG_PLACEHOLDER);
+        } catch (IOException unreadable) {
+            return false;
         }
     }
 

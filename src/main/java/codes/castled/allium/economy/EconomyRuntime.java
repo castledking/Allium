@@ -489,7 +489,9 @@ public final class EconomyRuntime implements Listener, AutoCloseable {
     }
     String resolveDisplayName(java.sql.Connection existing,UUID id){
         TaxSettings tax=taxSettings();
-        if(id.equals(tax.accountUuid()))return tax.accountName();
+        if (id.equals(tax.accountUuid()) || isEssentialsTaxAccount(id, tax.accountName())) {
+            return tax.accountName();
+        }
         if(plugin.getPlayerNames()!=null){
             var cached=plugin.getPlayerNames().cache().byUuid(id);
             if(cached.isPresent())return cached.get().name();
@@ -507,6 +509,14 @@ public final class EconomyRuntime implements Listener, AutoCloseable {
         }catch(SQLException ignored){}
         return serverKnownName(id);
     }
+    /** Essentials' NPC account IDs use the original name or its safe-usermap form. */
+    private static boolean isEssentialsTaxAccount(UUID id, String accountName) {
+        if (id.version() != 3) return false;
+        String safeName = accountName.toLowerCase(Locale.ENGLISH).replaceAll("[^a-z0-9]", "_");
+        return id.equals(UUID.nameUUIDFromBytes(("NPC:" + accountName).getBytes(StandardCharsets.UTF_8)))
+                || id.equals(UUID.nameUUIDFromBytes(("NPC:" + safeName).getBytes(StandardCharsets.UTF_8)));
+    }
+
     /** Accounts the server could not name, and when that was found, so a miss is not looked up on disk again for a while. */
     private final Map<UUID,Long> unnamed=new java.util.concurrent.ConcurrentHashMap<>();
     /** Names the server knew for accounts Allium has none for: shown only, never used to find a player by name. */

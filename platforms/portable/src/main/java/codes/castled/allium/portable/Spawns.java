@@ -23,6 +23,10 @@ public final class Spawns {
     }
 
     public int set(Homes.Position position, Consumer<String> reply) {
+        return set(position, NativeSay.plain(reply));
+    }
+
+    public int set(Homes.Position position, NativeSay say) {
         try {
             Properties props = new Properties();
             props.setProperty(KEY, position.encode());
@@ -37,10 +41,10 @@ public final class Spawns {
             } finally {
                 Files.deleteIfExists(tmp);
             }
-            reply.accept("Server spawn set.");
+            say.say("spawn.set", "Server spawn set.");
             return 1;
         } catch (IOException | IllegalArgumentException failure) {
-            reply.accept("Spawn data could not be saved.");
+            say.say("spawn.storage-failed", "Spawn data could not be saved.");
             return 0;
         }
     }
@@ -61,12 +65,16 @@ public final class Spawns {
     }
 
     public int visit(Supplier<Homes.Position> fallback, Predicate<Homes.Position> teleport, Consumer<String> reply) {
+        return visit(fallback, teleport, NativeSay.plain(reply));
+    }
+
+    public int visit(Supplier<Homes.Position> fallback, Predicate<Homes.Position> teleport, NativeSay say) {
         Homes.Position dest = resolve(fallback);
         if (dest == null || !teleport.test(dest)) {
-            reply.accept("Could not teleport to spawn.");
+            say.say("teleport.failed", "Could not teleport to spawn.");
             return 0;
         }
-        reply.accept("Teleported to spawn.");
+        say.say("spawn.teleport", "Teleported to spawn.");
         return 1;
     }
 }

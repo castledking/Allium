@@ -1,5 +1,6 @@
 package codes.castled.allium.neoforge;
 
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.minecraft.MinecraftNativePlatform;
@@ -13,7 +14,10 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
@@ -25,7 +29,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -76,25 +82,21 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 MinecraftNativePlatform.handleQuit((ServerPlayer) event.getEntity());
             }
         });
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
+                MinecraftNativePlatform.handleTick(event.getServer()));
+        MinecraftNativePlatform.markTicking();
     }
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher,
                                          String version, String game, Path dataDir) {
-        MinecraftNativePlatform.register(dispatcher, dataDir, GAMEMASTER,
+        MinecraftNativePlatform.useClickEvents(Clicks.forThisVersion());
+        MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", game), dataDir, GAMEMASTER,
                 AlliumNeoForge::levelOf,
                 AlliumNeoForge::worldId,
                 AlliumNeoForge::spawnPos,
                 player -> player.connection.latency(),
                 AlliumNeoForge::itemId,
                 AlliumNeoForge::teleport);
-        register(dispatcher, CoreCommandSpecs.ALLIUM, root -> root
-                .executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS))
-                .then(Commands.literal("help").executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS)))
-                .then(Commands.literal("version").executes(ctx ->
-                        reply(ctx.getSource(), UtilityMessages.version(version, "NeoForge", game))))
-                .then(Commands.literal("reload")
-                        .requires(GAMEMASTER)
-                        .executes(ctx -> reply(ctx.getSource(), MinecraftNativePlatform.reloadAndMessage()))));
         playerUtility(dispatcher, CoreCommandSpecs.PING,
                 player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()));
         playerUtility(dispatcher, CoreCommandSpecs.COORDS, player -> {
@@ -116,11 +118,66 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandSpec spec,
                                  Function<LiteralArgumentBuilder<CommandSourceStack>, LiteralArgumentBuilder<CommandSourceStack>> build) {
         String namespaced = spec.namespace() + ":" + spec.canonicalName();
-        var node = dispatcher.register(build.apply(Commands.literal(namespaced)));
-        for (String label : spec.allOwnedLabels()) {
-            if (dispatcher.getRoot().getChild(label) == null) {
-                dispatcher.register(Commands.literal(label).executes(node.getCommand()).redirect(node));
+        NativeCommandTree.register(dispatcher, build.apply(Commands.literal(namespaced)),
+                spec.allOwnedLabels().toArray(new String[0]));
+    }
+
+    /**
+     * Click and hover events, which became records in 1.21.5. This class is compiled against the
+     * newest game, so the older constructors are reached by reflection, and the records only from
+     * {@link Records}, which older games never load.
+     */
+    static final class Clicks {
+        private Clicks() {}
+
+        static MinecraftNativePlatform.ClickStyler forThisVersion() {
+            try {
+                Class.forName("net.minecraft.network.chat.ClickEvent$RunCommand", false, Clicks.class.getClassLoader());
+                return Records::style;
+            } catch (ClassNotFoundException | LinkageError older) {
+                return legacy();
             }
+        }
+
+        private static MinecraftNativePlatform.ClickStyler legacy() {
+            try {
+                Class<?> clickAction = Class.forName("net.minecraft.network.chat.ClickEvent$Action");
+                Class<?> hoverAction = Class.forName("net.minecraft.network.chat.HoverEvent$Action");
+                Constructor<?> click = ClickEvent.class.getConstructor(clickAction, String.class);
+                Constructor<?> hover = HoverEvent.class.getConstructor(hoverAction, Object.class);
+                Object run = enumConstant(clickAction, "RUN_COMMAND");
+                Object suggest = enumConstant(clickAction, "SUGGEST_COMMAND");
+                Object showText = hoverAction.getField("SHOW_TEXT").get(null);
+                return (text, command, runs, shown) -> {
+                    try {
+                        ClickEvent clickEvent = command == null ? null : (ClickEvent) click.newInstance(runs ? run : suggest, command);
+                        HoverEvent hoverEvent = shown == null ? null : (HoverEvent) hover.newInstance(showText, shown);
+                        return text.withStyle(style -> style.withClickEvent(clickEvent).withHoverEvent(hoverEvent));
+                    } catch (ReflectiveOperationException failed) {
+                        return text;
+                    }
+                };
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                return null;
+            }
+        }
+
+        private static Object enumConstant(Class<?> type, String name) {
+            for (Object constant : type.getEnumConstants()) {
+                if (((Enum<?>) constant).name().equals(name)) return constant;
+            }
+            throw new IllegalArgumentException(name);
+        }
+    }
+
+    /** 1.21.5 and newer only. */
+    static final class Records {
+        private Records() {}
+
+        static MutableComponent style(MutableComponent text, String command, boolean run, Component hover) {
+            ClickEvent click = command == null ? null : run ? new ClickEvent.RunCommand(command) : new ClickEvent.SuggestCommand(command);
+            HoverEvent show = hover == null ? null : new HoverEvent.ShowText(hover);
+            return text.withStyle(style -> style.withClickEvent(click).withHoverEvent(show));
         }
     }
 

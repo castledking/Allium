@@ -26,6 +26,10 @@ val fabric12111Jar = adapterJar(":allium-fabric-1.21.11", "remapJar")
 val modernJar = adapterJar(":allium-fabric", "jar")
 val adapters = listOf(legacyJar, fabric1201Jar, fabric12111Jar, modernJar)
 val modVersion = version.toString()
+// The allium-text classes (the hide policy engine and friends) every adapter compiles from source.
+val sharedTextRoot = rootProject.file("allium-text/src/main/java")
+val sharedTextClasses = fileTree(sharedTextRoot) { include("**/*.java") }.files
+    .map { it.relativeTo(sharedTextRoot).invariantSeparatorsPath.removeSuffix(".java") }
 val bootstrap = "codes.castled.allium.fabric.bootstrap.FabricBootstrap"
 
 val prepareAdapters by tasks.registering {
@@ -99,7 +103,14 @@ val prepareAdapters by tasks.registering {
             "id" to "allium",
             "version" to modVersion,
             "name" to "Allium",
-            "description" to "Allium server utilities for Fabric.",
+            "description" to "Essentials-style server utilities: homes, warps, teleports, economy, chat, mail and moderation. Runs on the server; vanilla clients need nothing installed.",
+            "authors" to listOf("castledking"),
+            "contact" to mapOf(
+                "homepage" to "https://castled.codes",
+                "issues" to "https://github.com/castledking/Allium/issues",
+                "sources" to "https://github.com/castledking/Allium"
+            ),
+            "icon" to "assets/allium/icon.png",
             "environment" to "server",
             "entrypoints" to mapOf("server" to listOf(bootstrap)),
             "depends" to mapOf("fabricloader" to ">=$loaderVersion", "minecraft" to ">=1.14 <26.4-", "java" to ">=8"),
@@ -113,6 +124,8 @@ val prepareAdapters by tasks.registering {
 tasks.jar {
     dependsOn(prepareAdapters)
     from(prepareAdapters)
+    // The icon launchers and Mod Menu show for Allium.
+    from(rootProject.layout.projectDirectory.dir("platforms/icon"))
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
         include(
             "config.yml",
@@ -122,14 +135,22 @@ tasks.jar {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml"
+            "worth.yml",
+            "rtp.yml",
+            "hide.yml"
         )
         into("allium-defaults")
     }
+    // Command and usage-line descriptions for /help and usage cards.
+    from(rootProject.layout.projectDirectory.file("src/main/resources/command-usages.tsv"))
     for (adapter in adapters) {
         from(adapter.map { zipTree(it) }) {
             include("codes/**")
-            if (adapter != legacyJar) exclude("codes/castled/allium/portable/**", "codes/castled/allium/brigadier/**")
+            // Shared Java 8 code is compiled into every adapter; one copy, from the 1.14 adapter, serves them all.
+            if (adapter != legacyJar) {
+                exclude("codes/castled/allium/portable/**", "codes/castled/allium/brigadier/**")
+                for (shared in sharedTextClasses) exclude("$shared.class", "$shared\$*.class")
+            }
         }
     }
     duplicatesStrategy = DuplicatesStrategy.FAIL

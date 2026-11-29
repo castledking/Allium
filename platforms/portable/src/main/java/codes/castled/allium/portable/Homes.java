@@ -97,44 +97,57 @@ public final class Homes {
     }
 
     public int execute(Action action, String raw, Consumer<String> reply) {
+        return execute(action, raw, NativeSay.plain(reply));
+    }
+
+    /** As {@link #execute(Action, String, Consumer)}, answering with lang keys. */
+    public int execute(Action action, String raw, NativeSay say) {
         String name = normalize(raw);
         if (action.acceptsName() && name.isEmpty()) {
-            return fail(reply, "Use 1–32 letters, digits, underscores or hyphens for a home name.");
+            return fail(say, "travel.name-invalid", "Use 1–32 letters, digits, underscores or hyphens for a home name.");
         }
         if (action.acceptsName() && name.equals("bed")) {
-            return fail(reply, "The name 'bed' is reserved.");
+            return fail(say, "home.bed-reserved", "The name 'bed' is reserved.");
         }
         try {
             Properties homes = read();
             switch (action) {
                 case SET:
-                    if (homes.containsKey(name)) return fail(reply, "Home '" + name + "' already exists.");
-                    if (homes.size() >= limit) return fail(reply, "You have reached your home limit (" + limit + ").");
+                    if (homes.containsKey(name)) return fail(say, "home.exists", "Home '{name}' already exists.", "{name}", name);
+                    if (homes.size() >= limit) {
+                        return fail(say, "home.limit-reached", "You have reached your home limit ({limit}).",
+                                "{limit}", Integer.toString(limit));
+                    }
                     homes.setProperty(name, current.get().encode());
                     save(homes);
-                    reply.accept("Home '" + name + "' set.");
+                    say.say("home.set", "Home '{name}' set.", "{name}", name);
                     return 1;
                 case VISIT:
                     String saved = homes.getProperty(name);
-                    if (saved == null) return fail(reply, "Home '" + name + "' was not found.");
+                    if (saved == null) return fail(say, "home.not-found", "Home '{name}' was not found.", "{name}", name);
                     if (!teleport.test(Position.decode(saved))) {
-                        return fail(reply, "Could not teleport to home '" + name + "'. The destination may be unavailable.");
+                        return fail(say, "teleport.failed",
+                                "Could not teleport to home '{name}'. The destination may be unavailable.", "{name}", name);
                     }
-                    reply.accept("Teleported to home '" + name + "'.");
+                    say.say("teleport.success", "Teleported to home '{name}'.", "{name}", name, "{target}", name);
                     return 1;
                 case DELETE:
-                    if (homes.remove(name) == null) return fail(reply, "Home '" + name + "' was not found.");
+                    if (homes.remove(name) == null) return fail(say, "home.not-found", "Home '{name}' was not found.", "{name}", name);
                     save(homes);
-                    reply.accept("Home '" + name + "' deleted.");
+                    say.say("home.deleted", "Home '{name}' deleted.", "{name}", name);
                     return 1;
                 case LIST:
-                    reply.accept(homes.isEmpty() ? "You have no homes." : "Homes: " + String.join(", ", names(homes, "")));
+                    if (homes.isEmpty()) {
+                        say.say("home.none", "You have no homes.");
+                    } else {
+                        say.say("home.list", "Homes: {homes}", "{homes}", String.join(", ", names(homes, "")));
+                    }
                     return 1;
                 default:
                     throw new AssertionError(action);
             }
         } catch (IOException | IllegalArgumentException failure) {
-            return fail(reply, "Your home data could not be read or saved.");
+            return fail(say, "home.storage-failed", "Your home data could not be read or saved.");
         }
     }
 
@@ -152,26 +165,31 @@ public final class Homes {
     }
 
     public int rename(String oldRaw, String newRaw, Consumer<String> reply) {
+        return rename(oldRaw, newRaw, NativeSay.plain(reply));
+    }
+
+    /** As {@link #rename(String, String, Consumer)}, answering with lang keys. */
+    public int rename(String oldRaw, String newRaw, NativeSay say) {
         String oldName = normalize(oldRaw);
         String newName = normalize(newRaw);
         if (oldName.isEmpty() || newName.isEmpty()) {
-            return fail(reply, "Use 1–32 letters, digits, underscores or hyphens for a home name.");
+            return fail(say, "travel.name-invalid", "Use 1–32 letters, digits, underscores or hyphens for a home name.");
         }
         if (newName.equals("bed")) {
-            return fail(reply, "The name 'bed' is reserved.");
+            return fail(say, "home.bed-reserved", "The name 'bed' is reserved.");
         }
         try {
             Properties homes = read();
             String saved = homes.getProperty(oldName);
-            if (saved == null) return fail(reply, "Home '" + oldName + "' was not found.");
-            if (homes.containsKey(newName)) return fail(reply, "Home '" + newName + "' already exists.");
+            if (saved == null) return fail(say, "home.not-found", "Home '{name}' was not found.", "{name}", oldName);
+            if (homes.containsKey(newName)) return fail(say, "home.exists", "Home '{name}' already exists.", "{name}", newName);
             homes.remove(oldName);
             homes.setProperty(newName, saved);
             save(homes);
-            reply.accept("Renamed home '" + oldName + "' to '" + newName + "'.");
+            say.say("home.renamed", "Renamed home '{old}' to '{name}'.", "{old}", oldName, "{name}", newName);
             return 1;
         } catch (IOException | IllegalArgumentException failure) {
-            return fail(reply, "Your home data could not be read or saved.");
+            return fail(say, "home.storage-failed", "Your home data could not be read or saved.");
         }
     }
 
@@ -208,8 +226,8 @@ public final class Homes {
         }
     }
 
-    private static int fail(Consumer<String> reply, String message) {
-        reply.accept(message);
+    private static int fail(NativeSay say, String key, String text, String... placeholders) {
+        say.say(key, text, placeholders);
         return 0;
     }
 }

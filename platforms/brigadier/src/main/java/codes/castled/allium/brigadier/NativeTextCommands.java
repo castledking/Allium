@@ -9,11 +9,12 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
+
+import static codes.castled.allium.brigadier.NativeMessages.say;
 
 /**
  * Shared Brigadier text page commands for native Fabric (1.14–26.3) and NeoForge (1.20.2–26.3):
@@ -109,7 +110,7 @@ public final class NativeTextCommands {
                                             String playerQuery, String sectionOrPage, int explicitPage) {
         P target = findOnline(platform, source, playerQuery);
         if (target == null) {
-            platform.reply(source, "Player '" + playerQuery + "' is not online.");
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", playerQuery);
             return 0;
         }
         return showPage(platform, source, target, "info", "info.txt", sectionOrPage, explicitPage, explicitPage > 1);
@@ -122,7 +123,7 @@ public final class NativeTextCommands {
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(sender));
         NativeTextPages.Document doc = pages.read(filename, viewerName);
         if (doc == null) {
-            platform.reply(sender, filename + " could not be read.");
+            say(platform, sender, "customtext.failed", "{prefix} &f{file} &ccould not be read. Check the console.", "{file}", filename);
             return 0;
         }
         String section = sectionOrPage;
@@ -133,7 +134,7 @@ public final class NativeTextCommands {
         }
         List<String> lines = section == null ? doc.index() : doc.section(section);
         if (lines == null || (section != null && lines.isEmpty())) {
-            platform.reply(sender, "No text was found for '" + section + "'.");
+            say(platform, sender, "customtext.missing", "{prefix} &cThere is no custom text called &f{section}&c.", "{section}", section);
             return 0;
         }
         if (lines.isEmpty()) {
@@ -165,7 +166,8 @@ public final class NativeTextCommands {
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(source));
         NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
         List<String> names = doc == null ? java.util.Collections.<String>emptyList() : doc.nonEmptyPrimarySections();
-        platform.reply(source, "Broadcasts: " + (names.isEmpty() ? "(none)" : String.join(", ", names)));
+        say(platform, source, "broadcasts.list", "{prefix} &7Broadcasts: &f{broadcasts}",
+                "{broadcasts}", names.isEmpty() ? "(none)" : String.join(", ", names));
         return 1;
     }
 
@@ -174,12 +176,12 @@ public final class NativeTextCommands {
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(source));
         NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
         if (doc == null) {
-            platform.reply(source, "broadcasts.txt could not be read.");
+            say(platform, source, "customtext.failed", "{prefix} &f{file} &ccould not be read. Check the console.", "{file}", "broadcasts.txt");
             return 0;
         }
         String name = state.next(doc.nonEmptyPrimarySections());
         if (name == null) {
-            platform.reply(source, "No broadcasts are defined in broadcasts.txt.");
+            say(platform, source, "customtext.empty", "{prefix} &f{file} &7has nothing to show yet.", "{file}", "broadcasts.txt");
             return 0;
         }
         return announceSection(platform, source, doc, name);
@@ -189,12 +191,12 @@ public final class NativeTextCommands {
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(source));
         NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
         if (doc == null) {
-            platform.reply(source, "broadcasts.txt could not be read.");
+            say(platform, source, "customtext.failed", "{prefix} &f{file} &ccould not be read. Check the console.", "{file}", "broadcasts.txt");
             return 0;
         }
         String primary = doc.primaryName(section);
         if (primary == null) {
-            platform.reply(source, "No broadcast named '" + section + "' was found.");
+            say(platform, source, "broadcasts.unknown", "{prefix} &cThere is no broadcast called &f{name}&c.", "{name}", section);
             return 0;
         }
         return announceSection(platform, source, doc, primary);
@@ -204,7 +206,7 @@ public final class NativeTextCommands {
                                               NativeTextPages.Document doc, String name) {
         List<String> lines = doc.section(name);
         if (lines == null || lines.isEmpty()) {
-            platform.reply(source, "Broadcast '" + name + "' is empty.");
+            say(platform, source, "customtext.empty", "{prefix} &f{file} &7has nothing to show yet.", "{file}", name);
             return 0;
         }
         int online = platform.onlinePlayers(source).size();
@@ -213,7 +215,7 @@ public final class NativeTextCommands {
         for (String line : lines) {
             platform.broadcast(source, NativeTextPages.renderLine(line, "Everyone", "Everyone", online, max, serverName));
         }
-        platform.reply(source, "Sent broadcast '" + name + "'.");
+        say(platform, source, "broadcasts.sent", "{prefix} &aSent the broadcast &f{name}&a.", "{name}", name);
         return 1;
     }
 
@@ -257,16 +259,6 @@ public final class NativeTextCommands {
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                             String... labels) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias)
-                            .requires(node.getRequirement())
-                            .executes(node.getCommand())
-                            .redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, labels);
     }
 }

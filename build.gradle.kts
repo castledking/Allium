@@ -79,7 +79,16 @@ paperSources.forEach { name ->
     }
 }
 
+// The shared Brigadier layer of the Fabric and NeoForge adapters (commands, /help, usage cards,
+// hide.yml), compiled here so tests can drive it with a real dispatcher and no game.
+val nativeBrigadier by sourceSets.creating {
+    java.srcDir("platforms/brigadier/src/main/java")
+    compileClasspath += sourceSets.main.get().compileClasspath
+}
+
 sourceSets.test {
+    compileClasspath += nativeBrigadier.output
+    runtimeClasspath += nativeBrigadier.output
     hookSources.forEach { name ->
         compileClasspath += sourceSets[name].output
         runtimeClasspath += sourceSets[name].output
@@ -100,6 +109,8 @@ dependencies {
     implementation(coreProject)
     implementation(apiProject)
     implementation(project(":allium-legacy"))
+    "nativeBrigadierCompileOnly"("com.mojang:brigadier:1.0.18")
+    testImplementation("com.mojang:brigadier:1.0.18")
 
     add("nexoAdapterCompileOnly", "com.nexomc:nexo:1.29.1") { isTransitive = false }
     add("craftengineAdapterCompileOnly", "net.momirealms:craft-engine-core:26.9.1") { isTransitive = false }

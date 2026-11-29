@@ -1,6 +1,9 @@
 package codes.castled.allium.fabric.v114;
 
+import codes.castled.allium.brigadier.NativeChatCommands;
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.brigadier.NativeCommands;
+import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
@@ -9,16 +12,25 @@ import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRtpRuntime;
+import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.UtilityMessages;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.event.server.ServerTickCallback;
 import net.fabricmc.fabric.api.registry.CommandRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.command.arguments.EntityArgumentType;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
@@ -34,8 +46,12 @@ import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.level.LevelProperties;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -50,28 +66,26 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
     private static final NativeTextPages.BroadcastState BROADCASTS = new NativeTextPages.BroadcastState();
     private static final NativeModeration.SessionState MOD_STATE = new NativeModeration.SessionState();
     private static final NativeDiscordRelay DISCORD = new NativeDiscordRelay();
+    private static final NativeHide HIDE = new NativeHide();
 
     @Override
     public void onInitializeServer() {
         FabricLoader loader = FabricLoader.getInstance();
         String version = loader.getModContainer("allium").get().getMetadata().getVersion().getFriendlyString();
         Path dataDir = loader.getGameDirectory().toPath().resolve("plugins").resolve("Allium").toAbsolutePath().normalize();
-        final Fabric114Platform platform = new Fabric114Platform(dataDir);
+        final Fabric114Platform platform = new Fabric114Platform(dataDir, UtilityMessages.version(version, "Fabric", "1.14"));
+        // Fabric API for 1.14 has no join or quit event: compare the player list every tick instead.
+        ServerTickCallback.EVENT.register(server -> {
+            watchConnections(platform, server);
+            try {
+                HIDE.tick(platform, server.getCommandSource());
+            } catch (RuntimeException failure) {
+                System.err.println("[Allium] Command hiding tick failed: " + failure);
+            }
+        });
         CommandRegistry.INSTANCE.register(true, dispatcher -> {
             NativeCommands.register(dispatcher, platform, TELEPORTS, MESSAGES,
-                    PAY_CONFIRMATIONS, PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD);
-            register(dispatcher, CommandManager.literal("allium:allium")
-                    .executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS))
-                    .then(CommandManager.literal("help").executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS)))
-                    .then(CommandManager.literal("version").executes(ctx ->
-                            reply(ctx.getSource(), UtilityMessages.version(version, "Fabric", "1.14"))))
-                    .then(CommandManager.literal("reload")
-                            .requires(source -> source.hasPermissionLevel(2))
-                            .executes(ctx -> {
-                                platform.reloadConfig(ctx.getSource());
-                                return reply(ctx.getSource(), platform.config(ctx.getSource())
-                                        .format("core.reload-success", "{prefix} &aConfiguration reloaded."));
-                            })), "allium", "core");
+                    PAY_CONFIRMATIONS, PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, new NativeRtpRuntime(), HIDE);
             playerUtility(dispatcher, "ping", player -> UtilityMessages.ping(player.getEntityName(), player.field_13967), "pong");
             playerUtility(dispatcher, "coords", player -> {
                 BlockPos position = player.getBlockPos();
@@ -81,13 +95,48 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         });
     }
 
+    private static final Map<UUID, ServerPlayerEntity> ONLINE = new HashMap<UUID, ServerPlayerEntity>();
+
+    /** Runs Allium's join handler (MOTD, mail, jail, Discord) for new players and its quit handler for gone ones. */
+    private static void watchConnections(Fabric114Platform platform, MinecraftServer server) {
+        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        if (players.isEmpty() && ONLINE.isEmpty()) return;
+        ServerCommandSource console = server.getCommandSource();
+        Map<UUID, ServerPlayerEntity> now = new HashMap<UUID, ServerPlayerEntity>();
+        for (ServerPlayerEntity player : players) now.put(player.getUuid(), player);
+        for (Iterator<Map.Entry<UUID, ServerPlayerEntity>> it = ONLINE.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<UUID, ServerPlayerEntity> known = it.next();
+            ServerPlayerEntity current = now.get(known.getKey());
+            if (current == known.getValue()) continue;
+            it.remove();
+            HIDE.forget(known.getKey());
+            run(() -> NativeChatCommands.handleQuit(platform, console, known.getValue(), PLAYER_SESSIONS, MOD_STATE, DISCORD));
+        }
+        for (ServerPlayerEntity player : players) {
+            if (ONLINE.containsKey(player.getUuid())) continue;
+            ONLINE.put(player.getUuid(), player);
+            run(() -> NativeChatCommands.handleJoin(platform, console, player, PLAYER_SESSIONS, MOD_STATE, DISCORD));
+        }
+    }
+
+    private static void run(Runnable hook) {
+        try {
+            hook.run();
+        } catch (RuntimeException failure) {
+            System.err.println("[Allium] Join or quit handling failed: " + failure);
+        }
+    }
+
     private static final class Fabric114Platform implements NativePlatform<ServerCommandSource, ServerPlayerEntity> {
         private final Path dataDirectory;
         private final NativeConfig config;
+        private final String about;
 
-        Fabric114Platform(Path dataDirectory) {
+        Fabric114Platform(Path dataDirectory, String about) {
             this.dataDirectory = dataDirectory;
+            this.about = about;
             this.config = new NativeConfig(dataDirectory);
+            UtilityMessages.useLang(this.config);
         }
 
         @Override
@@ -296,6 +345,100 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
             return source.getMinecraftServer();
         }
 
+        // -- Gameplay that 1.14 can do (menus, speeds and random teleport need newer adapters) --
+
+        @Override
+        public Boolean god(ServerPlayerEntity player) {
+            return player.abilities.invulnerable;
+        }
+
+        @Override
+        public boolean setGod(ServerPlayerEntity player, boolean on) {
+            player.abilities.invulnerable = on;
+            player.sendAbilitiesUpdate();
+            return true;
+        }
+
+        @Override
+        public boolean isFlying(ServerPlayerEntity player) {
+            return player.abilities.flying;
+        }
+
+        @Override
+        public boolean extinguish(ServerPlayerEntity player) {
+            player.extinguish();
+            return true;
+        }
+
+        @Override
+        public boolean ignite(ServerPlayerEntity player, int seconds) {
+            player.setOnFireFor(seconds);
+            return true;
+        }
+
+        @Override
+        public String wearHeldItem(ServerPlayerEntity player) {
+            ItemStack hand = player.getMainHandStack();
+            if (hand.isEmpty()) return "";
+            ItemStack helmet = player.getEquippedStack(EquipmentSlot.HEAD);
+            player.setEquippedStack(EquipmentSlot.HEAD, hand.copy());
+            player.setStackInHand(Hand.MAIN_HAND, helmet.isEmpty() ? ItemStack.EMPTY : helmet.copy());
+            return Registry.ITEM.getId(hand.getItem()).toString();
+        }
+
+        @Override
+        public List<String> repair(ServerPlayerEntity player, boolean all) {
+            List<String> repaired = new ArrayList<String>();
+            if (all) {
+                for (int slot = 0; slot < player.inventory.getInvSize(); slot++) {
+                    ItemStack stack = player.inventory.getInvStack(slot);
+                    if (repairOne(stack)) repaired.add(Registry.ITEM.getId(stack.getItem()).toString());
+                }
+            } else if (repairOne(player.getMainHandStack())) {
+                repaired.add(Registry.ITEM.getId(player.getMainHandStack().getItem()).toString());
+            }
+            return repaired;
+        }
+
+        private boolean repairOne(ItemStack stack) {
+            if (stack.isEmpty() || !stack.isDamaged()) return false;
+            stack.setDamage(0);
+            return true;
+        }
+
+        @Override
+        public Boolean nightVision(ServerPlayerEntity player) {
+            for (StatusEffectInstance effect : player.getStatusEffects()) {
+                if ("effect.minecraft.night_vision".equals(effect.getTranslationKey())) return true;
+            }
+            return false;
+        }
+
+        @Override
+        public boolean setNightVision(ServerPlayerEntity player, boolean on) {
+            String name = player.getEntityName();
+            if (!name.matches("[A-Za-z0-9_.+-]{1,32}")) return false;
+            MinecraftServer server = player.getServer();
+            server.getCommandManager().execute(server.getCommandSource().withSilent(), on
+                    ? "effect give " + name + " minecraft:night_vision 1000000 0 true"
+                    : "effect clear " + name + " minecraft:night_vision");
+            return true;
+        }
+
+        @Override
+        public void playSound(ServerPlayerEntity player, String sound, float volume, float pitch) {
+            String name = player.getEntityName();
+            if (sound == null || !sound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !name.matches("[A-Za-z0-9_.+-]{1,32}")) return;
+            try {
+                MinecraftServer server = player.getServer();
+                server.getCommandManager().execute(server.getCommandSource().withSilent(), String.format(Locale.ROOT,
+                        "playsound %s master %s %.2f %.2f %.2f %.3f %.3f", sound, name, player.x, player.y, player.z,
+                        volume, pitch));
+            } catch (RuntimeException | LinkageError ignored) {
+                // A message sound is decoration; never fail the message for it.
+            }
+        }
+
         @Override
         public int maxPlayers(ServerCommandSource source) {
             return source.getMinecraftServer().getMaxPlayerCount();
@@ -304,6 +447,47 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         @Override
         public String serverName(ServerCommandSource source) {
             return source.getMinecraftServer().getServerModName();
+        }
+
+        @Override
+        public String versionLine(ServerCommandSource source) {
+            return about;
+        }
+
+        @Override
+        public void send(ServerPlayerEntity player, NativeText line) {
+            Component out = new TextComponent("");
+            for (NativeText.Part part : line.parts()) {
+                Component piece = new TextComponent(part.text);
+                if (part.interactive()) {
+                    Style style = new Style();
+                    if (part.command != null) {
+                        style.setClickEvent(new ClickEvent(part.run ? ClickEvent.Action.RUN_COMMAND
+                                : ClickEvent.Action.SUGGEST_COMMAND, part.command));
+                    }
+                    if (part.hover != null) {
+                        style.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(part.hover)));
+                    }
+                    piece.setStyle(style);
+                }
+                out.append(piece);
+            }
+            player.sendMessage(out);
+        }
+
+        @Override
+        public CommandDispatcher<ServerCommandSource> commandDispatcher(ServerCommandSource source) {
+            return source.getMinecraftServer().getCommandManager().getDispatcher();
+        }
+
+        @Override
+        public void refreshCommands(ServerPlayerEntity player) {
+            player.server.getCommandManager().sendCommandTree(player);
+        }
+
+        @Override
+        public ServerCommandSource sourceOf(ServerPlayerEntity player) {
+            return player.getCommandSource();
         }
     }
 
@@ -321,14 +505,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
 
     private static void register(CommandDispatcher<ServerCommandSource> dispatcher,
                                  LiteralArgumentBuilder<ServerCommandSource> command, String... labels) {
-        com.mojang.brigadier.tree.LiteralCommandNode<ServerCommandSource> node = dispatcher.register(command);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(CommandManager.literal(alias).executes(node.getCommand()).redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, command, labels);
     }
 
     private static int reply(ServerCommandSource source, String text) {

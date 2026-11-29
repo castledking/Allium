@@ -31,7 +31,8 @@ final class LegacyConfigManager {
             "info.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml"
+            "worth.yml",
+            "rtp.yml"
     };
 
     private final JavaPlugin plugin;

@@ -9,7 +9,7 @@ file('../../gradle.properties').withInputStream { allium.load(it) }
 version = allium.getProperty('version')
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets.main.java.srcDirs('../portable/src/main/java', '../neoforge-bootstrap/src/main/java',
-        '../brigadier/src/main/java', '../minecraft-homes/src/main/java')
+        '../brigadier/src/main/java', '../minecraft-homes/src/main/java', '../../allium-text/src/main/java')
 
 tasks.withType(Jar).configureEach {
     preserveFileTimestamps = false
@@ -22,6 +22,16 @@ dependencies { implementation 'net.neoforged:neoforge:20.2.93' }
 processResources {
     inputs.property('version', project.version)
     filesMatching('META-INF/mods.toml') { expand(version: project.version) }
+    // The icon launchers and mod lists show for Allium.
+    from(file('../icon'))
+    // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
+    from(file('../../src/main/resources')) {
+        include 'config.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
+                'worth.yml', 'rtp.yml', 'hide.yml'
+        into 'allium-defaults'
+    }
+    // Command and usage-line descriptions for /help and usage cards.
+    from(file('../../src/main/resources/command-usages.tsv'))
 }
 
 tasks.register('stagePlatformJar', Copy) {

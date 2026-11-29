@@ -13,12 +13,13 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+
+import static codes.castled.allium.brigadier.NativeMessages.say;
+import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * Shared Brigadier chat channel, staff chat, action, and live chat/lifecycle routing for native
@@ -50,9 +51,8 @@ public final class NativeChatCommands {
                     NativeConfig cfg = platform.config(source);
                     NativeChatChannels.Channel active = new NativeChatChannels(platform.dataDirectory(source))
                             .activeChannel(platform.id(player), cfg);
-                    platform.reply(source, "Active chat channel: " + active.title
-                            + " (switch with /channel global|local"
-                            + (platform.isGamemaster(source) ? "|staff" : "") + ").");
+                    say(platform, source, "chat.channel-active", "{prefix} &7Active chat channel: &f{channel} &7(switch with &f/channel {channels}&7).",
+                            "{channel}", active.title, "{channels}", platform.isGamemaster(source) ? "global|local|staff" : "global|local");
                     return 1;
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
@@ -115,7 +115,8 @@ public final class NativeChatCommands {
             playerSessions.touchSession(playerId);
             if (playerSessions.isAfk(playerId)) {
                 playerSessions.clearAfk(playerId);
-                platform.broadcast(source, playerName + " is no longer AFK.");
+                platform.broadcast(source, NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.",
+                        "{player}", playerName, "{state}", "no longer"));
             }
         }
 
@@ -124,7 +125,8 @@ public final class NativeChatCommands {
         if (mute != null) {
             String rem = mute.isPermanent() ? "permanent"
                     : NativePlayerInfo.formatDuration(mute.remainingMillis(now));
-            platform.send(player, "You are muted (" + rem + "): " + mute.reason);
+            tell(platform, source, player, "moderation.mute-blocked",
+                    "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}", "{remaining}", rem, "{reason}", mute.reason);
             return true;
         }
 
@@ -181,7 +183,8 @@ public final class NativeChatCommands {
             }
             String rem = jail.isPermanent() ? "permanent"
                     : NativePlayerInfo.formatDuration(jail.remainingMillis(now));
-            platform.send(player, "You are jailed in '" + jail.jailName + "' (" + rem + "): " + jail.reason);
+            tell(platform, source, player, "moderation.jailed-notice", "{prefix} &cYou have been jailed in &f{jail} &c({duration}): &f{reason}",
+                    "{jail}", jail.jailName, "{duration}", rem, "{reason}", jail.reason);
         }
 
         // Join MOTD
@@ -201,7 +204,7 @@ public final class NativeChatCommands {
         // Unread mail reminder
         int unread = info.readMail(playerId).size();
         if (unread > 0) {
-            platform.send(player, "You have " + unread + " mail message(s). Use /mail read.");
+            tell(platform, source, player, "mail.unread", "{prefix} &eYou have &f{count} &eunread mail. &f/mail read", "{count}", Integer.toString(unread));
         }
 
         // Discord join notice
@@ -244,15 +247,15 @@ public final class NativeChatCommands {
         P player = requirePlayer(platform, source);
         if (player == null) return 0;
         if (target == null) {
-            platform.reply(source, "Unknown channel. Use global, local, or staff.");
+            say(platform, source, "chat.channel-unknown", "{prefix} &cUnknown channel.");
             return 0;
         }
         if (target == NativeChatChannels.Channel.STAFF && !platform.isGamemaster(source)) {
-            platform.reply(source, "You do not have permission to join staff chat.");
+            say(platform, source, "chat.channel-join-denied", "{prefix} &cYou cannot join that channel.");
             return 0;
         }
         new NativeChatChannels(platform.dataDirectory(source)).setActiveChannel(platform.id(player), target);
-        platform.reply(source, "Switched chat channel to " + target.title + ".");
+        say(platform, source, "chat.channel-saved", "{prefix} &aChannel preference saved: &f{channel}&a.", "{channel}", target.title);
         return 1;
     }
 
@@ -266,9 +269,7 @@ public final class NativeChatCommands {
                 ? NativeChatChannels.defaultChannel(cfg)
                 : NativeChatChannels.Channel.STAFF;
         channels.setActiveChannel(platform.id(player), next);
-        platform.reply(source, next == NativeChatChannels.Channel.STAFF
-                ? "Staff chat toggled ON."
-                : "Staff chat toggled OFF (now in " + next.title + ").");
+        say(platform, source, "chat.channel-saved", "{prefix} &aChannel preference saved: &f{channel}&a.", "{channel}", next.title);
         return 1;
     }
 
@@ -286,7 +287,8 @@ public final class NativeChatCommands {
             if (mute != null) {
                 String rem = mute.isPermanent() ? "permanent"
                         : NativePlayerInfo.formatDuration(mute.remainingMillis(now));
-                platform.reply(source, "You are muted (" + rem + "): " + mute.reason);
+                say(platform, source, "moderation.mute-blocked",
+                        "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}", "{remaining}", rem, "{reason}", mute.reason);
                 return 0;
             }
         }
@@ -314,7 +316,8 @@ public final class NativeChatCommands {
             if (mute != null) {
                 String rem = mute.isPermanent() ? "permanent"
                         : NativePlayerInfo.formatDuration(mute.remainingMillis(now));
-                platform.reply(source, "You are muted (" + rem + "): " + mute.reason);
+                say(platform, source, "moderation.mute-blocked",
+                        "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}", "{remaining}", rem, "{reason}", mute.reason);
                 return 0;
             }
         }
@@ -379,7 +382,7 @@ public final class NativeChatCommands {
                 platform.send(recipient, formatted);
             }
             if (heard == 0) {
-                platform.send(sender, "No players are nearby to hear local chat (use /g or prefix with '>').");
+                tell(platform, source, sender, "chat.local-nobody", "{prefix} &7Nobody is near enough to hear you. Use &f/g &7or start with &f>&7.");
             }
             if (discord != null) {
                 discord.postChat(cfg, "local", senderId, senderName, displayName, routed.message);
@@ -408,23 +411,13 @@ public final class NativeChatCommands {
     private static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
         P player = platform.playerOrNull(source);
         if (player == null) {
-            platform.reply(source, "Only players can use this command.");
+            say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
         }
         return player;
     }
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                             String... labels) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias)
-                            .requires(node.getRequirement())
-                            .executes(node.getCommand())
-                            .redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, labels);
     }
 }

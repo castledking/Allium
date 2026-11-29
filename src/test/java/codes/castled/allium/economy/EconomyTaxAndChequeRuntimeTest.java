@@ -191,6 +191,24 @@ public class EconomyTaxAndChequeRuntimeTest {
     }
 
     @Test
+    void baltopNamesTheImportedEssentialsTaxAccount() throws Exception {
+        UUID essentialsTax = UUID.fromString("d058b140-bb37-3366-9c6b-6384956ee08b");
+        UUID currentTax = runtime.taxSettings().accountUuid();
+        var engine = runtime.engine();
+        var receipt = engine.execute(engine.request(UUID.randomUUID(), "test", "essentials-tax",
+                EconomyRequest.Kind.OPEN_IMPORTED, "CONSOLE", essentialsTax, null, new Money(1_580_946_591L)));
+        assertInstanceOf(EconomyResult.Committed.class, receipt);
+
+        runtime.dispatch(console, "baltop", new String[0]);
+        drainWorker();
+        verify(messages).send(eq(console), eq(Messages.ECO_TOP_ENTRY), eq("{rank}"), eq("1"),
+                eq("{player}"), eq("Tax"), eq("{balance}"), eq("$15,809,465.91"));
+        runtime.resolveAccount(console, "Tax", resolved -> assertEquals(currentTax, resolved));
+        assertEquals(0L, balance(currentTax));
+        assertEquals(1_580_946_591L, balance(essentialsTax));
+    }
+
+    @Test
     void taxCommandImposeHistoryAndConfirmedRefundWork() throws Exception {
         UUID taxId = runtime.taxSettings().accountUuid();
         runtime.dispatch(console, "eco", new String[]{"set", "Alice", "1k"});

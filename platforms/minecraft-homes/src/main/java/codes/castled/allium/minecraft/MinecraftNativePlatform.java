@@ -2,7 +2,9 @@ package codes.castled.allium.minecraft;
 
 import codes.castled.allium.brigadier.NativeChatCommands;
 import codes.castled.allium.brigadier.NativeCommands;
+import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
+import codes.castled.allium.brigadier.NativeRtpCommands;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
@@ -10,29 +12,57 @@ import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRtp;
+import codes.castled.allium.portable.NativeRtpRuntime;
+import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
+import codes.castled.allium.portable.UtilityMessages;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.PlayerEnderChestContainer;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -54,7 +84,14 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final NativeTextPages.BroadcastState BROADCASTS = new NativeTextPages.BroadcastState();
     private static final NativeModeration.SessionState MOD_STATE = new NativeModeration.SessionState();
     private static final NativeDiscordRelay DISCORD = new NativeDiscordRelay();
+    private static final NativeRtpRuntime RTP = new NativeRtpRuntime();
+    private static final NativeHide HIDE = new NativeHide();
+    /** How this game version makes text clickable; null sends plain text. */
+    private static volatile ClickStyler clickStyler;
     private static final AtomicBoolean FABRIC_LIFECYCLE_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_TICK_HOOKED = new AtomicBoolean(false);
+    /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
+    private static final AtomicBoolean TICKING = new AtomicBoolean(false);
     private static volatile MinecraftNativePlatform active;
 
     private final Path dataDirectory;
@@ -66,8 +103,19 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private final ToIntFunction<ServerPlayer> latencyOf;
     private final Function<Item, String> itemIdOf;
     private final MinecraftHomes.Teleport teleport;
+    private final String about;
 
-    public MinecraftNativePlatform(Path dataDirectory,
+    /** Gives text a click (running or suggesting {@code command}) and hover; the API differs between game versions. */
+    public interface ClickStyler {
+        MutableComponent style(MutableComponent text, String command, boolean run, Component hover);
+    }
+
+    /** Set once by the loader adapter, before players join. */
+    public static void useClickEvents(ClickStyler styler) {
+        clickStyler = styler;
+    }
+
+    public MinecraftNativePlatform(String about, Path dataDirectory,
                                    Predicate<CommandSourceStack> gamemaster,
                                    Function<ServerPlayer, ServerLevel> levelOf,
                                    Function<ServerLevel, String> worldId,
@@ -78,6 +126,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         this.dataDirectory = (dataDirectory != null ? dataDirectory : Paths.get("plugins", "Allium"))
                 .toAbsolutePath().normalize();
         this.config = new NativeConfig(this.dataDirectory);
+        UtilityMessages.useLang(this.config);
         this.gamemaster = gamemaster;
         this.levelOf = levelOf;
         this.worldId = worldId;
@@ -85,9 +134,14 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         this.latencyOf = latencyOf;
         this.itemIdOf = itemIdOf;
         this.teleport = teleport;
+        this.about = about;
     }
 
-    public static void register(CommandDispatcher<CommandSourceStack> dispatcher,
+    /**
+     * Registers every native command. {@code about} is the {@code /allium version} line, such as
+     * "Allium 1.0.2 on Fabric (Minecraft 1.21.11)".
+     */
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher, String about,
                                 Path dataDirectory,
                                 Predicate<CommandSourceStack> gamemaster,
                                 Function<ServerPlayer, ServerLevel> levelOf,
@@ -97,10 +151,28 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                                 Function<Item, String> itemIdOf,
                                 MinecraftHomes.Teleport teleport) {
         MinecraftNativePlatform instance = new MinecraftNativePlatform(
-                dataDirectory, gamemaster, levelOf, worldId, spawnPos, latencyOf, itemIdOf, teleport);
+                about, dataDirectory, gamemaster, levelOf, worldId, spawnPos, latencyOf, itemIdOf, teleport);
         active = instance;
         NativeCommands.register(dispatcher, instance, TELEPORTS, MESSAGES, PAY_CONFIRMATIONS,
-                PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD);
+                PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
+    }
+
+    /** Called by the loader at the end of every server tick. */
+    public static void handleTick(MinecraftServer server) {
+        MinecraftNativePlatform current = active;
+        if (current == null || server == null) return;
+        CommandSourceStack console = server.createCommandSourceStack();
+        NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
+        try {
+            HIDE.tick(current, console);
+        } catch (RuntimeException failure) {
+            System.err.println("[Allium] Command hiding tick failed: " + failure);
+        }
+    }
+
+    /** The loader calls {@link #handleTick} every server tick from now on. */
+    public static void markTicking() {
+        TICKING.set(true);
     }
 
     public static boolean handleChat(ServerPlayer player, String rawMessage) {
@@ -122,6 +194,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (current == null || player == null) return;
         NativeChatCommands.handleQuit(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
+        NativeRtpCommands.quit(current, player.createCommandSourceStack(), RTP, TELEPORTS, MOD_STATE, player);
+        HIDE.forget(player.getUUID());
     }
 
     public static String reloadAndMessage() {
@@ -130,7 +204,54 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             return "Configuration reloaded.";
         }
         current.config.reload();
-        return current.config.format("core.reload-success", "{prefix} &aConfiguration reloaded.");
+        String message = current.config.format("core.reload-success", "{prefix} &aConfiguration reloaded.");
+        String rtpProblem = RTP.reload(current.dataDirectory, current.config.raw());
+        return rtpProblem == null ? message : message + "\n\u00a7c" + rtpProblem;
+    }
+
+    /** Reflectively registers Fabric {@code ServerTickEvents.END_SERVER_TICK} when available. */
+    public static void tryHookFabricTickEvents() {
+        if (!FABRIC_TICK_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Class<?> eventsClass = Class.forName("net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents");
+            Class<?> endIface = Class.forName("net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents$EndTick");
+            Object endEvent = eventsClass.getField("END_SERVER_TICK").get(null);
+            Method registerMethod = fabricEventRegister();
+            Object endProxy = Proxy.newProxyInstance(endIface.getClassLoader(), new Class<?>[]{endIface},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            if (args != null && args.length == 1 && args[0] instanceof MinecraftServer) {
+                                handleTick((MinecraftServer) args[0]);
+                                return null;
+                            }
+                            return objectMethod(proxy, method, args);
+                        }
+                    });
+            registerMethod.invoke(endEvent, endProxy);
+            markTicking();
+        } catch (Throwable unavailable) {
+            System.err.println("[Allium] Fabric API's lifecycle events are missing, so /rtp and RTP portals are off: "
+                    + unavailable);
+        }
+    }
+
+    /**
+     * {@code Event#register} through the public API class: the event objects themselves are instances
+     * of Fabric's package-private implementation, whose methods reflection may not call.
+     */
+    private static Method fabricEventRegister() throws ReflectiveOperationException {
+        return Class.forName("net.fabricmc.fabric.api.event.Event").getMethod("register", Object.class);
+    }
+
+    private static Object objectMethod(Object proxy, Method method, Object[] args) {
+        switch (method.getName()) {
+            case "hashCode": return System.identityHashCode(proxy);
+            case "equals": return args != null && args.length == 1 && proxy == args[0];
+            case "toString": return "Allium listener";
+            default: return null;
+        }
     }
 
     /** Reflectively registers Fabric {@code ServerPlayConnectionEvents} join/quit hooks when available. */
@@ -142,12 +263,13 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             Class<?> discIface = Class.forName("net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents$Disconnect");
             Object joinEvent = eventsClass.getField("JOIN").get(null);
             Object discEvent = eventsClass.getField("DISCONNECT").get(null);
-            Method registerMethod = joinEvent.getClass().getMethod("register", Object.class);
+            Method registerMethod = fabricEventRegister();
 
             Object joinProxy = Proxy.newProxyInstance(joinIface.getClassLoader(), new Class<?>[]{joinIface},
                     new InvocationHandler() {
                         @Override
                         public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
                             if (args != null && args.length >= 1 && args[0] instanceof ServerGamePacketListenerImpl) {
                                 handleJoin(((ServerGamePacketListenerImpl) args[0]).getPlayer());
                             }
@@ -158,6 +280,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                     new InvocationHandler() {
                         @Override
                         public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
                             if (args != null && args.length >= 1 && args[0] instanceof ServerGamePacketListenerImpl) {
                                 handleQuit(((ServerGamePacketListenerImpl) args[0]).getPlayer());
                             }
@@ -252,6 +375,45 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void send(ServerPlayer player, String message) {
         player.sendSystemMessage(Component.literal(message));
+    }
+
+    @Override
+    public void send(ServerPlayer player, NativeText line) {
+        ClickStyler styler = clickStyler;
+        MutableComponent out = Component.literal("");
+        for (NativeText.Part part : line.parts()) {
+            MutableComponent piece = Component.literal(part.text);
+            if (styler != null && part.interactive()) {
+                piece = styler.style(piece, part.command, part.run, part.hover == null ? null : Component.literal(part.hover));
+            }
+            out.append(piece);
+        }
+        player.sendSystemMessage(out);
+    }
+
+    @Override
+    public String versionLine(CommandSourceStack source) {
+        return about;
+    }
+
+    @Override
+    public String reloadAll(CommandSourceStack source) {
+        return reloadAndMessage();
+    }
+
+    @Override
+    public CommandDispatcher<CommandSourceStack> commandDispatcher(CommandSourceStack source) {
+        return source.getServer().getCommands().getDispatcher();
+    }
+
+    @Override
+    public void refreshCommands(ServerPlayer player) {
+        levelOf.apply(player).getServer().getCommands().sendCommands(player);
+    }
+
+    @Override
+    public CommandSourceStack sourceOf(ServerPlayer player) {
+        return player.createCommandSourceStack();
     }
 
     @Override
@@ -375,6 +537,234 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             sold.put(id, prev == null ? count : prev + count);
         }
         return sold;
+    }
+
+    @Override
+    public void playSound(ServerPlayer player, String sound, float volume, float pitch) {
+        String name = player.getScoreboardName();
+        // A UUID would count as "may include entities", which /playsound refuses; names are player-only.
+        if (sound == null || !sound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !name.matches("[A-Za-z0-9_.+-]{1,32}")) return;
+        try {
+            MinecraftServer server = player.createCommandSourceStack().getServer();
+            String command = String.format(Locale.ROOT, "playsound %s master %s %.2f %.2f %.2f %.3f %.3f", sound,
+                    name, player.getX(), player.getY(), player.getZ(), volume, pitch);
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
+        } catch (RuntimeException | LinkageError ignored) {
+            // A message sound is decoration; never fail the message for it.
+        }
+    }
+
+    // -- Gameplay ------------------------------------------------------------------------------
+
+    @Override
+    public Boolean god(ServerPlayer player) {
+        return player.getAbilities().invulnerable;
+    }
+
+    @Override
+    public boolean setGod(ServerPlayer player, boolean on) {
+        player.getAbilities().invulnerable = on;
+        player.onUpdateAbilities();
+        return true;
+    }
+
+    @Override
+    public float[] abilitySpeeds(ServerPlayer player) {
+        Abilities abilities = player.getAbilities();
+        return new float[]{abilities.getWalkingSpeed(), abilities.getFlyingSpeed()};
+    }
+
+    @Override
+    public boolean setAbilitySpeed(ServerPlayer player, boolean fly, float value) {
+        // Vanilla copies the walking speed into the movement speed attribute every tick.
+        if (fly) player.getAbilities().setFlyingSpeed(value);
+        else player.getAbilities().setWalkingSpeed(value);
+        player.onUpdateAbilities();
+        return true;
+    }
+
+    @Override
+    public boolean isFlying(ServerPlayer player) {
+        return player.getAbilities().flying;
+    }
+
+    @Override
+    public boolean extinguish(ServerPlayer player) {
+        player.clearFire();
+        return true;
+    }
+
+    @Override
+    public boolean ignite(ServerPlayer player, int seconds) {
+        player.setRemainingFireTicks(Math.max(player.getRemainingFireTicks(), seconds * 20));
+        return true;
+    }
+
+    @Override
+    public String wearHeldItem(ServerPlayer player) {
+        ItemStack hand = player.getMainHandItem();
+        if (hand.isEmpty()) return "";
+        ItemStack helmet = player.getItemBySlot(EquipmentSlot.HEAD);
+        player.setItemSlot(EquipmentSlot.HEAD, hand.copy());
+        player.setItemInHand(InteractionHand.MAIN_HAND, helmet.isEmpty() ? ItemStack.EMPTY : helmet.copy());
+        return itemIdOf.apply(hand.getItem());
+    }
+
+    @Override
+    public List<String> repair(ServerPlayer player, boolean all) {
+        List<String> repaired = new ArrayList<String>();
+        if (all) {
+            Inventory inventory = player.getInventory();
+            for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                if (repairOne(stack)) repaired.add(itemIdOf.apply(stack.getItem()));
+            }
+        } else {
+            ItemStack stack = player.getMainHandItem();
+            if (repairOne(stack)) repaired.add(itemIdOf.apply(stack.getItem()));
+        }
+        return repaired;
+    }
+
+    private static boolean repairOne(ItemStack stack) {
+        if (stack.isEmpty() || !stack.isDamageableItem() || !stack.isDamaged()) return false;
+        stack.setDamageValue(0);
+        return true;
+    }
+
+    @Override
+    public Boolean nightVision(ServerPlayer player) {
+        for (MobEffectInstance effect : player.getActiveEffects()) {
+            if ("effect.minecraft.night_vision".equals(effect.getDescriptionId())) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean setNightVision(ServerPlayer player, boolean on) {
+        String name = player.getScoreboardName();
+        if (!name.matches("[A-Za-z0-9_.+-]{1,32}")) return false;
+        MinecraftServer server = player.createCommandSourceStack().getServer();
+        // Through the command: MobEffects' type changed (MobEffect, then a holder) across these versions.
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), on
+                ? "effect give " + name + " minecraft:night_vision infinite 0 true"
+                : "effect clear " + name + " minecraft:night_vision");
+        return true;
+    }
+
+    @Override
+    public boolean openMenu(ServerPlayer viewer, String kind, ServerPlayer owner) {
+        final ContainerLevelAccess access = ContainerLevelAccess.create(levelOf.apply(viewer), viewer.blockPosition());
+        MenuProvider provider;
+        switch (kind) {
+            case "enderchest":
+                final PlayerEnderChestContainer chest = owner.getEnderChestInventory();
+                provider = new SimpleMenuProvider((id, inventory, player) -> ChestMenu.threeRows(id, inventory, chest),
+                        owner == viewer ? Component.translatable("container.enderchest")
+                                : Component.literal(owner.getScoreboardName() + "'s Ender Chest"));
+                break;
+            case "workbench":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new CraftingMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.crafting"));
+                break;
+            case "anvil":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new AnvilMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.repair"));
+                break;
+            case "grindstone":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new GrindstoneMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.grindstone_title"));
+                break;
+            case "stonecutter":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new StonecutterMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.stonecutter"));
+                break;
+            case "loom":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new LoomMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.loom"));
+                break;
+            case "smithing":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new SmithingMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.upgrade"));
+                break;
+            case "cartography":
+                provider = new SimpleMenuProvider((id, inventory, player) -> new CartographyTableMenu(id, inventory, access) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return true;
+                    }
+                }, Component.translatable("container.cartography_table"));
+                break;
+            case "disposal":
+                // A fresh container nobody keeps: whatever is left in it when it closes is gone.
+                provider = new SimpleMenuProvider((id, inventory, player) ->
+                        ChestMenu.threeRows(id, inventory, new SimpleContainer(27)), Component.literal("Disposal"));
+                break;
+            default:
+                return false;
+        }
+        viewer.openMenu(provider);
+        return true;
+    }
+
+    @Override
+    public boolean supportsRtp() {
+        return TICKING.get();
+    }
+
+    @Override
+    public Collection<String> worldIds(CommandSourceStack source) {
+        List<String> ids = new ArrayList<String>();
+        for (ServerLevel level : source.getServer().getAllLevels()) ids.add(worldId.apply(level));
+        return ids;
+    }
+
+    @Override
+    public NativeRtp.World world(CommandSourceStack source, String id) {
+        for (ServerLevel level : source.getServer().getAllLevels()) {
+            String levelId = worldId.apply(level);
+            if (levelId.equals(id)) return new MinecraftRtpWorld(level, levelId);
+        }
+        return null;
+    }
+
+    @Override
+    public int[] targetBlock(ServerPlayer player, int range) {
+        HitResult hit = player.pick(range, 1.0F, false);
+        if (hit instanceof BlockHitResult && hit.getType() == HitResult.Type.BLOCK) {
+            BlockPos pos = ((BlockHitResult) hit).getBlockPos();
+            return new int[]{pos.getX(), pos.getY(), pos.getZ()};
+        }
+        return null;
+    }
+
+    @Override
+    public void showMarker(ServerPlayer player, int x, int y, int z) {
+        player.connection.send(new ClientboundBlockUpdatePacket(new BlockPos(x, y, z), Blocks.GLOWSTONE.defaultBlockState()));
     }
 
     @Override

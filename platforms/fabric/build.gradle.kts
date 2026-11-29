@@ -12,7 +12,10 @@ val javaVersion = providers.gradleProperty("modJavaVersion").get().toInt()
 version = rootProject.version
 base.archivesName.set("Allium-Fabric")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
-sourceSets.main { java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java", "../minecraft-homes/src/main/java") }
+sourceSets.main {
+    java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java",
+        "../minecraft-homes/src/main/java", "../../allium-text/src/main/java")
+}
 
 loom { serverOnlyMinecraftJar() }
 
@@ -31,5 +34,15 @@ tasks.processResources {
         "loaderVersion" to loaderVersion, "javaVersion" to javaVersion)
     inputs.properties(metadata)
     filesMatching("fabric.mod.json") { expand(metadata) }
+    // The icon launchers and mod lists show for Allium.
+    from(rootProject.layout.projectDirectory.dir("platforms/icon"))
+    // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
+    from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
+        include("config.yml", "lang/*.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt", "broadcasts.txt",
+            "worth.yml", "rtp.yml", "hide.yml")
+        into("allium-defaults")
+    }
+    // Command and usage-line descriptions for /help and usage cards.
+    from(rootProject.layout.projectDirectory.file("src/main/resources/command-usages.tsv"))
 }
 

@@ -8,6 +8,18 @@
 # teleport.warmup-seconds), the cooldown (teleport.cooldowns.rtp in config.yml), world permissions
 # (allium.worlds.<world>), the safety checks
 # (teleport.safety) and /back are the same as for every other teleport.
+#
+# In Bukkit compatibility mode (1.12.2–1.19.4), portals use `portals`, `portal-cooldown`,
+# `default-location`, `find-attempts`, `default-max-range` and the geometry of `locations`.
+# The standalone legacy /rtp command continues to use its per-world /settpr centers.
+#
+# On Fabric (1.20.1–26.3) and NeoForge (1.20.2–26.3), /rtp, /rtp portal and /settpr read this same
+# file. A world there is its dimension id (minecraft:the_nether), the id's path (the_nether) or a
+# Bukkit default name (world, world_nether, world_the_end). Operators send other players, manage
+# portals, edit locations and skip the cooldown and cost; per-location-permission: true limits /rtp
+# to operators, since these servers have no permission plugin. The teleport is immediate (no warmup);
+# each try loads its chunk on the server thread, two tries a tick at most. cache-size, biome-scan,
+# cooldown-tiers, avoid-claims, first-join and on-death are Bukkit-only.
 default-location: '{world}'
 
 # Require allium.rtp.location.<name> for each location, including world names.

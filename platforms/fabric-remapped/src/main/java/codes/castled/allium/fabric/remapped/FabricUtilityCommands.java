@@ -1,5 +1,6 @@
 package codes.castled.allium.fabric.remapped;
 
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.portable.UtilityMessages;
@@ -30,31 +31,27 @@ public final class FabricUtilityCommands {
                                   Function<ServerPlayer, ServerLevel> levelOf,
                                   Function<ServerLevel, String> worldId,
                                   Function<ServerLevel, BlockPos> spawnPos,
-                                  MinecraftHomes.Teleport teleport) {
+                                  MinecraftHomes.Teleport teleport,
+                                  MinecraftNativePlatform.ClickStyler clicks) {
         FabricLoader loader = FabricLoader.getInstance();
         String version = loader.getModContainer("allium").orElseThrow().getMetadata().getVersion().getFriendlyString();
         String game = loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
         Path dataDir = loader.getGameDir().resolve("plugins").resolve("Allium");
+        MinecraftNativePlatform.useClickEvents(clicks);
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> {
-            register(dispatcher, CoreCommandSpecs.ALLIUM, root -> root
-                    .executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS))
-                    .then(Commands.literal("help").executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS)))
-                    .then(Commands.literal("version").executes(ctx ->
-                            reply(ctx.getSource(), UtilityMessages.version(version, "Fabric", game))))
-                    .then(Commands.literal("reload")
-                            .requires(canInspect)
-                            .executes(ctx -> reply(ctx.getSource(), MinecraftNativePlatform.reloadAndMessage()))));
+            MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "Fabric", game), dataDir,
+                    canInspect, levelOf, worldId, spawnPos, latencyOf,
+                    item -> BuiltInRegistries.ITEM.getKey(item).toString(), teleport);
             playerUtility(dispatcher, CoreCommandSpecs.PING, canInspect,
                     player -> UtilityMessages.ping(player.getScoreboardName(), latencyOf.applyAsInt(player)));
             playerUtility(dispatcher, CoreCommandSpecs.COORDS, canInspect, coordinates);
-            MinecraftNativePlatform.register(dispatcher, dataDir, canInspect, levelOf, worldId, spawnPos, latencyOf,
-                    item -> BuiltInRegistries.ITEM.getKey(item).toString(), teleport);
         });
         try {
             ChatHook.register();
         } catch (LinkageError ignored) {
         }
         MinecraftNativePlatform.tryHookFabricConnectionEvents();
+        MinecraftNativePlatform.tryHookFabricTickEvents();
     }
 
     private static final class ChatHook {
@@ -74,12 +71,8 @@ public final class FabricUtilityCommands {
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandSpec spec,
                                  Function<LiteralArgumentBuilder<CommandSourceStack>, LiteralArgumentBuilder<CommandSourceStack>> build) {
-        var node = dispatcher.register(build.apply(Commands.literal(spec.namespace() + ":" + spec.canonicalName())));
-        for (String label : spec.allOwnedLabels()) {
-            if (dispatcher.getRoot().getChild(label) == null) {
-                dispatcher.register(Commands.literal(label).executes(node.getCommand()).redirect(node));
-            }
-        }
+        NativeCommandTree.register(dispatcher, build.apply(Commands.literal(spec.namespace() + ":" + spec.canonicalName())),
+                spec.allOwnedLabels().toArray(new String[0]));
     }
 
     private static int reply(CommandSourceStack source, String text) {

@@ -13,7 +13,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -24,6 +23,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+
+import static codes.castled.allium.brigadier.NativeMessages.say;
+import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * Shared Brigadier moderation commands for native Fabric (1.14–26.3) and NeoForge (1.20.2–26.3):
@@ -107,13 +109,13 @@ public final class NativeModerationCommands {
                             if (target == null) return 0;
                             NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
                             if (!mod.unmute(target.id)) {
-                                platform.reply(source, target.name + " is not muted.");
+                                say(platform, source, "moderation.unmute-not-muted", "{prefix} &c{player} is not muted.", "{player}", target.name);
                                 return 0;
                             }
                             String actor = actorName(platform, source);
-                            platform.reply(source, "Unmuted " + target.name + ".");
+                            say(platform, source, "moderation.unmute", "{prefix} &f{player} &ahas been unmuted.", "{player}", target.name);
                             if (target.online != null) {
-                                platform.send(target.online, "You have been unmuted.");
+                                tell(platform, source, target.online, "moderation.unmute-target-notice", "{prefix} &aYou have been unmuted.");
                             }
                             if (discord != null) {
                                 discord.postModeration(platform.config(source), "unmute", actor, target.name, null, null);
@@ -145,13 +147,15 @@ public final class NativeModerationCommands {
         String actor = actorName(platform, source);
         NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
         if (!mod.mute(target.id, target.name, actor, durationMs, reason, System.currentTimeMillis())) {
-            platform.reply(source, "Could not save mute.");
+            say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
             return 0;
         }
         String durLabel = NativeModeration.formatDuration(durationMs);
-        platform.reply(source, "Muted " + target.name + " (" + durLabel + "): " + reason);
+        say(platform, source, "moderation.tempmute", "{prefix} &f{player} &cmuted for &f{duration}&c. Reason: &f{reason}",
+                "{player}", target.name, "{duration}", durLabel, "{reason}", reason);
         if (target.online != null) {
-            platform.send(target.online, "You have been muted (" + durLabel + "): " + reason);
+            tell(platform, source, target.online, "moderation.mute-target-notice",
+                    "{prefix} &cYou have been muted (&f{remaining}&c remaining). Reason: &f{reason}", "{remaining}", durLabel, "{reason}", reason);
         }
         if (discord != null) {
             discord.postModeration(platform.config(source), "mute", actor, target.name, durLabel, reason);
@@ -173,10 +177,10 @@ public final class NativeModerationCommands {
                             if (player == null) return 0;
                             String name = StringArgumentType.getString(ctx, "name");
                             if (!new NativeModeration(platform.dataDirectory(source)).setJail(name, platform.positionOf(player))) {
-                                platform.reply(source, "Jail names may only contain letters, numbers, '_' and '-'.");
+                                say(platform, source, "travel.name-invalid", "{prefix} &cUse 1-32 letters, digits, underscores or hyphens for the name.");
                                 return 0;
                             }
-                            platform.reply(source, "Saved jail '" + name + "'.");
+                            say(platform, source, "moderation.discipline.jail-set", "{prefix} &aJail &f{jail} &aset.", "{jail}", name);
                             return 1;
                         }));
         registerAliases(dispatcher, setJail, "setjail", "createjail");
@@ -189,10 +193,10 @@ public final class NativeModerationCommands {
                             S source = ctx.getSource();
                             String name = StringArgumentType.getString(ctx, "name");
                             if (!new NativeModeration(platform.dataDirectory(source)).deleteJail(name)) {
-                                platform.reply(source, "Jail '" + name + "' does not exist.");
+                                say(platform, source, "moderation.discipline.jail-not-found", "{prefix} &cJail {jail} was not found.", "{jail}", name);
                                 return 0;
                             }
-                            platform.reply(source, "Deleted jail '" + name + "'.");
+                            say(platform, source, "moderation.discipline.jail-deleted", "{prefix} &aJail &f{jail} &adeleted.", "{jail}", name);
                             return 1;
                         }));
         registerAliases(dispatcher, delJail, "deljail", "remjail");
@@ -202,9 +206,9 @@ public final class NativeModerationCommands {
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     List<String> list = new NativeModeration(platform.dataDirectory(source)).jailNames();
-                    platform.reply(source, list.isEmpty()
-                            ? "No jails have been set."
-                            : "Jails (" + list.size() + "): " + String.join(", ", list));
+                    if (list.isEmpty()) say(platform, source, "moderation.discipline.jails-empty", "{prefix} &7No jails are defined.");
+                    else say(platform, source, "moderation.discipline.jails-list", "{prefix} &fJails &7({count}): &e{jails}",
+                            "{count}", Integer.toString(list.size()), "{jails}", String.join(", ", list));
                     return 1;
                 });
         registerAliases(dispatcher, jails, "jails");
@@ -237,7 +241,7 @@ public final class NativeModerationCommands {
                             NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
                             NativeModeration.JailRecord rec = mod.unjail(target.id);
                             if (rec == null) {
-                                platform.reply(source, target.name + " is not jailed.");
+                                say(platform, source, "moderation.not-jailed", "{prefix} &c{player} is not jailed.", "{player}", target.name);
                                 return 0;
                             }
                             if (target.online != null) {
@@ -248,10 +252,10 @@ public final class NativeModerationCommands {
                                 if (dest != null) {
                                     platform.teleport(source, target.online, dest);
                                 }
-                                platform.send(target.online, "You have been released from jail.");
+                                tell(platform, source, target.online, "moderation.discipline.jail-released", "{prefix} &aYour jail sentence has ended and you have been released.");
                             }
                             String actor = actorName(platform, source);
-                            platform.reply(source, "Released " + target.name + " from jail.");
+                            say(platform, source, "moderation.unjailed", "{prefix} &aReleased &f{player} &afrom jail.", "{player}", target.name);
                             if (discord != null) {
                                 discord.postModeration(platform.config(source), "unjail", actor, target.name, null, null);
                             }
@@ -267,15 +271,16 @@ public final class NativeModerationCommands {
                     List<NativeModeration.JailRecord> list = new NativeModeration(platform.dataDirectory(source))
                             .jailedPlayers(now);
                     if (list.isEmpty()) {
-                        platform.reply(source, "No players are currently jailed.");
+                        say(platform, source, "moderation.discipline.jailed-players-empty", "{prefix} &7No players are currently jailed.");
                         return 1;
                     }
-                    platform.reply(source, "Jailed players (" + list.size() + "):");
+                    say(platform, source, "moderation.discipline.jailed-players-header", "{prefix} &fJailed players &7({count}):", "{count}", Integer.toString(list.size()));
                     for (NativeModeration.JailRecord rec : list) {
                         String rem = rec.isPermanent()
                                 ? "permanent"
                                 : NativePlayerInfo.formatDuration(rec.remainingMillis(now));
-                        platform.reply(source, " - " + rec.playerName + " [" + rec.jailName + ", " + rem + "]: " + rec.reason);
+                        say(platform, source, "moderation.discipline.jailed-players-entry", "&7- &f{player} &7in &e{jail} &7({remaining})",
+                                "{player}", rec.playerName, "{jail}", rec.jailName, "{remaining}", rem);
                     }
                     return 1;
                 });
@@ -289,7 +294,7 @@ public final class NativeModerationCommands {
         NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
         Homes.Position jailPos = mod.jailPosition(jailName);
         if (jailPos == null) {
-            platform.reply(source, "Jail '" + jailName + "' does not exist.");
+            say(platform, source, "moderation.discipline.jail-not-found", "{prefix} &cJail {jail} was not found.", "{jail}", jailName);
             return 0;
         }
         long durationMs = 0L;
@@ -310,15 +315,17 @@ public final class NativeModerationCommands {
         Homes.Position returnPos = target.online != null ? platform.positionOf(target.online) : null;
         String actor = actorName(platform, source);
         if (!mod.jail(target.id, target.name, jailName, actor, durationMs, reason, returnPos, System.currentTimeMillis())) {
-            platform.reply(source, "Could not save jail record.");
+            say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
             return 0;
         }
         String durLabel = NativeModeration.formatDuration(durationMs);
         if (target.online != null) {
             platform.teleport(source, target.online, jailPos);
-            platform.send(target.online, "You have been jailed in '" + jailName + "' (" + durLabel + "): " + reason);
+            tell(platform, source, target.online, "moderation.jailed-notice", "{prefix} &cYou have been jailed in &f{jail} &c({duration}): &f{reason}",
+                    "{jail}", jailName, "{duration}", durLabel, "{reason}", reason);
         }
-        platform.reply(source, "Jailed " + target.name + " in '" + jailName + "' (" + durLabel + "): " + reason);
+        say(platform, source, "moderation.jailed", "{prefix} &f{player} &cjailed in &f{jail} &c({duration}): &f{reason}",
+                "{player}", target.name, "{jail}", jailName, "{duration}", durLabel, "{reason}", reason);
         if (discord != null) {
             discord.postModeration(platform.config(source), "jail", actor, target.name, durLabel,
                     "[" + jailName + "] " + reason);
@@ -345,12 +352,12 @@ public final class NativeModerationCommands {
                                     NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
                                     NativeModeration.LogEntry added = mod.addWarning(target.id, actor, reason, System.currentTimeMillis());
                                     if (added == null) {
-                                        platform.reply(source, "Could not save warning.");
+                                        say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
                                         return 0;
                                     }
-                                    platform.reply(source, "Warned " + target.name + " (#" + added.id + "): " + reason);
+                                    say(platform, source, "moderation.warn", "{prefix} &f{player} &chas been warned: &f{reason}", "{player}", target.name, "{reason}", reason);
                                     if (target.online != null) {
-                                        platform.send(target.online, "You received a warning from " + actor + ": " + reason);
+                                        tell(platform, source, target.online, "moderation.discipline.warning-notice", "{prefix} &eWarning: {message}", "{message}", reason);
                                     }
                                     if (discord != null) {
                                         discord.postModeration(platform.config(source), "warn", actor, target.name, null, reason);
@@ -390,13 +397,14 @@ public final class NativeModerationCommands {
                             List<NativeModeration.LogEntry> list = new NativeModeration(platform.dataDirectory(source))
                                     .notes(target.id);
                             if (list.isEmpty()) {
-                                platform.reply(source, target.name + " has no staff notes.");
+                                say(platform, source, "moderation.notes-empty", "{prefix} &f{player} &7has no staff notes.", "{player}", target.name);
                                 return 1;
                             }
-                            platform.reply(source, "Staff notes for " + target.name + " (" + list.size() + "):");
+                            say(platform, source, "moderation.notes-header", "{prefix} &fStaff notes for &e{player} &7({count}):", "{player}", target.name, "{count}", Integer.toString(list.size()));
                             for (NativeModeration.LogEntry e : list) {
-                                platform.reply(source, " #" + e.id + " [" + formatDate(e.createdAtMillis) + "] "
-                                        + e.actor + ": " + e.text);
+                                say(platform, source, "moderation.notes-entry", "&7[#{id}] &8{date} &f{actor}&7: &f{message}",
+                                        "{id}", Integer.toString(e.id), "{date}", formatDate(e.createdAtMillis),
+                                        "{actor}", e.actor, "{message}", e.text);
                             }
                             return 1;
                         })
@@ -411,10 +419,10 @@ public final class NativeModerationCommands {
                                     NativeModeration.LogEntry added = new NativeModeration(platform.dataDirectory(source))
                                             .addNote(target.id, actor, text, System.currentTimeMillis());
                                     if (added == null) {
-                                        platform.reply(source, "Could not save staff note.");
+                                        say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
                                         return 0;
                                     }
-                                    platform.reply(source, "Added note #" + added.id + " for " + target.name + ".");
+                                    say(platform, source, "moderation.note-added", "{prefix} &aAdded note &f#{id} &afor &f{player}&a.", "{id}", Integer.toString(added.id), "{player}", target.name);
                                     if (discord != null) {
                                         discord.postNote(platform.config(source), actor, target.name, text);
                                     }
@@ -434,10 +442,11 @@ public final class NativeModerationCommands {
                                     if (target == null) return 0;
                                     int id = IntegerArgumentType.getInteger(ctx, "id");
                                     if (!new NativeModeration(platform.dataDirectory(source)).removeNote(target.id, id)) {
-                                        platform.reply(source, "Note #" + id + " was not found for " + target.name + ".");
+                                        say(platform, source, "moderation.discipline.note-not-found", "{prefix} &cStaff note &f#{id} &cwas not found.", "{id}", Integer.toString(id));
                                         return 0;
                                     }
-                                    platform.reply(source, "Removed note #" + id + " from " + target.name + ".");
+                                    say(platform, source, "moderation.discipline.note-removed", "{prefix} &aRemoved staff note &f#{id} &afor &f{player}&a. Audit history retained.",
+                                            "{id}", Integer.toString(id), "{player}", target.name);
                                     return 1;
                                 })));
         registerAliases(dispatcher, unnote, "unnote", "delnote");
@@ -446,12 +455,13 @@ public final class NativeModerationCommands {
     private static <S, P> int showWarnings(NativePlatform<S, P> platform, S source, UUID targetId, String targetName) {
         List<NativeModeration.LogEntry> list = new NativeModeration(platform.dataDirectory(source)).warnings(targetId);
         if (list.isEmpty()) {
-            platform.reply(source, targetName + " has no warnings.");
+            say(platform, source, "moderation.warnings-empty", "{prefix} &f{player} &7has no warnings.", "{player}", targetName);
             return 1;
         }
-        platform.reply(source, "Warnings for " + targetName + " (" + list.size() + "):");
+        say(platform, source, "moderation.warnings-header", "{prefix} &fWarnings for &e{player} &7({count}):", "{player}", targetName, "{count}", Integer.toString(list.size()));
         for (NativeModeration.LogEntry e : list) {
-            platform.reply(source, " #" + e.id + " [" + formatDate(e.createdAtMillis) + "] " + e.actor + ": " + e.text);
+            say(platform, source, "moderation.warnings-entry", "&7[#{id}] &8{date} &f{actor}&7: &f{message}",
+                    "{id}", Integer.toString(e.id), "{date}", formatDate(e.createdAtMillis), "{actor}", e.actor, "{message}", e.text);
         }
         return 1;
     }
@@ -474,10 +484,10 @@ public final class NativeModerationCommands {
                             String targetName = platform.name(target);
                             boolean frozen = modState.toggleFreeze(targetId);
                             String actor = actorName(platform, source);
-                            platform.reply(source, (frozen ? "Frozen " : "Unfrozen ") + targetName + ".");
-                            platform.send(target, frozen
-                                    ? "You have been frozen by staff. Do not log out."
-                                    : "You have been unfrozen.");
+                            say(platform, source, frozen ? "moderation.frozen" : "moderation.unfrozen",
+                                    frozen ? "{prefix} &bFroze &f{player}&b." : "{prefix} &aUnfroze &f{player}&a.", "{player}", targetName);
+                            if (frozen) tell(platform, source, target, "moderation.frozen-notice", "{prefix} &bYou have been frozen by staff. Do not log out.");
+                            else tell(platform, source, target, "moderation.unfrozen-notice", "{prefix} &aYou have been unfrozen.");
                             if (discord != null) {
                                 discord.postModeration(platform.config(source),
                                         frozen ? "freeze" : "unfreeze", actor, targetName, null, null);
@@ -503,9 +513,8 @@ public final class NativeModerationCommands {
                     UUID staffId = platform.id(staff);
                     String staffName = platform.name(staff);
                     boolean vanished = modState.toggleVanish(staffId);
-                    platform.reply(source, vanished
-                            ? "Vanish enabled. You are now hidden from /list and /near."
-                            : "Vanish disabled. You are visible again.");
+                    if (vanished) say(platform, source, "moderation.vanish-on", "{prefix} &aVanish enabled. You are now hidden from players without &fallium.vanish.see&a.");
+                    else say(platform, source, "moderation.vanish-off", "{prefix} &7Vanish disabled. You are now visible.");
                     notifyStaff(platform, source, "[Staff] " + staffName + (vanished ? " vanished." : " reappeared."), staffId);
                     return 1;
                 });
@@ -527,7 +536,8 @@ public final class NativeModerationCommands {
             platform.kick(target, cleanReason);
         }
         String actor = actorName(platform, source);
-        platform.reply(source, "Kicked " + toKick.size() + " player(s): " + cleanReason);
+        if (toKick.isEmpty()) say(platform, source, "moderation.discipline.kickall-none", "{prefix} &7No players were kicked.");
+        else say(platform, source, "moderation.discipline.kickall-success", "{prefix} &aKicked &f{count} &aplayer(s).", "{count}", Integer.toString(toKick.size()));
         if (discord != null && !toKick.isEmpty()) {
             discord.postModeration(platform.config(source), "kickall", actor,
                     toKick.size() + " player(s)", null, cleanReason);
@@ -555,9 +565,9 @@ public final class NativeModerationCommands {
                                             "&8[&cReport&8] &f{reporter} &7reported &c{target}&8: &f{reason}",
                                             "{reporter}", reporter, "{target}", targetName, "{reason}", reason);
                                     notifyStaff(platform, source, alert, null);
-                                    platform.reply(source, cfg.format("moderation.report-sent",
+                                    say(platform, source, "moderation.report-sent",
                                             "{prefix} &aYour report against &f{target} &ahas been sent to staff.",
-                                            "{target}", targetName));
+                                            "{target}", targetName, "{player}", targetName);
                                     if (discord != null) {
                                         discord.postReport(cfg, reporter, targetName, reason);
                                     }
@@ -576,8 +586,8 @@ public final class NativeModerationCommands {
                                     "&8[&eHelpOp&8] &f{player}&8: &f{message}",
                                     "{player}", requester, "{message}", message);
                             notifyStaff(platform, source, alert, null);
-                            platform.reply(source, cfg.format("moderation.helpop-sent",
-                                    "{prefix} &aYour help request has been sent to staff."));
+                            say(platform, source, "moderation.helpop-sent",
+                                    "{prefix} &aYour help request has been sent to staff.");
                             if (discord != null) {
                                 discord.postReport(cfg, requester, null, message);
                             }
@@ -610,7 +620,7 @@ public final class NativeModerationCommands {
     private static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
         P player = platform.playerOrNull(source);
         if (player == null) {
-            platform.reply(source, "Only players can use this command.");
+            say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
         }
         return player;
     }
@@ -618,7 +628,7 @@ public final class NativeModerationCommands {
     private static <S, P> P resolveOnline(NativePlatform<S, P> platform, S source, String query) {
         P found = findOnline(platform, source, query);
         if (found == null) {
-            platform.reply(source, "Player '" + query + "' is not online.");
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
         }
         return found;
     }
@@ -644,22 +654,12 @@ public final class NativeModerationCommands {
         if (known != null) {
             return new ResolvedPlayer<P>(known, info.nameOf(known), null);
         }
-        platform.reply(source, "Player '" + query + "' was not found.");
+        say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
         return null;
     }
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                             String... labels) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias)
-                            .requires(node.getRequirement())
-                            .executes(node.getCommand())
-                            .redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, labels);
     }
 }

@@ -39,10 +39,12 @@ final class LegacyTravelModule {
     private final LegacyBukkitRuntime runtime;
     private final Random random = new Random();
     private final Map<String, Location> rtpCenters = new HashMap<String, Location>();
+    private final LegacyRtpPortals portals;
 
     LegacyTravelModule(JavaPlugin plugin, LegacyBukkitRuntime runtime) {
         this.plugin = plugin;
         this.runtime = runtime;
+        this.portals = new LegacyRtpPortals(plugin, runtime, world -> rtpCenters.get(world.getName()));
     }
 
     private void send(CommandSender recipient, String message) {
@@ -51,13 +53,16 @@ final class LegacyTravelModule {
 
     void enable() {
         loadRtpCenters();
+        portals.enable();
     }
 
     void reload() {
         loadRtpCenters();
+        portals.reload();
     }
 
     void disable() {
+        portals.disable();
         saveRtpCenters();
     }
 
@@ -124,7 +129,14 @@ final class LegacyTravelModule {
                 if (args.length == 2) return runtime.teleportPlayerSuggestions(sender, prefix);
                 return Collections.emptyList();
             case "rtp":
-                return args.length == 1 ? worldNames(prefix) : Collections.<String>emptyList();
+                if (args.length > 1 && "portal".equalsIgnoreCase(args[0])) {
+                    return portals.complete(sender, args, prefix);
+                }
+                if (args.length != 1) return Collections.emptyList();
+                List<String> targets = worldNames(prefix);
+                if ("portal".startsWith(prefix) && sender.hasPermission(LegacyRtpPortals.MANAGE)
+                        && !targets.contains("portal")) targets.add("portal");
+                return targets;
             case "tppos":
                 return args.length == 4 ? worldNames(prefix) : Collections.<String>emptyList();
             default:
@@ -434,6 +446,10 @@ final class LegacyTravelModule {
     }
 
     private boolean handleRtp(CommandSender sender, String[] args) {
+        if (args.length != 0 && "portal".equalsIgnoreCase(args[0])) {
+            portals.command(sender, args);
+            return true;
+        }
         if (!(sender instanceof Player)) {
             send(sender, ChatColor.RED + "Only players can use /rtp.");
             return true;
@@ -491,7 +507,7 @@ final class LegacyTravelModule {
         return true;
     }
 
-    private static boolean isSafeGround(Material type) {
+    static boolean isSafeGround(Material type) {
         if (type == null || !type.isSolid()) return false;
         String name = type.name();
         return !name.contains("LAVA") && !name.contains("WATER") && !name.contains("FIRE")

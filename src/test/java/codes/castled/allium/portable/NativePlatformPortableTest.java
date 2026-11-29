@@ -28,7 +28,8 @@ class NativePlatformPortableTest {
                 NativeEconomy.class, NativeEconomyBackend.class, EconomyCraftBridge.class,
                 AlliumEconomyApi.class, NativeWorth.class, NativePlayerInfo.class, NativeTextPages.class,
                 NativeYaml.class, NativeConfig.class, NativeDiscordRelay.class,
-                NativeModeration.class, NativeChatChannels.class
+                NativeModeration.class, NativeChatChannels.class, NativeRtp.class, NativeRtpRuntime.class,
+                NativeText.class, NativeUsageTable.class, NativeHideConfig.class, NativePermissions.class
         }) {
             String res = type.getName().replace('.', '/') + ".class";
             try (InputStream in = type.getClassLoader().getResourceAsStream(res)) {
@@ -155,15 +156,10 @@ class NativePlatformPortableTest {
     }
 
     @Test
-    void utilityMessagesFormatDepthAndCommands() {
+    void utilityMessagesFormatDepth() {
         assertTrue(UtilityMessages.depth(63, 63).contains("at sea level"));
         assertTrue(UtilityMessages.depth(70, 63).contains("7 block(s) above"));
         assertTrue(UtilityMessages.depth(50, 63).contains("13 block(s) below"));
-        assertTrue(UtilityMessages.COMMANDS.contains("/warp"));
-        assertTrue(UtilityMessages.COMMANDS.contains("/tpa"));
-        assertTrue(UtilityMessages.COMMANDS.contains("/bal"));
-        assertTrue(UtilityMessages.COMMANDS.contains("/sell"));
-        assertTrue(UtilityMessages.COMMANDS.contains("/heal"));
     }
 
     @Test

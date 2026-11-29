@@ -1,5 +1,6 @@
 package codes.castled.allium.neoforge.v1202;
 
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.minecraft.MinecraftNativePlatform;
 import codes.castled.allium.neoforge.bootstrap.NeoForgeAdapter;
 import codes.castled.allium.portable.UtilityMessages;
@@ -9,7 +10,10 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.api.distmarker.Dist;
@@ -18,6 +22,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.TickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.nio.file.Path;
@@ -45,25 +50,23 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
                     MinecraftNativePlatform.handleQuit((ServerPlayer) event.getEntity());
                 }
             });
+            NeoForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
+                if (event.phase == TickEvent.Phase.END) MinecraftNativePlatform.handleTick(event.getServer());
+            });
+            MinecraftNativePlatform.markTicking();
         }
     }
 
     private void registerCommands(RegisterCommandsEvent event, String version, Path dataDir) {
         var dispatcher = event.getDispatcher();
-        MinecraftNativePlatform.register(dispatcher, dataDir, source -> source.hasPermission(2), ServerPlayer::serverLevel,
+        MinecraftNativePlatform.useClickEvents(LegacyNeoForge::clickable);
+        MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", "1.20.2"), dataDir,
+                source -> source.hasPermission(2), ServerPlayer::serverLevel,
                 level -> level.dimension().location().toString(), ServerLevel::getSharedSpawnPos,
                 player -> player.connection.latency(),
                 item -> BuiltInRegistries.ITEM.getKey(item).toString(),
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch));
-        register(dispatcher, Commands.literal("allium:allium")
-                .executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS))
-                .then(Commands.literal("help").executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS)))
-                .then(Commands.literal("version").executes(ctx ->
-                        reply(ctx.getSource(), UtilityMessages.version(version, "NeoForge", "1.20.2"))))
-                .then(Commands.literal("reload")
-                        .requires(source -> source.hasPermission(2))
-                        .executes(ctx -> reply(ctx.getSource(), MinecraftNativePlatform.reloadAndMessage()))), "allium", "core");
         playerUtility(dispatcher, "ping", player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()), "ping", "pong");
         playerUtility(dispatcher, "coords", player -> {
             var pos = player.blockPosition();
@@ -83,14 +86,15 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
 
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher,
                                  LiteralArgumentBuilder<CommandSourceStack> command, String... labels) {
-        var node = dispatcher.register(command);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(Commands.literal(alias).executes(node.getCommand()).redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, command, labels);
+    }
+
+    /** Clickable text for 1.20.2, where click and hover events take an action. */
+    private static MutableComponent clickable(MutableComponent text, String command, boolean run, Component hover) {
+        ClickEvent click = command == null ? null
+                : new ClickEvent(run ? ClickEvent.Action.RUN_COMMAND : ClickEvent.Action.SUGGEST_COMMAND, command);
+        HoverEvent show = hover == null ? null : new HoverEvent(HoverEvent.Action.SHOW_TEXT, hover);
+        return text.withStyle(style -> style.withClickEvent(click).withHoverEvent(show));
     }
 
     private static int reply(CommandSourceStack source, String text) {

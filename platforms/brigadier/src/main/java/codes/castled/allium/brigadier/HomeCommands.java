@@ -1,12 +1,12 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.Homes;
+import codes.castled.allium.portable.NativeSay;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -16,6 +16,12 @@ public final class HomeCommands {
 
     public static <S> void register(CommandDispatcher<S> dispatcher, Function<S, Homes> sessions,
                                     BiConsumer<S, String> reply) {
+        registerLocalized(dispatcher, sessions, source -> NativeSay.plain(message -> reply.accept(source, message)));
+    }
+
+    /** As {@link #register}, answering each sender through lang keys. */
+    public static <S> void registerLocalized(CommandDispatcher<S> dispatcher, Function<S, Homes> sessions,
+                                             Function<S, NativeSay> reply) {
         for (Homes.Action action : Homes.Action.values()) {
             LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.literal("allium:" + action.command);
             root.executes(ctx -> execute(ctx, sessions, reply, action, null));
@@ -37,24 +43,17 @@ public final class HomeCommands {
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                        Homes.Action action) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : action.labels()) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias).executes(node.getCommand()).redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, action.labels());
     }
 
-    private static <S> int execute(CommandContext<S> context, Function<S, Homes> sessions, BiConsumer<S, String> reply,
+    private static <S> int execute(CommandContext<S> context, Function<S, Homes> sessions, Function<S, NativeSay> reply,
                                    Homes.Action action, String name) {
         S source = context.getSource();
         Homes homes = sessions.apply(source);
         if (homes == null) {
-            reply.accept(source, Homes.PLAYERS_ONLY);
+            reply.apply(source).say("error.player-only", Homes.PLAYERS_ONLY);
             return 0;
         }
-        return homes.execute(action, name, message -> reply.accept(source, message));
+        return homes.execute(action, name, reply.apply(source));
     }
 }

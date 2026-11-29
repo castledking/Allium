@@ -1,5 +1,6 @@
 package codes.castled.allium.minecraft;
 
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.portable.UtilityMessages;
@@ -10,7 +11,10 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.nio.file.Path;
@@ -29,7 +33,9 @@ public final class MinecraftCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, String platform, String version,
                                 Path dataDirectory) {
         String game = SharedConstants.getCurrentVersion().name();
-        MinecraftNativePlatform.register(dispatcher, dataDirectory, Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
+        MinecraftNativePlatform.useClickEvents(MinecraftCommands::clickable);
+        MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, platform, game), dataDirectory,
+                Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 ServerPlayer::level,
                 level -> level.dimension().identifier().toString(),
                 level -> level.getRespawnData().pos(),
@@ -37,14 +43,6 @@ public final class MinecraftCommands {
                 item -> BuiltInRegistries.ITEM.getKey(item).toString(),
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch, true));
-        register(dispatcher, CoreCommandSpecs.ALLIUM, root -> root
-                .executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS))
-                .then(Commands.literal("help").executes(ctx -> reply(ctx.getSource(), UtilityMessages.COMMANDS)))
-                .then(Commands.literal("version").executes(ctx ->
-                        reply(ctx.getSource(), UtilityMessages.version(version, platform, game))))
-                .then(Commands.literal("reload")
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
-                        .executes(ctx -> reply(ctx.getSource(), MinecraftNativePlatform.reloadAndMessage()))));
         playerUtility(dispatcher, CoreCommandSpecs.PING,
                 player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()));
         playerUtility(dispatcher, CoreCommandSpecs.COORDS, player -> {
@@ -66,12 +64,15 @@ public final class MinecraftCommands {
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandSpec spec,
                                  Function<LiteralArgumentBuilder<CommandSourceStack>, LiteralArgumentBuilder<CommandSourceStack>> build) {
         String namespaced = spec.namespace() + ":" + spec.canonicalName();
-        var node = dispatcher.register(build.apply(Commands.literal(namespaced)));
-        for (String label : spec.allOwnedLabels()) {
-            if (dispatcher.getRoot().getChild(label) == null) {
-                dispatcher.register(Commands.literal(label).executes(node.getCommand()).redirect(node));
-            }
-        }
+        NativeCommandTree.register(dispatcher, build.apply(Commands.literal(namespaced)),
+                spec.allOwnedLabels().toArray(new String[0]));
+    }
+
+    /** Clickable text for 1.21.5 and newer, where click and hover events are records. */
+    static MutableComponent clickable(MutableComponent text, String command, boolean run, Component hover) {
+        ClickEvent click = command == null ? null : run ? new ClickEvent.RunCommand(command) : new ClickEvent.SuggestCommand(command);
+        HoverEvent show = hover == null ? null : new HoverEvent.ShowText(hover);
+        return text.withStyle(style -> style.withClickEvent(click).withHoverEvent(show));
     }
 
     private static int reply(CommandSourceStack source, String text) {

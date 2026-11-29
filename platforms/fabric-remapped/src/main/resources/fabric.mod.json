@@ -3,6 +3,14 @@
   "id": "allium",
   "version": "${version}",
   "name": "Allium",
+  "description": "Essentials-style server utilities: homes, warps, teleports, economy, chat, mail and moderation. Runs on the server; vanilla clients need nothing installed.",
+  "authors": ["castledking"],
+  "contact": {
+    "homepage": "https://castled.codes",
+    "issues": "https://github.com/castledking/Allium/issues",
+    "sources": "https://github.com/castledking/Allium"
+  },
+  "icon": "assets/allium/icon.png",
   "environment": "server",
   "entrypoints": { "server": ["codes.castled.allium.fabric.${adapterPackage}.FabricAdapter"] },
   "depends": {

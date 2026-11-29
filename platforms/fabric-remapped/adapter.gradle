@@ -20,7 +20,7 @@ def generateUtilityCommands = tasks.register('generateUtilityCommands', Sync) {
 
 sourceSets.main {
     java.srcDir(generateUtilityCommands)
-    java.srcDirs('../portable/src/main/java', '../brigadier/src/main/java')
+    java.srcDirs('../portable/src/main/java', '../brigadier/src/main/java', '../../allium-text/src/main/java')
     resources.srcDir('../fabric-remapped/src/main/resources')
 }
 
@@ -38,4 +38,14 @@ tasks.named('processResources') {
                     loaderVersion: loaderVersion, javaVersion: javaVersion, adapterPackage: adapterPackage]
     inputs.properties(metadata)
     filesMatching('fabric.mod.json') { expand(metadata) }
+    // The icon launchers and mod lists show for Allium.
+    from(rootProject.layout.projectDirectory.dir('platforms/icon'))
+    // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
+    from(rootProject.layout.projectDirectory.dir('src/main/resources')) {
+        include 'config.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
+                'worth.yml', 'rtp.yml', 'hide.yml'
+        into 'allium-defaults'
+    }
+    // Command and usage-line descriptions for /help and usage cards.
+    from(rootProject.layout.projectDirectory.file('src/main/resources/command-usages.tsv'))
 }

@@ -12,7 +12,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.LiteralCommandNode;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,6 +22,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+
+import static codes.castled.allium.brigadier.NativeMessages.say;
+import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * Shared Brigadier player-info, mail, AFK, nickname, playtime, and near commands for native
@@ -110,9 +112,8 @@ public final class NativeInfoCommands {
                             touch(platform, sessions, source, player);
                             int cleared = new NativePlayerInfo(platform.dataDirectory(source))
                                     .clearMail(platform.id(player));
-                            platform.reply(source, cleared == 0
-                                    ? "Your mailbox is already empty."
-                                    : "Cleared " + cleared + " mail message(s).");
+                            if (cleared == 0) say(platform, source, "mail.empty", "{prefix} &7You have no mail.");
+                            else say(platform, source, "mail.cleared", "{prefix} &aDeleted &f{count} &aread mail.", "{count}", Integer.toString(cleared));
                             return 1;
                         }))
                 .then(LiteralArgumentBuilder.<S>literal("send")
@@ -136,14 +137,14 @@ public final class NativeInfoCommands {
         touch(platform, sessions, source, player);
         List<String> list = new NativePlayerInfo(platform.dataDirectory(source)).readMail(platform.id(player));
         if (list.isEmpty()) {
-            platform.reply(source, "You have no mail.");
+            say(platform, source, "mail.empty", "{prefix} &7You have no mail.");
             return 1;
         }
-        platform.reply(source, "Mail (" + list.size() + "):");
+        say(platform, source, "mail.header", "{prefix} &fYour mail &7({count}):", "{count}", Integer.toString(list.size()));
         for (int i = 0; i < list.size(); i++) {
-            platform.reply(source, (i + 1) + ". " + list.get(i));
+            say(platform, source, "mail.native-entry", "&7[&f{id}&7] &f{message}", "{id}", Integer.toString(i + 1), "{message}", list.get(i));
         }
-        platform.reply(source, "Use /mail clear to empty your mailbox.");
+        say(platform, source, "mail.native-clear-hint", "&7Use &f/mail clear &7to empty your mailbox.");
         return 1;
     }
 
@@ -160,24 +161,25 @@ public final class NativeInfoCommands {
             if (mute != null) {
                 String rem = mute.isPermanent() ? "permanent"
                         : NativePlayerInfo.formatDuration(mute.remainingMillis(now));
-                platform.reply(source, "You are muted (" + rem + "): " + mute.reason);
+                say(platform, source, "moderation.mute-blocked", "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}",
+                        "{remaining}", rem, "{reason}", mute.reason);
                 return 0;
             }
             NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
             if (settings.isIgnoring(target.id, platform.id(sender))) {
-                platform.reply(source, target.name + " is not accepting mail from you.");
+                say(platform, source, "mail.cannot-receive", "{prefix} &c{player} can't receive mail right now.", "{player}", target.name);
                 return 0;
             }
         }
         String fromName = sender == null ? "Console" : platform.name(sender);
         NativePlayerInfo info = new NativePlayerInfo(platform.dataDirectory(source));
         if (!info.sendMail(target.id, fromName, message)) {
-            platform.reply(source, target.name + "'s mailbox is full.");
+            say(platform, source, "mail.full", "{prefix} &f{player}&c's mailbox is full.", "{player}", target.name);
             return 0;
         }
-        platform.reply(source, "Sent mail to " + target.name + ".");
+        say(platform, source, "mail.sent", "{prefix} &aMail sent to &f{player}&a.", "{player}", target.name);
         if (target.online != null) {
-            platform.send(target.online, "You received new mail from " + fromName + ". Use /mail read.");
+            tell(platform, source, target.online, "mail.new", "{prefix} &eNew mail from &f{sender}&e. &f/mail read", "{sender}", fromName);
         }
         return 1;
     }
@@ -197,9 +199,9 @@ public final class NativeInfoCommands {
             if (info.sendMail(id, fromName, message)) delivered++;
         }
         for (P online : platform.onlinePlayers(source)) {
-            platform.send(online, "You received new mail from " + fromName + ". Use /mail read.");
+            tell(platform, source, online, "mail.new", "{prefix} &eNew mail from &f{sender}&e. &f/mail read", "{sender}", fromName);
         }
-        platform.reply(source, "Sent mail to " + delivered + " player(s).");
+        say(platform, source, "mail.sent-all", "{prefix} &aMail sent to &f{count} &aplayer(s).", "{count}", Integer.toString(delivered));
         return 1;
     }
 
@@ -220,27 +222,28 @@ public final class NativeInfoCommands {
                             if (target.online != null) {
                                 touch(platform, sessions, source, target.online);
                                 Homes.Position pos = platform.positionOf(target.online);
-                                String status = sessions.isAfk(target.id) ? "Online (AFK)" : "Online";
-                                platform.reply(source, target.name + " is " + status + " in " + pos.world
-                                        + " (" + (int) Math.floor(pos.x) + ", " + (int) Math.floor(pos.y) + ", "
-                                        + (int) Math.floor(pos.z) + ").");
+                                say(platform, source, "info.seen.native-online", "{prefix} &f{player} &ais online{afk} &7in &f{world} &7(&f{x}, {y}, {z}&7).",
+                                        "{player}", target.name, "{afk}", sessions.isAfk(target.id) ? " (AFK)" : "", "{world}", pos.world,
+                                        "{x}", Integer.toString((int) Math.floor(pos.x)), "{y}", Integer.toString((int) Math.floor(pos.y)),
+                                        "{z}", Integer.toString((int) Math.floor(pos.z)));
                                 long total = info.savedPlaytimeMillis(target.id) + sessions.currentSessionMillis(target.id);
-                                platform.reply(source, "Playtime: " + NativePlayerInfo.formatDuration(total));
+                                say(platform, source, "info.seen.native-playtime", "&7Playtime: &f{playtime}", "{playtime}", NativePlayerInfo.formatDuration(total));
                             } else {
                                 long lastSeen = info.lastSeenMillis(target.id);
                                 String ago = lastSeen > 0L
                                         ? NativePlayerInfo.formatDuration(Math.max(0L, sessions.now() - lastSeen)) + " ago"
                                         : "unknown";
-                                platform.reply(source, target.name + " is Offline (last seen " + ago + ").");
+                                say(platform, source, "info.seen.native-offline", "{prefix} &f{player} &7is offline (last seen &f{ago}&7).",
+                                        "{player}", target.name, "{ago}", ago);
                                 Homes.Position loc = info.lastLocation(target.id);
                                 if (loc != null) {
-                                    platform.reply(source, "Last location: " + loc.world
-                                            + " (" + (int) Math.floor(loc.x) + ", " + (int) Math.floor(loc.y) + ", "
-                                            + (int) Math.floor(loc.z) + ")");
+                                    say(platform, source, "info.seen.native-location", "&7Last location: &f{world} &7(&f{x}, {y}, {z}&7)",
+                                            "{world}", loc.world, "{x}", Integer.toString((int) Math.floor(loc.x)), "{y}", Integer.toString((int) Math.floor(loc.y)),
+                                            "{z}", Integer.toString((int) Math.floor(loc.z)));
                                 }
                                 long total = info.savedPlaytimeMillis(target.id);
                                 if (total > 0L) {
-                                    platform.reply(source, "Playtime: " + NativePlayerInfo.formatDuration(total));
+                                    say(platform, source, "info.seen.native-playtime", "&7Playtime: &f{playtime}", "{playtime}", NativePlayerInfo.formatDuration(total));
                                 }
                             }
                             return 1;
@@ -265,39 +268,39 @@ public final class NativeInfoCommands {
                             NativePlayerInfo info = new NativePlayerInfo(platform.dataDirectory(source));
                             NativeEconomyBackend eco = platform.economyBackend(source);
                             String nick = info.nicknameOf(target.id);
-                            platform.reply(source, "=== Whois: " + target.name + " ===");
-                            platform.reply(source, "UUID: " + target.id);
+                            say(platform, source, "info.whois.header", "{prefix} &fWhois &e{player} &7({status}{tags}):",
+                                    "{player}", target.name, "{status}", target.online != null ? "online" : "offline",
+                                    "{tags}", target.online != null && sessions.isAfk(target.id) ? ", AFK" : "");
+                            say(platform, source, "info.whois.uuid", "&7UUID: &f{uuid}", "{uuid}", target.id.toString());
                             if (nick != null) {
-                                platform.reply(source, "Nickname: " + NativePlayerInfo.translateColorCodes(nick));
+                                say(platform, source, "info.whois.nickname", "&7Nickname: &f{nickname}", "{nickname}", NativePlayerInfo.translateColorCodes(nick));
                             }
-                            platform.reply(source, "Balance: " + eco.formatMoney(eco.balance(target.id))
-                                    + " (" + eco.providerName() + ")");
+                            say(platform, source, "info.whois.balance", "&7Balance: &a{balance} &8({provider})",
+                                    "{balance}", eco.formatMoney(eco.balance(target.id)), "{provider}", eco.providerName());
                             if (target.online != null) {
                                 touch(platform, sessions, source, target.online);
                                 Homes.Position pos = platform.positionOf(target.online);
-                                platform.reply(source, "Status: Online"
-                                        + (sessions.isAfk(target.id) ? " (AFK)" : "")
-                                        + " | Ping: " + platform.ping(target.online) + " ms");
-                                platform.reply(source, "Location: " + pos.world + " ("
-                                        + (int) Math.floor(pos.x) + ", " + (int) Math.floor(pos.y) + ", "
-                                        + (int) Math.floor(pos.z) + ")");
+                                say(platform, source, "info.whois.ping", "&7Ping: &f{ping}ms", "{ping}", Integer.toString(platform.ping(target.online)));
+                                say(platform, source, "info.whois.location", "&7Location: &f{world} &7(&f{x}&7, &f{y}&7, &f{z}&7)",
+                                        "{world}", pos.world, "{x}", Integer.toString((int) Math.floor(pos.x)), "{y}", Integer.toString((int) Math.floor(pos.y)),
+                                        "{z}", Integer.toString((int) Math.floor(pos.z)));
                             } else {
                                 long lastSeen = info.lastSeenMillis(target.id);
                                 String ago = lastSeen > 0L
                                         ? NativePlayerInfo.formatDuration(Math.max(0L, sessions.now() - lastSeen)) + " ago"
                                         : "unknown";
-                                platform.reply(source, "Status: Offline (last seen " + ago + ")");
+                                say(platform, source, "info.whois.last-seen", "&7Last seen: &f{ago}", "{ago}", ago);
                                 Homes.Position loc = info.lastLocation(target.id);
                                 if (loc != null) {
-                                    platform.reply(source, "Last location: " + loc.world + " ("
-                                            + (int) Math.floor(loc.x) + ", " + (int) Math.floor(loc.y) + ", "
-                                            + (int) Math.floor(loc.z) + ")");
+                                    say(platform, source, "info.whois.location", "&7Location: &f{world} &7(&f{x}&7, &f{y}&7, &f{z}&7)",
+                                            "{world}", loc.world, "{x}", Integer.toString((int) Math.floor(loc.x)), "{y}", Integer.toString((int) Math.floor(loc.y)),
+                                            "{z}", Integer.toString((int) Math.floor(loc.z)));
                                 }
                             }
                             long playtime = info.savedPlaytimeMillis(target.id)
                                     + (target.online != null ? sessions.currentSessionMillis(target.id) : 0L);
-                            platform.reply(source, "Playtime: " + NativePlayerInfo.formatDuration(playtime)
-                                    + " | Mail: " + info.readMail(target.id).size());
+                            say(platform, source, "info.whois.playtime", "&7Playtime: &f{playtime} &7| Mail: &f{mail}",
+                                    "{playtime}", NativePlayerInfo.formatDuration(playtime), "{mail}", Integer.toString(info.readMail(target.id).size()));
                             return 1;
                         }));
         registerAliases(dispatcher, whois, "whois");
@@ -317,7 +320,8 @@ public final class NativeInfoCommands {
                     NativePlayerInfo info = new NativePlayerInfo(platform.dataDirectory(source));
                     long total = info.savedPlaytimeMillis(platform.id(player))
                             + sessions.currentSessionMillis(platform.id(player));
-                    platform.reply(source, "Playtime: " + NativePlayerInfo.formatDuration(total));
+                    say(platform, source, "info.playtime.native-self", "{prefix} &aYou have played for &f{playtime}&a.",
+                            "{playtime}", NativePlayerInfo.formatDuration(total));
                     return 1;
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
@@ -331,8 +335,8 @@ public final class NativeInfoCommands {
                             if (target.online != null) touch(platform, sessions, source, target.online);
                             long total = info.savedPlaytimeMillis(target.id)
                                     + (target.online != null ? sessions.currentSessionMillis(target.id) : 0L);
-                            platform.reply(source, target.name + "'s playtime: "
-                                    + NativePlayerInfo.formatDuration(total));
+                            say(platform, source, "info.playtime.native-other", "{prefix} &f{player} &ahas played for &f{playtime}&a.",
+                                    "{player}", target.name, "{playtime}", NativePlayerInfo.formatDuration(total));
                             return 1;
                         }));
         registerAliases(dispatcher, playtime, "playtime", "pt");
@@ -360,10 +364,12 @@ public final class NativeInfoCommands {
         if (nowAfk) {
             String trimmed = reason == null ? "" : reason.trim();
             platform.broadcast(source, trimmed.isEmpty()
-                    ? name + " is now AFK."
-                    : name + " is now AFK: " + trimmed);
+                    ? NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.", "{player}", name, "{state}", "now")
+                    : NativeMessages.text(platform, source, "player.afk-reason", "{prefix} &f{player} &7is now AFK: &f{reason}",
+                            "{player}", name, "{reason}", trimmed));
         } else {
-            platform.broadcast(source, name + " is no longer AFK.");
+            platform.broadcast(source, NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.",
+                    "{player}", name, "{state}", "no longer"));
         }
         return 1;
     }
@@ -404,10 +410,10 @@ public final class NativeInfoCommands {
                                 }
                             }
                             if (matches.isEmpty()) {
-                                platform.reply(source, "No online player matches '" + query + "'.");
+                                say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
                                 return 0;
                             }
-                            platform.reply(source, "Matches: " + String.join(", ", matches));
+                            say(platform, source, "info.realname", "{prefix} &7Matches: &f{matches}", "{matches}", String.join("\u00a77, \u00a7f", matches));
                             return 1;
                         }));
         registerAliases(dispatcher, realname, "realname");
@@ -427,20 +433,20 @@ public final class NativeInfoCommands {
         NativePlayerInfo info = new NativePlayerInfo(platform.dataDirectory(source));
         if ("off".equalsIgnoreCase(rawNick) || "reset".equalsIgnoreCase(rawNick)) {
             info.setNickname(platform.id(target), platform.name(target), null);
-            platform.reply(source, "Reset nickname for " + platform.name(target) + ".");
+            say(platform, source, "chat.nick-reset", "{prefix} &aReset the nickname of &f{player}&a.", "{player}", platform.name(target));
             return 1;
         }
         String plain = NativePlayerInfo.stripColorCodes(rawNick).trim();
         if (plain.isEmpty() || plain.length() > 32) {
-            platform.reply(source, "Nickname must be 1-32 visible characters.");
+            say(platform, source, "chat.nick-invalid", "{prefix} &cInvalid nickname or formatting permission.");
             return 0;
         }
         if (!info.setNickname(platform.id(target), platform.name(target), rawNick)) {
-            platform.reply(source, "Could not save nickname.");
+            say(platform, source, "chat.nick-save-failed", "{prefix} &cNickname could not be saved.");
             return 0;
         }
-        platform.reply(source, "Set nickname for " + platform.name(target) + " to "
-                + NativePlayerInfo.translateColorCodes(rawNick) + ".");
+        say(platform, source, "chat.nick-set", "{prefix} &aSet the nickname of &f{player} &ato &f{nickname}&a.",
+                "{player}", platform.name(target), "{nickname}", NativePlayerInfo.translateColorCodes(rawNick));
         return 1;
     }
 
@@ -490,7 +496,7 @@ public final class NativeInfoCommands {
             }
         });
         if (found.isEmpty()) {
-            platform.reply(source, "No players within " + radius + " blocks.");
+            say(platform, source, "info.near.empty", "{prefix} &7No players within &f{radius}m&7.", "{radius}", Integer.toString(radius));
             return 1;
         }
         StringBuilder sb = new StringBuilder("Nearby players (").append(radius).append("m): ");
@@ -499,7 +505,8 @@ public final class NativeInfoCommands {
             NearEntry e = found.get(i);
             sb.append(e.name).append(" (").append(e.distance).append("m)");
         }
-        platform.reply(source, sb.toString());
+        say(platform, source, "info.near.list", "{prefix} &fNearby players &7(within &f{radius}m&7, {count}): &f{players}",
+                "{radius}", Integer.toString(radius), "{count}", Integer.toString(found.size()), "{players}", sb.toString());
         return 1;
     }
 
@@ -516,7 +523,7 @@ public final class NativeInfoCommands {
     private static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
         P player = platform.playerOrNull(source);
         if (player == null) {
-            platform.reply(source, "Only players can use this command.");
+            say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
         }
         return player;
     }
@@ -524,7 +531,7 @@ public final class NativeInfoCommands {
     private static <S, P> P resolveOnline(NativePlatform<S, P> platform, S source, String query) {
         P found = findOnline(platform, source, query);
         if (found == null) {
-            platform.reply(source, "Player '" + query + "' is not online.");
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
         }
         return found;
     }
@@ -550,22 +557,12 @@ public final class NativeInfoCommands {
         if (known != null) {
             return new ResolvedPlayer<P>(known, info.nameOf(known), null);
         }
-        platform.reply(source, "Player '" + query + "' was not found.");
+        say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
         return null;
     }
 
     private static <S> void registerAliases(CommandDispatcher<S> dispatcher, LiteralArgumentBuilder<S> root,
                                             String... labels) {
-        LiteralCommandNode<S> node = dispatcher.register(root);
-        for (String label : labels) {
-            for (String alias : new String[]{label, "allium:" + label}) {
-                if (dispatcher.getRoot().getChild(alias) == null) {
-                    dispatcher.register(LiteralArgumentBuilder.<S>literal(alias)
-                            .requires(node.getRequirement())
-                            .executes(node.getCommand())
-                            .redirect(node));
-                }
-            }
-        }
+        NativeCommandTree.register(dispatcher, root, labels);
     }
 }

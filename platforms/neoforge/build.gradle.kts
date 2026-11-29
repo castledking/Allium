@@ -14,7 +14,8 @@ version = rootProject.version
 base.archivesName.set("Allium-NeoForge")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
 sourceSets.main {
-    java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java", "../minecraft-homes/src/main/java", "../neoforge-bootstrap/src/main/java")
+    java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java",
+        "../minecraft-homes/src/main/java", "../neoforge-bootstrap/src/main/java", "../../allium-text/src/main/java")
 }
 // NeoForge 20.2 scans every class in the combined mod with an older ASM version.
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
@@ -34,6 +35,8 @@ tasks.processResources {
         "neoForgeVersion" to neoForgeVersion)
     inputs.properties(metadata)
     filesMatching("META-INF/neoforge.mods.toml") { expand(metadata) }
+    // The icon launchers and mod lists show for Allium.
+    from(rootProject.layout.projectDirectory.dir("platforms/icon"))
 }
 
 tasks.jar {
@@ -49,10 +52,14 @@ tasks.jar {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml"
+            "worth.yml",
+            "rtp.yml",
+            "hide.yml"
         )
         into("allium-defaults")
     }
+    // Command and usage-line descriptions for /help and usage cards.
+    from(rootProject.layout.projectDirectory.file("src/main/resources/command-usages.tsv"))
 }
 
 val legacyProject = layout.projectDirectory.dir("../neoforge-1.20.2")
@@ -70,7 +77,9 @@ val buildLegacyAdapter = tasks.register<Exec>("buildLegacyAdapter") {
         rootProject.layout.projectDirectory.file("gradle.properties"))
     inputs.files(legacyProject.dir("src"), layout.projectDirectory.dir("../neoforge-bootstrap/src"),
         layout.projectDirectory.dir("../portable/src"), layout.projectDirectory.dir("../brigadier/src"),
-        layout.projectDirectory.dir("../minecraft-homes/src"))
+        layout.projectDirectory.dir("../minecraft-homes/src"), layout.projectDirectory.dir("../icon"),
+        rootProject.layout.projectDirectory.dir("allium-text/src"),
+        rootProject.layout.projectDirectory.dir("src/main/resources"))
     outputs.file(legacyJar)
     val wrapperJar = legacyWrapper.map { it.destinationDir.resolve("gradle-wrapper.jar") }
     workingDir(legacyProject)

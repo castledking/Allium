@@ -2,30 +2,35 @@ package codes.castled.allium.portable;
 
 /** Shared command output for adapters that run on different Java and Minecraft versions. */
 public final class UtilityMessages {
-    public static final String COMMANDS = "Allium commands: /allium version|reload, /ping, /coords, /depth, /list, "
-            + "/sethome, /home, /delhome, /homes, /renamehome, /setwarp, /warp, /delwarp, /warps, "
-            + "/setspawn, /spawn, /tpa, /tpahere, /tpaccept, /tpdeny, /tpacancel, /tphere, /back, "
-            + "/tptoggle, /tpauto, /pm, /reply, /rtoggle, /msgtoggle, /ignore, /unignore, /ignorelist, "
-            + "/channel, /g, /l, /a, /me, "
-            + "/mute, /unmute, /setjail, /deljail, /jails, /jail, /unjail, /jailedplayers, "
-            + "/warn, /warnings, /notes, /unnote, /freeze, /kickall, /vanish, /report, /helpop, "
-            + "/mail, /seen, /whois, /playtime, /afk, /nick, /realname, /near, "
-            + "/info, /rules, /motd, /customtext, /inform, /broadcasts, "
-            + "/bal, /pay, /paytoggle, /payconfirmtoggle, /eco, /baltop, /worth, /setworth, /sell, "
-            + "/heal, /feed, /fly, /gmc, /gms, /gma, /gmsp, /day, /night, /sun, /rain, /storm, "
-            + "/clearinventory, /broadcast";
+    private static volatile NativeConfig lang;
 
     private UtilityMessages() {}
+
+    /** Fabric and NeoForge format {@code /ping} and {@code /coords} through their lang file; Bukkit leaves this unset. */
+    public static void useLang(NativeConfig config) {
+        lang = config;
+    }
 
     public static String version(String version, String platform, String game) {
         return "Allium " + version + " on " + platform + " (Minecraft " + game + ")";
     }
 
     public static String ping(String player, int latency) {
+        NativeConfig config = lang;
+        if (config != null) {
+            return config.format("utility.ping-other", "{prefix} &f{player}&a's ping: &f{ping}ms&a.",
+                    "{player}", player, "{ping}", Integer.toString(latency));
+        }
         return player + " has " + latency + " ms latency.";
     }
 
     public static String coordinates(String player, int x, int y, int z, String world) {
+        NativeConfig config = lang;
+        if (config != null) {
+            return config.format("utility.coords-native", "{prefix} &f{player} &7is at &f{x}, {y}, {z} &7in &f{world}&7.",
+                    "{player}", player, "{x}", Integer.toString(x), "{y}", Integer.toString(y), "{z}", Integer.toString(z),
+                    "{world}", world.startsWith("minecraft:") ? world.substring("minecraft:".length()) : world);
+        }
         return player + " is at " + x + ", " + y + ", " + z + " in " + world + ".";
     }
 

@@ -21,15 +21,20 @@ public final class FabricBootstrap implements DedicatedServerModInitializer {
         } else {
             String[] fallback = resolveByVersionRange(game);
             if (fallback == null) {
-                throw new IllegalStateException("Allium has no Fabric adapter for Minecraft " + game);
+                disabled("Allium has no Fabric adapter for Minecraft " + game + ".",
+                        "Allium for Fabric runs on Minecraft 1.14 and newer.");
+                return;
             }
             entrypoint = fallback[0];
             commandApi = fallback[1];
         }
 
         if (!loader.isModLoaded(commandApi)) {
-            throw new IllegalStateException("Allium's Minecraft " + game + " adapter requires " + commandApi
-                    + ". Install Fabric API for this Minecraft version.");
+            // Never take the server down for a missing dependency: start without Allium and say why.
+            disabled("Allium needs Fabric API (" + commandApi + ") on Minecraft " + game + " and is turned off.",
+                    "Download Fabric API for Minecraft " + game + " (https://modrinth.com/mod/fabric-api),",
+                    "put it in the mods folder next to Allium, and restart the server.");
+            return;
         }
         try {
             Class.forName(entrypoint).asSubclass(DedicatedServerModInitializer.class)
@@ -37,6 +42,13 @@ public final class FabricBootstrap implements DedicatedServerModInitializer {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Could not initialize Allium's Fabric adapter for Minecraft " + game, e);
         }
+    }
+
+    private static void disabled(String... lines) {
+        StringBuilder banner = new StringBuilder("\n*************************************************************\n");
+        for (String line : lines) banner.append("* ").append(line).append('\n');
+        banner.append("*************************************************************");
+        System.err.println(banner);
     }
 
     private static String[] resolveByVersionRange(String game) {

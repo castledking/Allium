@@ -1,12 +1,16 @@
 modLoader = "javafml"
 loaderVersion = "[1,)"
 license = "All rights reserved"
+issueTrackerURL = "https://github.com/castledking/Allium/issues"
 
 [[mods]]
 modId = "allium"
 version = "${version}"
 displayName = "Allium"
-description = "Allium server utilities for NeoForge."
+logoFile = "assets/allium/icon.png"
+authors = "castledking"
+displayURL = "https://castled.codes"
+description = "Essentials-style server utilities: homes, warps, teleports, economy, chat, mail and moderation. Runs on the server; vanilla clients need nothing installed."
 
 [[dependencies.allium]]
 modId = "neoforge"

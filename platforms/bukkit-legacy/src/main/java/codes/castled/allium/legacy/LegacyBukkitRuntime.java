@@ -1726,6 +1726,10 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         }
     }
 
+    boolean canUseRtpPortal(Player player) {
+        return !commandManager.isModuleDisabled("rtp") && !moderation.isJailed(player.getUniqueId());
+    }
+
     Player findTeleportPlayer(CommandSender sender, String query) {
         if (query.startsWith("@")) return null;
         Player exact = plugin.getServer().getPlayerExact(query);

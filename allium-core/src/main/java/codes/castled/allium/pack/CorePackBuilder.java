@@ -257,7 +257,9 @@ public final class CorePackBuilder {
     private static Map<String, Object> rangeDispatch(List<Object> entries, Object fallback) {
         Map<String, Object> dispatch = new LinkedHashMap<>();
         dispatch.put("type", "minecraft:range_dispatch");
-        dispatch.put("property", "minecraft:custom_model_data");
+        // Unqualified "custom_model_data" resolves identically to "minecraft:custom_model_data" in
+        // Minecraft 1.21.4+ and matches Nexo's property string so ResourcePackManager merges entries.
+        dispatch.put("property", "custom_model_data");
         dispatch.put("entries", entries);
         dispatch.put("fallback", fallback);
         return dispatch;

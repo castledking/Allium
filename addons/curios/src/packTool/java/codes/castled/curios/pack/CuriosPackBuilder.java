@@ -439,7 +439,7 @@ public final class CuriosPackBuilder {
             fallback.put("model", "minecraft:item/paper");
             Map<String, Object> dispatch = new LinkedHashMap<>();
             dispatch.put("type", "minecraft:range_dispatch");
-            dispatch.put("property", "minecraft:custom_model_data");
+            dispatch.put("property", "custom_model_data");
             dispatch.put("index", 0);
             dispatch.put("fallback", fallback);
             dispatch.put("entries", entries);

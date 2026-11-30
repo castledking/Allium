@@ -62,9 +62,12 @@ class PackMergerTest {
         Map<String, Object> rodOverlay = Json.parseObject(new String(out.get("allium_item_definitions/assets/minecraft/items/fishing_rod.json"), StandardCharsets.UTF_8));
         Map<?, ?> rodDispatch = (Map<?, ?>) rodOverlay.get("model");
         assertEquals(2, ((List<?>) rodDispatch.get("entries")).size());
-        // Paper added cleanly at root
+        // Paper added cleanly at root with unqualified custom_model_data property for RPM/Nexo merging
         assertTrue(out.containsKey("assets/minecraft/models/item/paper.json"));
         assertTrue(out.containsKey("assets/minecraft/items/paper.json"));
+        Map<String, Object> paperDef = Json.parseObject(new String(out.get("assets/minecraft/items/paper.json"), StandardCharsets.UTF_8));
+        assertEquals("custom_model_data", ((Map<?, ?>) paperDef.get("model")).get("property"));
+        assertEquals("custom_model_data", rodDispatch.get("property"));
         // Font providers concatenated and deduplicated
         Map<String, Object> font = Json.parseObject(new String(out.get("assets/curios/font/shared.json"), StandardCharsets.UTF_8));
         assertEquals(2, ((List<?>) font.get("providers")).size());

@@ -284,7 +284,7 @@ public final class SpawnerCraftPackBuilder {
 
             Map<String, Object> dispatch = new LinkedHashMap<>();
             dispatch.put("type", "minecraft:range_dispatch");
-            dispatch.put("property", "minecraft:custom_model_data");
+            dispatch.put("property", "custom_model_data");
             dispatch.put("index", 0);
             dispatch.put("fallback", modelRef(CARRIER));
             dispatch.put("entries", List.of(

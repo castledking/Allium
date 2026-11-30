@@ -81,7 +81,7 @@ public final class PackMerger {
 
                 byte[] existing = files.get(path);
                 if (existing == null) {
-                    files.put(path, addonBytes);
+                    files.put(path, isItemDefinition(path) ? normalizeItemDefinition(addonBytes) : addonBytes);
                 } else if (!Arrays.equals(existing, addonBytes)) {
                     files.put(path, mergeEntry(path, existing, addonBytes, addon, warnings));
                 }
@@ -273,6 +273,9 @@ public final class PackMerger {
                 }
             }
             Map<String, Object> mergedModel = new LinkedHashMap<>(baseModel);
+            // Emit unqualified "custom_model_data" so ResourcePackManager merges with Nexo packs
+            // (RPM normalizes "type" but compares raw "property" strings).
+            mergedModel.put("property", "custom_model_data");
             if (!mergedModel.containsKey("fallback") && otherModel.containsKey("fallback")) {
                 mergedModel.put("fallback", otherModel.get("fallback"));
             }
@@ -335,8 +338,29 @@ public final class PackMerger {
     }
 
     private static boolean isCmdRangeDispatch(Map<String, Object> model) {
-        return "minecraft:range_dispatch".equals(model.get("type"))
-                && "minecraft:custom_model_data".equals(model.get("property"));
+        Object type = model.get("type");
+        Object property = model.get("property");
+        return ("minecraft:range_dispatch".equals(type) || "range_dispatch".equals(type))
+                && ("minecraft:custom_model_data".equals(property) || "custom_model_data".equals(property));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static byte[] normalizeItemDefinition(byte[] bytes) {
+        try {
+            Map<String, Object> doc = Json.parseObject(utf8(bytes));
+            if (!(doc.get("model") instanceof Map<?, ?> rawModel)) return bytes;
+            Map<String, Object> model = (Map<String, Object>) rawModel;
+            if (!isCmdRangeDispatch(model) || !"minecraft:custom_model_data".equals(model.get("property"))) {
+                return bytes;
+            }
+            Map<String, Object> updatedModel = new LinkedHashMap<>(model);
+            updatedModel.put("property", "custom_model_data");
+            Map<String, Object> updatedDoc = new LinkedHashMap<>(doc);
+            updatedDoc.put("model", updatedModel);
+            return utf8Bytes(Json.write(updatedDoc));
+        } catch (RuntimeException ignored) {
+            return bytes;
+        }
     }
 
     private static int indexOf(Map<String, Object> model) {

@@ -321,6 +321,52 @@ class ExplosionFoliaTest {
         }
     }
 
+    @Test
+    void commandExplosionsRegenerateInsideClaimWithExplosionsEnabledEvenWhenSkipClaimsIsTrue() throws Exception {
+        Files.writeString(tempDir.resolve("explosions.yml"), """
+                regeneration:
+                  delay-seconds: 5
+                  blocks-per-second: 40
+                  effects: false
+                  skip-claims: true
+                  sources:
+                    creeper: true
+                  commands:
+                    explode: true
+                """);
+        var protection = mock(codes.castled.allium.protection.ProtectionService.class);
+        when(protection.claimed(any(Location.class))).thenReturn(true);
+        when(plugin.getProtectionService()).thenReturn(protection);
+
+        RegenerationService regen = new RegenerationService(plugin);
+        regen.enable();
+
+        Block claimedBlockA = mockStoneBlock(10, 64, 10);
+        Block claimedBlockB = mockStoneBlock(11, 64, 10);
+        when(world.getBlockAt(10, 64, 10)).thenReturn(claimedBlockA);
+        when(world.getBlockAt(11, 64, 10)).thenReturn(claimedBlockB);
+
+        // Natural creeper inside a claim still honors skip-claims: true
+        Creeper creeper = mock(Creeper.class);
+        PersistentDataContainer creeperPdc = mock(PersistentDataContainer.class);
+        when(creeper.getPersistentDataContainer()).thenReturn(creeperPdc);
+        when(creeperPdc.get(any(NamespacedKey.class), eq(PersistentDataType.STRING))).thenReturn(null);
+        List<Block> creeperBlocks = new ArrayList<>(List.of(claimedBlockA));
+        regen.onEntityExplode(new EntityExplodeEvent(creeper, new Location(world, 10.5, 64.5, 10.5), creeperBlocks, 1.0f));
+        assertEquals(1, creeperBlocks.size(), "natural creeper leaves claimed blocks to skip-claims");
+        assertEquals(0, regen.waiting()[0]);
+
+        // /explode fireball inside a claim (where /claimexplosions let blocks into blockList) regenerates
+        Fireball explodeBall = mock(Fireball.class);
+        PersistentDataContainer explodePdc = mock(PersistentDataContainer.class);
+        when(explodeBall.getPersistentDataContainer()).thenReturn(explodePdc);
+        when(explodePdc.get(any(NamespacedKey.class), eq(PersistentDataType.STRING))).thenReturn("explode");
+        List<Block> explodeBlocks = new ArrayList<>(List.of(claimedBlockB));
+        regen.onEntityExplode(new EntityExplodeEvent(explodeBall, new Location(world, 11.5, 64.5, 10.5), explodeBlocks, 1.0f));
+        assertTrue(explodeBlocks.isEmpty(), "/explode must capture and regenerate blocks the claim allowed to break");
+        assertEquals(1, regen.waiting()[0]);
+    }
+
     private Block mockStoneBlock(int x, int y, int z) {
         Block block = mock(Block.class);
         BlockState state = mock(BlockState.class);

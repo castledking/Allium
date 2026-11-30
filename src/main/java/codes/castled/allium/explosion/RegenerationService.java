@@ -118,7 +118,7 @@ public final class RegenerationService implements Listener {
     }
 
     /** An explosion that is going off right now: from its prime event to its explode event. */
-    private record Window(UUID entity, boolean protect) {
+    private record Window(UUID entity, boolean protect, boolean commandExplosive) {
     }
 
     private static final class Job {
@@ -291,18 +291,19 @@ public final class RegenerationService implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
-        if (explosive(event.getEntity()) == Explosive.NUKE) {
+        Explosive commandExplosive = explosive(event.getEntity());
+        if (commandExplosive == Explosive.NUKE) {
             event.blockList().clear();
             return;
         }
         if (event.blockList().isEmpty() || !breaksBlocks(event) || !regenerates(event.getEntity())) return;
-        capture(event.getLocation(), event.blockList());
+        capture(event.getLocation(), event.blockList(), commandExplosive != null);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         if (event.blockList().isEmpty() || !breaksBlocks(event) || !settings.regenerates(Source.BLOCK)) return;
-        capture(event.getBlock().getLocation().add(0.5D, 0.5D, 0.5D), event.blockList());
+        capture(event.getBlock().getLocation().add(0.5D, 0.5D, 0.5D), event.blockList(), false);
     }
 
     /** Wind charges (and anything else on newer servers that only toggles doors and buttons) break nothing. */
@@ -324,11 +325,14 @@ public final class RegenerationService implements Listener {
         }
     }
 
-    private void capture(Location center, List<Block> exploded) {
+    private void capture(Location center, List<Block> exploded, boolean commandExplosive) {
         World world = center.getWorld();
         ExplosionSettings settings = this.settings;
         if (closed || world == null || !settings.worldEnabled(world.getName())) return;
-        ProtectionService protection = settings.skipClaims() ? plugin.getProtectionService() : null;
+        // Protection plugins (e.g. GriefPrevention at LOWEST) already stripped blocks that may not
+        // break inside claims. For Allium's own explosive commands (/explode, /antioch, /fireball),
+        // regenerate any blocks the claim permitted to break (such as via /claimexplosions).
+        ProtectionService protection = (!commandExplosive && settings.skipClaims()) ? plugin.getProtectionService() : null;
         Predicate<Block> eligible = block -> !block.getType().isAir()
                 && !settings.ignored().contains(block.getType())
                 && !pending.containsKey(key(block))
@@ -731,10 +735,11 @@ public final class RegenerationService implements Listener {
     public void onPrime(ExplosionPrimeEvent event) {
         Entity entity = event.getEntity();
         ExplosionSettings settings = this.settings;
+        boolean commandExplosive = explosive(entity) != null;
         boolean protect = settings.protectHanging()
                 && (explosive(entity) == Explosive.NUKE || settings.worldEnabled(entity.getWorld().getName()) && regenerates(entity));
         Deque<Window> localWindows = windows.get();
-        localWindows.push(new Window(entity.getUniqueId(), protect));
+        localWindows.push(new Window(entity.getUniqueId(), protect, commandExplosive));
         if (!Boolean.TRUE.equals(sweepQueued.get())) {
             sweepQueued.set(Boolean.TRUE);
             Runnable clear = () -> {
@@ -767,7 +772,7 @@ public final class RegenerationService implements Listener {
         if (event.getCause() == HangingBreakEvent.RemoveCause.EXPLOSION) {
             Window window = windows.get().peek();
             if (window == null || !window.protect()) return;
-            ProtectionService protection = settings.skipClaims() ? plugin.getProtectionService() : null;
+            ProtectionService protection = (!window.commandExplosive() && settings.skipClaims()) ? plugin.getProtectionService() : null;
             if (protection != null && protection.claimed(hanging.getLocation())) return;
             event.setCancelled(true);
         } else if (event.getCause() == HangingBreakEvent.RemoveCause.PHYSICS && !pending.isEmpty()) {

@@ -36,8 +36,10 @@ regeneration:
   effects: true
   # Worlds where nothing regenerates.
   disabled-worlds: []
-  # Leave land claims (GriefPrevention) to the claim's own explosion rules: blocks inside a claim
-  # that an explosion may break there are not put back.
+  # Leave land claims (GriefPrevention) to the claim's own explosion rules for natural/world
+  # explosions: blocks inside a claim that an explosion may break there are not put back.
+  # Allium's own explosive commands (/explode, /antioch, /fireball) still regenerate any blocks
+  # that a claim allowed them to break (such as when /claimexplosions is enabled).
   skip-claims: true
   # Blocks that never come back; they break and drop as usual.
   ignored-blocks: []

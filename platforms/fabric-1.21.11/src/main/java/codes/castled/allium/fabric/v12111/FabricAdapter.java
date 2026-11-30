@@ -8,6 +8,9 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
@@ -20,6 +23,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
         MinecraftNativePlatform.useItemText(new ComponentItemText());
+        MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
                     var pos = player.blockPosition();
@@ -55,6 +59,24 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         public void setLore(ItemStack stack, List<Component> lines) {
             if (lines.isEmpty()) stack.remove(DataComponents.LORE);
             else stack.set(DataComponents.LORE, new ItemLore(lines));
+        }
+    }
+
+    /** Day time before world clocks (to 1.21.11): one number per world, frozen when the packet says so. */
+    static final class DayTimeClock implements MinecraftNativePlatform.PlayerClock {
+        @Override
+        public long dayTime(ServerLevel level) {
+            return level.dimensionType().hasFixedTime() ? -1L : level.getDayTime();
+        }
+
+        @Override
+        public Packet<?> time(ServerLevel level, long dayTime, boolean moving) {
+            return new ClientboundSetTimePacket(level.getGameTime(), dayTime, moving);
+        }
+
+        @Override
+        public Packet<?> worldTime(ServerLevel level) {
+            return null; // the game sends every world's time each second
         }
     }
 

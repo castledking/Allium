@@ -102,6 +102,10 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final NativeDiscordRelay DISCORD = new NativeDiscordRelay();
     private static final NativeRtpRuntime RTP = new NativeRtpRuntime();
     private static final NativeHide HIDE = new NativeHide();
+    private static final codes.castled.allium.brigadier.NativeCommandSpy COMMAND_SPY = new codes.castled.allium.brigadier.NativeCommandSpy();
+    private static final AtomicBoolean FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
+    /** CommandSourceStack's CommandSource: who the output goes to, which /execute as keeps. Null when unreadable. */
+    private static final java.lang.reflect.Field OUTPUT = outputField();
     /** How this game version makes text clickable; null sends plain text. */
     private static volatile ClickStyler clickStyler;
     private static final AtomicBoolean FABRIC_LIFECYCLE_HOOKED = new AtomicBoolean(false);
@@ -146,6 +150,28 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
         /** Sets the lore lines; an empty list removes the lore. */
         void setLore(ItemStack stack, List<Component> lines);
+    }
+
+    /** How this game version tells one player the time and reads a world's day time (/ptime). */
+    public interface PlayerClock {
+        /** The world's day time in ticks, or -1 when it has no clock of its own (the Nether). */
+        long dayTime(ServerLevel level);
+
+        /** A packet giving one player this day time, moving or frozen; null when the world has no clock. */
+        net.minecraft.network.protocol.Packet<?> time(ServerLevel level, long dayTime, boolean moving);
+
+        /** The world's own time for one player, after a reset; null to wait for the game's next sync. */
+        net.minecraft.network.protocol.Packet<?> worldTime(ServerLevel level);
+    }
+
+    private static volatile PlayerClock playerClock;
+    /** Players' own time {ticks, 1 relative or 0 frozen} and weather (true storm), until they leave. */
+    private static final Map<UUID, long[]> PLAYER_TIME = new java.util.concurrent.ConcurrentHashMap<UUID, long[]>();
+    private static final Map<UUID, Boolean> PLAYER_WEATHER = new java.util.concurrent.ConcurrentHashMap<UUID, Boolean>();
+
+    /** Set once by the loader adapter, before players join. */
+    public static void usePlayerClock(PlayerClock clock) {
+        playerClock = clock;
     }
 
     /** How this game version stores item names and lore; null leaves /rename and /lore off. */
@@ -206,10 +232,16 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         CommandSourceStack console = server.createCommandSourceStack();
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
         tickHarmlessTnt();
+        if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
         try {
             HIDE.tick(current, console);
         } catch (RuntimeException failure) {
             System.err.println("[Allium] Command hiding tick failed: " + failure);
+        }
+        try {
+            COMMAND_SPY.tick(current, console);
+        } catch (RuntimeException failure) {
+            System.err.println("[Allium] Command spy tick failed: " + failure);
         }
     }
 
@@ -268,6 +300,10 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeRtpCommands.quit(current, player.createCommandSourceStack(), RTP, TELEPORTS, MOD_STATE, player);
         HIDE.forget(player.getUUID());
         codes.castled.allium.brigadier.NativeItemCommands.forget(player.getUUID());
+        codes.castled.allium.brigadier.NativePreferenceCommands.forget(player.getUUID());
+        COMMAND_SPY.forget(player.getUUID());
+        PLAYER_TIME.remove(player.getUUID());
+        PLAYER_WEATHER.remove(player.getUUID());
     }
 
     public static String reloadAndMessage() {
@@ -279,6 +315,60 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         String message = current.config.format("core.reload-success", "{prefix} &aConfiguration reloaded.");
         String rtpProblem = RTP.reload(current.dataDirectory, current.config.raw());
         return rtpProblem == null ? message : message + "\n\u00a7c" + rtpProblem;
+    }
+
+    /**
+     * Called by the loader before a living entity is hurt: false refuses a hit by one player on another
+     * when either has turned PvP off ({@code /pvp}); projectiles count as their shooter's.
+     */
+    public static boolean allowDamage(net.minecraft.world.entity.LivingEntity victim, net.minecraft.world.damagesource.DamageSource damage) {
+        MinecraftNativePlatform current = active;
+        if (current == null || !(victim instanceof ServerPlayer) || damage == null) return true;
+        net.minecraft.world.entity.Entity attacker = damage.getEntity();
+        if (!(attacker instanceof ServerPlayer) || attacker == victim) return true;
+        ServerPlayer target = (ServerPlayer) victim;
+        return !codes.castled.allium.brigadier.NativePreferenceCommands.refusesPvp(current,
+                target.createCommandSourceStack(), (ServerPlayer) attacker, target);
+    }
+
+    /** Reflectively registers Fabric API's {@code ServerLivingEntityEvents.ALLOW_DAMAGE} for {@code /pvp}. */
+    public static void tryHookFabricDamageEvents() {
+        if (!FABRIC_DAMAGE_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Class<?> eventsClass = Class.forName("net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents");
+            Class<?> allowIface = Class.forName("net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents$AllowDamage");
+            Object allowEvent = eventsClass.getField("ALLOW_DAMAGE").get(null);
+            Object allowProxy = Proxy.newProxyInstance(allowIface.getClassLoader(), new Class<?>[]{allowIface},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            if (args != null && args.length >= 2 && args[0] instanceof net.minecraft.world.entity.LivingEntity
+                                    && args[1] instanceof net.minecraft.world.damagesource.DamageSource) {
+                                return allowDamage((net.minecraft.world.entity.LivingEntity) args[0],
+                                        (net.minecraft.world.damagesource.DamageSource) args[1]);
+                            }
+                            return Boolean.TRUE;
+                        }
+                    });
+            fabricEventRegister().invoke(allowEvent, allowProxy);
+        } catch (Throwable unavailable) {
+            System.err.println("[Allium] Fabric API's entity events are missing, so /pvp off cannot refuse hits: " + unavailable);
+        }
+    }
+
+    private static java.lang.reflect.Field outputField() {
+        try {
+            for (java.lang.reflect.Field field : CommandSourceStack.class.getDeclaredFields()) {
+                if (field.getType() == net.minecraft.commands.CommandSource.class) {
+                    field.setAccessible(true);
+                    return field;
+                }
+            }
+        } catch (RuntimeException blocked) {
+            return null;
+        }
+        return null;
     }
 
     /** Reflectively registers Fabric {@code ServerTickEvents.END_SERVER_TICK} when available. */
@@ -503,6 +593,46 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void refreshCommands(ServerPlayer player) {
         levelOf.apply(player).getServer().getCommands().sendCommands(player);
+    }
+
+    @Override
+    public ServerPlayer commandIssuer(CommandSourceStack source) {
+        if (OUTPUT != null) {
+            try {
+                return ownerOf(OUTPUT.get(source));
+            } catch (IllegalAccessException | RuntimeException unreadable) {
+                // Fall back to the entity running the command.
+            }
+        }
+        return source.getPlayer();
+    }
+
+    /** For each output class, its field holding the player it speaks for, or {@link Boolean#FALSE} when it has none. */
+    private static final Map<Class<?>, Object> OUTPUT_OWNERS = new java.util.concurrent.ConcurrentHashMap<Class<?>, Object>();
+
+    /**
+     * The player a command's output goes to: the player itself up to 1.20.x, and from 1.21 the player's
+     * own command source object, which holds the player it belongs to.
+     */
+    private static ServerPlayer ownerOf(Object output) throws IllegalAccessException {
+        if (output == null) return null;
+        if (output instanceof ServerPlayer) return (ServerPlayer) output;
+        Object known = OUTPUT_OWNERS.get(output.getClass());
+        if (known == null) {
+            known = Boolean.FALSE;
+            for (java.lang.reflect.Field field : output.getClass().getDeclaredFields()) {
+                if (ServerPlayer.class.isAssignableFrom(field.getType())) {
+                    field.setAccessible(true);
+                    known = field;
+                    break;
+                }
+            }
+            OUTPUT_OWNERS.put(output.getClass(), known);
+        }
+        if (!(known instanceof java.lang.reflect.Field)) return null;
+        java.lang.reflect.Field owner = (java.lang.reflect.Field) known;
+        Object player = owner.get(output);
+        return player instanceof ServerPlayer ? (ServerPlayer) player : null;
     }
 
     @Override
@@ -1139,6 +1269,92 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void showMarker(ServerPlayer player, int x, int y, int z) {
         player.connection.send(new ClientboundBlockUpdatePacket(new BlockPos(x, y, z), Blocks.GLOWSTONE.defaultBlockState()));
+    }
+
+    // -- A player's own clock and weather (/ptime, /pweather) --
+
+    /**
+     * Sends each player with their own time or weather that state again, every tick after the worlds
+     * tick, so the game's own time syncs, weather changes and respawns never show through.
+     */
+    private void tickPlayerClocks(MinecraftServer server) {
+        PlayerClock clock = playerClock;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            long[] time = PLAYER_TIME.get(player.getUUID());
+            if (time != null && clock != null) sendTime(player, time, clock);
+            Boolean storm = PLAYER_WEATHER.get(player.getUUID());
+            if (storm != null) sendWeather(player, storm, storm ? 1F : 0F, 0F);
+        }
+    }
+
+    private void sendTime(ServerPlayer player, long[] time, PlayerClock clock) {
+        ServerLevel level = levelOf.apply(player);
+        long world = clock.dayTime(level);
+        if (world < 0) return;
+        boolean relative = time[1] == 1L;
+        net.minecraft.network.protocol.Packet<?> packet = clock.time(level, relative ? world + time[0] : time[0], relative);
+        if (packet != null) player.connection.send(packet);
+    }
+
+    private static void sendWeather(ServerPlayer player, boolean raining, float rain, float thunder) {
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(raining
+                ? net.minecraft.network.protocol.game.ClientboundGameEventPacket.START_RAINING
+                : net.minecraft.network.protocol.game.ClientboundGameEventPacket.STOP_RAINING, 0F));
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+                net.minecraft.network.protocol.game.ClientboundGameEventPacket.RAIN_LEVEL_CHANGE, rain));
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+                net.minecraft.network.protocol.game.ClientboundGameEventPacket.THUNDER_LEVEL_CHANGE, thunder));
+    }
+
+    @Override
+    public Long worldDayTime(ServerPlayer player) {
+        PlayerClock clock = playerClock;
+        if (clock == null) return null;
+        long time = clock.dayTime(levelOf.apply(player));
+        return time < 0 ? null : time;
+    }
+
+    @Override
+    public long[] playerTime(ServerPlayer player) {
+        long[] time = PLAYER_TIME.get(player.getUUID());
+        return time == null ? null : time.clone();
+    }
+
+    @Override
+    public boolean setPlayerTime(ServerPlayer player, Long ticks, boolean relative) {
+        PlayerClock clock = playerClock;
+        if (clock == null || !TICKING.get()) return false;
+        if (ticks == null) {
+            if (PLAYER_TIME.remove(player.getUUID()) != null) {
+                net.minecraft.network.protocol.Packet<?> world = clock.worldTime(levelOf.apply(player));
+                if (world != null) player.connection.send(world);
+            }
+            return true;
+        }
+        long[] time = new long[]{ticks, relative ? 1L : 0L};
+        PLAYER_TIME.put(player.getUUID(), time);
+        sendTime(player, time, clock);
+        return true;
+    }
+
+    @Override
+    public Boolean playerWeather(ServerPlayer player) {
+        return PLAYER_WEATHER.get(player.getUUID());
+    }
+
+    @Override
+    public boolean setPlayerWeather(ServerPlayer player, Boolean storm) {
+        if (!TICKING.get()) return false;
+        if (storm == null) {
+            if (PLAYER_WEATHER.remove(player.getUUID()) != null) {
+                ServerLevel level = levelOf.apply(player);
+                sendWeather(player, level.isRaining(), level.getRainLevel(1F), level.getThunderLevel(1F));
+            }
+            return true;
+        }
+        PLAYER_WEATHER.put(player.getUUID(), storm);
+        sendWeather(player, storm, storm ? 1F : 0F, 0F);
+        return true;
     }
 
     // -- Item names and lore (/rename, /lore) --

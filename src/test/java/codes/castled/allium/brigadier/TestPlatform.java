@@ -82,6 +82,10 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     final List<String> lightnings = new ArrayList<>();
     final List<String> explosions = new ArrayList<>();
     final List<String> tnt = new ArrayList<>();
+    /** Players' own time {ticks, relative} and weather, and the world's day time. */
+    final Map<Player, long[]> ownTime = new java.util.HashMap<>();
+    final Map<Player, Boolean> ownWeather = new java.util.HashMap<>();
+    long worldTime = 1000L;
     /** Whether this loader supports names and lore, and the fun commands' world hooks. */
     boolean itemText = true, fun = true;
     /** The server's ban list; null means this loader has none. */
@@ -200,6 +204,21 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean primeTnt(Source source, String worldId, double x, double y, double z, int fuse, Player owner) {
         if (fun) tnt.add(worldId + " " + x + " " + y + " " + z + " " + fuse);
         return fun;
+    }
+    @Override public Long worldDayTime(Player player) { return fun ? worldTime : null; }
+    @Override public long[] playerTime(Player player) { return ownTime.get(player); }
+    @Override public boolean setPlayerTime(Player player, Long ticks, boolean relative) {
+        if (!fun) return false;
+        if (ticks == null) ownTime.remove(player);
+        else ownTime.put(player, new long[]{ticks, relative ? 1L : 0L});
+        return true;
+    }
+    @Override public Boolean playerWeather(Player player) { return ownWeather.get(player); }
+    @Override public boolean setPlayerWeather(Player player, Boolean storm) {
+        if (!fun) return false;
+        if (storm == null) ownWeather.remove(player);
+        else ownWeather.put(player, storm);
+        return true;
     }
     @Override public String heldItemName(Player player) {
         return player.heldName == null ? null : player.customName != null ? player.customName.replaceAll("§.", "") : player.heldName;

@@ -12,11 +12,18 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.Arrays;
 import java.util.UUID;
 
 import static codes.castled.allium.brigadier.NativeCommands.requirePlayer;
+import static codes.castled.allium.brigadier.NativeCommands.resolvePlayer;
 import static codes.castled.allium.brigadier.NativeMessages.line;
 import static codes.castled.allium.brigadier.NativeMessages.say;
+import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * A player's own settings on native Fabric and NeoForge: {@code /toggles} ({@code /settings}) lists
@@ -29,7 +36,8 @@ public final class NativePreferenceCommands {
     private enum Setting {
         TPA("Teleport requests", "tptoggle"),
         MSG("Private messages", "msgtoggle"),
-        PAY("Incoming payments", "paytoggle");
+        PAY("Incoming payments", "paytoggle"),
+        PVP("PvP", "pvp");
 
         final String title;
         final String command;
@@ -90,6 +98,25 @@ public final class NativePreferenceCommands {
                         .suggests(onOff)
                         .executes(ctx -> socialSpy(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"))));
         NativeCommandTree.register(dispatcher, socialSpy, "socialspy");
+
+        LiteralArgumentBuilder<S> pvp = LiteralArgumentBuilder.<S>literal("allium:pvp")
+                .executes(ctx -> pvp(platform, ctx.getSource(), null, null))
+                .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
+                        .suggests(onOff)
+                        .executes(ctx -> pvp(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"), null))
+                        .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                                .requires(platform::isGamemaster)
+                                .executes(ctx -> pvp(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"),
+                                        StringArgumentType.getString(ctx, "player")))));
+        NativeCommandTree.register(dispatcher, pvp, "pvp");
+
+        LiteralArgumentBuilder<S> commandSpy = LiteralArgumentBuilder.<S>literal("allium:commandspy")
+                .requires(platform::isGamemaster)
+                .executes(ctx -> commandSpy(platform, ctx.getSource(), null))
+                .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
+                        .suggests(onOff)
+                        .executes(ctx -> commandSpy(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"))));
+        NativeCommandTree.register(dispatcher, commandSpy, "commandspy", "cmdspy", "cspy");
     }
 
     // -- /toggles, /toggle --------------------------------------------------------------------------
@@ -106,6 +133,7 @@ public final class NativePreferenceCommands {
             switch (setting) {
                 case TPA: on = settings.get(id, NativeSettings.Toggle.TPA); break;
                 case MSG: on = settings.get(id, NativeSettings.Toggle.MSG); break;
+                case PVP: on = settings.get(id, NativeSettings.Toggle.PVP); break;
                 default: on = economy.acceptsPayments(id);
             }
             String switchTo = on ? "off" : "on";
@@ -124,7 +152,7 @@ public final class NativePreferenceCommands {
             if (setting.key().equalsIgnoreCase(key)) chosen = setting;
         }
         if (chosen == null || state != null && !"on".equalsIgnoreCase(state) && !"off".equalsIgnoreCase(state)) {
-            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/toggle <tpa|msg|pay> [on|off]");
+            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/toggle <tpa|msg|pay|pvp> [on|off]");
             return 0;
         }
         String command = "allium:" + chosen.command + (state == null ? "" : " " + state.toLowerCase(Locale.ROOT));
@@ -269,6 +297,131 @@ public final class NativePreferenceCommands {
                         "{sender}", platform.name(sender), "{recipient}", platform.name(recipient), "{message}", body);
             }
             platform.send(spy, text);
+        }
+    }
+
+    // -- /pvp [on|off] [player] ---------------------------------------------------------------------
+
+    /** Last time each attacker was told a hit was refused, so a flurry of blows sends one line a second. */
+    private static final Map<UUID, Long> PVP_WARNED = new ConcurrentHashMap<UUID, Long>();
+
+    private static <S, P> int pvp(NativePlatform<S, P> platform, S source, String state, String name) {
+        P target = name == null ? requirePlayer(platform, source) : resolvePlayer(platform, source, name);
+        if (target == null) return 0;
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        UUID id = platform.id(target);
+        boolean next;
+        if (state == null) next = !settings.get(id, NativeSettings.Toggle.PVP);
+        else if ("on".equalsIgnoreCase(state)) next = true;
+        else if ("off".equalsIgnoreCase(state)) next = false;
+        else {
+            say(platform, source, "error.on-off", "{prefix} &cUse &fon &cor &foff&c.");
+            return 0;
+        }
+        if (!settings.set(id, NativeSettings.Toggle.PVP, next)) {
+            say(platform, source, "pvp.toggle.disabled", "{prefix} &cPvP preferences are disabled on this server.");
+            return 0;
+        }
+        P sender = platform.playerOrNull(source);
+        if (sender != null && platform.id(sender).equals(id)) {
+            if (next) say(platform, source, "pvp.toggle.on", "{prefix} &aPvP is now enabled for you.");
+            else say(platform, source, "pvp.toggle.off", "{prefix} &cPvP is now disabled for you.");
+        } else {
+            if (next) say(platform, source, "pvp.toggle.other-on", "{prefix} &aPvP is now enabled for &f{player}&a.", "{player}", platform.name(target));
+            else say(platform, source, "pvp.toggle.other-off", "{prefix} &cPvP is now disabled for &f{player}&c.", "{player}", platform.name(target));
+            if (next) tell(platform, source, target, "pvp.toggle.on", "{prefix} &aPvP is now enabled for you.");
+            else tell(platform, source, target, "pvp.toggle.off", "{prefix} &cPvP is now disabled for you.");
+        }
+        return 1;
+    }
+
+    /**
+     * Whether a hit by {@code attacker} on {@code victim} is refused because either has PvP off; the
+     * attacker is told why, at most once a second.
+     */
+    public static <S, P> boolean refusesPvp(NativePlatform<S, P> platform, S source, P attacker, P victim) {
+        UUID attackerId = platform.id(attacker);
+        UUID victimId = platform.id(victim);
+        if (attackerId.equals(victimId)) return false;
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        boolean attackerOn = settings.get(attackerId, NativeSettings.Toggle.PVP);
+        boolean victimOn = settings.get(victimId, NativeSettings.Toggle.PVP);
+        if (attackerOn && victimOn) return false;
+        long now = System.currentTimeMillis();
+        Long last = PVP_WARNED.get(attackerId);
+        if (last == null || now - last >= 1000L) {
+            PVP_WARNED.put(attackerId, now);
+            if (!attackerOn) {
+                tell(platform, source, attacker, "pvp.blocked.self", "{prefix} &cYou have PvP disabled. Use &f/pvp on &cto enable it.");
+            } else {
+                tell(platform, source, attacker, "pvp.blocked.target", "{prefix} &c{player} &ehas PvP disabled.",
+                        "{player}", platform.name(victim));
+            }
+        }
+        return true;
+    }
+
+    // -- /commandspy [on|off] -----------------------------------------------------------------------
+
+    /** Operators watching other players' commands; for this session only, as on Paper. */
+    private static final Set<UUID> COMMAND_SPIES = ConcurrentHashMap.newKeySet();
+    /** Login and password commands, never shown to spies. */
+    static final Set<String> SENSITIVE_COMMANDS = new HashSet<String>(Arrays.asList(
+            "login", "l", "register", "reg", "changepassword", "changepass", "cp", "email", "2fa", "auth"));
+
+    private static <S, P> int commandSpy(NativePlatform<S, P> platform, S source, String state) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        UUID id = platform.id(player);
+        boolean next;
+        if (state == null) next = !COMMAND_SPIES.contains(id);
+        else if ("on".equalsIgnoreCase(state)) next = true;
+        else if ("off".equalsIgnoreCase(state)) next = false;
+        else {
+            say(platform, source, "error.on-off", "{prefix} &cUse &fon &cor &foff&c.");
+            return 0;
+        }
+        if (next) {
+            COMMAND_SPIES.add(id);
+            say(platform, source, "chat.commandspy-on", "{prefix} &aCommand spy enabled.");
+        } else {
+            COMMAND_SPIES.remove(id);
+            say(platform, source, "chat.commandspy-off", "{prefix} &7Command spy disabled.");
+        }
+        return 1;
+    }
+
+    /** Forgets a player's command spy and PvP warning when they leave. */
+    public static void forget(UUID player) {
+        COMMAND_SPIES.remove(player);
+        PVP_WARNED.remove(player);
+    }
+
+    /**
+     * Shows a command {@code actor} ran to every online operator spying on commands, other than the
+     * actor. Login commands and {@code moderation.commandspy.ignored-commands} are never shown.
+     */
+    public static <S, P> void showCommandToSpies(NativePlatform<S, P> platform, S source, P actor, String input) {
+        if (COMMAND_SPIES.isEmpty() || actor == null || input == null) return;
+        String command = input.startsWith("/") ? input.substring(1).trim() : input.trim();
+        if (command.isEmpty()) return;
+        int space = command.indexOf(' ');
+        String label = (space >= 0 ? command.substring(0, space) : command).toLowerCase(Locale.ROOT);
+        String base = label.substring(label.lastIndexOf(':') + 1);
+        if (SENSITIVE_COMMANDS.contains(base)) return;
+        for (String ignored : platform.config(source).raw().getStringList("moderation.commandspy.ignored-commands")) {
+            if (ignored != null && ignored.equalsIgnoreCase(base)) return;
+        }
+        UUID actorId = platform.id(actor);
+        String line = null;
+        for (P spy : platform.onlinePlayers(source)) {
+            UUID spyId = platform.id(spy);
+            if (spyId.equals(actorId) || !COMMAND_SPIES.contains(spyId) || !platform.isGamemasterPlayer(spy)) continue;
+            if (line == null) {
+                line = NativeMessages.text(platform, source, "chat.commandspy-format", "&8[CmdSpy] &f{player}&7: &e{command}",
+                        "{player}", platform.name(actor), "{command}", "/" + command.replace('\u00a7', '&'));
+            }
+            platform.send(spy, line);
         }
     }
 }

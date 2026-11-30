@@ -23,6 +23,7 @@ public final class AlliumFabric implements DedicatedServerModInitializer {
         }
         MinecraftNativePlatform.tryHookFabricConnectionEvents();
         MinecraftNativePlatform.tryHookFabricTickEvents();
+        MinecraftNativePlatform.tryHookFabricDamageEvents();
     }
 
     private static final class ChatHook {

@@ -12,6 +12,8 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -26,6 +28,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
         MinecraftNativePlatform.useItemText(new NbtItemText());
+        MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -76,6 +79,24 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
             ListTag lore = new ListTag();
             for (Component line : lines) lore.add(StringTag.valueOf(Component.Serializer.toJson(line)));
             stack.getOrCreateTagElement("display").put("Lore", lore);
+        }
+    }
+
+    /** Day time before world clocks (to 1.21.11): one number per world, frozen when the packet says so. */
+    static final class DayTimeClock implements MinecraftNativePlatform.PlayerClock {
+        @Override
+        public long dayTime(ServerLevel level) {
+            return level.dimensionType().hasFixedTime() ? -1L : level.getDayTime();
+        }
+
+        @Override
+        public Packet<?> time(ServerLevel level, long dayTime, boolean moving) {
+            return new ClientboundSetTimePacket(level.getGameTime(), dayTime, moving);
+        }
+
+        @Override
+        public Packet<?> worldTime(ServerLevel level) {
+            return null; // the game sends every world's time each second
         }
     }
 

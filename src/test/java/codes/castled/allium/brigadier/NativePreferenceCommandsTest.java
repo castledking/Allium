@@ -62,7 +62,7 @@ class NativePreferenceCommandsTest {
 
         assertEquals(1, run(alex, "settings"));
         List<String> rows = alex.text();
-        assertEquals(List.of("Player settings", "Teleport requests [On]", "Private messages [Off]", "Incoming payments [On]"), rows);
+        assertEquals(List.of("Player settings", "Teleport requests [On]", "Private messages [Off]", "Incoming payments [On]", "PvP [On]"), rows);
         NativeText msgRow = alex.lines.get(2);
         NativeText.Part button = msgRow.parts().get(1);
         assertEquals("/allium:toggle msg on", button.command);
@@ -84,7 +84,7 @@ class NativePreferenceCommandsTest {
         assertFalse(new NativeEconomy(folder).acceptsPayments(alex.id));
 
         assertEquals(0, run(alex, "toggle fly on"));
-        assertTrue(last(alex).contains("/toggle <tpa|msg|pay> [on|off]"), alex.text().toString());
+        assertTrue(last(alex).contains("/toggle <tpa|msg|pay|pvp> [on|off]"), alex.text().toString());
     }
 
     // -- /messagesounds --

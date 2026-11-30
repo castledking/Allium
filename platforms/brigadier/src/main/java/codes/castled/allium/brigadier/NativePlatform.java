@@ -120,6 +120,14 @@ public interface NativePlatform<S, P> {
     default void refreshCommands(P player) {
     }
 
+    /**
+     * The player who typed the command a source runs, for {@code /commandspy}: kept through
+     * {@code /execute as}, and null for the console, command blocks and functions.
+     */
+    default P commandIssuer(S source) {
+        return playerOrNull(source);
+    }
+
     /** A command source acting as the player with their own permissions, or null when unsupported. */
     default S sourceOf(P player) {
         return null;
@@ -304,6 +312,33 @@ public interface NativePlatform<S, P> {
 
     /** Replaces the held item's lore (empty removes it); false for an empty hand or when unsupported. */
     default boolean setHeldLore(P player, List<String> lines) {
+        return false;
+    }
+
+    // -- A player's own clock and weather (/ptime, /pweather), kept until they leave. --
+
+    /** The day time of the player's world in ticks, or null when it has no clock or this loader cannot tell. */
+    default Long worldDayTime(P player) {
+        return null;
+    }
+
+    /** The player's own time as {ticks, 1 when an offset from the world's or 0 when frozen}, or null when it follows the world. */
+    default long[] playerTime(P player) {
+        return null;
+    }
+
+    /** Sets the player's own time (null follows the world again); false when unsupported. */
+    default boolean setPlayerTime(P player, Long ticks, boolean relative) {
+        return false;
+    }
+
+    /** The player's own weather: true for storm, false for clear, null for the world's. */
+    default Boolean playerWeather(P player) {
+        return null;
+    }
+
+    /** Sets the player's own weather (null follows the world again); false when unsupported. */
+    default boolean setPlayerWeather(P player, Boolean storm) {
         return false;
     }
 

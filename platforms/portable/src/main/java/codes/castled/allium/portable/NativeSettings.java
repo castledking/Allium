@@ -23,7 +23,8 @@ public final class NativeSettings {
         TP_AUTO("tpauto", false, "Auto-accepting teleport requests"),
         MSG("msg", true, "Private messages"),
         REPLY_LAST_RECIPIENT("rtoggle", false, "Reply to last recipient"),
-        SOCIAL_SPY("socialspy", false, "Social spy");
+        SOCIAL_SPY("socialspy", false, "Social spy"),
+        PVP("pvp", true, "PvP");
 
         public final String key;
         public final boolean defaultValue;
@@ -46,7 +47,7 @@ public final class NativeSettings {
 
     public boolean get(UUID player, Toggle toggle) {
         try {
-            Properties props = readProperties(settingsFile);
+            Properties props = readCached(settingsFile);
             String raw = props.getProperty(player + "." + toggle.key);
             return raw == null ? toggle.defaultValue : Boolean.parseBoolean(raw);
         } catch (IOException failure) {
@@ -64,6 +65,7 @@ public final class NativeSettings {
                 props.setProperty(k, Boolean.toString(value));
             }
             saveProperties(settingsFile, props, "settings-");
+            CACHE.remove(settingsFile);
             return true;
         } catch (IOException failure) {
             return false;
@@ -123,6 +125,36 @@ public final class NativeSettings {
 
     private Path ignoreFile(UUID owner) {
         return ignoresDir.resolve(owner + ".properties");
+    }
+
+    /** Settings as last read, so checks made on every hit (PvP) do not read the file each time. */
+    private static final java.util.Map<Path, Cached> CACHE = new java.util.concurrent.ConcurrentHashMap<Path, Cached>();
+
+    private static final class Cached {
+        final long modified;
+        final long size;
+        final Properties props;
+
+        Cached(long modified, long size, Properties props) {
+            this.modified = modified;
+            this.size = size;
+            this.props = props;
+        }
+    }
+
+    /** The file's properties, read again only when its time or size changed; callers must not change them. */
+    private static Properties readCached(Path file) throws IOException {
+        if (!Files.exists(file)) {
+            CACHE.remove(file);
+            return new Properties();
+        }
+        long modified = Files.getLastModifiedTime(file).toMillis();
+        long size = Files.size(file);
+        Cached cached = CACHE.get(file);
+        if (cached != null && cached.modified == modified && cached.size == size) return cached.props;
+        Properties props = readProperties(file);
+        CACHE.put(file, new Cached(modified, size, props));
+        return props;
     }
 
     private static Properties readProperties(Path file) throws IOException {

@@ -222,6 +222,12 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
+    /** Runs a vanilla command as the server, standing at the default spawn: as {@link #runAt}. */
+    default Integer runAsServer(S source, String command) {
+        Homes.Position spawn = defaultSpawn(source);
+        return spawn == null ? null : runAt(source, spawn.world, spawn.x, spawn.y, spawn.z, command);
+    }
+
     // -- Bans, on the server's own ban lists so vanilla's login check, /pardon and /banlist see them. --
 
     /** Whether {@code /ban}, {@code /tempban}, the IP bans and {@code /banlist} work on this loader. */
@@ -313,6 +319,31 @@ public interface NativePlatform<S, P> {
     /** Replaces the held item's lore (empty removes it); false for an empty hand or when unsupported. */
     default boolean setHeldLore(P player, List<String> lines) {
         return false;
+    }
+
+    // -- Kits. --
+
+    /** Whether vanilla would accept this command line from the server, without running it; null when unsupported. */
+    default Boolean canRun(S source, String command) {
+        return null;
+    }
+
+    /** The most of this item (a namespaced id) one slot holds, or null when unknown. */
+    default Integer maxStackSize(S source, String itemId) {
+        return null;
+    }
+
+    /** Empty slots among the player's 36 storage slots, or null when unsupported. */
+    default Integer freeSlots(P player) {
+        return null;
+    }
+
+    /**
+     * The player's 36 storage slots as kit item specs ({@code "minecraft:diamond_sword[...] 1"}), empty
+     * ones left out; null when this loader cannot write them.
+     */
+    default List<String> storageItemSpecs(P player) {
+        return null;
     }
 
     // -- A player's own clock and weather (/ptime, /pweather), kept until they leave. --

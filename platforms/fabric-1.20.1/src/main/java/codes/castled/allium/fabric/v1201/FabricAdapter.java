@@ -80,6 +80,12 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
             for (Component line : lines) lore.add(StringTag.valueOf(Component.Serializer.toJson(line)));
             stack.getOrCreateTagElement("display").put("Lore", lore);
         }
+
+        @Override
+        public String rawData(ItemStack stack, ServerPlayer holder) {
+            CompoundTag tag = stack.getTag();
+            return tag == null || tag.isEmpty() ? "" : tag.toString();
+        }
     }
 
     /** Day time before world clocks (to 1.21.11): one number per world, frozen when the packet says so. */

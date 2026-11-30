@@ -10,12 +10,19 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
@@ -26,7 +33,9 @@ import net.neoforged.neoforge.event.TickEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.function.Function;
 
 public final class LegacyNeoForge implements NeoForgeAdapter {
@@ -50,6 +59,11 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
                     MinecraftNativePlatform.handleQuit((ServerPlayer) event.getEntity());
                 }
             });
+            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingAttackEvent event) -> {
+                if (!MinecraftNativePlatform.allowDamage(event.getEntity(), event.getSource())) event.setCanceled(true);
+            });
+            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
+                    MinecraftNativePlatform.handleStopping());
             NeoForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
                 if (event.phase == TickEvent.Phase.END) MinecraftNativePlatform.handleTick(event.getServer());
             });
@@ -60,6 +74,8 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
     private void registerCommands(RegisterCommandsEvent event, String version, Path dataDir) {
         var dispatcher = event.getDispatcher();
         MinecraftNativePlatform.useClickEvents(LegacyNeoForge::clickable);
+        MinecraftNativePlatform.useItemText(new NbtItemText());
+        MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", "1.20.2"), dataDir,
                 source -> source.hasPermission(2), ServerPlayer::serverLevel,
                 level -> level.dimension().location().toString(), ServerLevel::getSharedSpawnPos,
@@ -87,6 +103,69 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
     private static void register(CommandDispatcher<CommandSourceStack> dispatcher,
                                  LiteralArgumentBuilder<CommandSourceStack> command, String... labels) {
         NativeCommandTree.register(dispatcher, command, labels);
+    }
+
+    /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */
+    private static final class NbtItemText implements MinecraftNativePlatform.ItemText {
+        @Override
+        public Component customName(ItemStack stack) {
+            return stack.hasCustomHoverName() ? stack.getHoverName() : null;
+        }
+
+        @Override
+        public void setCustomName(ItemStack stack, Component name) {
+            if (name == null) stack.resetHoverName();
+            else stack.setHoverName(name);
+        }
+
+        @Override
+        public List<Component> lore(ItemStack stack) {
+            List<Component> lines = new ArrayList<>();
+            CompoundTag display = stack.getTagElement("display");
+            if (display == null || !display.contains("Lore", Tag.TAG_LIST)) return lines;
+            ListTag lore = display.getList("Lore", Tag.TAG_STRING);
+            for (int i = 0; i < lore.size(); i++) {
+                Component line = Component.Serializer.fromJson(lore.getString(i));
+                lines.add(line == null ? Component.empty() : line);
+            }
+            return lines;
+        }
+
+        @Override
+        public void setLore(ItemStack stack, List<Component> lines) {
+            if (lines.isEmpty()) {
+                CompoundTag display = stack.getTagElement("display");
+                if (display != null) display.remove("Lore");
+                return;
+            }
+            ListTag lore = new ListTag();
+            for (Component line : lines) lore.add(StringTag.valueOf(Component.Serializer.toJson(line)));
+            stack.getOrCreateTagElement("display").put("Lore", lore);
+        }
+
+        @Override
+        public String rawData(ItemStack stack, ServerPlayer holder) {
+            CompoundTag tag = stack.getTag();
+            return tag == null || tag.isEmpty() ? "" : tag.toString();
+        }
+    }
+
+    /** Day time before world clocks: one number per world, frozen when the packet says so. */
+    private static final class DayTimeClock implements MinecraftNativePlatform.PlayerClock {
+        @Override
+        public long dayTime(ServerLevel level) {
+            return level.dimensionType().hasFixedTime() ? -1L : level.getDayTime();
+        }
+
+        @Override
+        public Packet<?> time(ServerLevel level, long dayTime, boolean moving) {
+            return new ClientboundSetTimePacket(level.getGameTime(), dayTime, moving);
+        }
+
+        @Override
+        public Packet<?> worldTime(ServerLevel level) {
+            return null; // the game sends every world's time each second
+        }
     }
 
     /** Clickable text for 1.20.2, where click and hover events take an action. */

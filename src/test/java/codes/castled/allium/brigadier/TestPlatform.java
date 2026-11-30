@@ -128,7 +128,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public void reply(Source source, String message) { console.add(message); }
     @Override public void send(Player player, String message) { player.lines.add(NativeText.of(message)); }
     @Override public void send(Player player, NativeText line) { player.lines.add(line); }
-    @Override public void broadcast(Source source, String message) { }
+    final List<String> broadcasts = new ArrayList<>();
+    @Override public void broadcast(Source source, String message) { broadcasts.add(message.replaceAll("§.", "")); }
     @Override public void heal(Player player) { }
     @Override public void feed(Player player) { }
     @Override public boolean toggleFly(Player player) { return false; }
@@ -220,6 +221,14 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         else ownWeather.put(player, storm);
         return true;
     }
+    /** Which /give lines this pretend game version parses, the free storage slots, and what /createkit captures. */
+    java.util.function.Predicate<String> parses = command -> true;
+    int free = 36;
+    List<String> storage = new ArrayList<>();
+    @Override public Boolean canRun(Source source, String command) { return parses.test(command); }
+    @Override public Integer maxStackSize(Source source, String itemId) { return itemId.endsWith("_sword") || itemId.endsWith("_pickaxe") ? 1 : 64; }
+    @Override public Integer freeSlots(Player player) { return free; }
+    @Override public List<String> storageItemSpecs(Player player) { return new ArrayList<>(storage); }
     @Override public String heldItemName(Player player) {
         return player.heldName == null ? null : player.customName != null ? player.customName.replaceAll("§.", "") : player.heldName;
     }

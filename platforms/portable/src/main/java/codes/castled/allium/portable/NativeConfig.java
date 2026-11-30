@@ -28,7 +28,8 @@ public final class NativeConfig {
             "broadcasts.txt",
             "worth.yml",
             "rtp.yml",
-            "hide.yml"
+            "hide.yml",
+            "autorestart.yml"
     );
 
     private final Path dataDirectory;

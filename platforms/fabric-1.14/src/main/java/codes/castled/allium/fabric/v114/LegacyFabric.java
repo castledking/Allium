@@ -2,6 +2,7 @@ package codes.castled.allium.fabric.v114;
 
 import codes.castled.allium.brigadier.NativeChatCommands;
 import codes.castled.allium.brigadier.NativeCommandTree;
+import codes.castled.allium.brigadier.NativeAutoRestart;
 import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
@@ -81,6 +82,11 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
                 HIDE.tick(platform, server.getCommandSource());
             } catch (RuntimeException failure) {
                 System.err.println("[Allium] Command hiding tick failed: " + failure);
+            }
+            try {
+                NativeAutoRestart.shared().tick(platform, server.getCommandSource());
+            } catch (RuntimeException failure) {
+                System.err.println("[Allium] Autorestart tick failed: " + failure);
             }
         });
         CommandRegistry.INSTANCE.register(true, dispatcher -> {
@@ -275,6 +281,12 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         @Override
         public int ping(ServerPlayerEntity player) {
             return Math.max(0, player.field_13967);
+        }
+
+        @Override
+        public Integer runAsServer(ServerCommandSource source, String command) {
+            return source.getMinecraftServer().getCommandManager().execute(
+                    source.getMinecraftServer().getCommandSource().withSilent(), command);
         }
 
         @Override

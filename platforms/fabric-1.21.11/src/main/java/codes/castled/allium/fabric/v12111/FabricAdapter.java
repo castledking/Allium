@@ -4,6 +4,15 @@ import codes.castled.allium.portable.UtilityMessages;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.component.DataComponents;
+import java.util.Optional;
+import java.util.Map;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponentPatch;
+import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -59,6 +68,26 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         public void setLore(ItemStack stack, List<Component> lines) {
             if (lines.isEmpty()) stack.remove(DataComponents.LORE);
             else stack.set(DataComponents.LORE, new ItemLore(lines));
+        }
+
+        @Override
+        public String rawData(ItemStack stack, ServerPlayer holder) {
+            DataComponentPatch patch = stack.getComponentsPatch();
+            if (patch.isEmpty()) return "";
+            RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, holder.level().registryAccess());
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
+                String key = String.valueOf(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.getKey()));
+                if (entry.getValue().isEmpty()) {
+                    parts.add("!" + key);
+                    continue;
+                }
+                @SuppressWarnings("unchecked")
+                Codec<Object> codec = (Codec<Object>) entry.getKey().codec();
+                if (codec == null) continue; // kept only in memory, never saved
+                codec.encodeStart(ops, entry.getValue().get()).result().ifPresent(tag -> parts.add(key + "=" + tag));
+            }
+            return parts.isEmpty() ? "" : "[" + String.join(",", parts) + "]";
         }
     }
 

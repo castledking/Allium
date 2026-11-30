@@ -110,21 +110,7 @@ public final class NativeCommands {
                                        NativeHide hide) {
         NativeCommandTree<S> tree = NativeCommandTree.bind(dispatcher,
                 (context, card) -> NativeUsageCards.show(platform, context, card));
-        SuggestionProvider<S> onlinePlayers = (ctx, builder) -> {
-            String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
-            boolean canSeeVanished = platform.isGamemaster(ctx.getSource());
-            List<String> names = new ArrayList<String>();
-            for (P online : platform.onlinePlayers(ctx.getSource())) {
-                if (!canSeeVanished && modState.isVanished(platform.id(online))) continue;
-                String n = platform.name(online);
-                if (n != null && n.toLowerCase(Locale.ROOT).startsWith(remaining)) {
-                    names.add(n);
-                }
-            }
-            Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-            for (String n : names) builder.suggest(n);
-            return builder.buildFuture();
-        };
+        SuggestionProvider<S> onlinePlayers = onlinePlayers(platform, modState);
 
         SuggestionProvider<S> warpNames = (ctx, builder) -> {
             Warps warps = new Warps(platform.dataDirectory(ctx.getSource()));
@@ -170,6 +156,7 @@ public final class NativeCommands {
         NativeFunCommands.register(dispatcher, platform, onlinePlayers);
         NativeItemCommands.register(dispatcher, platform);
         NativePlayerClockCommands.register(dispatcher, platform, onlinePlayers);
+        NativeAutoRestart.register(dispatcher, platform, NativeAutoRestart.shared());
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
         registerAllium(dispatcher, platform, tree, hide);
@@ -1003,6 +990,25 @@ public final class NativeCommands {
         }
         teleports.recordBack(platform.id(player), previous);
         return true;
+    }
+
+    /** Online players' names for tab completion; vanished players only for operators. */
+    public static <S, P> SuggestionProvider<S> onlinePlayers(NativePlatform<S, P> platform, NativeModeration.SessionState modState) {
+        return (ctx, builder) -> {
+            String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
+            boolean canSeeVanished = platform.isGamemaster(ctx.getSource());
+            List<String> names = new ArrayList<String>();
+            for (P online : platform.onlinePlayers(ctx.getSource())) {
+                if (!canSeeVanished && modState.isVanished(platform.id(online))) continue;
+                String n = platform.name(online);
+                if (n != null && n.toLowerCase(Locale.ROOT).startsWith(remaining)) {
+                    names.add(n);
+                }
+            }
+            Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+            for (String n : names) builder.suggest(n);
+            return builder.buildFuture();
+        };
     }
 
     static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {

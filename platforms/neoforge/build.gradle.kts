@@ -54,7 +54,9 @@ tasks.jar {
             "broadcasts.txt",
             "worth.yml",
             "rtp.yml",
-            "hide.yml"
+            "hide.yml",
+            "autorestart.yml",
+            "kits/starter.yml"
         )
         into("allium-defaults")
     }

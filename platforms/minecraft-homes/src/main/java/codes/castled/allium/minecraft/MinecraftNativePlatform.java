@@ -150,6 +150,12 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
         /** Sets the lore lines; an empty list removes the lore. */
         void setLore(ItemStack stack, List<Component> lines);
+
+        /**
+         * The item's own data in /give syntax: {@code {...}} NBT before 1.20.5, {@code [...]} changed
+         * components after; empty when it has none.
+         */
+        String rawData(ItemStack stack, ServerPlayer holder);
     }
 
     /** How this game version tells one player the time and reads a world's day time (/ptime). */
@@ -222,6 +228,23 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         active = instance;
         NativeCommands.register(dispatcher, instance, TELEPORTS, MESSAGES, PAY_CONFIRMATIONS,
                 PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
+        registerKits(dispatcher, instance);
+    }
+
+    /**
+     * Kits read Paper's item specs from allium-core, which the NeoForge 1.20.2 adapter does not carry, so
+     * its build leaves the kit commands out and they are looked up here rather than linked.
+     */
+    private static void registerKits(CommandDispatcher<CommandSourceStack> dispatcher, MinecraftNativePlatform instance) {
+        try {
+            Class<?> kits = Class.forName("codes.castled.allium.brigadier.NativeKitCommands");
+            kits.getMethod("register", CommandDispatcher.class, NativePlatform.class, com.mojang.brigadier.suggestion.SuggestionProvider.class)
+                    .invoke(null, dispatcher, instance, NativeCommands.onlinePlayers(instance, MOD_STATE));
+        } catch (ClassNotFoundException absent) {
+            // This adapter has no kits.
+        } catch (ReflectiveOperationException | LinkageError failed) {
+            System.err.println("[Allium] Kits are unavailable: " + failed);
+        }
     }
 
     /** Called by the loader at the end of every server tick. */
@@ -237,6 +260,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             HIDE.tick(current, console);
         } catch (RuntimeException failure) {
             System.err.println("[Allium] Command hiding tick failed: " + failure);
+        }
+        try {
+            codes.castled.allium.brigadier.NativeAutoRestart.shared().tick(current, console);
+        } catch (RuntimeException failure) {
+            System.err.println("[Allium] Autorestart tick failed: " + failure);
         }
         try {
             COMMAND_SPY.tick(current, console);
@@ -1404,6 +1432,46 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         text.setLore(held, components);
         player.containerMenu.broadcastChanges();
         return true;
+    }
+
+    // -- Kits (/kit, /createkit) --
+
+    @Override
+    public Boolean canRun(CommandSourceStack source, String command) {
+        MinecraftServer server = source.getServer();
+        com.mojang.brigadier.ParseResults<CommandSourceStack> parsed = server.getCommands().getDispatcher()
+                .parse(command, server.createCommandSourceStack().withSuppressedOutput());
+        return parsed.getExceptions().isEmpty() && !parsed.getReader().canRead() && parsed.getContext().getCommand() != null;
+    }
+
+    @Override
+    public Integer maxStackSize(CommandSourceStack source, String itemId) {
+        for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            if (itemIdOf.apply(item).equals(itemId)) return new ItemStack(item).getMaxStackSize();
+        }
+        return null;
+    }
+
+    @Override
+    public Integer freeSlots(ServerPlayer player) {
+        Inventory inventory = player.getInventory();
+        int free = 0;
+        for (int slot = 0; slot < 36; slot++) if (inventory.getItem(slot).isEmpty()) free++;
+        return free;
+    }
+
+    @Override
+    public List<String> storageItemSpecs(ServerPlayer player) {
+        ItemText text = itemText;
+        if (text == null) return null;
+        List<String> specs = new ArrayList<String>();
+        Inventory inventory = player.getInventory();
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty()) continue;
+            specs.add(itemIdOf.apply(stack.getItem()) + text.rawData(stack, player) + " " + stack.getCount());
+        }
+        return specs;
     }
 
     /** Colour-coded text as an item shows it: not in the italics the game gives custom names and lore. */

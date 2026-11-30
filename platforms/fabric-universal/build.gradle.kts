@@ -137,7 +137,9 @@ tasks.jar {
             "broadcasts.txt",
             "worth.yml",
             "rtp.yml",
-            "hide.yml"
+            "hide.yml",
+            "autorestart.yml",
+            "kits/starter.yml"
         )
         into("allium-defaults")
     }
@@ -148,7 +150,14 @@ tasks.jar {
             include("codes/**")
             // Shared Java 8 code is compiled into every adapter; one copy, from the 1.14 adapter, serves them all.
             if (adapter != legacyJar) {
-                exclude("codes/castled/allium/portable/**", "codes/castled/allium/brigadier/**")
+                exclude("codes/castled/allium/portable/**")
+                // Except the kit commands, which need allium-core and so are left out of the 1.14 adapter:
+                // those come from the 1.20.1 adapter, whose Java 17 classes every newer server can load.
+                if (adapter == fabric1201Jar) {
+                    exclude { it.path.startsWith("codes/castled/allium/brigadier/") && !it.name.startsWith("NativeKitCommands") }
+                } else {
+                    exclude("codes/castled/allium/brigadier/**")
+                }
                 for (shared in sharedTextClasses) exclude("$shared.class", "$shared\$*.class")
             }
         }

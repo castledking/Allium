@@ -10,6 +10,8 @@ version = allium.getProperty('version')
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets.main.java.srcDirs('../portable/src/main/java', '../neoforge-bootstrap/src/main/java',
         '../brigadier/src/main/java', '../minecraft-homes/src/main/java', '../../allium-text/src/main/java')
+// Kits read Paper's item specs from allium-core, which this adapter does not carry.
+sourceSets.main.java.exclude('**/NativeKitCommands.java')
 
 tasks.withType(Jar).configureEach {
     preserveFileTimestamps = false
@@ -27,7 +29,7 @@ processResources {
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(file('../../src/main/resources')) {
         include 'config.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
-                'worth.yml', 'rtp.yml', 'hide.yml'
+                'worth.yml', 'rtp.yml', 'hide.yml', 'autorestart.yml'
         into 'allium-defaults'
     }
     // Command and usage-line descriptions for /help and usage cards.

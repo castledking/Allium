@@ -6,7 +6,11 @@ plugins {
 version = rootProject.version
 base.archivesName.set("Allium-Fabric-1.14")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(17))
-sourceSets.main { java.srcDirs("../portable/src/main/java", "../brigadier/src/main/java", "../../allium-text/src/main/java") }
+sourceSets.main {
+    java.srcDirs("../portable/src/main/java", "../brigadier/src/main/java", "../../allium-text/src/main/java")
+    // Kits read Paper's item specs from allium-core, which this Java 8 adapter does not carry.
+    java.exclude("**/NativeKitCommands.java")
+}
 loom { serverOnlyMinecraftJar() }
 
 val commandsApi = "net.fabricmc.fabric-api:fabric-commands-v0:0.1.1+591e97ae42"
@@ -38,7 +42,7 @@ tasks.processResources {
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
         include("config.yml", "lang/*.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt", "broadcasts.txt",
-            "worth.yml", "rtp.yml", "hide.yml")
+            "worth.yml", "rtp.yml", "hide.yml", "autorestart.yml")
         into("allium-defaults")
     }
     // Command and usage-line descriptions for /help and usage cards.

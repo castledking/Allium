@@ -39,7 +39,7 @@ tasks.processResources {
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
         include("config.yml", "lang/*.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt", "broadcasts.txt",
-            "worth.yml", "rtp.yml", "hide.yml")
+            "worth.yml", "rtp.yml", "hide.yml", "autorestart.yml", "kits/starter.yml")
         into("allium-defaults")
     }
     // Command and usage-line descriptions for /help and usage cards.

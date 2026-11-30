@@ -143,7 +143,7 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
         if(handler instanceof codes.castled.allium.command.explosion.NukeCommand nuke)return nuke.complete(sender,args);
         if(handler instanceof codes.castled.allium.command.explosion.ExplodeCommand explode)return explode.complete(sender,args);
         if(handler instanceof codes.castled.allium.command.tools.PowerToolCommand powerToolCommand)return powerToolCommand.complete(sender,alias,args);
-        if(handler instanceof codes.castled.allium.command.creative.CreativeManageCommand creativeManage)return creativeManage.complete(sender,args);
+        if(handler instanceof codes.castled.allium.module.CreativeModule creativeManage)return creativeManage.complete(sender,args);
         if(spec.canonicalName().equals("world")&&args.length==1){
             if(!sender.hasPermission("allium.world"))return List.of();
             if(plugin.getModuleManager().getModule("teleport") instanceof codes.castled.allium.module.TeleportModule tp&&tp.isEnabled()&&tp.teleports()!=null){
@@ -167,8 +167,8 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
             return List.of();
         }
         if(spec.canonicalName().equals("allium")&&args.length>=2&&args[0].equalsIgnoreCase("creativemanager")){
-            if(plugin.getModuleManager().getModule("creative") instanceof codes.castled.allium.module.CreativeModule creative&&creative.isEnabled()&&creative.manageCommand()!=null)
-                return creative.manageCommand().complete(sender,java.util.Arrays.copyOfRange(args,1,args.length));
+            if(plugin.getModuleManager().getModule("creative") instanceof codes.castled.allium.module.CreativeModule creative&&creative.isEnabled())
+                return creative.complete(sender,java.util.Arrays.copyOfRange(args,1,args.length));
             return List.of();
         }
         if(spec.canonicalName().equals("allium")&&args.length>=2&&(args[0].equalsIgnoreCase("addon")||args[0].equalsIgnoreCase("addons"))&&handler instanceof AlliumCommand alliumCommand){

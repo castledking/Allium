@@ -69,6 +69,18 @@ public final class Warps {
         }
     }
 
+    /** The saved position of the warp {@code rawName}, or null when there is none or it cannot be read ({@code /warpinfo}). */
+    public Homes.Position find(String rawName) {
+        String name = normalize(rawName);
+        if (name.isEmpty()) return null;
+        try {
+            String saved = read().getProperty(name);
+            return saved == null ? null : Homes.Position.decode(saved);
+        } catch (IOException | IllegalArgumentException failure) {
+            return null;
+        }
+    }
+
     public int delete(String rawName, Consumer<String> reply) {
         return delete(rawName, NativeSay.plain(reply));
     }

@@ -35,7 +35,7 @@ final class NativeUsageCards {
         P player = platform.playerOrNull(source);
         if (player != null) {
             NativeConfig.Message sound = platform.config(source).message("error.invalid-args", "");
-            if (sound.sound != null) platform.playSound(player, sound.sound, sound.volume, sound.pitch);
+            platform.playMessageSound(player, sound);
         }
         return 0;
     }

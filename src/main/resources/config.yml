@@ -10,6 +10,15 @@ config-version: 1
 # forms, and yields its labels in Bukkit's CommandMap on startup so another plugin can own them.
 disabled-commands: []
 
+# Make /core run Allium (/allium) even when another plugin holds the label, such as CoreProtect,
+# which lists core as an alias of /coreprotect. That plugin keeps its own name and other aliases
+# (/coreprotect, /co). Checked once all plugins are enabled. Bukkit-family servers only.
+force-register-core-command: true
+
+# Make /god run Allium's /god even when another plugin holds the label, such as WorldGuard.
+# The other plugin keeps its plugin:god form (for example /worldguard:god). Bukkit-family servers only.
+force-register-god-command: true
+
 # Database settings
 database:
   # Type: MYSQL or SQLITE

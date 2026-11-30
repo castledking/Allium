@@ -109,7 +109,7 @@
       "behavior": "allium:handcuffs",
       "carrier": "fishing_rod",
       "name": "§6Handcuffs",
-      "status": "planned",
+      "status": "ready",
       "allocation": {
         "first": 2577010,
         "last": 2577019
@@ -119,11 +119,13 @@
         {
           "key": "default",
           "cmd": 2577010,
+          "texture": "allium:item/handcuffs/default",
           "meaning": "restraining no one"
         },
         {
           "key": "restrained",
           "cmd": 2577011,
+          "texture": "allium:item/handcuffs/restrained",
           "meaning": "restraining someone (pre-recode Allium's \"Restraining Player\" state)"
         }
       ]
@@ -177,7 +179,7 @@
       "behavior": "allium:phantom_obliterator",
       "carrier": "netherite_sword",
       "name": "§bPhantom Obliterator",
-      "status": "planned",
+      "status": "ready",
       "allocation": {
         "first": 2577030,
         "last": 2577039
@@ -187,26 +189,31 @@
         {
           "key": "full",
           "cmd": 2577030,
+          "texture": "allium:item/phantom_obliterator/full",
           "meaning": "every charge available"
         },
         {
           "key": "two_thirds",
           "cmd": 2577031,
+          "texture": "allium:item/phantom_obliterator/two_thirds",
           "meaning": "some charges spent; about two thirds left"
         },
         {
           "key": "one_third",
           "cmd": 2577032,
+          "texture": "allium:item/phantom_obliterator/one_third",
           "meaning": "one third or less of the charges left"
         },
         {
           "key": "empty",
           "cmd": 2577033,
+          "texture": "allium:item/phantom_obliterator/empty",
           "meaning": "no charges; recharging"
         },
         {
           "key": "broken",
           "cmd": 2577034,
+          "texture": "allium:item/phantom_obliterator/broken",
           "meaning": "the tool broke"
         }
       ]
@@ -251,7 +258,7 @@
       "behavior": "allium:claim_handcuffs",
       "carrier": "fishing_rod",
       "name": "§6Claim Handcuffs",
-      "status": "planned",
+      "status": "ready",
       "allocation": {
         "first": 2577060,
         "last": 2577069
@@ -261,11 +268,13 @@
         {
           "key": "default",
           "cmd": 2577060,
+          "texture": "allium:item/claim_handcuffs/default",
           "meaning": "restraining no one"
         },
         {
           "key": "restrained",
           "cmd": 2577061,
+          "texture": "allium:item/claim_handcuffs/restrained",
           "meaning": "restraining someone, a claim ban pending"
         }
       ]
@@ -329,48 +338,129 @@
   ],
   "textures": [
     {
+      "id": "allium:item/handcuffs/default",
+      "file": "assets/allium/textures/item/handcuffs/default.png",
+      "sha256": "d41514e1ca1751e5af2d6616ae72403f2548cb8cf4761821119b04998e04d104",
+      "author": "Allium project",
+      "origin": "16x16 Handcuffs texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/handcuffs/restrained",
+      "file": "assets/allium/textures/item/handcuffs/restrained.png",
+      "sha256": "66da0b523b20ef06b80daedfe3e1d6c49fa6e074d8045ffd11ed51b1b350f570",
+      "author": "Allium project",
+      "origin": "16x16 Handcuffs (restrained) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/claim_handcuffs/default",
+      "file": "assets/allium/textures/item/claim_handcuffs/default.png",
+      "sha256": "9261048808b2883c724ae535f74149691a1b260300fa9b00d2d2996f8006c26c",
+      "author": "Allium project",
+      "origin": "16x16 Claim Handcuffs texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/claim_handcuffs/restrained",
+      "file": "assets/allium/textures/item/claim_handcuffs/restrained.png",
+      "sha256": "536e724dd580754860d33e8d2dab73acfc0788e28070ec5241fb62f6762a52c1",
+      "author": "Allium project",
+      "origin": "16x16 Claim Handcuffs (restrained) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
       "id": "allium:item/mob_disarmer/full",
       "file": "assets/allium/textures/item/mob_disarmer/full.png",
-      "sha256": "fc7600a67eeb8a67e30d9f7095d9239f5ae521031fc6887f652697475e7654a5",
+      "sha256": "c9080071581fba4e65a91e3fbfa0410c6711909834b68eadf6b394731094d9d5",
       "author": "Allium project",
-      "origin": "Original 16x16 pixel art drawn for Allium; source grid in pack/tools/draw_textures.py (DISARMER with all three pips lit)",
-      "license": "UNASSIGNED",
+      "origin": "16x16 Mob Disarmer (3/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
       "distributable": true
     },
     {
       "id": "allium:item/mob_disarmer/two_thirds",
       "file": "assets/allium/textures/item/mob_disarmer/two_thirds.png",
-      "sha256": "3d5e67d53ede66e6844c3ec2cf687af7fb71031d7fd256cd58c0be3761bfeb8a",
+      "sha256": "68adbc7e8290334f730fa61a6062aca298673dac0072fbc1f2c4cb5e3a71e402",
       "author": "Allium project",
-      "origin": "Original 16x16 pixel art drawn for Allium; source grid in pack/tools/draw_textures.py (DISARMER with the lower two pips lit)",
-      "license": "UNASSIGNED",
+      "origin": "16x16 Mob Disarmer (2/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
       "distributable": true
     },
     {
       "id": "allium:item/mob_disarmer/one_third",
       "file": "assets/allium/textures/item/mob_disarmer/one_third.png",
-      "sha256": "c32d936ac7f6c75e6a40bac3213db679d774e262aa404a231f3a98644cc36c15",
+      "sha256": "34328b7a6b102f4b8b61df157a46a27d275d3971310d982f3ddd45178978405d",
       "author": "Allium project",
-      "origin": "Original 16x16 pixel art drawn for Allium; source grid in pack/tools/draw_textures.py (DISARMER with the lowest pip lit)",
-      "license": "UNASSIGNED",
+      "origin": "16x16 Mob Disarmer (1/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
       "distributable": true
     },
     {
       "id": "allium:item/mob_disarmer/empty",
       "file": "assets/allium/textures/item/mob_disarmer/empty.png",
-      "sha256": "74d48c3f2f9d67df308bcefd93e95c5973d14dc5d1503833f9c744f6b08d0a8b",
+      "sha256": "047ea6e4fd0f8507bff7bb6c4283f5564d8a9a52f6ddd5880b5431065f17b1ae",
       "author": "Allium project",
-      "origin": "Original 16x16 pixel art drawn for Allium; source grid in pack/tools/draw_textures.py (DISARMER with every pip spent)",
-      "license": "UNASSIGNED",
+      "origin": "16x16 Mob Disarmer (0/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
       "distributable": true
     },
     {
       "id": "allium:item/mob_disarmer/broken",
       "file": "assets/allium/textures/item/mob_disarmer/broken.png",
-      "sha256": "3409418f2648e485c6e45ffc0bc6733ce7ef104cecf7697a2b3378ab6e99b660",
+      "sha256": "047ea6e4fd0f8507bff7bb6c4283f5564d8a9a52f6ddd5880b5431065f17b1ae",
       "author": "Allium project",
-      "origin": "Original 16x16 pixel art drawn for Allium; source grid in pack/tools/draw_textures.py (DISARMER_BROKEN_HEAD: right jaw snapped, every pip spent)",
-      "license": "UNASSIGNED",
+      "origin": "16x16 Mob Disarmer (broken / 0/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/phantom_obliterator/full",
+      "file": "assets/allium/textures/item/phantom_obliterator/full.png",
+      "sha256": "8ca83193236fb37c13c5bcde7880429af4cfc87d06d427bdccc2951d7fe41c78",
+      "author": "Allium project",
+      "origin": "16x16 Phantom Obliterator (3/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/phantom_obliterator/two_thirds",
+      "file": "assets/allium/textures/item/phantom_obliterator/two_thirds.png",
+      "sha256": "483925de82e25439adcfa0fca3af099fc70ccdf950a56f4e56983f9e50412b8f",
+      "author": "Allium project",
+      "origin": "16x16 Phantom Obliterator (2/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/phantom_obliterator/one_third",
+      "file": "assets/allium/textures/item/phantom_obliterator/one_third.png",
+      "sha256": "328a2210c00e59e120b12d55bd8b04e655b3768b27e0939390d2ab920abb5d00",
+      "author": "Allium project",
+      "origin": "16x16 Phantom Obliterator (1/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/phantom_obliterator/empty",
+      "file": "assets/allium/textures/item/phantom_obliterator/empty.png",
+      "sha256": "6cec77d3a8a76fdd0076076386adb03df8110c59fa2a42e1a751090c6af43845",
+      "author": "Allium project",
+      "origin": "16x16 Phantom Obliterator (0/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
+      "distributable": true
+    },
+    {
+      "id": "allium:item/phantom_obliterator/broken",
+      "file": "assets/allium/textures/item/phantom_obliterator/broken.png",
+      "sha256": "6cec77d3a8a76fdd0076076386adb03df8110c59fa2a42e1a751090c6af43845",
+      "author": "Allium project",
+      "origin": "16x16 Phantom Obliterator (broken / 0/3) texture promoted from SF resources for Allium core release",
+      "license": "Allium project",
       "distributable": true
     },
     {

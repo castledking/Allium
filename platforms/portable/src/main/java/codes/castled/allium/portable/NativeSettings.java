@@ -22,7 +22,8 @@ public final class NativeSettings {
         TPA("tpa", true, "Teleport requests"),
         TP_AUTO("tpauto", false, "Auto-accepting teleport requests"),
         MSG("msg", true, "Private messages"),
-        REPLY_LAST_RECIPIENT("rtoggle", false, "Reply to last recipient");
+        REPLY_LAST_RECIPIENT("rtoggle", false, "Reply to last recipient"),
+        SOCIAL_SPY("socialspy", false, "Social spy");
 
         public final String key;
         public final boolean defaultValue;

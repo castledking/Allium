@@ -76,7 +76,7 @@ class GlowServiceTest {
         when(scheduler.runOn(any(), any(), any(), anyLong())).thenReturn(mock(TaskHandle.class));
         ModuleManager modules = mock(ModuleManager.class);
         CreativeModule creative = mock(CreativeModule.class);
-        when(creative.isEnabled()).thenReturn(true);
+        when(creative.active()).thenReturn(true);
         when(modules.getModule("creative")).thenReturn(creative);
         when(plugin.getModuleManager()).thenReturn(modules);
         when(plugin.getName()).thenReturn("Allium");

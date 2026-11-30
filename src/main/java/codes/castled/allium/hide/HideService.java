@@ -169,9 +169,13 @@ public final class HideService implements Listener,AutoCloseable {
         for(var g:v.groups())if(!g.whitelist())for(String variant:variants)if(!g.allowsNormalized(variant,true))return false;
         return v.groups().stream().noneMatch(HidePolicy.Group::whitelist)||variants.stream().anyMatch(variant->v.groups().stream().anyMatch(g->g.whitelist()&&g.allowsNormalized(variant,true)));
     }
-    private boolean visible(Player p,Viewer v,String path){return visible(p,v,path,null);}
-    /** {@code memo} (per completion batch) reuses one resolver decision for arguments that cannot change it. */
-    private boolean visible(Player p,Viewer v,String path,Map<String,Boolean> memo){
+    private boolean visible(Player p,Viewer v,String path){return visible(p,v,path,null,null);}
+    private boolean visible(Player p,Viewer v,String path,Map<String,Boolean> memo){return visible(p,v,path,memo,null);}
+    /**
+     * {@code memo} (per batch) reuses one resolver decision for arguments that cannot change it, and
+     * {@code batch} shares the player's permission lookups across every label checked in one go.
+     */
+    private boolean visible(Player p,Viewer v,String path,Map<String,Boolean> memo,HidePermissionResolver.Batch batch){
         if(!v.settings().enabled())return true;
         String normalized=HidePolicy.normalizePath(path),root=HidePolicy.rootOfPath(normalized);
         if(!v.settings().namespacedVisible(root,v.bypass()))return false;
@@ -182,10 +186,11 @@ public final class HideService implements Listener,AutoCloseable {
         }
         if(!v.settings().useResolver()||commands.isEmpty())return true;
         if(v.bypass()&&!commands.containsKey(root))return true;
-        if(memo==null)return permissions.resolve(p,normalized,commands,v.settings().permissionOverrides()).allowed();
+        HidePermissionResolver.Batch shared=batch!=null?batch:permissions.batch(p);
+        if(memo==null)return permissions.resolve(shared,normalized,commands,v.settings().permissionOverrides()).allowed();
         String key=permissions.decisionKey(commands.get(root),normalized);
         Boolean known=memo.get(key);if(known!=null)return known;
-        boolean allowed=permissions.resolve(p,normalized,commands,v.settings().permissionOverrides()).allowed();memo.put(key,allowed);return allowed;
+        boolean allowed=permissions.resolve(shared,normalized,commands,v.settings().permissionOverrides()).allowed();memo.put(key,allowed);return allowed;
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void command(PlayerCommandPreprocessEvent event){
         if(closed||!settings.enabled())return;Player p=event.getPlayer();String line=HidePolicy.normalize(event.getMessage());String root=HidePolicy.rootOfPath(line);Viewer v=refresh(p,false);
@@ -228,6 +233,8 @@ public final class HideService implements Listener,AutoCloseable {
     }
     public List<HelpEntry> helpEntries(CommandSender sender){
         Viewer v=sender instanceof Player p?refresh(p,false):null;
+        // One batch for the whole list: the player's permissions and LuckPerms data are read once.
+        HidePermissionResolver.Batch batch=sender instanceof Player p?permissions.batch(p):null;
         var out=new TreeMap<String,HelpEntry>();
         for(var entry:commands.entrySet()){
             String root=entry.getKey();if(root.contains(":"))continue;Command command=entry.getValue();
@@ -235,16 +242,20 @@ public final class HideService implements Listener,AutoCloseable {
                     &&pc.getPlugin().getName().equalsIgnoreCase(plugin.getName())
                     &&plugin.getCommandManager().getFamilyPolicy().isDisabled(root))continue;
             var candidates=new LinkedHashSet<String>();candidates.add(root);
-            if(v!=null&&v.settings().enabled())for(var group:v.groups())for(String rule:group.completions()){
-                String ruleRoot=HidePolicy.rootOfPath(rule);
-                if(rule.contains(" ")&&!rule.contains("*")&&variants(root).stream().anyMatch(label->ruleRoot.equals(label)||ruleRoot.equals(root)))candidates.add(root+rule.substring(rule.indexOf(' ')));
+            if(v!=null&&v.settings().enabled()){
+                List<String> labels=null;
+                for(var group:v.groups())for(String rule:group.completions()){
+                    if(!rule.contains(" ")||rule.contains("*"))continue;
+                    String ruleRoot=HidePolicy.rootOfPath(rule);if(labels==null)labels=variants(root);
+                    if(ruleRoot.equals(root)||labels.contains(ruleRoot))candidates.add(root+rule.substring(rule.indexOf(' ')));
+                }
             }
             for(String path:candidates){
                 if(v!=null&&v.settings().enabled()&&(!packetVisible(v,path)||!groupAllows(v,path,false)))continue;
                 String resolvedPerm=null;boolean allowed;
                 if(v!=null&&v.settings().enabled()){
                     if(!v.settings().useResolver()){allowed=true;}
-                    else{var decision=permissions.resolve((Player)sender,path,commands,v.settings().permissionOverrides());allowed=decision.allowed();resolvedPerm=decision.permission();}
+                    else{var decision=permissions.resolve(batch,path,commands,v.settings().permissionOverrides());allowed=decision.allowed();resolvedPerm=decision.permission();}
                 }else{allowed=command.testPermissionSilent(sender);}
                 if(allowed)out.put(path,HelpEntry.of(plugin,path,command,resolvedPerm));
             }
@@ -260,13 +271,15 @@ public final class HideService implements Listener,AutoCloseable {
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void roots(PlayerCommandSendEvent event){
         if(closed)return;refreshLabels();Viewer v=refresh(event.getPlayer(),false);if(!settings.enabled())return;Set<String> scoped=scopedRoots(v);
-        event.getCommands().removeIf(label->!visible(event.getPlayer(),v,label)||packets==null&&scoped.contains(HidePolicy.plainOfPath(label)));
+        // The whole command list is one batch: permission lookups once, one decision per distinct key.
+        var memo=new HashMap<String,Boolean>();var batch=permissions.batch(event.getPlayer());
+        event.getCommands().removeIf(label->!visible(event.getPlayer(),v,label,memo,batch)||packets==null&&scoped.contains(HidePolicy.plainOfPath(label)));
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void completions(TabCompleteEvent event){
         if(closed||!settings.enabled()||!(event.getSender() instanceof Player p)||!event.getBuffer().startsWith("/"))return;
         Viewer v=event.isAsynchronous()?viewers.get(p.getUniqueId()):refresh(p,false);String buffer=event.getBuffer();
-        var memo=new HashMap<String,Boolean>();
-        event.setCompletions(event.getCompletions().stream().filter(value->{String path=HidePolicy.suggestionPath(buffer,value,-1);return event.isAsynchronous()?packetVisible(v,path):visible(p,v,path,memo);}).toList());
+        var memo=new HashMap<String,Boolean>();var batch=event.isAsynchronous()?null:permissions.batch(p);
+        event.setCompletions(event.getCompletions().stream().filter(value->{String path=HidePolicy.suggestionPath(buffer,value,-1);return event.isAsynchronous()?packetVisible(v,path):visible(p,v,path,memo,batch);}).toList());
     }
     @EventHandler public void joined(PlayerJoinEvent event){enqueuePoll(event.getPlayer());refresh(event.getPlayer(),true);}
     @EventHandler public void quit(PlayerQuitEvent event){UUID id=event.getPlayer().getUniqueId();viewers.remove(id);pollTracked.remove(id);pollInFlight.remove(id);refreshQueued.remove(id);HidePacketHooks currentPackets=packets;if(currentPackets!=null)currentPackets.forget(id);}

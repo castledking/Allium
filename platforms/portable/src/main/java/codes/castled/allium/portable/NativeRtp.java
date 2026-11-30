@@ -560,6 +560,29 @@ public final class NativeRtp {
         return standable(world, x, y, z, Defaults.SETTINGS);
     }
 
+    /**
+     * The safe spot nearest the column {@code (x, z)}, searched in growing square rings out to
+     * {@code radius} columns, or null when there is none ({@code /world}). Columns outside the border
+     * are skipped, and each chunk is loaded before it is read.
+     */
+    public static Homes.Position safeSpotNear(World world, int x, int z, int radius, float yaw) {
+        Area area = Area.of(world.id());
+        for (int ring = 0; ring <= radius; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    int cx = x + dx;
+                    int cz = z + dz;
+                    if (!insideBorder(world, cx + 0.5, cz + 0.5)) continue;
+                    world.loadChunk(cx >> 4, cz >> 4);
+                    Homes.Position spot = evaluate(world, cx, cz, area, Defaults.SETTINGS, yaw);
+                    if (spot != null) return spot;
+                }
+            }
+        }
+        return null;
+    }
+
     private static final class Defaults {
         static final Settings SETTINGS = Settings.defaults();
     }

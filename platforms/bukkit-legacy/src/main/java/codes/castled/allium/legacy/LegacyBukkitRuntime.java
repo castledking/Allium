@@ -101,6 +101,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
     private final LegacyFlightProtection flightProtection;
     private final LegacyExperienceCommand experience;
     private final LegacyXpBottle xpBottle;
+    private final LegacyRestore restore;
     private final LegacyStaffReports staffReports;
     private final LegacyExplosiveCommands explosiveCommands;
     private final LegacyPowerTools powerTools;
@@ -154,6 +155,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.flight = new LegacyTimedFlight(plugin, configManager, playerInfo, messageManager, flightProtection, this::canSeeTeleportTarget);
         this.experience = new LegacyExperienceCommand(plugin, messageManager, this::canSeeTeleportTarget);
         this.xpBottle = new LegacyXpBottle(plugin, messageManager, this::canSeeTeleportTarget);
+        this.restore = new LegacyRestore(plugin, messageManager, configManager::raw, this::findTeleportPlayer,
+                this::canSeeTeleportTarget);
         this.chat = new LegacyChatModule(plugin, configManager, messageManager, moderation, playerInfo, version,
                 this::canSeeTeleportTarget);
         this.hide = new LegacyHideModule(plugin, configManager, messageManager, commandManager,
@@ -191,11 +194,13 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         powerTools.load();
         flight.enable();
         xpBottle.enable();
+        restore.enable();
         chat.enable();
         hide.enable();
         creativeManager.enable();
         travel.enable();
         org.bukkit.plugin.PluginManager pm = plugin.getServer().getPluginManager();
+        commandManager.claimCoreLabel();
         pm.registerEvents(this, plugin);
         pm.registerEvents(economy, plugin);
         pm.registerEvents(kits, plugin);
@@ -218,12 +223,13 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         pm.registerEvents(offlineTeleport, plugin);
         pm.registerEvents(redeem, plugin);
         pm.registerEvents(xpBottle, plugin);
+        pm.registerEvents(restore, plugin);
         pm.registerEvents(companions, plugin);
         text.reload();
         autorestart.reload();
         String reason = version.isAtLeast(1, 20, 0)
                 ? "Java " + javaMajor + " detected (Java 17+ required for full 1.20+ modules)"
-                : "Minecraft " + version + " (full modern modules activate on 1.20+ with Java 17+)";
+                : "Minecraft " + version + " (on 1.20 and newer, use Allium-Paper for the full feature set)";
         plugin.getLogger().info("Allium v" + plugin.getDescription().getVersion()
                 + " enabled in 1.12.2-1.19.4 compatibility mode on "
                 + LegacyCompat.platformName(plugin.getServer()) + " — " + reason + ".");
@@ -277,6 +283,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         HandlerList.unregisterAll(offlineTeleport);
         HandlerList.unregisterAll(redeem);
         HandlerList.unregisterAll(xpBottle);
+        HandlerList.unregisterAll(restore);
+        restore.disable();
         HandlerList.unregisterAll(companions);
         text.stop();
         chatClear.stop();
@@ -465,6 +473,9 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
                 return experience.execute(sender, args);
             case "xpbottle":
                 return xpBottle.execute(sender, args);
+            case "restore":
+                if (!restore.execute(sender, args)) LegacyUsageCards.invalid(sender, "/restore [player]");
+                return true;
             case "report":
                 return staffReports.report(sender, args);
             case "helpop":
@@ -543,6 +554,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         if ("toggleslowfall".equals(name)) return flightProtection.complete(sender, args, prefix);
         if ("xp".equals(name)) return experience.complete(sender, args, prefix);
         if ("xpbottle".equals(name)) return xpBottle.complete(sender, args, prefix);
+        if ("restore".equals(name)) return restore.complete(sender, args, prefix);
         if ("report".equals(name) || "escalate".equals(name)) {
             return args.length == 1 ? staffReports.complete(sender, name, prefix) : Collections.emptyList();
         }
@@ -729,6 +741,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             chat.reload();
             hide.reload();
             creativeManager.reload();
+            restore.reload();
             text.reload();
             autorestart.reload();
             messageManager.send(sender, "core.reload-success", "{prefix} &aConfiguration reloaded.");

@@ -13,9 +13,44 @@ public final class HidePermissionResolver {
     public enum Source { BUKKIT, PAPER_BASIC, BRIGADIER, NIGHTCORE, LUCKPERMS, REGISTERED, EFFECTIVE, OVERRIDE, UNKNOWN }
     public record Decision(boolean allowed,Source source,String permission,String label) {}
     private final PluginStart plugin;
-    private Set<String> registeredCache=Set.of();
+    private Registered registeredCache=Registered.EMPTY;
     private long registeredAt;
     public HidePermissionResolver(PluginStart plugin){this.plugin=plugin;}
+
+    /**
+     * The server's registered permission names, lower-cased, and, per plugin prefix ({@code owner.}),
+     * those that name a command ({@code ...command...}), which is all {@link #candidates} reads. Built at
+     * most once a second, so resolving a whole command list scans the permission registry once.
+     */
+    record Registered(Set<String> all,Map<String,List<String>> commandKeysByOwner){
+        static final Registered EMPTY=new Registered(Set.of(),Map.of());
+        static Registered of(Collection<? extends Permission> permissions){
+            var all=new HashSet<String>();var byOwner=new HashMap<String,List<String>>();
+            for(Permission permission:permissions){
+                String name=permission.getName().toLowerCase(Locale.ROOT);all.add(name);
+                int dot=name.indexOf('.');if(dot<=0||!name.contains(".command."))continue;
+                byOwner.computeIfAbsent(name.substring(0,dot),k->new ArrayList<>()).add(name);
+            }
+            byOwner.replaceAll((k,v)->List.copyOf(v));
+            return new Registered(Set.copyOf(all),Map.copyOf(byOwner));
+        }
+        List<String> commandKeys(String owner){return commandKeysByOwner.getOrDefault(owner,List.of());}
+    }
+
+    /**
+     * What one run over many commands for one player shares (a {@code /help} list, the command tree sent
+     * on join, a completion batch): the player's effective permissions and their LuckPerms data, each read
+     * once instead of once per command. Use a batch on one thread for one operation, then drop it.
+     */
+    public static final class Batch{
+        final Player player;private Set<String> effective;private LuckPermsView luckPerms;private boolean luckPermsRead;
+        Batch(Player player){this.player=player;}
+        Set<String> effective(){
+            if(effective==null){var out=new HashSet<String>();for(var info:player.getEffectivePermissions())out.add(info.getPermission().toLowerCase(Locale.ROOT));effective=out;}
+            return effective;
+        }
+    }
+    public Batch batch(Player player){return new Batch(player);}
     /**
      * What a command class exposes, found once per class: tab completion asks for every suggestion,
      * and repeated reflection (and the exceptions of absent methods) made each keystroke expensive.
@@ -53,6 +88,10 @@ public final class HidePermissionResolver {
         String[] tokens=normalized.split(" ",3);return tokens.length>1?root+" "+tokens[1]:root;
     }
     public Decision resolve(Player player,String line,Map<String,Command> commands,Map<String,String> overrides){
+        return resolve(new Batch(player),line,commands,overrides);
+    }
+    public Decision resolve(Batch batch,String line,Map<String,Command> commands,Map<String,String> overrides){
+        Player player=batch.player;
         String rawPath=HidePolicy.normalizePath(line),rawLabel=HidePolicy.rootOfPath(rawPath);
         String path,label;
         if(commands.containsKey(rawLabel)){
@@ -71,12 +110,10 @@ public final class HidePermissionResolver {
         if(permission!=null&&!permission.isBlank())return new Decision(command.testPermissionSilent(player),Source.BUKKIT,permission,label);
         d=brigadier(player,command,label,args);if(d!=null)return d;
         String owner=command instanceof PluginIdentifiableCommand pc?pc.getPlugin().getName().toLowerCase(Locale.ROOT):null;
-        long now=System.nanoTime();
-        if(registeredAt==0||now-registeredAt>1_000_000_000L){registeredCache=plugin.getServer().getPluginManager().getPermissions().stream().map(Permission::getName).map(v->v.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toUnmodifiableSet());registeredAt=now;}
-        var registered=registeredCache;
-        Set<String> effective=player.getEffectivePermissions().stream().map(v->v.getPermission().toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
-        var candidates=candidates(owner,command,label,args,registered);
-        Decision luckPerms=luckPerms(player,label,candidates,registered);if(luckPerms!=null)return luckPerms;
+        Registered index=registered();var registered=index.all();
+        Set<String> effective=batch.effective();
+        var candidates=candidates(owner,command,label,args,ownerKeys(index,owner));
+        Decision luckPerms=luckPerms(batch,label,candidates,registered);if(luckPerms!=null)return luckPerms;
         for(String candidate:candidates){
             // A default-false broad wildcard does not identify a command's required node.
             if(candidate.endsWith(".*")&&!player.hasPermission(candidate))continue;
@@ -86,15 +123,39 @@ public final class HidePermissionResolver {
         if(mapped!=null)return new Decision(player.hasPermission(mapped),Source.OVERRIDE,mapped,label);
         return new Decision(true,Source.UNKNOWN,null,label);
     }
+    /** The registered command permissions of {@code owner}: indexed by its first segment, scanned for a dotted name. */
+    private static Collection<String> ownerKeys(Registered index,String owner){
+        if(owner==null)return List.of();
+        if(owner.indexOf('.')<0)return index.commandKeys(owner);
+        String prefix=owner+".";var keys=new ArrayList<String>();for(String key:index.all())if(key.startsWith(prefix))keys.add(key);return keys;
+    }
+    private Registered registered(){
+        long now=System.nanoTime();
+        if(registeredAt==0||now-registeredAt>1_000_000_000L){registeredCache=Registered.of(plugin.getServer().getPluginManager().getPermissions());registeredAt=now;}
+        return registeredCache;
+    }
+    /** Paper's BasicCommand field and methods, found once per command class (null parts: not one). */
+    private record PaperAccess(Field basic,Method canUse,Method permission){
+        static final PaperAccess NONE=new PaperAccess(null,null,null);
+    }
+    private static final ClassValue<PaperAccess> PAPER_ACCESS=new ClassValue<>(){
+        @Override protected PaperAccess computeValue(Class<?> type){
+            try{
+                Class<?> api=Class.forName("io.papermc.paper.command.brigadier.BasicCommand",false,type.getClassLoader());
+                for(Class<?> t=type;t!=null;t=t.getSuperclass())for(Field f:t.getDeclaredFields()){
+                    if(Modifier.isStatic(f.getModifiers())||!api.isAssignableFrom(f.getType()))continue;
+                    f.setAccessible(true);return new PaperAccess(f,api.getMethod("canUse",CommandSender.class),api.getMethod("permission"));
+                }
+            }catch(ReflectiveOperationException|LinkageError|RuntimeException absent){}
+            return PaperAccess.NONE;
+        }
+    };
     private Decision paperBasic(Player p,Command command,String label){
         if(!SHAPES.get(command.getClass()).paperBasic())return null;
+        PaperAccess access=PAPER_ACCESS.get(command.getClass());if(access.basic()==null)return null;
         try{
-            Class<?> api=Class.forName("io.papermc.paper.command.brigadier.BasicCommand",false,command.getClass().getClassLoader());
-            for(Class<?> type=command.getClass();type!=null;type=type.getSuperclass())for(Field f:type.getDeclaredFields()){
-                if(Modifier.isStatic(f.getModifiers())||!api.isAssignableFrom(f.getType()))continue;
-                f.setAccessible(true);Object basic=f.get(command);if(basic==null)continue;
-                return new Decision(Boolean.TRUE.equals(api.getMethod("canUse",CommandSender.class).invoke(basic,p)),Source.PAPER_BASIC,(String)api.getMethod("permission").invoke(basic),label);
-            }
+            Object basic=access.basic().get(command);if(basic==null)return null;
+            return new Decision(Boolean.TRUE.equals(access.canUse().invoke(basic,p)),Source.PAPER_BASIC,(String)access.permission().invoke(basic),label);
         }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){}return null;
     }
     private Decision framework(Player p,Command command,String label,List<String> args){
@@ -120,14 +181,28 @@ public final class HidePermissionResolver {
             return inspectable?new Decision(true,Source.NIGHTCORE,permission,label):null;
         }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){return null;}
     }
+    /** The Brigadier node field and static {@code getListener(CommandSender)} of a command class, found once. */
+    private record BrigadierAccess(Field node,Method listener){
+        static final BrigadierAccess NONE=new BrigadierAccess(null,null);
+    }
+    private static final ClassValue<BrigadierAccess> BRIGADIER_ACCESS=new ClassValue<>(){
+        @Override protected BrigadierAccess computeValue(Class<?> type){
+            Field node=null;Method listener=null;
+            try{
+                for(Class<?> t=type;t!=null;t=t.getSuperclass()){
+                    // As before the cache: the last match up the hierarchy wins.
+                    for(Field f:t.getDeclaredFields())if(!Modifier.isStatic(f.getModifiers())&&hasSuper(f.getType(),"com.mojang.brigadier.tree.CommandNode")){f.setAccessible(true);node=f;break;}
+                    for(Method m:t.getDeclaredMethods())if(m.getName().equals("getListener")&&Modifier.isStatic(m.getModifiers())&&Arrays.equals(m.getParameterTypes(),new Class<?>[]{CommandSender.class})){m.setAccessible(true);listener=m;}
+                }
+            }catch(LinkageError|RuntimeException inaccessible){return BrigadierAccess.NONE;}
+            return node==null||listener==null?BrigadierAccess.NONE:new BrigadierAccess(node,listener);
+        }
+    };
     @SuppressWarnings("unchecked") private Decision brigadier(Player p,Command command,String label,List<String> args){
         if(!SHAPES.get(command.getClass()).brigadier())return null;
+        BrigadierAccess access=BRIGADIER_ACCESS.get(command.getClass());if(access.node()==null)return null;
         try{
-            Object node=null,source=null;
-            for(Class<?> type=command.getClass();type!=null;type=type.getSuperclass()){
-                for(Field f:type.getDeclaredFields())if(!Modifier.isStatic(f.getModifiers())&&hasSuper(f.getType(),"com.mojang.brigadier.tree.CommandNode")){f.setAccessible(true);node=f.get(command);break;}
-                for(Method m:type.getDeclaredMethods())if(m.getName().equals("getListener")&&Modifier.isStatic(m.getModifiers())&&Arrays.equals(m.getParameterTypes(),new Class<?>[]{CommandSender.class})){m.setAccessible(true);source=m.invoke(null,p);}
-            }
+            Object node=access.node().get(command),source=access.listener().invoke(null,p);
             if(node==null||source==null)return null;
             var visited=Collections.newSetFromMap(new IdentityHashMap<Object,Boolean>());
             for(int i=-1;node!=null&&i<args.size();i++){
@@ -137,21 +212,54 @@ public final class HidePermissionResolver {
             return new Decision(true,Source.BRIGADIER,null,label);
         }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){return null;}
     }
-    private Decision luckPerms(Player player,String label,List<String> candidates,Set<String> registered){
-        try{
-            var peer=plugin.getServer().getPluginManager().getPlugin("LuckPerms");if(peer==null||!peer.isEnabled())return null;ClassLoader loader=peer.getClass().getClassLoader();Class<?> provider=Class.forName("net.luckperms.api.LuckPermsProvider",false,loader);
-            Object lp=provider.getMethod("get").invoke(null);
+    /**
+     * LuckPerms' API, reached by reflection (Allium does not depend on it). The classes and methods are
+     * looked up once per LuckPerms instance; a player's cached permission data once per batch.
+     */
+    private record LuckPermsApi(ClassLoader loader,Object api,Method adapter,Method permissionData,Method permissionMap,Method query,Method result){
+        static volatile LuckPermsApi current;
+        static LuckPermsApi of(org.bukkit.plugin.Plugin peer)throws ReflectiveOperationException{
+            ClassLoader loader=peer.getClass().getClassLoader();LuckPermsApi known=current;
+            if(known!=null&&known.loader==loader)return known;
+            Class<?> provider=Class.forName("net.luckperms.api.LuckPermsProvider",false,loader);Object lp=provider.getMethod("get").invoke(null);
             Class<?> api=Class.forName("net.luckperms.api.LuckPerms",false,loader),adapter=Class.forName("net.luckperms.api.platform.PlayerAdapter",false,loader),data=Class.forName("net.luckperms.api.cacheddata.CachedPermissionData",false,loader),result=Class.forName("net.luckperms.api.cacheddata.Result",false,loader);
-            Object a=api.getMethod("getPlayerAdapter",Class.class).invoke(lp,Player.class),cache=adapter.getMethod("getPermissionData",Object.class).invoke(a,player);
-            Object raw=data.getMethod("getPermissionMap").invoke(cache);Map<?,?> map=raw instanceof Map<?,?> m?m:Map.of();
-            for(String candidate:candidates){if(candidate.endsWith(".*")||!registered.contains(candidate)&&!map.containsKey(candidate))continue;
-                Object query=data.getMethod("queryPermission",String.class).invoke(cache,candidate);String state=Objects.toString(result.getMethod("result").invoke(query));
+            Object playerAdapter=api.getMethod("getPlayerAdapter",Class.class).invoke(lp,Player.class);
+            known=new LuckPermsApi(loader,playerAdapter,adapter.getMethod("getPermissionData",Object.class),null,data.getMethod("getPermissionMap"),data.getMethod("queryPermission",String.class),result.getMethod("result"));
+            current=known;return known;
+        }
+    }
+    /** One player's LuckPerms permission data for a batch. */
+    private record LuckPermsView(LuckPermsApi api,Object cache,Map<?,?> map){}
+    private LuckPermsView luckPermsView(Batch batch){
+        if(batch.luckPermsRead)return batch.luckPerms;batch.luckPermsRead=true;
+        try{
+            var peer=plugin.getServer().getPluginManager().getPlugin("LuckPerms");if(peer==null||!peer.isEnabled())return null;
+            LuckPermsApi api=LuckPermsApi.of(peer);Object cache=api.adapter().invoke(api.api(),batch.player);
+            Object raw=api.permissionMap().invoke(cache);batch.luckPerms=new LuckPermsView(api,cache,raw instanceof Map<?,?> m?m:Map.of());
+        }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){batch.luckPerms=null;}
+        return batch.luckPerms;
+    }
+    private Decision luckPerms(Batch batch,String label,List<String> candidates,Set<String> registered){
+        LuckPermsView view=luckPermsView(batch);if(view==null)return null;
+        try{
+            for(String candidate:candidates){if(candidate.endsWith(".*")||!registered.contains(candidate)&&!view.map().containsKey(candidate))continue;
+                Object query=view.api().query().invoke(view.cache(),candidate);String state=Objects.toString(view.api().result().invoke(query));
                 if(!state.equals("UNDEFINED"))return new Decision(state.equals("TRUE"),Source.LUCKPERMS,candidate,label);
             }
         }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){}return null;
     }
     private static boolean hasSuper(Class<?> type,String name){for(Class<?> c=type;c!=null;c=c.getSuperclass())if(c.getName().equals(name))return true;return false;}
+    /** Test entry point: the candidates from the whole registered set. */
     static List<String> candidates(String owner,Command command,String label,List<String> args,Set<String> registered){
+        if(owner==null)return List.of();
+        String prefix=owner+".";var keys=new ArrayList<String>();for(String key:registered)if(key.startsWith(prefix))keys.add(key);
+        return candidates(owner,command,label,args,(Collection<String>)keys);
+    }
+    /**
+     * The permission nodes that may guard {@code label}, most specific first. {@code ownerKeys} holds the
+     * registered permissions starting with {@code owner.}; only those that name a command matter.
+     */
+    static List<String> candidates(String owner,Command command,String label,List<String> args,Collection<String> ownerKeys){
         if(owner==null)return List.of();
         String root=stripLeadingSlash(HidePolicy.plainOfPath(label));
         var identities=new LinkedHashSet<String>();
@@ -159,14 +267,15 @@ public final class HidePermissionResolver {
         identities.add(root);
         identities.add(stripLeadingSlash(command.getName().toLowerCase(Locale.ROOT)));
         identities.remove("");
-        var modules=new TreeSet<String>();String prefix=owner+".";
-        for(String key:registered){
+        var modules=new TreeSet<String>();String prefix=owner+".";var keys=new HashSet<String>();
+        for(String key:ownerKeys){
             if(!key.startsWith(prefix))continue;
+            keys.add(key);
             // "<owner>.command.<x>" names no module; only "<owner>.<module>.command.<x>" does.
             int at=key.indexOf(".command.",prefix.length()-1);if(at<prefix.length())continue;
             String module=key.substring(prefix.length(),at);if(identities.stream().anyMatch(v->module.equals(v)||module.endsWith("."+v)))modules.add(module);
         }
-        var actions=new LinkedHashSet<String>();if(!args.isEmpty())actions.add(args.get(0));else {if(modules.stream().anyMatch(m->registered.contains(prefix+m+".command.open")))actions.add("open");actions.addAll(identities);}
+        var actions=new LinkedHashSet<String>();if(!args.isEmpty())actions.add(args.get(0));else {if(modules.stream().anyMatch(m->keys.contains(prefix+m+".command.open")))actions.add("open");actions.addAll(identities);}
         var out=new LinkedHashSet<String>();for(String action:actions){for(String module:modules)out.add(prefix+module+".command."+action);out.add(prefix+"command."+action);for(String module:modules)out.add(prefix+module+"."+action);out.add(prefix+action);}
         for(String id:identities)out.add(prefix+id);
         for(String module:modules)out.add(prefix+module+".command.*");out.add(prefix+"command.*");for(String module:modules)out.add(prefix+module+".*");out.add(prefix+"*");return List.copyOf(out);

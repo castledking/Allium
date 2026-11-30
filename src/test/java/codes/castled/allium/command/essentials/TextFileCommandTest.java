@@ -13,6 +13,7 @@ import codes.castled.allium.util.AlliumLogger;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.ChatColor;
 import org.bukkit.Server;
+import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -31,6 +32,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -314,5 +318,81 @@ class TextFileCommandTest {
         TextFileCommand.customText(plugin).installDefault();
         assertEquals("old text\n", Files.readString(dir.resolve("custom.txt")));
         assertTrue(Files.exists(dir.resolve("customtext.txt")), "a second file is left for the admin");
+    }
+
+    @Test
+    void bangSectionsRegisterDynamicCommandsCancelOnCollisionAndCleanUpOnReload() throws Exception {
+        write("custom.txt", """
+                Welcome!
+                !#vote,voting
+                Vote at https://example.com
+                !#shop,store
+                Visit our store
+                """);
+        TextFileCommand custom = TextFileCommand.customText(plugin);
+        CustomTextDocument doc = custom.sharedDocument();
+        assertNotNull(doc);
+        assertEquals(List.of("vote", "voting"), doc.commands().get("vote"));
+        assertEquals(List.of("shop", "store"), doc.commands().get("shop"));
+
+        org.bukkit.command.Command existingShop = mock(org.bukkit.command.Command.class);
+        when(existingShop.getName()).thenReturn("shop");
+        java.util.Map<String, org.bukkit.command.Command> known = new java.util.HashMap<>();
+        known.put("shop", existingShop);
+        java.util.Map<String, org.bukkit.command.Command> tracked = new java.util.LinkedHashMap<>();
+        List<String> errors = new ArrayList<>();
+        List<String> infos = new ArrayList<>();
+
+        CustomTextCommandRegistry registry = new CustomTextCommandRegistry(plugin, custom);
+        boolean changed = CustomTextCommandRegistry.syncKnownCommands(
+                known,
+                null,
+                tracked,
+                doc,
+                label -> false,
+                (section, labels) -> new org.bukkit.command.Command(labels.get(0)) {
+                    @Override
+                    public boolean execute(CommandSender sender, String commandLabel, String[] args) {
+                        return custom.showFixedSection(sender, section, commandLabel, args);
+                    }
+                },
+                errors::add,
+                infos::add);
+
+        assertTrue(changed);
+        // !#vote,voting registered cleanly
+        assertNotNull(known.get("vote"));
+        assertSame(known.get("vote"), known.get("voting"));
+        assertSame(known.get("vote"), known.get("allium:vote"));
+        assertSame(known.get("vote"), known.get("allium:voting"));
+        // !#shop,store collided on "shop", so NEITHER "shop" nor "store" was touched and an error was logged
+        assertSame(existingShop, known.get("shop"));
+        assertNull(known.get("store"));
+        assertNull(known.get("allium:store"));
+        assertTrue(errors.stream().anyMatch(e -> e.contains("/shop") && e.contains("Cancelled")), errors.toString());
+
+        // Executing /vote outputs the section
+        assertTrue(known.get("vote").execute(console, "vote", new String[0]));
+        assertEquals(List.of("Vote at https://example.com"), lines);
+
+        // Removing !#vote from custom.txt cleans it up on reload
+        CustomTextDocument emptyDoc = CustomTextDocument.parse(List.of("Just an index"));
+        boolean removed = CustomTextCommandRegistry.syncKnownCommands(
+                known, null, tracked, emptyDoc, label -> false, (s, l) -> mock(org.bukkit.command.Command.class),
+                errors::add, infos::add);
+        assertTrue(removed);
+        assertNull(known.get("vote"));
+        assertNull(known.get("voting"));
+        assertSame(existingShop, known.get("shop"));
+    }
+
+    @Test
+    void bundledCustomTxtIncludesVoteBangCommandExample() throws Exception {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("custom.txt")) {
+            assertNotNull(in);
+            CustomTextDocument doc = CustomTextDocument.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().toList());
+            assertTrue(doc.commands().containsKey("vote"), "bundled custom.txt should include !#vote example");
+            assertFalse(doc.section("vote").orElse(List.of()).isEmpty());
+        }
     }
 }

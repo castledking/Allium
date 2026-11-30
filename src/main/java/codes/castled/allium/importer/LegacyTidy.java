@@ -15,6 +15,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.Set;
 
 /** Archives only retired Allium paths. Every archive is a new directory on the same filesystem. */
@@ -132,5 +133,36 @@ public final class LegacyTidy {
             }
         }
         return active;
+    }
+
+    /**
+     * Returns candidate legacy Allium configuration files in precedence order (newest first):
+     * <ol>
+     *   <li>{@code config.legacy.yml} kept in {@code alliumDataDir} after carry-over,</li>
+     *   <li>{@code import/backups/tidy-*\/config.legacy.yml} archived by {@code /allium import tidy}, newest first,</li>
+     *   <li>{@code config.yml} in {@code alliumDataDir} if never migrated.</li>
+     * </ol>
+     */
+    public static List<Path> legacyConfigSources(Path alliumDataDir) {
+        if (alliumDataDir == null) return List.of();
+        List<Path> found = new ArrayList<>();
+        Path kept = alliumDataDir.resolve("config.legacy.yml");
+        if (Files.isRegularFile(kept)) found.add(kept);
+        Path backups = alliumDataDir.resolve("import").resolve("backups");
+        if (Files.isDirectory(backups)) {
+            try (Stream<Path> dirs = Files.list(backups)) {
+                dirs.filter(Files::isDirectory)
+                        .filter(dir -> dir.getFileName().toString().startsWith("tidy-"))
+                        .sorted(Comparator.comparing((Path p) -> p.getFileName().toString()).reversed())
+                        .map(dir -> dir.resolve("config.legacy.yml"))
+                        .filter(Files::isRegularFile)
+                        .forEach(found::add);
+            } catch (IOException ignored) {
+                // Unreadable archive directory; continue with remaining candidates.
+            }
+        }
+        Path config = alliumDataDir.resolve("config.yml");
+        if (Files.isRegularFile(config)) found.add(config);
+        return List.copyOf(found);
     }
 }

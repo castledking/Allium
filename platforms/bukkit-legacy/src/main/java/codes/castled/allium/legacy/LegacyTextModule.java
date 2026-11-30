@@ -2,12 +2,15 @@ package codes.castled.allium.legacy;
 
 import codes.castled.allium.broadcast.BroadcastRotation;
 import codes.castled.allium.customtext.CustomTextDocument;
+import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -17,8 +20,10 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
@@ -39,6 +44,7 @@ final class LegacyTextModule implements Listener {
     private long interval;
     private int minimum;
     private boolean scheduled;
+    private final Map<String, Command> customCommands = new LinkedHashMap<String, Command>();
 
     LegacyTextModule(JavaPlugin plugin, LegacyConfigManager config, LegacyModerationModule moderation) {
         this.plugin = plugin;
@@ -65,12 +71,126 @@ final class LegacyTextModule implements Listener {
                 }
             }, interval * 20L, interval * 20L);
         }
+        try {
+            plugin.getServer().getScheduler().runTaskLater(plugin, this::syncCustomTextCommands, 1L);
+        } catch (RuntimeException unavailable) {
+            syncCustomTextCommands();
+        }
     }
 
     void stop() {
         if (timer != null) {
             timer.cancel();
             timer = null;
+        }
+        unregisterCustomTextCommands();
+    }
+
+    private void syncCustomTextCommands() {
+        Map<String, Command> known = LegacyCommandManager.inspectKnownCommands(plugin.getServer());
+        if (known == null) return;
+        boolean changed = removeTracked(known);
+        CustomTextDocument doc = read("custom.txt", null);
+        if (doc != null && !doc.commands().isEmpty()) {
+            for (Map.Entry<String, List<String>> entry : doc.commands().entrySet()) {
+                final String section = entry.getKey();
+                List<String> labels = new ArrayList<String>();
+                boolean invalid = false;
+                for (String raw : entry.getValue()) {
+                    String label = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+                    if (!label.matches("[a-z0-9_-]{1,64}")) {
+                        plugin.getLogger().severe("Cannot register custom.txt !#" + section
+                                + " command: invalid command name '" + raw + "'.");
+                        invalid = true;
+                        break;
+                    }
+                    if (!labels.contains(label)) labels.add(label);
+                }
+                if (invalid || labels.isEmpty()) continue;
+
+                String collided = null;
+                Command existingCmd = null;
+                for (String label : labels) {
+                    Command existing = known.get(label);
+                    if (existing == null) existing = known.get("allium:" + label);
+                    if (existing != null) {
+                        collided = label;
+                        existingCmd = existing;
+                        break;
+                    }
+                }
+                if (collided != null) {
+                    String owner = existingCmd instanceof PluginIdentifiableCommand
+                            && ((PluginIdentifiableCommand) existingCmd).getPlugin() != null
+                            ? ((PluginIdentifiableCommand) existingCmd).getPlugin().getName()
+                            : existingCmd.getClass().getSimpleName();
+                    plugin.getLogger().severe("Cannot register custom.txt command /" + collided
+                            + " (from !#" + String.join(",", labels) + "): collides with /"
+                            + existingCmd.getName() + " (" + owner + "). Cancelled registration for !#" + section + ".");
+                    continue;
+                }
+
+                String primary = labels.get(0);
+                List<String> aliases = labels.size() > 1 ? labels.subList(1, labels.size()) : Collections.<String>emptyList();
+                Command cmd = new LegacyCustomTextCommand(primary, aliases, section);
+                for (String label : labels) {
+                    known.put(label, cmd);
+                    known.put("allium:" + label, cmd);
+                    customCommands.put(label, cmd);
+                    customCommands.put("allium:" + label, cmd);
+                }
+                changed = true;
+            }
+        }
+        if (changed) {
+            LegacyCommandManager.syncCommands(plugin.getServer());
+        }
+    }
+
+    private void unregisterCustomTextCommands() {
+        if (customCommands.isEmpty()) return;
+        Map<String, Command> known = LegacyCommandManager.inspectKnownCommands(plugin.getServer());
+        if (known != null && removeTracked(known)) {
+            LegacyCommandManager.syncCommands(plugin.getServer());
+        }
+        customCommands.clear();
+    }
+
+    private boolean removeTracked(Map<String, Command> known) {
+        if (customCommands.isEmpty()) return false;
+        boolean removed = false;
+        for (Map.Entry<String, Command> entry : customCommands.entrySet()) {
+            if (known.get(entry.getKey()) == entry.getValue()) {
+                known.remove(entry.getKey());
+                removed = true;
+            }
+        }
+        customCommands.clear();
+        return removed;
+    }
+
+    private final class LegacyCustomTextCommand extends Command implements PluginIdentifiableCommand {
+        private final String section;
+
+        LegacyCustomTextCommand(String name, List<String> aliases, String section) {
+            super(name, "Displays the '" + section + "' section of custom.txt", "/" + name + " [page]", aliases);
+            this.section = section;
+            setPermission("allium.customtext");
+        }
+
+        @Override
+        public Plugin getPlugin() {
+            return plugin;
+        }
+
+        @Override
+        public boolean execute(CommandSender sender, String label, String[] args) {
+            if (!testPermission(sender)) return true;
+            String[] forwarded = args.length == 0 ? new String[]{section} : new String[]{section, args[0]};
+            if (args.length > 1 || !show(sender, sender, "customtext", forwarded)) {
+                sender.sendMessage("Usage: /" + label + " [page]");
+            }
+            return true;
         }
     }
 

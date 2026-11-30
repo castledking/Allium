@@ -268,6 +268,87 @@ final class LegacyCommandManager {
         return "Minecraft";
     }
 
+    /**
+     * {@code force-register-core-command}: points {@code /core} at Allium's {@code /allium} even when another
+     * plugin, such as CoreProtect, holds it as an alias. Checked once every plugin is enabled and again
+     * every two seconds for a short while, in case a plugin registers its commands late; the other plugin
+     * keeps its own name, its other aliases and its {@code plugin:core} form.
+     */
+    void claimCoreLabel() {
+        final boolean claimCore = config.raw().getBoolean("force-register-core-command", true) && !isDisabled("core");
+        final boolean claimGod = config.raw().getBoolean("force-register-god-command", true) && !isDisabled("god");
+        if (!claimCore && !claimGod) return;
+        final PluginCommand allium = claimCore ? plugin.getCommand("allium") : null;
+        final PluginCommand god = claimGod ? plugin.getCommand("god") : null;
+        if (allium == null && god == null) return;
+        final int[] checks = {0};
+        final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
+        try {
+            task[0] = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+                checks[0]++;
+                if (allium != null) {
+                    Command previous = forceLabel(plugin.getServer(), allium, "core");
+                    if (previous != null && previous != allium) {
+                        String owner = resolveOwner(previous);
+                        plugin.getLogger().info("/core now runs Allium (force-register-core-command); " + owner
+                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":core.");
+                    }
+                }
+                if (god != null) {
+                    Command previous = forceLabel(plugin.getServer(), god, "god");
+                    if (previous != null && previous != god) {
+                        String owner = resolveOwner(previous);
+                        plugin.getLogger().info("/god now runs Allium (force-register-god-command); " + owner
+                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":god.");
+                    }
+                }
+                if (checks[0] >= 8 && task[0] != null) task[0].cancel();
+            }, 1L, 40L);
+        } catch (RuntimeException unavailable) {
+            // No scheduler (tests): nothing to claim.
+        }
+    }
+
+    /**
+     * Maps the bare {@code label} to {@code command}: the command that held it before (null when it was
+     * free), {@code command} itself when nothing changed or the command map is out of reach.
+     */
+    static Command forceLabel(Server server, Command command, String label) {
+        Map<String, Command> known = inspectKnownCommands(server);
+        if (known == null) return command;
+        return forceLabel(known, server, command, label);
+    }
+
+    static Command forceLabel(Map<String, Command> known, Server server, Command command, String label) {
+        String key = label.toLowerCase(Locale.ROOT);
+        Command current = known.get(key);
+        if (current == command) return command;
+        known.put(key, command);
+        syncCommands(server);
+        return current;
+    }
+
+    /** Sends 1.13+ clients the changed command tree; 1.12 has none. */
+    static void syncCommands(Server server) {
+        if (server == null) return;
+        try {
+            Method sync = server.getClass().getMethod("syncCommands");
+            sync.setAccessible(true);
+            sync.invoke(server);
+        } catch (NoSuchMethodException older) {
+            return;
+        } catch (Throwable ignored) {
+            return;
+        }
+        try {
+            for (org.bukkit.entity.Player player : server.getOnlinePlayers()) {
+                player.getClass().getMethod("updateCommands").invoke(player);
+            }
+        } catch (Throwable older) {
+            // Player#updateCommands is 1.13+.
+        }
+    }
+
     @SuppressWarnings("unchecked")
     static Map<String, Command> inspectKnownCommands(Server server) {
         if (server == null) return null;
@@ -354,6 +435,7 @@ final class LegacyCommandManager {
         m.put("altexempt", "alts");
         for (String c : new String[]{"powertool", "voucher", "unrestrain"}) m.put(c, "powertools");
         m.put("creativemanager", "creative");
+        m.put("restore", "restore");
         // Chat
         for (String c : new String[]{"nick", "editnick", "realname", "action", "channel", "clearchat", "delmsg"}) m.put(c, "chat");
         return m;

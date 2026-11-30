@@ -1,0 +1,286 @@
+package codes.castled.allium.brigadier;
+
+import codes.castled.allium.portable.DirectMessages;
+import codes.castled.allium.portable.Homes;
+import codes.castled.allium.portable.NativeDiscordRelay;
+import codes.castled.allium.portable.NativeEconomy;
+import codes.castled.allium.portable.NativeModeration;
+import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRtp;
+import codes.castled.allium.portable.NativeRtpRuntime;
+import codes.castled.allium.portable.NativeSettings;
+import codes.castled.allium.portable.NativeTextPages;
+import codes.castled.allium.portable.TeleportRequests;
+import codes.castled.allium.portable.Warps;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** /tpo, /tpohere, /tpall, /tpaall, /world and /warpinfo on the shared Fabric/NeoForge command layer. */
+class NativeTravelCommandsTest {
+    @TempDir
+    Path folder;
+
+    TestPlatform platform;
+    CommandDispatcher<TestPlatform.Source> dispatcher;
+    TeleportRequests teleports;
+    NativeModeration.SessionState modState;
+
+    @BeforeEach
+    void register() {
+        platform = new TestPlatform(folder);
+        dispatcher = new CommandDispatcher<>();
+        platform.dispatcher = dispatcher;
+        teleports = new TeleportRequests();
+        modState = new NativeModeration.SessionState();
+        NativeCommands.register(dispatcher, platform, teleports, new DirectMessages(),
+                new NativeEconomy.PendingConfirmations(), new NativePlayerInfo.SessionState(),
+                new NativeTextPages.BroadcastState(), modState, new NativeDiscordRelay(),
+                new NativeRtpRuntime(), new NativeHide());
+    }
+
+    private int run(TestPlatform.Player player, String command) throws CommandSyntaxException {
+        return dispatcher.execute(command, player.source());
+    }
+
+    private static Homes.Position at(String world, double x, double z) {
+        return new Homes.Position(world, x, 64, z, 0F, 0F);
+    }
+
+    private static String last(TestPlatform.Player player) {
+        List<String> text = player.text();
+        return text.isEmpty() ? "" : text.get(text.size() - 1);
+    }
+
+    @Test
+    void staffTeleportsAreForOperatorsOnly() {
+        TestPlatform.Player member = platform.join("Member", false);
+        for (String label : List.of("tpo", "tpohere", "tpall", "tpaall", "world", "warpinfo")) {
+            assertNotNull(dispatcher.getRoot().getChild(label), label + " is registered");
+            assertFalse(dispatcher.getRoot().getChild(label).canUse(member.source()), label + " needs an operator");
+            assertNotNull(dispatcher.getRoot().getChild("allium:" + label), "allium:" + label);
+        }
+    }
+
+    @Test
+    void tpoIgnoresTeleportTogglesAndRecordsBack() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        alex.position = at("minecraft:overworld", 100, 200);
+        new NativeSettings(folder).set(alex.id, NativeSettings.Toggle.TPA, false);
+        Homes.Position before = admin.position;
+
+        assertEquals(1, run(admin, "tpo Alex"));
+        assertEquals(100, admin.position.x);
+        assertEquals(before, teleports.backOf(admin.id));
+        assertEquals("Teleported to Alex.", last(admin).replaceFirst("^.*?Teleported", "Teleported"));
+    }
+
+    @Test
+    void tpoMovesOnePlayerToAnotherAndTellsTheSender() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        TestPlatform.Player sam = platform.join("Sam", false);
+        sam.position = at("minecraft:overworld", -30, 12);
+
+        assertEquals(1, run(admin, "tpo Alex Sam"));
+        assertEquals(-30, alex.position.x);
+        assertTrue(last(alex).contains("Teleported to Sam"), alex.text().toString());
+        assertTrue(last(admin).contains("Teleported Alex to Sam"), admin.text().toString());
+
+        assertEquals(0, run(admin, "tpo Sam Sam"));
+        assertTrue(last(admin).contains("can't be teleported to themselves"), admin.text().toString());
+    }
+
+    @Test
+    void tpohereBringsAPlayerToTheSender() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        admin.position = at("minecraft:overworld", 7, 7);
+        TestPlatform.Player alex = platform.join("Alex", false);
+
+        assertEquals(1, run(admin, "tpohere Alex"));
+        assertEquals(7, alex.position.x);
+        assertTrue(last(admin).contains("Teleported Alex to you"), admin.text().toString());
+    }
+
+    @Test
+    void tpallMovesEveryoneElseAndCountsThem() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        admin.position = at("minecraft:overworld", 50, 50);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        TestPlatform.Player sam = platform.join("Sam", false);
+        sam.position = at("minecraft:the_nether", 0, 0); // a world the platform cannot reach is skipped
+        platform.reachableWorlds.add("minecraft:the_nether");
+
+        assertEquals(2, run(admin, "tpall"));
+        assertEquals(50, alex.position.x);
+        assertEquals(50, sam.position.x);
+        assertTrue(last(admin).contains("Teleported 2 player(s) to Admin"), admin.text().toString());
+
+        assertEquals(2, run(admin, "tpall Alex"), "the named anchor stays; the sender goes too");
+        assertTrue(admin.text().stream().anyMatch(l -> l.contains("Teleported to Alex")), admin.text().toString());
+        assertTrue(last(admin).contains("Teleported 2 player(s) to Alex"), admin.text().toString());
+    }
+
+    @Test
+    void tpallWithNobodyElseSaysSo() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        assertEquals(0, run(admin, "tpall"));
+        assertTrue(last(admin).contains("No other online players"), admin.text().toString());
+    }
+
+    @Test
+    void tpaallAsksEveryoneWhoAcceptsRequests() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        admin.position = at("minecraft:overworld", 9, 9);
+        TestPlatform.Player asked = platform.join("Asked", false);
+        TestPlatform.Player closed = platform.join("Closed", false);
+        TestPlatform.Player auto = platform.join("Auto", false);
+        TestPlatform.Player hidden = platform.join("Hidden", true);
+        NativeSettings settings = new NativeSettings(folder);
+        settings.set(closed.id, NativeSettings.Toggle.TPA, false);
+        settings.set(auto.id, NativeSettings.Toggle.TP_AUTO, true);
+        modState.toggleVanish(hidden.id);
+
+        assertEquals(2, run(admin, "tpaall"));
+        assertTrue(last(admin).contains("to 2 player(s)"), admin.text().toString());
+        assertTrue(last(asked).contains("Admin wants you to teleport to them"), asked.text().toString());
+        assertTrue(closed.text().isEmpty(), "players with requests off are skipped");
+        assertTrue(hidden.text().isEmpty(), "vanished players are skipped");
+        assertEquals(9, auto.position.x, "auto-accepting players come straight away");
+
+        assertEquals(1, run(asked, "tpaccept"));
+        assertEquals(9, asked.position.x);
+    }
+
+    @Test
+    void worldListsWorldsAndSendsPlayersToASafeSpotAtTheSpawn() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        platform.spawn = at("minecraft:overworld", 3.5, 4.5);
+        Island end = new Island("minecraft:the_end", 0, 0, 6, 60);
+        platform.worlds.put("minecraft:overworld", new Island("minecraft:overworld", 0, 0, 1000, 63));
+        platform.worlds.put("minecraft:the_end", end);
+        platform.spawnColumns.put("minecraft:the_end", new int[]{20, 0}); // off the island: searched inward
+        platform.reachableWorlds.add("minecraft:the_end");
+
+        assertEquals(1, run(admin, "world"));
+        assertTrue(last(admin).contains("Available worlds: overworld, the_end"), admin.text().toString());
+
+        assertEquals(0, run(admin, "world mars"));
+        assertTrue(last(admin).contains("World mars not found"), admin.text().toString());
+
+        assertEquals(1, run(admin, "world end Alex"));
+        assertEquals("minecraft:the_end", alex.position.world);
+        assertTrue(Math.abs(alex.position.x) <= 6.5 && alex.position.y == 61, "on the island: " + alex.position.encode());
+        assertTrue(last(alex).contains("Teleported to world the_end"), alex.text().toString());
+        assertTrue(last(admin).contains("Sent Alex to world the_end"), admin.text().toString());
+
+        assertEquals(1, run(admin, "world world"));
+        assertEquals(3.5, admin.position.x, "the spawn world uses the vanilla spawn");
+    }
+
+    @Test
+    void worldWithNoSafeSpotRefuses() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        platform.worlds.put("minecraft:the_end", new Island("minecraft:the_end", 0, 0, 2, 60));
+        platform.spawnColumns.put("minecraft:the_end", new int[]{500, 500});
+        platform.reachableWorlds.add("minecraft:the_end");
+        Homes.Position before = admin.position;
+
+        assertEquals(0, run(admin, "world the_end"));
+        assertEquals(before, admin.position);
+        assertTrue(last(admin).contains("No safe destination"), admin.text().toString());
+    }
+
+    @Test
+    void warpinfoShowsTheSavedWarp() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        new Warps(folder).set("Market", new Homes.Position("minecraft:overworld", 10.25, 70, -4.5, 90F, 12.5F), s -> { });
+
+        assertEquals(1, run(admin, "warpinfo market"));
+        assertTrue(last(admin).contains("Warp market: overworld (10.3, 70.0, -4.5) yaw=90.0 pitch=12.5"), admin.text().toString());
+
+        assertEquals(0, run(admin, "warpinfo nowhere"));
+        assertTrue(last(admin).contains("Warp nowhere not found"), admin.text().toString());
+    }
+
+    @Test
+    void tpofflineGoesWhereAPlayerLoggedOut() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        java.util.UUID gone = java.util.UUID.randomUUID();
+        new codes.castled.allium.portable.NativePlayerInfo(folder).recordPresence(gone, "Gone",
+                at("minecraft:overworld", -77, 88), System.currentTimeMillis());
+
+        assertEquals(1, run(admin, "otp gone"));
+        assertEquals(-77, admin.position.x);
+        assertTrue(last(admin).contains("Teleported to Gone's last saved logout location"), admin.text().toString());
+
+        assertEquals(0, run(admin, "tpoffline Nobody"));
+        assertTrue(last(admin).contains("No saved offline location"), admin.text().toString());
+
+        TestPlatform.Player alex = platform.join("Alex", false);
+        alex.position = at("minecraft:overworld", 5, 5);
+        assertEquals(1, run(admin, "tpoffline alex"), "an online player is joined where they stand");
+        assertEquals(5, admin.position.x);
+        assertFalse(dispatcher.getRoot().getChild("tpoffline").canUse(alex.source()), "operators only");
+    }
+
+    @Test
+    void safeSpotNearSearchesOutwardAndStaysInsideTheBorder() {
+        Island island = new Island("minecraft:the_end", 40, 0, 3, 50);
+        Homes.Position spot = NativeRtp.safeSpotNear(island, 30, 0, 16, 45F);
+        assertNotNull(spot);
+        assertEquals(37.5, spot.x, "the nearest island column to x=30");
+        assertEquals(51, spot.y);
+        assertEquals(45F, spot.yaw);
+        assertNull(NativeRtp.safeSpotNear(island, 30, 0, 5, 0F), "out of reach");
+
+        island.border = 20; // the island lies outside a 20-block border around 0, 0
+        assertNull(NativeRtp.safeSpotNear(island, 30, 0, 16, 0F));
+    }
+
+    /** End stone within {@code radius} columns of {@code (cx, cz)} up to {@code ground}; the void elsewhere. */
+    static final class Island implements NativeRtp.World {
+        final String id;
+        final int cx, cz, radius, ground;
+        double border = 60_000_000;
+
+        Island(String id, int cx, int cz, int radius, int ground) {
+            this.id = id;
+            this.cx = cx;
+            this.cz = cz;
+            this.radius = radius;
+            this.ground = ground;
+        }
+
+        private boolean land(int x, int z) {
+            return Math.abs(x - cx) <= radius && Math.abs(z - cz) <= radius;
+        }
+
+        private boolean solid(int x, int y, int z) {
+            return land(x, z) && y <= ground && y > 0;
+        }
+
+        @Override public String id() { return id; }
+        @Override public boolean hasCeiling() { return false; }
+        @Override public int minY() { return 0; }
+        @Override public int maxY() { return 255; }
+        @Override public double borderCenterX() { return 0; }
+        @Override public double borderCenterZ() { return 0; }
+        @Override public double borderSize() { return border; }
+        @Override public void loadChunk(int chunkX, int chunkZ) { }
+        @Override public int surfaceY(int x, int z) { return land(x, z) ? ground : -1; }
+        @Override public String blockId(int x, int y, int z) { return solid(x, y, z) ? "minecraft:end_stone" : "minecraft:air"; }
+        @Override public boolean sturdyTop(int x, int y, int z) { return solid(x, y, z); }
+        @Override public boolean open(int x, int y, int z) { return !solid(x, y, z); }
+        @Override public String biome(int x, int y, int z) { return "minecraft:the_end"; }
+    }
+}

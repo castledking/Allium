@@ -77,6 +77,37 @@ class UnifiedBootstrapTest {
     }
 
     @Test
+    void eachJarStartsItsRuntimeOrNamesTheJarToInstall() {
+        ServerVersion v1122 = ServerVersion.parse("1.12.2-R0.1-SNAPSHOT");
+        ServerVersion v1194 = ServerVersion.parse("1.19.4-R0.1-SNAPSHOT");
+        ServerVersion v1211 = ServerVersion.parse("1.21.1-R0.1-SNAPSHOT");
+        ServerVersion v263 = ServerVersion.parse("26.3-R0.1-SNAPSHOT");
+
+        // Allium-Paper: the full runtime only.
+        assertEquals(AlliumBootstrap.Choice.MODERN, AlliumBootstrap.choose(v1211, 21, true, false));
+        assertEquals(AlliumBootstrap.Choice.MODERN, AlliumBootstrap.choose(v263, 25, true, false));
+        assertEquals(AlliumBootstrap.Choice.NEEDS_LEGACY_JAR, AlliumBootstrap.choose(v1194, 17, true, false));
+        assertEquals(AlliumBootstrap.Choice.NEEDS_LEGACY_JAR, AlliumBootstrap.choose(v1122, 8, true, false));
+        assertEquals(AlliumBootstrap.Choice.NEEDS_NEWER_JAVA, AlliumBootstrap.choose(v1211, 16, true, false));
+
+        // Allium-Legacy: the compatibility runtime only.
+        assertEquals(AlliumBootstrap.Choice.LEGACY, AlliumBootstrap.choose(v1122, 8, false, true));
+        assertEquals(AlliumBootstrap.Choice.LEGACY, AlliumBootstrap.choose(v1194, 17, false, true));
+        assertEquals(AlliumBootstrap.Choice.NEEDS_PAPER_JAR, AlliumBootstrap.choose(v1211, 21, false, true));
+
+        // A development build carrying both keeps the old fallback.
+        assertEquals(AlliumBootstrap.Choice.LEGACY, AlliumBootstrap.choose(v1211, 16, true, true));
+        assertEquals(AlliumBootstrap.Choice.UNSUPPORTED_VERSION,
+                AlliumBootstrap.choose(ServerVersion.parse("1.8.8-R0.1-SNAPSHOT"), 8, true, true));
+
+        String legacyAdvice = AlliumBootstrap.refusal(AlliumBootstrap.Choice.NEEDS_LEGACY_JAR, v1194, 17, "1.0.4");
+        assertTrue(legacyAdvice.contains("Allium-Legacy-1.0.4.jar") && legacyAdvice.contains("Minecraft 1.19.4,"), legacyAdvice);
+        String paperAdvice = AlliumBootstrap.refusal(AlliumBootstrap.Choice.NEEDS_PAPER_JAR, v1211, 21, "1.0.4");
+        assertTrue(paperAdvice.contains("Allium-Paper-1.0.4.jar") && paperAdvice.contains("Minecraft 1.21.1,"), paperAdvice);
+        assertNull(AlliumBootstrap.refusal(AlliumBootstrap.Choice.MODERN, v1211, 21, "1.0.4"));
+    }
+
+    @Test
     void bootstrapAndLegacyRuntimeClassesAreJava8Bytecode() throws Exception {
         List<String> java8Classes = List.of(
                 "codes/castled/allium/AlliumBootstrap.class",

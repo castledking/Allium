@@ -6,6 +6,7 @@ import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.brigadier.NativeRtpCommands;
 import codes.castled.allium.portable.DirectMessages;
+import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
@@ -15,9 +16,11 @@ import codes.castled.allium.portable.NativePlayerInfo;
 import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeText;
+import codes.castled.allium.portable.NativeTickRate;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.UtilityMessages;
+import codes.castled.allium.xp.Experience;
 import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -28,6 +31,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import net.minecraft.server.players.BanListEntry;
+import net.minecraft.server.players.IpBanList;
+import net.minecraft.server.players.IpBanListEntry;
+import net.minecraft.server.players.UserBanList;
+import net.minecraft.server.players.UserBanListEntry;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
@@ -44,6 +52,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.PlayerEnderChestContainer;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -60,6 +69,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -92,6 +102,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final AtomicBoolean FABRIC_TICK_HOOKED = new AtomicBoolean(false);
     /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
     private static final AtomicBoolean TICKING = new AtomicBoolean(false);
+    private static final NativeTickRate TICK_RATE = new NativeTickRate();
     private static volatile MinecraftNativePlatform active;
 
     private final Path dataDirectory;
@@ -161,6 +172,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public static void handleTick(MinecraftServer server) {
         MinecraftNativePlatform current = active;
         if (current == null || server == null) return;
+        TICK_RATE.tick(System.nanoTime());
         CommandSourceStack console = server.createCommandSourceStack();
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
         try {
@@ -548,6 +560,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             MinecraftServer server = player.createCommandSourceStack().getServer();
             String command = String.format(Locale.ROOT, "playsound %s master %s %.2f %.2f %.2f %.3f %.3f", sound,
                     name, player.getX(), player.getY(), player.getZ(), volume, pitch);
+            // The console stands in the overworld, and /playsound plays in its source's world.
+            String dimension = worldId.apply(levelOf.apply(player));
+            if (dimension != null && dimension.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) {
+                command = "execute in " + dimension + " run " + command;
+            }
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
         } catch (RuntimeException | LinkageError ignored) {
             // A message sound is decoration; never fail the message for it.
@@ -657,6 +674,16 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         final ContainerLevelAccess access = ContainerLevelAccess.create(levelOf.apply(viewer), viewer.blockPosition());
         MenuProvider provider;
         switch (kind) {
+            case "invsee":
+                // The owner's 36 storage slots, hotbar first; the menu stays open while the owner is online.
+                final Inventory storage = owner.getInventory();
+                provider = new SimpleMenuProvider((id, inventory, player) -> new ChestMenu(MenuType.GENERIC_9x4, id, inventory, storage, 4) {
+                    @Override
+                    public boolean stillValid(Player player1) {
+                        return !owner.isRemoved();
+                    }
+                }, Component.literal(owner.getScoreboardName() + "'s Inventory"));
+                break;
             case "enderchest":
                 final PlayerEnderChestContainer chest = owner.getEnderChestInventory();
                 provider = new SimpleMenuProvider((id, inventory, player) -> ChestMenu.threeRows(id, inventory, chest),
@@ -748,6 +775,163 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         for (ServerLevel level : source.getServer().getAllLevels()) {
             String levelId = worldId.apply(level);
             if (levelId.equals(id)) return new MinecraftRtpWorld(level, levelId);
+        }
+        return null;
+    }
+
+    // -- Staff tools --
+
+    @Override
+    public Experience.State experience(ServerPlayer player) {
+        return Experience.fromBar(player.experienceLevel, player.experienceProgress);
+    }
+
+    @Override
+    public boolean setExperience(ServerPlayer player, Experience.State state) {
+        player.experienceProgress = state.progress();
+        player.totalExperience = (int) Math.min(Integer.MAX_VALUE, state.total());
+        player.setExperienceLevels(state.level()); // also marks the bar to be sent again
+        return true;
+    }
+
+    @Override
+    public int[] heldStack(ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        return held.isEmpty() ? new int[]{0, 0} : new int[]{held.getCount(), held.getMaxStackSize()};
+    }
+
+    @Override
+    public boolean setHeldCount(ServerPlayer player, int count) {
+        ItemStack held = player.getMainHandItem();
+        if (held.isEmpty() || count < 1 || count > held.getMaxStackSize()) return false;
+        held.setCount(count);
+        player.containerMenu.broadcastChanges();
+        return true;
+    }
+
+    @Override
+    public Boolean breakBlock(ServerPlayer player, int x, int y, int z) {
+        return player.gameMode.destroyBlock(new BlockPos(x, y, z));
+    }
+
+    @Override
+    public Integer runAt(CommandSourceStack source, String id, double x, double y, double z, String command) {
+        MinecraftServer server = source.getServer();
+        for (ServerLevel level : server.getAllLevels()) {
+            if (!worldId.apply(level).equals(id)) continue;
+            CommandSourceStack at = server.createCommandSourceStack().withLevel(level)
+                    .withPosition(new net.minecraft.world.phys.Vec3(x, y, z)).withSuppressedOutput();
+            try {
+                return server.getCommands().getDispatcher().execute(command, at);
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException refused) {
+                throw new IllegalArgumentException(refused.getMessage(), refused);
+            }
+        }
+        throw new IllegalArgumentException("unknown world " + id);
+    }
+
+    // -- Bans: the server's own lists, so vanilla's login check, /pardon and /banlist apply to them --
+
+    @Override
+    public boolean supportsBans() {
+        return true;
+    }
+
+    @Override
+    public boolean ban(CommandSourceStack source, UUID player, String name, long expiresAtMillis, String reason, String actor) {
+        // Built from the JSON banned-players.json holds, whose shape every version shares, unlike the entry's key type.
+        com.google.gson.JsonObject json = new com.google.gson.JsonObject();
+        json.addProperty("uuid", player.toString());
+        json.addProperty("name", name);
+        json.addProperty("created", BanListEntry.DATE_FORMAT.format(new Date()));
+        json.addProperty("source", actor);
+        json.addProperty("expires", expiresAtMillis > 0L ? BanListEntry.DATE_FORMAT.format(new Date(expiresAtMillis)) : BanListEntry.EXPIRES_NEVER);
+        json.addProperty("reason", reason);
+        try {
+            source.getServer().getPlayerList().getBans().add(new UserBanListEntry(json));
+            return true;
+        } catch (RuntimeException failure) {
+            return false;
+        }
+    }
+
+    @Override
+    public int pardon(CommandSourceStack source, String name) {
+        UserBanList bans = source.getServer().getPlayerList().getBans();
+        int removed = 0;
+        for (UserBanListEntry entry : new ArrayList<UserBanListEntry>(bans.getEntries())) {
+            if (!name.equalsIgnoreCase(entry.getDisplayName().getString())) continue;
+            bans.remove(entry);
+            removed++;
+        }
+        return removed;
+    }
+
+    @Override
+    public boolean banIp(CommandSourceStack source, String address, long expiresAtMillis, String reason, String actor) {
+        try {
+            source.getServer().getPlayerList().getIpBans().add(new IpBanListEntry(address, new Date(), actor,
+                    expiresAtMillis > 0L ? new Date(expiresAtMillis) : null, reason));
+            return true;
+        } catch (RuntimeException failure) {
+            return false;
+        }
+    }
+
+    @Override
+    public int pardonIp(CommandSourceStack source, String address) {
+        IpBanList bans = source.getServer().getPlayerList().getIpBans();
+        if (!bans.isBanned(address)) return 0;
+        bans.remove(address);
+        return 1;
+    }
+
+    @Override
+    public List<NativeBan> bans(CommandSourceStack source) {
+        long now = System.currentTimeMillis();
+        List<NativeBan> out = new ArrayList<NativeBan>();
+        for (UserBanListEntry entry : source.getServer().getPlayerList().getBans().getEntries()) {
+            NativeBan ban = new NativeBan(entry.getDisplayName().getString(), false, entry.getReason(), entry.getSource(),
+                    entry.getExpires() == null ? 0L : entry.getExpires().getTime());
+            if (!ban.isExpired(now)) out.add(ban);
+        }
+        for (IpBanListEntry entry : source.getServer().getPlayerList().getIpBans().getEntries()) {
+            NativeBan ban = new NativeBan(entry.getDisplayName().getString(), true, entry.getReason(), entry.getSource(),
+                    entry.getExpires() == null ? 0L : entry.getExpires().getTime());
+            if (!ban.isExpired(now)) out.add(ban);
+        }
+        return out;
+    }
+
+    @Override
+    public String addressOf(ServerPlayer player) {
+        return player.getIpAddress();
+    }
+
+    @Override
+    public Double ticksPerSecond(CommandSourceStack source) {
+        return TICKING.get() ? TICK_RATE.perSecond() : null;
+    }
+
+    @Override
+    public int[] worldLoad(CommandSourceStack source, String id) {
+        for (ServerLevel level : source.getServer().getAllLevels()) {
+            if (!worldId.apply(level).equals(id)) continue;
+            int entities = 0;
+            for (Object ignored : level.getAllEntities()) entities++;
+            return new int[]{level.getChunkSource().getLoadedChunksCount(), entities};
+        }
+        return null;
+    }
+
+    @Override
+    public int[] worldSpawnColumn(CommandSourceStack source, String id) {
+        // The End shares the overworld's spawn data, which may lie over the void; its island is at 0, 0.
+        if ("minecraft:the_end".equals(id)) return new int[]{0, 0};
+        for (ServerLevel level : source.getServer().getAllLevels()) {
+            if (!worldId.apply(level).equals(id)) continue;
+            BlockPos pos = spawnPos.apply(level);
+            return pos == null ? null : new int[]{pos.getX(), pos.getZ()};
         }
         return null;
     }

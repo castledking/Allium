@@ -215,6 +215,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         commandManager.register(autoRestart);
         commandManager.register(autoRestart.voteCommand());
         commandManager.registerAll();
+        codes.castled.allium.command.CoreLabelClaim.install(this);
         listenerManager.registerAll();
         placeholders = new codes.castled.allium.placeholder.AlliumPlaceholders(this);
         for (String key : java.util.List.of("restart_time", "restart_seconds", "restart_scheduled")) {

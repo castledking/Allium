@@ -3,6 +3,7 @@ import org.gradle.api.attributes.java.TargetJvmVersion
 import org.gradle.jvm.tasks.Jar
 import java.security.MessageDigest
 import java.util.HexFormat
+import java.util.zip.ZipFile
 
 plugins {
     java
@@ -11,6 +12,17 @@ plugins {
 
 group = property("group") as String
 version = property("version") as String
+
+// Shipped classes keep source file names and line numbers, so stack traces stay readable, but drop
+// local variable tables: about 7% of Allium's bytecode. Tests, and the public API JAR that addon
+// authors read in their IDE, keep full debug information.
+allprojects {
+    tasks.withType<JavaCompile>().configureEach {
+        if (project.path != ":allium-api" && !name.contains("Test", ignoreCase = true)) {
+            options.debugOptions.debugLevel = "source,lines"
+        }
+    }
+}
 
 val spigotApiVersion = providers.gradleProperty("spigotApiVersion").get()
 val targetJavaVersion = providers.gradleProperty("targetJavaVersion").get().toInt()
@@ -33,6 +45,7 @@ repositories {
     maven("https://repo.nexomc.com/releases")
     maven("https://repo.oraxen.com/releases")
     maven("https://repo.momirealms.net/releases/")
+    maven("https://repo.nightexpressdev.com/releases")
     maven("https://libraries.minecraft.net")
 }
 
@@ -43,7 +56,7 @@ java {
 }
 
 // Provider APIs remain compile-only and never enter shared/main signatures.
-val providerSources = listOf("nexoAdapter", "craftengineAdapter", "oraxenAdapter")
+val providerSources = listOf("nexoAdapter", "craftengineAdapter", "oraxenAdapter", "nightcoreAdapter")
 val providerJavaCompiler = javaToolchains.compilerFor {
     languageVersion.set(JavaLanguageVersion.of(21))
 }
@@ -116,6 +129,9 @@ dependencies {
     add("craftengineAdapterCompileOnly", "net.momirealms:craft-engine-core:26.9.1") { isTransitive = false }
     add("craftengineAdapterCompileOnly", "net.momirealms:craft-engine-bukkit:26.9.1") { isTransitive = false }
     add("oraxenAdapterCompileOnly", "io.th0rgal:oraxen:1.211.0") { isTransitive = false }
+    add("nightcoreAdapterCompileOnly", "su.nightexpress.nightcore:main:2.16.6") { isTransitive = false }
+    add("nightcoreAdapterCompileOnly", "su.nightexpress.nightcore:bridge:2.16.6") { isTransitive = false }
+    add("nightcoreAdapterCompileOnly", "su.nightexpress.nightcore:utils:2.16.6") { isTransitive = false }
     add("griefpreventionHookCompileOnly", "com.github.GriefPrevention:GriefPrevention:16.18.2") { isTransitive = false }
     add("paperCommandsCompileOnly", "io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
 
@@ -276,7 +292,9 @@ tasks {
     val addonChecksumOutput = layout.buildDirectory.file("generated/addon-checksums/addon-checksums.txt")
     val officialAddonProjects = listOf(
         ":addons:crops",
+        ":addons:creativemanager",
         ":addons:curios",
+        ":addons:importer",
         ":addons:menus",
         ":addons:ores",
         ":addons:partylocator",
@@ -334,9 +352,39 @@ tasks {
 
         exclude("META-INF/maven/**", "org/jetbrains/annotations/**", "org/intellij/lang/**")
 
+        // The 1.12.2-1.19.4 compatibility runtime ships in Allium-Legacy-<version>.jar. The runtime
+        // here uses two of the shared Java 8 helpers; the bootstrap names the right JAR on old servers.
+        exclude("codes/castled/allium/legacy/**")
+        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch")
+        exclude { element ->
+            val path = element.path
+            path.startsWith("codes/castled/allium/portable/") && path.endsWith(".class")
+                    && modernPortable.none { path.startsWith("codes/castled/allium/portable/$it") }
+        }
+
         mergeServiceFiles()
 
         relocate("com.zaxxer.hikari", "codes.castled.allium.lib.hikari")
+
+        // Classes left out (the compatibility runtime, addon code) must not be referenced by
+        // anything shipped: every Allium class named in a shipped class has to be in the JAR too.
+        doLast {
+            ZipFile(archiveFile.get().asFile).use { zip ->
+                val classes = zip.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.toList()
+                val shipped = classes.toSet()
+                val reference = Regex("codes/castled/allium/[A-Za-z0-9_$/]+")
+                val missing = sortedSetOf<String>()
+                for (name in classes) {
+                    val text = zip.getInputStream(zip.getEntry(name)).use { String(it.readBytes(), Charsets.ISO_8859_1) }
+                    for (match in reference.findAll(text)) {
+                        if ("${match.value}.class" !in shipped && match.value.substringAfterLast('/')[0].isUpperCase()) {
+                            missing.add("$name -> ${match.value}")
+                        }
+                    }
+                }
+                check(missing.isEmpty()) { "Allium-Paper refers to classes it does not ship: ${missing.take(10)}" }
+            }
+        }
     }
 
     build {
@@ -353,6 +401,41 @@ tasks {
     }
 }
 
+// Allium-Legacy-<version>.jar: the shared Java 8 bootstrap, the 1.12.2-1.19.4 compatibility runtime
+// and the defaults it reads. Nothing in it needs Java 17, so Java 8 servers can load all of it.
+evaluationDependsOn(":allium-legacy")
+val legacyRuntimeProject = project(":allium-legacy")
+val legacyPlatformJar by tasks.registering(Jar::class) {
+    group = "build"
+    description = "Builds the Minecraft 1.12.2-1.19.4 artifact (Allium-Legacy-<version>.jar)."
+    archiveFileName.set("Allium-Legacy-${project.version}.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("platforms"))
+    from(legacyRuntimeProject.extensions.getByType<SourceSetContainer>()["main"].output)
+    from(project(":allium-text").extensions.getByType<SourceSetContainer>()["main"].output)
+    from(tasks.named("processResources")) {
+        include(
+            "plugin.yml", "config.yml", "lang/*.yml", "command-usages.tsv", "hide.yml", "autorestart.yml",
+            "startups.txt", "worth.yml", "rtp.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt",
+            "broadcasts.txt", "kits/**", "tools/**"
+        )
+    }
+    exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    // Java 8 servers must be able to load every class, so refuse anything newer than class version 52.
+    doLast {
+        ZipFile(archiveFile.get().asFile).use { zip ->
+            val newer = zip.entries().asSequence().filter { it.name.endsWith(".class") }.mapNotNull { entry ->
+                val header = zip.getInputStream(entry).use { it.readNBytes(8) }
+                val major = ((header[6].toInt() and 0xFF) shl 8) or (header[7].toInt() and 0xFF)
+                if (major > 52) "${entry.name} (class version $major)" else null
+            }.toList()
+            check(newer.isEmpty()) { "Allium-Legacy must be Java 8 bytecode: ${newer.take(5)}" }
+        }
+    }
+}
+
+tasks.named("build") { dependsOn(legacyPlatformJar) }
+
 val paperPlatformJar by tasks.registering(Copy::class) {
     group = "build"
     description = "Stages the versioned Paper artifact (also used on Spigot, Purpur and Folia)."
@@ -365,8 +448,9 @@ val paperPlatformJar by tasks.registering(Copy::class) {
 if (findProject(":allium-fabric") != null) {
     tasks.register("platformJars") {
         group = "build"
-        description = "Stages the versioned Paper, Fabric and NeoForge artifacts."
-        dependsOn(paperPlatformJar, ":allium-fabric-universal:stagePlatformJar", ":allium-neoforge:stagePlatformJar")
+        description = "Stages the versioned Paper, Legacy, Fabric and NeoForge artifacts."
+        dependsOn(paperPlatformJar, legacyPlatformJar, ":allium-fabric-universal:stagePlatformJar",
+            ":allium-neoforge:stagePlatformJar")
     }
 }
 

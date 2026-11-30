@@ -142,11 +142,18 @@ public final class NativeConfig {
         }
         if (volume < 0F) volume = number(config.getString("sounds.defaults.volume", "1.0"), 1F);
         if (pitch < 0F) pitch = number(config.getString("sounds.defaults.pitch", "1.0"), 1F);
-        float scale = number(config.getString("sounds.messages.fallback-volume", "1.0"), 1F);
-        float played = Math.max(0F, volume * Math.max(0F, Math.min(1F, scale)));
-        if (played <= 0F) return new Message(text, null, 0F, 0F);
+        float authored = Math.max(0F, volume);
+        if (authored <= 0F) return new Message(text, null, 0F, 0F);
+        float played = (float) (authored * messageSoundFallback());
+        // Kept with its authored volume even when the fallback mutes it, so a player's /mfx volume can play it.
         return new Message(text, sound.contains(":") ? sound : "minecraft:" + sound, played,
-                Math.max(0.5F, Math.min(2F, pitch)));
+                Math.max(0.5F, Math.min(2F, pitch)), authored);
+    }
+
+    /** {@code sounds.messages.fallback-volume} from 0 to 1: the message sound volume of players without their own. */
+    public double messageSoundFallback() {
+        float scale = number(config.getString("sounds.messages.fallback-volume", "1.0"), 1F);
+        return Math.max(0F, Math.min(1F, scale));
     }
 
     private static float number(String raw, float fallback) {
@@ -165,14 +172,22 @@ public final class NativeConfig {
         public final String text;
         /** A namespaced sound id, or null for none. */
         public final String sound;
+        /** The volume for a player at {@code sounds.messages.fallback-volume}. */
         public final float volume;
         public final float pitch;
+        /** The lang entry's own volume (or {@code sounds.defaults.volume}), before any player's volume. */
+        public final float authoredVolume;
 
         public Message(String text, String sound, float volume, float pitch) {
+            this(text, sound, volume, pitch, volume);
+        }
+
+        public Message(String text, String sound, float volume, float pitch, float authoredVolume) {
             this.text = text;
             this.sound = sound;
             this.volume = volume;
             this.pitch = pitch;
+            this.authoredVolume = authoredVolume;
         }
 
         public static Message plain(String text) {

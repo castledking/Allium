@@ -251,6 +251,51 @@ public final class CommandMapBridge {
     }
 
     /**
+     * What {@link #forceServerAlias} did: whether the command map could be reached, whether the label
+     * moved just now, and the command that held it before (null when it was free).
+     */
+    public record AliasClaim(boolean reachable, boolean changed, @Nullable Command previous) {
+    }
+
+    /**
+     * Points the bare {@code label} at {@code command} whoever holds it now, as
+     * {@code force-register-core-command} does for {@code /core}, and resyncs the command tree when it
+     * changed. Other plugins keep their own labels and their {@code plugin:label} forms.
+     */
+    public static AliasClaim forceServerAlias(Server server, PluginCommand command, String label) {
+        CommandMap map = resolveCommandMapDirect(server);
+        Map<String, Command> known = map == null ? null : resolveKnownCommands(map);
+        if (known == null) {
+            return new AliasClaim(false, false, null);
+        }
+        AliasClaim claim = forceServerAlias(known, command, label);
+        if (claim.changed()) {
+            GuardedAccessor.syncAndRefreshPlayerCommands(server, message -> {
+                if (command.getPlugin() != null && command.getPlugin().getLogger() != null) {
+                    command.getPlugin().getLogger().warning(message);
+                }
+            });
+        }
+        return claim;
+    }
+
+    /** Map-level {@link #forceServerAlias(Server, PluginCommand, String)} (directly testable). */
+    public static AliasClaim forceServerAlias(Map<String, Command> knownCommands, Command command, String label) {
+        String key = label.toLowerCase(Locale.ROOT);
+        Command current = knownCommands.get(key);
+        if (current == command) {
+            return new AliasClaim(true, false, null);
+        }
+        knownCommands.put(key, command);
+        return new AliasClaim(true, true, current);
+    }
+
+    /** Re-syncs Brigadier/client command trees after modifying {@code knownCommands}. */
+    public static void syncCommands(Server server, Consumer<String> diagnosticLogger) {
+        GuardedAccessor.syncAndRefreshPlayerCommands(server, diagnosticLogger);
+    }
+
+    /**
      * Pure map-level implementation of label yielding and fallback promotion (directly testable).
      */
     public static void yieldFromKnownCommands(

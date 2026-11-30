@@ -2,6 +2,7 @@ package codes.castled.allium.text;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
@@ -9,7 +10,7 @@ import java.util.Locale;
 /**
  * Parses and formats Allium text strings containing legacy {@code &}/{@code §} codes,
  * hex colors ({@code &#RRGGBB}, {@code #RRGGBB}, {@code §x§r§r§g§g§b§b}, {@code <#RRGGBB>}),
- * multi-stop {@code <gradient:#c1:#c2[:#c3...]>...</gradient>} tags, and
+ * multi-stop {@code <gradient:c1:c2[:c3...]>...</gradient>} tags (hex or named colours), and
  * {@code <rainbow[:phase]>...</rainbow>} tags.
  */
 public final class TextFormatter {
@@ -228,16 +229,20 @@ public final class TextFormatter {
             }
         }
 
-        // Opening <gradient:#c1:#c2[:#c3...]>
+        // Opening <gradient:c1:c2[:c3...][:phase]>: hex or named colours, as MiniMessage takes them; a
+        // trailing number is MiniMessage's phase, which is accepted and ignored.
         if (lower.startsWith("gradient:")) {
             String argsPart = lower.substring("gradient:".length());
-            String[] parts = argsPart.split(":");
-            if (parts.length < 2) {
+            List<String> parts = new ArrayList<>(Arrays.asList(argsPart.split(":")));
+            if (!parts.isEmpty() && isNumber(parts.get(parts.size() - 1))) {
+                parts.remove(parts.size() - 1);
+            }
+            if (parts.size() < 2) {
                 return false;
             }
-            int[] stops = new int[parts.length];
-            for (int idx = 0; idx < parts.length; idx++) {
-                int parsed = parseHexStop(parts[idx]);
+            int[] stops = new int[parts.size()];
+            for (int idx = 0; idx < parts.size(); idx++) {
+                int parsed = parseColorStop(parts.get(idx));
                 if (parsed == -1) {
                     return false;
                 }
@@ -332,6 +337,20 @@ public final class TextFormatter {
             stack.pop().resolveOwnedGlyphs();
         }
         stack.push(new SpanFrame("root", null, -1, '\0', (byte) 0));
+    }
+
+    /** A gradient stop: {@code #rrggbb}, {@code rrggbb} or a named colour ({@code gold}); -1 when neither. */
+    private static int parseColorStop(String token) {
+        int hex = parseHexStop(token);
+        if (hex != -1) {
+            return hex;
+        }
+        char named = namedColorLegacyChar(token.trim());
+        return named == '\0' ? -1 : LEGACY_RGB[legacyColorIndex(named)];
+    }
+
+    private static boolean isNumber(String token) {
+        return token.trim().matches("-?\\d+(\\.\\d+)?");
     }
 
     private static int parseHexStop(String token) {

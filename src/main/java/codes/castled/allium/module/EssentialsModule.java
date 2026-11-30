@@ -88,11 +88,15 @@ public final class EssentialsModule extends AbstractModule {
         }
     }
     private codes.castled.allium.broadcast.BroadcastService broadcasts;
+    private codes.castled.allium.command.essentials.CustomTextCommandRegistry customTextCommands;
 
-    /** Re-reads the timed broadcast and timed flight settings ({@code /allium reload}). */
+    /** Re-reads the timed broadcast, custom.txt commands, and timed flight settings ({@code /allium reload}). */
     public void reloadSettings() {
         if (broadcasts != null) {
             broadcasts.reload();
+        }
+        if (customTextCommands != null) {
+            customTextCommands.sync();
         }
         if (timedFlight != null) {
             timedFlight.reload();
@@ -204,11 +208,14 @@ public final class EssentialsModule extends AbstractModule {
         }
         var motd = codes.castled.allium.command.essentials.TextFileCommand.motd(plugin);
         var info = codes.castled.allium.command.essentials.TextFileCommand.info(plugin);
-        for (var textFile : java.util.List.of(info, codes.castled.allium.command.essentials.TextFileCommand.customText(plugin), motd,
+        var customText = codes.castled.allium.command.essentials.TextFileCommand.customText(plugin);
+        for (var textFile : java.util.List.of(info, customText, motd,
                 codes.castled.allium.command.essentials.TextFileCommand.rules(plugin))) {
             textFile.installDefault();
             plugin.getCommandManager().register(textFile);
         }
+        customTextCommands = new codes.castled.allium.command.essentials.CustomTextCommandRegistry(plugin, customText);
+        customTextCommands.install();
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.InformCommand(plugin, info));
         claimAbout();
         broadcasts = new codes.castled.allium.broadcast.BroadcastService(plugin);
@@ -304,6 +311,10 @@ public final class EssentialsModule extends AbstractModule {
         if (broadcasts != null) {
             broadcasts.stop();
             broadcasts = null;
+        }
+        if (customTextCommands != null) {
+            customTextCommands.unregisterAll();
+            customTextCommands = null;
         }
         if (timePauseCoordinator != null) {
             timePauseCoordinator.close();

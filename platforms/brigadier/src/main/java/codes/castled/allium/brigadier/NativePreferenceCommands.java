@@ -1,0 +1,274 @@
+package codes.castled.allium.brigadier;
+
+import codes.castled.allium.portable.NativeEconomy;
+import codes.castled.allium.portable.NativeMessageSounds;
+import codes.castled.allium.portable.NativeSettings;
+import codes.castled.allium.portable.NativeText;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+
+import java.util.Locale;
+import java.util.UUID;
+
+import static codes.castled.allium.brigadier.NativeCommands.requirePlayer;
+import static codes.castled.allium.brigadier.NativeMessages.line;
+import static codes.castled.allium.brigadier.NativeMessages.say;
+
+/**
+ * A player's own settings on native Fabric and NeoForge: {@code /toggles} ({@code /settings}) lists
+ * teleport requests, private messages and payments with clickable switches, {@code /toggle <setting>
+ * [on|off]} changes one, {@code /messagesounds} ({@code /msounds}, {@code /mfx}) sets how loud message
+ * sounds play, and {@code /socialspy} lets operators read private messages between other players.
+ */
+public final class NativePreferenceCommands {
+    /** A row of {@code /toggles}: its {@code /toggle} key, title and the command that changes it. */
+    private enum Setting {
+        TPA("Teleport requests", "tptoggle"),
+        MSG("Private messages", "msgtoggle"),
+        PAY("Incoming payments", "paytoggle");
+
+        final String title;
+        final String command;
+
+        Setting(String title, String command) {
+            this.title = title;
+            this.command = command;
+        }
+
+        String key() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    private NativePreferenceCommands() {}
+
+    public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                       SuggestionProvider<S> onOff) {
+        LiteralArgumentBuilder<S> toggles = LiteralArgumentBuilder.<S>literal("allium:toggles")
+                .executes(ctx -> showToggles(platform, ctx.getSource()));
+        NativeCommandTree.register(dispatcher, toggles, "toggles", "settings");
+
+        SuggestionProvider<S> settingKeys = (ctx, builder) -> {
+            String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (Setting setting : Setting.values()) {
+                if (setting.key().startsWith(typed)) builder.suggest(setting.key());
+            }
+            return builder.buildFuture();
+        };
+        LiteralArgumentBuilder<S> toggle = LiteralArgumentBuilder.<S>literal("allium:toggle")
+                .then(RequiredArgumentBuilder.<S, String>argument("setting", StringArgumentType.word())
+                        .suggests(settingKeys)
+                        .executes(ctx -> toggle(dispatcher, platform, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "setting"), null))
+                        .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
+                                .suggests(onOff)
+                                .executes(ctx -> toggle(dispatcher, platform, ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "setting"),
+                                        StringArgumentType.getString(ctx, "state")))));
+        NativeCommandTree.register(dispatcher, toggle, "toggle");
+
+        LiteralArgumentBuilder<S> sounds = LiteralArgumentBuilder.<S>literal("allium:messagesounds")
+                .executes(ctx -> soundStatus(platform, ctx.getSource()))
+                .then(LiteralArgumentBuilder.<S>literal("volume")
+                        .then(RequiredArgumentBuilder.<S, String>argument("volume", StringArgumentType.word())
+                                .executes(ctx -> soundVolume(platform, ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "volume")))))
+                .then(LiteralArgumentBuilder.<S>literal("toggle")
+                        .executes(ctx -> soundToggle(platform, ctx.getSource())))
+                .then(LiteralArgumentBuilder.<S>literal("reset")
+                        .executes(ctx -> soundReset(platform, ctx.getSource())));
+        NativeCommandTree.register(dispatcher, sounds, "messagesounds", "msounds", "mfx");
+
+        LiteralArgumentBuilder<S> socialSpy = LiteralArgumentBuilder.<S>literal("allium:socialspy")
+                .requires(platform::isGamemaster)
+                .executes(ctx -> socialSpy(platform, ctx.getSource(), null))
+                .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
+                        .suggests(onOff)
+                        .executes(ctx -> socialSpy(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"))));
+        NativeCommandTree.register(dispatcher, socialSpy, "socialspy");
+    }
+
+    // -- /toggles, /toggle --------------------------------------------------------------------------
+
+    private static <S, P> int showToggles(NativePlatform<S, P> platform, S source) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        UUID id = platform.id(player);
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        NativeEconomy economy = new NativeEconomy(platform.dataDirectory(source));
+        line(platform, source, "§dPlayer settings");
+        for (Setting setting : Setting.values()) {
+            boolean on;
+            switch (setting) {
+                case TPA: on = settings.get(id, NativeSettings.Toggle.TPA); break;
+                case MSG: on = settings.get(id, NativeSettings.Toggle.MSG); break;
+                default: on = economy.acceptsPayments(id);
+            }
+            String switchTo = on ? "off" : "on";
+            line(platform, source, NativeText.of(setting.title + " ").append(on ? "§a[On]" : "§c[Off]",
+                    "/allium:toggle " + setting.key() + " " + switchTo, true, "Turn " + switchTo));
+        }
+        return 1;
+    }
+
+    /** {@code /toggle <tpa|msg|pay> [on|off]}: runs the setting's own command, so its rules and messages apply. */
+    private static <S, P> int toggle(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source,
+                                     String key, String state) throws CommandSyntaxException {
+        if (requirePlayer(platform, source) == null) return 0;
+        Setting chosen = null;
+        for (Setting setting : Setting.values()) {
+            if (setting.key().equalsIgnoreCase(key)) chosen = setting;
+        }
+        if (chosen == null || state != null && !"on".equalsIgnoreCase(state) && !"off".equalsIgnoreCase(state)) {
+            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/toggle <tpa|msg|pay> [on|off]");
+            return 0;
+        }
+        String command = "allium:" + chosen.command + (state == null ? "" : " " + state.toLowerCase(Locale.ROOT));
+        return dispatcher.execute(command, source);
+    }
+
+    // -- /messagesounds -----------------------------------------------------------------------------
+
+    private static <S, P> int soundStatus(NativePlatform<S, P> platform, S source) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        NativeMessageSounds sounds = new NativeMessageSounds(platform.dataDirectory(source));
+        double fallback = platform.config(source).messageSoundFallback();
+        UUID id = platform.id(player);
+        Double own = sounds.override(id);
+        double effective = own != null ? own : fallback;
+        if (effective <= 0D && own != null) {
+            Double restore = sounds.restore(id);
+            double back = restore != null && restore > 0D ? restore : fallback;
+            say(platform, source, "messaging.sounds.status-muted",
+                    "{prefix} &7Message sounds are &cmuted&7. &f/mfx toggle &7turns them back on at &f{volume}&7.",
+                    "{volume}", NativeMessageSounds.format(back));
+        } else if (own != null) {
+            say(platform, source, "messaging.sounds.status-override",
+                    "{prefix} &7Message sound volume: &f{volume} &7(your setting).", "{volume}", NativeMessageSounds.format(effective));
+        } else {
+            say(platform, source, "messaging.sounds.status-default",
+                    "{prefix} &7Message sound volume: &f{volume} &7(the server default).", "{volume}", NativeMessageSounds.format(effective));
+        }
+        say(platform, source, "messaging.sounds.usage",
+                "{prefix} &7Use &f/mfx volume <0-1>&7, &f/mfx toggle &7or &f/mfx reset&7.");
+        return 1;
+    }
+
+    private static <S, P> int soundVolume(NativePlatform<S, P> platform, S source, String raw) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        Double volume = NativeMessageSounds.parseVolume(raw);
+        if (volume == null) {
+            String shown = raw.length() > 16 ? raw.substring(0, 16) + "…" : raw;
+            say(platform, source, "messaging.sounds.volume-invalid",
+                    "{prefix} &c'{input}' is not a volume from 0 to 1; nothing changed.", "{input}", shown);
+            return 0;
+        }
+        if (!new NativeMessageSounds(platform.dataDirectory(source)).setVolume(platform.id(player), volume)) {
+            return saveFailed(platform, source);
+        }
+        if (volume == 0D) {
+            say(platform, source, "messaging.sounds.muted", "{prefix} &cMessage sounds muted. &7/mfx toggle turns them back on.");
+        } else {
+            say(platform, source, "messaging.sounds.volume-set", "{prefix} &aMessage sound volume set to &f{volume}&a.",
+                    "{volume}", NativeMessageSounds.format(volume));
+        }
+        return 1;
+    }
+
+    private static <S, P> int soundToggle(NativePlatform<S, P> platform, S source) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        NativeMessageSounds sounds = new NativeMessageSounds(platform.dataDirectory(source));
+        double fallback = platform.config(source).messageSoundFallback();
+        UUID id = platform.id(player);
+        Double before = sounds.restore(id);
+        NativeMessageSounds.Outcome outcome = sounds.toggle(id, fallback);
+        if (outcome == null) return saveFailed(platform, source);
+        switch (outcome) {
+            case MUTED:
+                say(platform, source, "messaging.sounds.muted", "{prefix} &cMessage sounds muted. &7/mfx toggle turns them back on.");
+                break;
+            case RESTORED:
+                say(platform, source, "messaging.sounds.restored", "{prefix} &aMessage sounds are back on at &f{volume}&a.",
+                        "{volume}", NativeMessageSounds.format(before == null ? fallback : before));
+                break;
+            case FALLBACK:
+                say(platform, source, "messaging.sounds.fallback",
+                        "{prefix} &aMessage sounds are back on at the server default, &f{volume}&a.",
+                        "{volume}", NativeMessageSounds.format(fallback));
+                break;
+            default:
+                say(platform, source, "messaging.sounds.fallback-silent",
+                        "{prefix} &cThe server default volume is 0, so message sounds stay muted. &7Use &f/mfx volume <0-1>&7.");
+        }
+        return 1;
+    }
+
+    private static <S, P> int soundReset(NativePlatform<S, P> platform, S source) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        if (!new NativeMessageSounds(platform.dataDirectory(source)).reset(platform.id(player))) return saveFailed(platform, source);
+        say(platform, source, "messaging.sounds.reset", "{prefix} &aYou now follow the server's message sound volume, &f{volume}&a.",
+                "{volume}", NativeMessageSounds.format(platform.config(source).messageSoundFallback()));
+        return 1;
+    }
+
+    private static <S, P> int saveFailed(NativePlatform<S, P> platform, S source) {
+        say(platform, source, "error.setting-save-failed", "{prefix} &cYour setting could not be saved.");
+        return 0;
+    }
+
+    // -- /socialspy ---------------------------------------------------------------------------------
+
+    private static <S, P> int socialSpy(NativePlatform<S, P> platform, S source, String state) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        UUID id = platform.id(player);
+        boolean next;
+        if (state == null) next = !settings.get(id, NativeSettings.Toggle.SOCIAL_SPY);
+        else if ("on".equalsIgnoreCase(state)) next = true;
+        else if ("off".equalsIgnoreCase(state)) next = false;
+        else {
+            say(platform, source, "error.on-off", "{prefix} &cUse &fon &cor &foff&c.");
+            return 0;
+        }
+        if (!settings.set(id, NativeSettings.Toggle.SOCIAL_SPY, next)) {
+            say(platform, source, "messaging.socialspy.save-failed",
+                    "{prefix} &cYour social spy setting could not be saved; the change was undone.");
+            return 0;
+        }
+        if (next) say(platform, source, "messaging.socialspy.on", "{prefix} &aSocial spy enabled.");
+        else say(platform, source, "messaging.socialspy.off", "{prefix} &7Social spy disabled.");
+        return 1;
+    }
+
+    /**
+     * Shows a delivered private message to every online operator with social spy on, other than the
+     * two players in it. Console messages have no sender to spy on.
+     */
+    static <S, P> void showToSpies(NativePlatform<S, P> platform, S source, P sender, P recipient, String body) {
+        if (sender == null || recipient == null) return;
+        UUID senderId = platform.id(sender);
+        UUID recipientId = platform.id(recipient);
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        String text = null;
+        for (P spy : platform.onlinePlayers(source)) {
+            UUID spyId = platform.id(spy);
+            if (spyId.equals(senderId) || spyId.equals(recipientId)) continue;
+            if (!platform.isGamemasterPlayer(spy) || !settings.get(spyId, NativeSettings.Toggle.SOCIAL_SPY)) continue;
+            if (text == null) {
+                text = NativeMessages.text(platform, source, "messaging.socialspy.message",
+                        "&8[Spy] &7[&f{sender} &7→ &f{recipient}&7] &f{message}",
+                        "{sender}", platform.name(sender), "{recipient}", platform.name(recipient), "{message}", body);
+            }
+            platform.send(spy, text);
+        }
+    }
+}

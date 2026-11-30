@@ -14,6 +14,8 @@ import java.util.Optional;
  * a line {@code #vote,voting} starts the section {@code vote} (also reachable as {@code voting}),
  * lines before the first section are the index, and {@code ##} starts a comment line. Section
  * names are case-insensitive and spaces in them become underscores, as in Essentials.
+ * {@code !#vote,votes} declares the section the same way and also asks for {@code /vote} and
+ * {@code /votes} as commands that show it ({@link #commands}).
  */
 public final class CustomTextDocument {
 
@@ -23,27 +25,33 @@ public final class CustomTextDocument {
     private final List<String> index;
     private final Map<String, List<String>> sections;
     private final Map<String, String> names;
+    private final Map<String, List<String>> commands;
 
-    private CustomTextDocument(List<String> index, Map<String, List<String>> sections, Map<String, String> names) {
+    private CustomTextDocument(List<String> index, Map<String, List<String>> sections, Map<String, String> names,
+                               Map<String, List<String>> commands) {
         this.index = index;
         this.sections = sections;
         this.names = names;
+        this.commands = commands;
     }
 
     public static CustomTextDocument parse(List<String> lines) {
         List<String> index = new ArrayList<>();
         Map<String, List<String>> sections = new LinkedHashMap<>();
         Map<String, String> names = new LinkedHashMap<>();
+        Map<String, List<String>> commands = new LinkedHashMap<>();
         List<String> current = index;
         for (String raw : lines) {
             String line = stripLineEnd(raw);
             if (line.startsWith("##")) {
                 continue;
             }
-            if (line.startsWith("#")) {
+            boolean command = line.startsWith("!#");
+            if (command || line.startsWith("#")) {
                 List<String> section = new ArrayList<>();
                 String primary = null;
-                for (String title : line.substring(1).split(",")) {
+                List<String> labels = new ArrayList<>();
+                for (String title : line.substring(command ? 2 : 1).split(",")) {
                     String key = title.trim().replace(' ', '_').toLowerCase(Locale.ROOT);
                     if (key.isEmpty()) {
                         continue;
@@ -53,13 +61,26 @@ public final class CustomTextDocument {
                     }
                     sections.putIfAbsent(key, section);
                     names.putIfAbsent(key, primary);
+                    if (!labels.contains(key)) labels.add(key);
+                }
+                if (command && primary != null && !commands.containsKey(primary)) {
+                    commands.put(primary, Collections.unmodifiableList(labels));
                 }
                 current = primary == null ? new ArrayList<>() : section;
                 continue;
             }
             current.add(line);
         }
-        return new CustomTextDocument(trimTrailingBlank(index), freeze(sections), Collections.unmodifiableMap(names));
+        return new CustomTextDocument(trimTrailingBlank(index), freeze(sections), Collections.unmodifiableMap(names),
+                Collections.unmodifiableMap(commands));
+    }
+
+    /**
+     * The sections declared with {@code !#}: for each, the labels asked for as commands, its own name
+     * first ({@code !#vote,votes} gives {@code vote -> [vote, votes]}), in file order.
+     */
+    public Map<String, List<String>> commands() {
+        return commands;
     }
 
     /** The lines before the first section. */

@@ -163,6 +163,10 @@ public final class NativeCommands {
         NativeChatCommands.register(dispatcher, platform, playerSessions, modState, discord);
         NativeRtpCommands.register(dispatcher, platform, rtp, teleports, modState, onlinePlayers);
         NativeGameplayCommands.register(dispatcher, platform, teleports, onlinePlayers);
+        NativeTravelCommands.register(dispatcher, platform, teleports, modState, onlinePlayers, warpNames);
+        NativePreferenceCommands.register(dispatcher, platform, onOff);
+        NativeServerCommands.register(dispatcher, platform, modState);
+        NativeStaffToolCommands.register(dispatcher, platform, onlinePlayers);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
         registerAllium(dispatcher, platform, tree, hide);
@@ -723,6 +727,7 @@ public final class NativeCommands {
                 "{recipient}", platform.name(target), "{message}", body);
         tell(platform, source, target, "messaging.received", "&7[&f{sender} &7\u2192 &fme&7] &f{message}",
                 "{sender}", senderName, "{message}", body);
+        NativePreferenceCommands.showToSpies(platform, source, sender, target, body);
         return 1;
     }
 
@@ -987,7 +992,7 @@ public final class NativeCommands {
         return id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id;
     }
 
-    private static <S, P> boolean teleportWithBack(NativePlatform<S, P> platform, TeleportRequests teleports,
+    static <S, P> boolean teleportWithBack(NativePlatform<S, P> platform, TeleportRequests teleports,
                                                    S source, P player, Homes.Position dest) {
         Homes.Position previous = platform.positionOf(player);
         if (!platform.teleport(source, player, dest)) {
@@ -997,7 +1002,7 @@ public final class NativeCommands {
         return true;
     }
 
-    private static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
+    static <S, P> P requirePlayer(NativePlatform<S, P> platform, S source) {
         P player = platform.playerOrNull(source);
         if (player == null) {
             say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
@@ -1005,7 +1010,7 @@ public final class NativeCommands {
         return player;
     }
 
-    private static <S, P> P resolvePlayer(NativePlatform<S, P> platform, S source, String query) {
+    static <S, P> P resolvePlayer(NativePlatform<S, P> platform, S source, String query) {
         P found = findPlayerSilently(platform, source, query);
         if (found == null) {
             say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
@@ -1013,7 +1018,7 @@ public final class NativeCommands {
         return found;
     }
 
-    private static <S, P> P findPlayerSilently(NativePlatform<S, P> platform, S source, String query) {
+    static <S, P> P findPlayerSilently(NativePlatform<S, P> platform, S source, String query) {
         if (query == null || query.isEmpty()) return null;
         Collection<P> online = platform.onlinePlayers(source);
         for (P p : online) {
@@ -1026,7 +1031,7 @@ public final class NativeCommands {
         return ranked.isEmpty() ? null : ranked.get(0);
     }
 
-    private static <S, P> P findById(NativePlatform<S, P> platform, S source, UUID id) {
+    static <S, P> P findById(NativePlatform<S, P> platform, S source, UUID id) {
         if (id == null) return null;
         for (P p : platform.onlinePlayers(source)) {
             if (id.equals(platform.id(p))) return p;

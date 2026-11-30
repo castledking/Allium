@@ -3,6 +3,7 @@ package codes.castled.allium.brigadier;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
+import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
 import codes.castled.allium.portable.PlayerNameSearch;
@@ -80,6 +81,223 @@ public final class NativeModerationCommands {
         registerWarningsAndNotes(dispatcher, platform, discord, knownPlayers);
         registerFreezeKickVanish(dispatcher, platform, modState, discord, onlinePlayers);
         registerReportsAndHelpOp(dispatcher, platform, discord, onlinePlayers);
+        registerBans(dispatcher, platform, discord, knownPlayers);
+    }
+
+    // ==================== /ban, /tempban, /unban, /banlist, /ipban, /tempbanip, /unbanip ====================
+
+    /**
+     * Bans on the server's own ban lists, so vanilla refuses the login and {@code /pardon} and
+     * {@code /banlist} see them. Where vanilla owns a name ({@code /ban}, {@code /banlist},
+     * {@code /pardon}) only Allium's {@code allium:} form is added; the vanilla command writes the same list.
+     */
+    private static <S, P> void registerBans(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                            NativeDiscordRelay discord, SuggestionProvider<S> knownPlayers) {
+        LiteralArgumentBuilder<S> ban = LiteralArgumentBuilder.<S>literal("allium:ban")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .suggests(knownPlayers)
+                        .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"), "perm", null, false))
+                        .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
+                                .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"),
+                                        "perm", StringArgumentType.getString(ctx, "reason"), false))));
+        registerAliases(dispatcher, ban, "ban");
+
+        LiteralArgumentBuilder<S> tempBan = LiteralArgumentBuilder.<S>literal("allium:tempban")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .suggests(knownPlayers)
+                        .then(RequiredArgumentBuilder.<S, String>argument("duration", StringArgumentType.word())
+                                .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"),
+                                        StringArgumentType.getString(ctx, "duration"), null, false))
+                                .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
+                                        .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"),
+                                                StringArgumentType.getString(ctx, "duration"), StringArgumentType.getString(ctx, "reason"), false)))));
+        registerAliases(dispatcher, tempBan, "tempban");
+
+        LiteralArgumentBuilder<S> ipBan = LiteralArgumentBuilder.<S>literal("allium:ipban")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
+                        .suggests(knownPlayers)
+                        .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"), "perm", null, true))
+                        .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
+                                .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"),
+                                        "perm", StringArgumentType.getString(ctx, "reason"), true))));
+        registerAliases(dispatcher, ipBan, "ipban", "banip");
+
+        LiteralArgumentBuilder<S> tempBanIp = LiteralArgumentBuilder.<S>literal("allium:tempbanip")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
+                        .suggests(knownPlayers)
+                        .then(RequiredArgumentBuilder.<S, String>argument("duration", StringArgumentType.word())
+                                .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"),
+                                        StringArgumentType.getString(ctx, "duration"), null, true))
+                                .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
+                                        .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"),
+                                                StringArgumentType.getString(ctx, "duration"), StringArgumentType.getString(ctx, "reason"), true)))));
+        registerAliases(dispatcher, tempBanIp, "tempbanip");
+
+        SuggestionProvider<S> bannedNames = (ctx, builder) -> {
+            String rem = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (NativeBan entry : platform.bans(ctx.getSource())) {
+                if (!entry.ip && entry.target.toLowerCase(Locale.ROOT).startsWith(rem)) builder.suggest(entry.target);
+            }
+            return builder.buildFuture();
+        };
+        LiteralArgumentBuilder<S> unban = LiteralArgumentBuilder.<S>literal("allium:unban")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .suggests(bannedNames)
+                        .executes(ctx -> unban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false)));
+        registerAliases(dispatcher, unban, "unban", "pardon");
+
+        SuggestionProvider<S> bannedAddresses = (ctx, builder) -> {
+            String rem = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (NativeBan entry : platform.bans(ctx.getSource())) {
+                if (entry.ip && entry.target.toLowerCase(Locale.ROOT).startsWith(rem)) builder.suggest(entry.target);
+            }
+            return builder.buildFuture();
+        };
+        LiteralArgumentBuilder<S> unbanIp = LiteralArgumentBuilder.<S>literal("allium:unbanip")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
+                        .suggests(bannedAddresses)
+                        .executes(ctx -> unban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"), true)));
+        registerAliases(dispatcher, unbanIp, "unbanip", "pardonip");
+
+        LiteralArgumentBuilder<S> banList = LiteralArgumentBuilder.<S>literal("allium:banlist")
+                .requires(platform::isGamemaster)
+                .executes(ctx -> banList(platform, ctx.getSource()));
+        registerAliases(dispatcher, banList, "banlist");
+    }
+
+    private static <S, P> boolean bansUnavailable(NativePlatform<S, P> platform, S source) {
+        if (platform.supportsBans()) return false;
+        say(platform, source, "error.unsupported-version", "{prefix} &cThat is not available on this server's Minecraft version.");
+        return true;
+    }
+
+    /** Bans a player, or an address ({@code ip}: a literal address or the address a player is connected from). */
+    static <S, P> int ban(NativePlatform<S, P> platform, NativeDiscordRelay discord, S source, String query,
+                          String rawDuration, String rawReason, boolean ip) {
+        if (bansUnavailable(platform, source)) return 0;
+        long duration = NativeModeration.parseDurationMillis(rawDuration);
+        if (duration < 0L) {
+            say(platform, source, "moderation.invalid-duration", "{prefix} &cUse a duration such as &f30m&c, &f2h&c, &f7d &cor &fperm&c.");
+            return 0;
+        }
+        String reason = rawReason == null || rawReason.trim().isEmpty() ? "Banned by staff." : rawReason.trim();
+        String actor = actorName(platform, source);
+        long now = System.currentTimeMillis();
+        long expires = duration == 0L ? 0L : now + duration;
+        String durationLabel = NativeModeration.formatDuration(duration);
+        List<P> kicked = new ArrayList<P>();
+        String shown;
+        if (ip) {
+            String address;
+            if (NativeBan.isAddress(query)) {
+                address = query.trim();
+            } else {
+                P online = findOnline(platform, source, query);
+                address = online == null ? null : platform.addressOf(online);
+                if (online == null) {
+                    say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
+                    return 0;
+                }
+                if (address == null) {
+                    say(platform, source, "moderation.address-unknown", "{prefix} &c{player}'s address is unknown.", "{player}", platform.name(online));
+                    return 0;
+                }
+            }
+            P self = platform.playerOrNull(source);
+            if (self != null && address.equals(platform.addressOf(self))) {
+                say(platform, source, "moderation.ipban-self", "{prefix} &cYou are connected from &f{address}&c, so that ban would lock you out too.",
+                        "{address}", address);
+                return 0;
+            }
+            if (!platform.banIp(source, address, expires, reason, actor)) {
+                say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
+                return 0;
+            }
+            for (P online : platform.onlinePlayers(source)) {
+                if (address.equals(platform.addressOf(online))) kicked.add(online);
+            }
+            shown = address;
+        } else {
+            ResolvedPlayer<P> target = resolveKnown(platform, source, query);
+            if (target == null) return 0;
+            P self = platform.playerOrNull(source);
+            if (self != null && platform.id(self).equals(target.id)) {
+                say(platform, source, "moderation.ban-self", "{prefix} &cYou can't ban yourself.");
+                return 0;
+            }
+            if (!platform.ban(source, target.id, target.name, expires, reason, actor)) {
+                say(platform, source, "moderation.save-failed", "{prefix} &cThat could not be saved.");
+                return 0;
+            }
+            if (target.online != null) kicked.add(target.online);
+            shown = target.name;
+        }
+        String screen = NativeMessages.text(platform, source, duration == 0L ? "moderation.ban-screen" : "moderation.tempban-screen",
+                duration == 0L ? "&cYou are banned from this server.\n&7Reason: &f{reason}"
+                        : "&cYou are banned from this server for &f{duration}&c.\n&7Reason: &f{reason}",
+                "{reason}", reason, "{duration}", durationLabel);
+        for (P player : kicked) platform.kick(player, screen);
+        if (duration == 0L) {
+            say(platform, source, "moderation.ban", "{prefix} &f{player} &chas been banned. Reason: &f{reason}",
+                    "{player}", shown, "{reason}", reason);
+        } else {
+            say(platform, source, "moderation.tempban", "{prefix} &f{player} &cbanned for &f{duration}&c. Reason: &f{reason}",
+                    "{player}", shown, "{duration}", durationLabel, "{reason}", reason);
+        }
+        if (discord != null) {
+            discord.postModeration(platform.config(source), ip ? "ipban" : "ban", actor, shown, durationLabel, reason);
+        }
+        return 1;
+    }
+
+    static <S, P> int unban(NativePlatform<S, P> platform, NativeDiscordRelay discord, S source, String query, boolean ip) {
+        if (bansUnavailable(platform, source)) return 0;
+        String shown = query.trim();
+        int removed;
+        if (ip && !NativeBan.isAddress(shown)) {
+            // A player's name: lift the bans on every address they were banned from, as Bukkit's /unbanip does.
+            P online = findOnline(platform, source, shown);
+            String address = online == null ? null : platform.addressOf(online);
+            removed = address == null ? 0 : platform.pardonIp(source, address);
+            if (address != null) shown = address;
+        } else {
+            removed = ip ? platform.pardonIp(source, shown) : platform.pardon(source, shown);
+        }
+        if (removed == 0) {
+            say(platform, source, "moderation.unban-not-banned", "{prefix} &c{player} is not banned.", "{player}", shown);
+            return 0;
+        }
+        say(platform, source, "moderation.unban", "{prefix} &f{player} &ahas been unbanned.", "{player}", shown);
+        if (discord != null) {
+            discord.postModeration(platform.config(source), ip ? "unbanip" : "unban", actorName(platform, source), shown, null, null);
+        }
+        return removed;
+    }
+
+    private static <S, P> int banList(NativePlatform<S, P> platform, S source) {
+        if (bansUnavailable(platform, source)) return 0;
+        long now = System.currentTimeMillis();
+        List<NativeBan> bans = platform.bans(source);
+        if (bans.isEmpty()) {
+            say(platform, source, "moderation.banlist-empty", "{prefix} &7Nobody is banned.");
+            return 1;
+        }
+        say(platform, source, "moderation.banlist-header", "{prefix} &fActive bans &7({count}):", "{count}", Integer.toString(bans.size()));
+        for (NativeBan entry : bans) {
+            String remaining = entry.isPermanent() ? "permanent" : NativePlayerInfo.formatDuration(entry.expiresAtMillis - now);
+            NativeMessages.line(platform, source, NativeMessages.text(platform, source,
+                    entry.ip ? "moderation.banlist-ip-entry" : "moderation.banlist-entry",
+                    entry.ip ? "&7- &fIP {player} &7(&e{remaining}&7, by &f{actor}&7): &f{reason}"
+                            : "&7- &f{player} &7(&e{remaining}&7, by &f{actor}&7): &f{reason}",
+                    "{player}", entry.target, "{remaining}", remaining, "{actor}", entry.source, "{reason}", entry.reason));
+        }
+        return bans.size();
     }
 
     // ==================== /mute & /unmute ====================
@@ -123,6 +341,37 @@ public final class NativeModerationCommands {
                             return 1;
                         }));
         registerAliases(dispatcher, unmute, "unmute");
+    }
+
+    /**
+     * {@code /togglejail <player> [jail] [time]}: unjails a jailed player (naming a different jail moves
+     * them there instead); otherwise jails them in the named jail, or the only one there is.
+     */
+    private static <S, P> int toggleJail(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                         NativeDiscordRelay discord, S source, String query, String jail, String time)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ResolvedPlayer<P> target = resolveKnown(platform, source, query);
+        if (target == null) return 0;
+        NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
+        NativeModeration.JailRecord current = mod.activeJail(target.id, System.currentTimeMillis());
+        if (current != null) {
+            int released = dispatcher.execute("allium:unjail " + target.name, source);
+            if (jail == null || jail.equalsIgnoreCase(current.jailName) || released == 0) return released;
+            // Moving to another jail: released first, so the return spot stays where they were before jail.
+        }
+        if (jail == null) {
+            List<String> jails = mod.jailNames();
+            if (jails.isEmpty()) {
+                say(platform, source, "moderation.discipline.jails-empty", "{prefix} &7No jails are defined.");
+                return 0;
+            }
+            if (jails.size() > 1) {
+                say(platform, source, "moderation.togglejail-choose", "{prefix} &cName a jail: &f{jails}", "{jails}", String.join(", ", jails));
+                return 0;
+            }
+            jail = jails.get(0);
+        }
+        return executeJail(platform, discord, source, target.name, jail, time);
     }
 
     private static <S, P> int executeMute(NativePlatform<S, P> platform, NativeDiscordRelay discord,
@@ -262,6 +511,22 @@ public final class NativeModerationCommands {
                             return 1;
                         }));
         registerAliases(dispatcher, unjail, "unjail");
+
+        LiteralArgumentBuilder<S> toggleJail = LiteralArgumentBuilder.<S>literal("allium:togglejail")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .suggests(knownPlayers)
+                        .executes(ctx -> toggleJail(dispatcher, platform, discord, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), null, null))
+                        .then(RequiredArgumentBuilder.<S, String>argument("jail", StringArgumentType.word())
+                                .suggests(jailNames)
+                                .executes(ctx -> toggleJail(dispatcher, platform, discord, ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "jail"), null))
+                                .then(RequiredArgumentBuilder.<S, String>argument("time", StringArgumentType.word())
+                                        .executes(ctx -> toggleJail(dispatcher, platform, discord, ctx.getSource(),
+                                                StringArgumentType.getString(ctx, "player"), StringArgumentType.getString(ctx, "jail"),
+                                                StringArgumentType.getString(ctx, "time"))))));
+        registerAliases(dispatcher, toggleJail, "togglejail", "tjail");
 
         LiteralArgumentBuilder<S> jailedPlayers = LiteralArgumentBuilder.<S>literal("allium:jailedplayers")
                 .requires(platform::isGamemaster)

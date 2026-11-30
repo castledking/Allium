@@ -3,6 +3,7 @@ package codes.castled.allium.command;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
+import codes.castled.allium.importer.ImportCommands;
 import codes.castled.allium.lang.LegacyLangImport;
 import codes.castled.allium.lang.LegacyLangImporter;
 import codes.castled.allium.message.Messages;
@@ -21,8 +22,6 @@ import java.util.Locale;
 public final class AlliumCommand implements SpecCommandHandler {
 
     private final PluginStart plugin;
-    private codes.castled.allium.importer.LegacyImportService legacyImport;
-    private codes.castled.allium.importer.essentials.EssentialsImportService essentialsImport;
 
     public AlliumCommand(PluginStart plugin) {
         this.plugin = plugin;
@@ -54,16 +53,20 @@ public final class AlliumCommand implements SpecCommandHandler {
                     return;
                 }
                 String[] args = context.args();
-                if (args.length >= 2 && args[1].equalsIgnoreCase("legacy")) {
-                    if (args.length == 2) legacyImport().dryRun(sender);
-                    else if (args.length == 4 && args[2].equalsIgnoreCase("apply")) legacyImport().apply(sender, args[3]);
-                    else context.sendInvalidArgs("/allium import legacy [apply <run>]");
-                    return;
-                }
-                if (args.length >= 2 && args[1].equalsIgnoreCase("essentials")) {
-                    if (args.length == 2) essentialsImport().dryRun(sender);
-                    else if (args.length == 4 && args[2].equalsIgnoreCase("apply")) essentialsImport().apply(sender, args[3]);
-                    else context.sendInvalidArgs("/allium import essentials [apply <run>]");
+                if (args.length >= 2 && (args[1].equalsIgnoreCase("legacy") || args[1].equalsIgnoreCase("essentials"))) {
+                    String source = args[1].toLowerCase(Locale.ROOT);
+                    boolean dryRun = args.length == 2;
+                    if (!dryRun && (args.length != 4 || !args[2].equalsIgnoreCase("apply"))) {
+                        context.sendInvalidArgs("/allium import " + source + " [apply <run>]");
+                        return;
+                    }
+                    ImportCommands imports = plugin.getServer().getServicesManager().load(ImportCommands.class);
+                    if (imports == null) {
+                        TextSender.send(sender, "&eThis import needs the Importer addon. Run &f/allium addon download importer"
+                                + "&e and restart the server. If it is disabled, enable it with &f/allium addon enable importer&e.");
+                    } else {
+                        imports.run(sender, source, dryRun ? null : args[3]);
+                    }
                     return;
                 }
                 boolean apply = args.length == 3 && args[2].equalsIgnoreCase("apply");
@@ -115,9 +118,9 @@ public final class AlliumCommand implements SpecCommandHandler {
             }
             case "creativemanager" -> {
                 if (plugin.getModuleManager().getModule("creative") instanceof codes.castled.allium.module.CreativeModule creative
-                        && creative.isEnabled() && creative.manageCommand() != null) {
+                        && creative.isEnabled()) {
                     // /allium's card lists two creativemanager forms; any mistake shows both.
-                    creative.manageCommand().run(sender, java.util.Arrays.copyOfRange(context.args(), 1, context.args().length),
+                    creative.run(sender, java.util.Arrays.copyOfRange(context.args(), 1, context.args().length),
                             "/allium creativemanager", ignored -> context.sendInvalidArgs("/allium creativemanager"));
                 } else {
                     plugin.getMessageManager().send(sender, Messages.MODULE_DISABLED);
@@ -263,29 +266,11 @@ public final class AlliumCommand implements SpecCommandHandler {
         }
     }
 
-    /** One worker for legacy imports, created on first use; the scheduler stops it at shutdown. */
-    private synchronized codes.castled.allium.importer.LegacyImportService legacyImport() {
-        if (legacyImport == null) {
-            legacyImport = new codes.castled.allium.importer.LegacyImportService(
-                    plugin, plugin.getScheduler().boundedPool("Allium-Import", 1, 2), plugin.getImportApplyCoordinator());
-        }
-        return legacyImport;
-    }
-
-    private synchronized codes.castled.allium.importer.essentials.EssentialsImportService essentialsImport() {
-        if (essentialsImport == null) {
-            essentialsImport = new codes.castled.allium.importer.essentials.EssentialsImportService(
-                    plugin, plugin.getScheduler().boundedPool("Allium-Essentials-Import", 1, 2), plugin.getImportApplyCoordinator());
-        }
-        return essentialsImport;
-    }
-
     private void tidy(CommandSender sender, boolean apply) {
         var base = plugin.getDataFolder().toPath();
         var coordinator = plugin.getImportApplyCoordinator();
-        if ((coordinator != null && coordinator.isApplying())
-                || (legacyImport != null && legacyImport.running())
-                || (essentialsImport != null && essentialsImport.running())) {
+        ImportCommands imports = plugin.getServer().getServicesManager().load(ImportCommands.class);
+        if ((coordinator != null && coordinator.isApplying()) || (imports != null && imports.running())) {
             TextSender.send(sender, "&cWait for the active legacy data import before tidying.");
             return;
         }

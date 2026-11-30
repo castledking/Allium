@@ -63,10 +63,11 @@ public final class NativeTextPages {
                 if (line.startsWith("##")) {
                     continue;
                 }
-                if (line.startsWith("#")) {
+                boolean cmd = line.startsWith("!#");
+                if (cmd || line.startsWith("#")) {
                     List<String> section = new ArrayList<String>();
                     String primary = null;
-                    for (String title : line.substring(1).split(",")) {
+                    for (String title : line.substring(cmd ? 2 : 1).split(",")) {
                         String key = title.trim().replace(' ', '_').toLowerCase(Locale.ROOT);
                         if (key.isEmpty()) continue;
                         if (primary == null) primary = key;

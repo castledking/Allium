@@ -1,6 +1,5 @@
 package codes.castled.allium.creative.manage;
 
-import codes.castled.allium.creative.CreativeManager;
 import org.bukkit.Material;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,6 +33,8 @@ public enum CreativeFlag {
     INVENTORY("inventory", Material.ENDER_CHEST, "One shared inventory across gamemodes"),
     BYPASS("bypass", Material.NETHER_STAR, "Unrestricted creative: every flag above except inventory");
 
+    public static final String PERMISSION_PREFIX = "allium.gamemode.creative.";
+
     private final String key;
     private final Material icon;
     private final String description;
@@ -49,7 +50,7 @@ public enum CreativeFlag {
     }
 
     public String node() {
-        return CreativeManager.PERMISSION_PREFIX + key;
+        return PERMISSION_PREFIX + key;
     }
 
     public Material icon() {

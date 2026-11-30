@@ -22,6 +22,8 @@ class CorePackTest {
     private static final Path ROOT = Path.of("..", "pack").toAbsolutePath().normalize();
     private static final String DIAMOND_SWORD_MODEL = "{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"minecraft:item/diamond_sword\"}}";
     private static final String DIAMOND_SWORD_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/diamond_sword\"}}";
+    private static final String NETHERITE_SWORD_MODEL = "{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"minecraft:item/netherite_sword\"}}";
+    private static final String NETHERITE_SWORD_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/netherite_sword\"}}";
     private static final String PANE_MODEL = "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:block/light_gray_stained_glass\"}}";
     private static final String PANE_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/light_gray_stained_glass_pane\"}}";
 
@@ -37,16 +39,29 @@ class CorePackTest {
     private static VanillaAssets vanilla(boolean itemDefinitions) {
         Map<String, String> files = new HashMap<>();
         files.put("assets/minecraft/models/item/diamond_sword.json", DIAMOND_SWORD_MODEL);
+        files.put("assets/minecraft/models/item/netherite_sword.json", NETHERITE_SWORD_MODEL);
         files.put("assets/minecraft/models/item/light_gray_stained_glass_pane.json", PANE_MODEL);
         if (itemDefinitions) {
+            files.put("assets/minecraft/models/item/fishing_rod.json",
+                    "{\"parent\":\"minecraft:item/handheld_rod\",\"textures\":{\"layer0\":\"minecraft:item/fishing_rod\"}}");
+            files.put("assets/minecraft/items/fishing_rod.json", "{\"model\":{\"type\":\"minecraft:condition\",\"on_false\":{\"type\":"
+                    + "\"minecraft:model\",\"model\":\"minecraft:item/fishing_rod\"},\"on_true\":{\"type\":\"minecraft:model\",\"model\":"
+                    + "\"minecraft:item/fishing_rod_cast\"},\"property\":\"minecraft:fishing_rod/cast\"}}");
             files.put("assets/minecraft/items/diamond_sword.json", DIAMOND_SWORD_ITEM);
+            files.put("assets/minecraft/items/netherite_sword.json", NETHERITE_SWORD_ITEM);
             files.put("assets/minecraft/items/light_gray_stained_glass_pane.json", PANE_ITEM);
+        } else {
+            files.put("assets/minecraft/models/item/fishing_rod.json", "{\"parent\":\"item/handheld_rod\",\"textures\":{\"layer0\":"
+                    + "\"item/fishing_rod\"},\"overrides\":[{\"predicate\":{\"cast\":1},\"model\":\"item/fishing_rod_cast\"}]}");
         }
         return new VanillaAssets("test-vanilla",
                 Set.of("minecraft:item/handheld", "minecraft:item/generated", "minecraft:item/diamond_sword",
-                        "minecraft:item/light_gray_stained_glass_pane"),
-                Set.of("minecraft:item/diamond_sword", "minecraft:block/light_gray_stained_glass"),
-                itemDefinitions ? Set.of("minecraft:diamond_sword", "minecraft:light_gray_stained_glass_pane") : Set.of(),
+                        "minecraft:item/netherite_sword", "minecraft:item/light_gray_stained_glass_pane",
+                        "minecraft:item/handheld_rod", "minecraft:item/fishing_rod", "minecraft:item/fishing_rod_cast"),
+                Set.of("minecraft:item/diamond_sword", "minecraft:item/netherite_sword",
+                        "minecraft:block/light_gray_stained_glass", "minecraft:item/fishing_rod"),
+                itemDefinitions ? Set.of("minecraft:diamond_sword", "minecraft:netherite_sword",
+                        "minecraft:light_gray_stained_glass_pane", "minecraft:fishing_rod") : Set.of(),
                 files);
     }
 
@@ -83,7 +98,12 @@ class CorePackTest {
         assertTrue(first.containsKey("assets/allium/models/item/mob_disarmer.json"), "1.21.2 item_model ns:id reads models/item/id");
         assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/mob_disarmer.json"));
         assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/diamond_sword.json"));
-        assertFalse(first.keySet().stream().anyMatch(p -> p.contains("netherite_sword") || p.contains("fishing_rod") || p.contains("name_tag") || p.contains("netherite_axe")),
+        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/phantom_obliterator.json"));
+        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/netherite_sword.json"));
+        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/handcuffs.json"));
+        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/claim_handcuffs.json"));
+        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/fishing_rod.json"));
+        assertFalse(first.keySet().stream().anyMatch(p -> p.contains("name_tag") || p.contains("netherite_axe")),
                 "planned tools reserve values but generate nothing");
     }
 
@@ -159,52 +179,10 @@ class CorePackTest {
         }
     }
 
-    /** The manifest with both handcuffs ready, drawn with a committed texture, as sf_export.py makes them with SF's art. */
-    @SuppressWarnings("unchecked")
-    private static AssetManifest readyHandcuffs() throws IOException {
-        Map<String, Object> root = Json.parseObject(Files.readString(ROOT.resolve("manifest.json")));
-        for (Object entry : (List<Object>) root.get("tools")) {
-            Map<String, Object> tool = (Map<String, Object>) entry;
-            if (List.of("handcuffs", "claim_handcuffs").contains(tool.get("id"))) {
-                tool.put("status", "ready");
-                for (Object state : (List<Object>) tool.get("states")) {
-                    ((Map<String, Object>) state).put("texture", "allium:item/mob_disarmer/full");
-                }
-            }
-        }
-        return AssetManifest.parse(Json.write(root));
-    }
-
-    /** 1.20.1 writes the rod without namespaces and with its cast override; 1.21.4+ moved the cast look to the item definition. */
-    private static VanillaAssets vanillaRod(boolean itemDefinitions) {
-        Map<String, String> files = new HashMap<>();
-        files.put("assets/minecraft/models/item/diamond_sword.json", DIAMOND_SWORD_MODEL);
-        files.put("assets/minecraft/models/item/light_gray_stained_glass_pane.json", PANE_MODEL);
-        if (itemDefinitions) {
-            files.put("assets/minecraft/models/item/fishing_rod.json",
-                    "{\"parent\":\"minecraft:item/handheld_rod\",\"textures\":{\"layer0\":\"minecraft:item/fishing_rod\"}}");
-            files.put("assets/minecraft/items/fishing_rod.json", "{\"model\":{\"type\":\"minecraft:condition\",\"on_false\":{\"type\":"
-                    + "\"minecraft:model\",\"model\":\"minecraft:item/fishing_rod\"},\"on_true\":{\"type\":\"minecraft:model\",\"model\":"
-                    + "\"minecraft:item/fishing_rod_cast\"},\"property\":\"minecraft:fishing_rod/cast\"}}");
-            files.put("assets/minecraft/items/diamond_sword.json", DIAMOND_SWORD_ITEM);
-            files.put("assets/minecraft/items/light_gray_stained_glass_pane.json", PANE_ITEM);
-        } else {
-            files.put("assets/minecraft/models/item/fishing_rod.json", "{\"parent\":\"item/handheld_rod\",\"textures\":{\"layer0\":"
-                    + "\"item/fishing_rod\"},\"overrides\":[{\"predicate\":{\"cast\":1},\"model\":\"item/fishing_rod_cast\"}]}");
-        }
-        return new VanillaAssets("test-vanilla-rod",
-                Set.of("minecraft:item/handheld", "minecraft:item/generated", "minecraft:item/diamond_sword",
-                        "minecraft:item/light_gray_stained_glass_pane", "minecraft:item/handheld_rod", "minecraft:item/fishing_rod",
-                        "minecraft:item/fishing_rod_cast"),
-                Set.of("minecraft:item/diamond_sword", "minecraft:block/light_gray_stained_glass", "minecraft:item/fishing_rod"),
-                itemDefinitions ? Set.of("minecraft:diamond_sword", "minecraft:light_gray_stained_glass_pane", "minecraft:fishing_rod") : Set.of(),
-                files);
-    }
-
     @Test
     void handcuffStatesShareTheFishingRodAndPlainRodsKeepTheirCastLook() throws IOException {
-        AssetManifest manifest = readyHandcuffs();
-        assertEquals(List.of(), PackValidator.manifest(manifest, true));
+        AssetManifest manifest = manifest();
+        assertEquals(List.of(), PackValidator.manifest(manifest));
         SortedMap<String, byte[]> files = build(manifest);
         Map<String, Object> rod = Json.parseObject(new String(files.get("assets/minecraft/models/item/fishing_rod.json"), StandardCharsets.UTF_8));
         List<?> overrides = (List<?>) rod.get("overrides");
@@ -218,17 +196,19 @@ class CorePackTest {
 
         for (String format : List.of("15", "42", "46", "97.1")) {
             PackFormatRules.Format client = PackFormatRules.Format.parse(format);
-            PackValidator.Report report = PackValidator.lane(format, client, files, manifest, vanillaRod(client.major() >= 46));
+            PackValidator.Report report = PackValidator.lane(format, client, files, manifest, vanilla(client.major() >= 46));
             assertEquals(List.of(), report.errors(), format);
             assertEquals("allium:item/handcuffs/default", report.renders().get("fishing_rod cmd=2577010"), format);
             assertEquals("allium:item/handcuffs/restrained", report.renders().get("fishing_rod cmd=2577011"), format);
+            assertEquals("allium:item/claim_handcuffs/default", report.renders().get("fishing_rod cmd=2577060"), format);
             assertEquals("allium:item/claim_handcuffs/restrained", report.renders().get("fishing_rod cmd=2577061"), format);
+            assertEquals("allium:item/phantom_obliterator/full", report.renders().get("netherite_sword cmd=2577030"), format);
             assertTrue(report.renders().get("fishing_rod cmd=none").endsWith("item/fishing_rod"), format);
         }
 
         rod.put("overrides", overrides.subList(1, overrides.size()));
         files.put("assets/minecraft/models/item/fishing_rod.json", Json.write(rod).getBytes(StandardCharsets.UTF_8));
-        PackValidator.Report dropped = PackValidator.lane("15", PackFormatRules.Format.parse("15"), files, manifest, vanillaRod(false));
+        PackValidator.Report dropped = PackValidator.lane("15", PackFormatRules.Format.parse("15"), files, manifest, vanilla(false));
         assertTrue(dropped.errors().stream().anyMatch(e -> e.contains("drops vanilla's own overrides")), dropped.errors().toString());
     }
 

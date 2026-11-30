@@ -702,15 +702,7 @@ public final class LegacyCompat {
 
     /** Human-readable server platform label (Paper, Purpur, Spigot, CraftBukkit, Bukkit). */
     public static String platformName(Server server) {
-        String name = server == null ? "" : server.getName();
-        String version = server == null ? "" : server.getVersion();
-        String combined = (name + " " + version).toLowerCase(Locale.ROOT);
-        if (combined.contains("folia")) return "Folia";
-        if (combined.contains("purpur")) return "Purpur";
-        if (combined.contains("paper")) return "Paper";
-        if (combined.contains("spigot")) return "Spigot";
-        if (combined.contains("craftbukkit")) return "CraftBukkit";
-        return name == null || name.isEmpty() ? "Bukkit" : name;
+        return codes.castled.allium.StartupHeader.platformName(server);
     }
 
     private static Map<String, String> buildEnchantAliases() {

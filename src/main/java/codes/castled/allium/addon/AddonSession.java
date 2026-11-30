@@ -107,7 +107,7 @@ final class AddonSession implements AddonConnection {
     @Override
     public java.util.List<java.nio.file.Path> legacyConfigSources() {
         requireOpen();
-        return codes.castled.allium.importer.ImportLifecycle.legacyConfigSources(allium.getDataFolder().toPath());
+        return codes.castled.allium.importer.LegacyTidy.legacyConfigSources(allium.getDataFolder().toPath());
     }
 
     @Override

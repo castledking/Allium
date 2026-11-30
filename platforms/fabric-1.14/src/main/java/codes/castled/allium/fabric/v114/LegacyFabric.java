@@ -431,9 +431,12 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
             if (sound == null || !sound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !name.matches("[A-Za-z0-9_.+-]{1,32}")) return;
             try {
                 MinecraftServer server = player.getServer();
-                server.getCommandManager().execute(server.getCommandSource().withSilent(), String.format(Locale.ROOT,
-                        "playsound %s master %s %.2f %.2f %.2f %.3f %.3f", sound, name, player.x, player.y, player.z,
-                        volume, pitch));
+                String command = String.format(Locale.ROOT, "playsound %s master %s %.2f %.2f %.2f %.3f %.3f", sound,
+                        name, player.x, player.y, player.z, volume, pitch);
+                // The console stands in the overworld, and /playsound plays in its source's world.
+                String dimension = DimensionType.getId(player.dimension).toString();
+                if (dimension.matches("[a-z0-9_.-]+:[a-z0-9_./-]+")) command = "execute in " + dimension + " run " + command;
+                server.getCommandManager().execute(server.getCommandSource().withSilent(), command);
             } catch (RuntimeException | LinkageError ignored) {
                 // A message sound is decoration; never fail the message for it.
             }

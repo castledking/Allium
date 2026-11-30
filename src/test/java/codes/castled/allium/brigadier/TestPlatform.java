@@ -21,11 +21,18 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         final String name;
         boolean op;
         int treeRefreshes;
+        Homes.Position position = new Homes.Position("minecraft:overworld", 0.5, 64, 0.5, 0F, 0F);
+        String address;
+        String kickedFor;
+        codes.castled.allium.xp.Experience.State experience = codes.castled.allium.xp.Experience.fromTotal(0);
+        int heldCount, heldMax;
+        String openMenu;
         final List<NativeText> lines = new ArrayList<>();
 
         Player(String name, boolean op) {
             this.name = name;
             this.op = op;
+            this.address = "10.0.0." + (1 + Math.floorMod(name.hashCode(), 250));
         }
 
         Source source() {
@@ -56,6 +63,20 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     final List<Player> online = new ArrayList<>();
     final List<String> console = new ArrayList<>();
     CommandDispatcher<Source> dispatcher;
+    /** Where {@link #teleport} may send players; a teleport into any other world fails. */
+    final java.util.Set<String> reachableWorlds = new java.util.LinkedHashSet<>(List.of("minecraft:overworld"));
+    Homes.Position spawn;
+    final Map<String, int[]> spawnColumns = new java.util.HashMap<>();
+    final Map<String, codes.castled.allium.portable.NativeRtp.World> worlds = new java.util.LinkedHashMap<>();
+    /** Blocks a player looks at, and which of them may be broken. */
+    final Map<Player, int[]> looking = new java.util.HashMap<>();
+    final java.util.Set<String> unbreakable = new java.util.HashSet<>();
+    final List<String> broken = new ArrayList<>();
+    /** Commands run through {@link #runAt}, as "world x y z: command"; entity ids /summon refuses. */
+    final List<String> ran = new ArrayList<>();
+    final java.util.Set<String> unknownEntities = new java.util.HashSet<>(List.of("minecraft:dragonfly"));
+    /** The server's ban list; null means this loader has none. */
+    List<codes.castled.allium.portable.NativeBan> banList = new ArrayList<>();
 
     TestPlatform(Path folder) {
         this.folder = folder;
@@ -79,9 +100,18 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public UUID id(Player player) { return player.id; }
     @Override public String name(Player player) { return player.name; }
     @Override public Collection<Player> onlinePlayers(Source source) { return new ArrayList<>(online); }
-    @Override public Homes.Position positionOf(Player player) { return null; }
-    @Override public Homes.Position defaultSpawn(Source source) { return null; }
-    @Override public boolean teleport(Source source, Player player, Homes.Position destination) { return false; }
+    @Override public Homes.Position positionOf(Player player) { return player.position; }
+    @Override public Homes.Position defaultSpawn(Source source) { return spawn; }
+    @Override public boolean teleport(Source source, Player player, Homes.Position destination) {
+        if (destination == null || !reachableWorlds.contains(destination.world)) return false;
+        player.position = destination;
+        return true;
+    }
+    @Override public Collection<String> worldIds(Source source) { return new ArrayList<>(worlds.keySet()); }
+    @Override public codes.castled.allium.portable.NativeRtp.World world(Source source, String id) { return worlds.get(id); }
+    @Override public int[] worldSpawnColumn(Source source, String id) {
+        return spawnColumns.containsKey(id) ? spawnColumns.get(id) : NativePlatform.super.worldSpawnColumn(source, id);
+    }
     @Override public void reply(Source source, String message) { console.add(message); }
     @Override public void send(Player player, String message) { player.lines.add(NativeText.of(message)); }
     @Override public void send(Player player, NativeText line) { player.lines.add(line); }
@@ -102,7 +132,50 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public Object serverHandle(Source source) { return null; }
     @Override public int maxPlayers(Source source) { return 20; }
     @Override public String serverName(Source source) { return "Test"; }
-    @Override public void kick(Player player, String reason) { }
+    @Override public void kick(Player player, String reason) { player.kickedFor = reason; online.remove(player); }
+    @Override public boolean supportsBans() { return banList != null; }
+    @Override public boolean ban(Source source, UUID id, String name, long expires, String reason, String actor) {
+        banList.add(new codes.castled.allium.portable.NativeBan(name, false, reason, actor, expires));
+        return true;
+    }
+    @Override public int pardon(Source source, String name) {
+        int before = banList.size();
+        banList.removeIf(b -> !b.ip && b.target.equalsIgnoreCase(name));
+        return before - banList.size();
+    }
+    @Override public boolean banIp(Source source, String address, long expires, String reason, String actor) {
+        banList.add(new codes.castled.allium.portable.NativeBan(address, true, reason, actor, expires));
+        return true;
+    }
+    @Override public int pardonIp(Source source, String address) {
+        int before = banList.size();
+        banList.removeIf(b -> b.ip && b.target.equals(address));
+        return before - banList.size();
+    }
+    @Override public List<codes.castled.allium.portable.NativeBan> bans(Source source) { return new ArrayList<>(banList); }
+    @Override public String addressOf(Player player) { return player.address; }
+    @Override public codes.castled.allium.xp.Experience.State experience(Player player) { return player.experience; }
+    @Override public boolean setExperience(Player player, codes.castled.allium.xp.Experience.State state) { player.experience = state; return true; }
+    @Override public int[] heldStack(Player player) { return new int[]{player.heldCount, player.heldMax}; }
+    @Override public boolean setHeldCount(Player player, int count) {
+        if (player.heldCount == 0 || count > player.heldMax) return false;
+        player.heldCount = count;
+        return true;
+    }
+    @Override public int[] targetBlock(Player player, int range) { return looking.get(player); }
+    @Override public Boolean breakBlock(Player player, int x, int y, int z) {
+        String key = x + "," + y + "," + z;
+        if (unbreakable.contains(key)) return false;
+        broken.add(key);
+        return true;
+    }
+    @Override public Integer runAt(Source source, String worldId, double x, double y, double z, String command) {
+        String[] words = command.split(" ");
+        if (words[0].equals("summon") && unknownEntities.contains(words[1])) throw new IllegalArgumentException("Unknown entity");
+        ran.add(worldId + " " + x + " " + y + " " + z + ": " + command);
+        return 1;
+    }
+    @Override public boolean openMenu(Player viewer, String kind, Player owner) { viewer.openMenu = kind + ":" + owner.name; return true; }
     @Override public boolean isGamemasterPlayer(Player player) { return player.op; }
     @Override public String versionLine(Source source) { return "Allium test"; }
     @Override public CommandDispatcher<Source> commandDispatcher(Source source) { return dispatcher; }

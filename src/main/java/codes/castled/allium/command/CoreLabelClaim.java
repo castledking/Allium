@@ -1,0 +1,103 @@
+package codes.castled.allium.command;
+
+import codes.castled.allium.PluginStart;
+import codes.castled.allium.scheduler.TaskScheduler;
+import org.bukkit.command.Command;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.PluginIdentifiableCommand;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * {@code force-register-core-command} and {@code force-register-god-command}: make {@code /core}
+ * run Allium's {@code /allium} (even when CoreProtect holds {@code core}) and {@code /god} run
+ * Allium's {@code /god} (even when WorldGuard or another plugin holds {@code god}). Bukkit gives a
+ * contested label to whichever plugin registered first, so the claim runs once every plugin is
+ * enabled and is checked again every two seconds for a short while, in case a plugin registers its
+ * commands late. Displaced plugins keep their own names, other aliases, and {@code plugin:label}
+ * forms (such as {@code /coreprotect:core} or {@code /worldguard:god}).
+ */
+public final class CoreLabelClaim {
+    public static final String OPTION = "force-register-core-command";
+    public static final String GOD_OPTION = "force-register-god-command";
+    static final String LABEL = "core";
+    static final String GOD_LABEL = "god";
+    static final int CHECKS = 8;
+    static final long PERIOD_MILLIS = 2_000L;
+
+    private CoreLabelClaim() {}
+
+    public static void install(PluginStart plugin) {
+        boolean claimCore = plugin.getConfig().getBoolean(OPTION, true);
+        boolean claimGod = plugin.getConfig().getBoolean(GOD_OPTION, true);
+        if (!claimCore && !claimGod) return;
+        TaskScheduler scheduler = plugin.getScheduler();
+        if (scheduler == null || plugin.getServer() == null) return;
+        final int[] checks = {0};
+        final boolean[] reportedCore = {false};
+        final boolean[] reportedGod = {false};
+        scheduler.repeatOnServer(() -> {
+            checks[0]++;
+            if (claimCore) {
+                claim(plugin, reportedCore);
+            }
+            if (claimGod) {
+                claimLabel(plugin, GOD_OPTION, GOD_LABEL, "god", reportedGod);
+            }
+            return checks[0] < CHECKS;
+        }, TaskScheduler.MILLIS_PER_TICK, PERIOD_MILLIS);
+    }
+
+    /** One check for {@code /core}: takes the label back if needed and logs who held it, once. */
+    static void claim(PluginStart plugin, boolean[] reported) {
+        claimLabel(plugin, OPTION, LABEL, "allium", reported);
+    }
+
+    /** One check for a configured label: takes it back if needed and logs who held it, once. */
+    static void claimLabel(PluginStart plugin, String option, String label, String commandName, boolean[] reported) {
+        CommandManager commands = plugin.getCommandManager();
+        if (commands != null && (commands.getFamilyPolicy().isDisabled(label)
+                || commands.getFamilyPolicy().isDisabled(commandName))) {
+            return;
+        }
+        PluginCommand target = plugin.getCommand(commandName);
+        if (target == null) return;
+        CommandMapBridge.AliasClaim claim = CommandMapBridge.forceServerAlias(plugin.getServer(), target, label);
+        if (!claim.reachable()) {
+            if (!reported[0]) {
+                reported[0] = true;
+                plugin.logger().warning("Could not reach the server's command map, so /" + label
+                        + " was left to whoever holds it. Allium is still /allium:" + commandName + ".");
+            }
+            return;
+        }
+        if (claim.changed() && claim.previous() != null) {
+            plugin.logger().info("/" + label + " now runs Allium (" + option + "); "
+                    + describe(claim.previous(), label) + ".");
+        }
+    }
+
+    /**
+     * Where the displaced command is still reachable, for the log: "CoreProtect's is still /coreprotect:core"
+     * (CoreProtect declares {@code core} as a command of its own), plus its name and other aliases when
+     * {@code core} was only one of its aliases.
+     */
+    static String describe(Command previous) {
+        return describe(previous, LABEL);
+    }
+
+    static String describe(Command previous, String label) {
+        String owner = previous instanceof PluginIdentifiableCommand identifiable && identifiable.getPlugin() != null
+                ? identifiable.getPlugin().getName() : null;
+        List<String> labels = new ArrayList<>();
+        if (owner != null) labels.add("/" + owner.toLowerCase(Locale.ROOT) + ":" + label);
+        if (!label.equalsIgnoreCase(previous.getName())) labels.add("/" + previous.getName().toLowerCase(Locale.ROOT));
+        for (String alias : previous.getAliases()) {
+            if (!label.equalsIgnoreCase(alias)) labels.add("/" + alias.toLowerCase(Locale.ROOT));
+        }
+        if (labels.isEmpty()) return "the previous /" + label + " is no longer reachable by that name";
+        return (owner == null ? "the previous one" : owner + "'s") + " is still " + String.join(", ", labels);
+    }
+}

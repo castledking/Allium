@@ -1,0 +1,9 @@
+name: CreativeManager
+main: codes.castled.allium.creative.CreativeManagerAddon
+version: '${version}'
+api-version: '1.20'
+depend: [Allium]
+softdepend: [LuckPerms, Vault]
+allium-api: '^1.9'
+allium-addon-dir: true
+folia-supported: true

@@ -36,8 +36,9 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   ```
 ####
 - **Seamless Essentials / EssentialsX & Legacy Migration**
-  Preview every change with a read-only dry run before applying under an automatic login fence:
+  On Allium-Paper, install the Importer addon and restart before running a read-only dry run. Applying the reviewed plan uses an automatic login fence:
   ```
+  /allium addon download importer
   /allium import essentials
   /allium import essentials apply <run>
   ```
@@ -53,12 +54,14 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   ```
   | Addon | Jar | Description |
   | --- | --- | --- |
-  | **Crops** | `Addon-Crops-1.0.1.jar` | Custom crops, fertilizers, sprinklers, Kitchen baking & pies, and Jade overlays. |
-  | **Curios** | `Addon-Curios-1.0.1.jar` | Trading cards, 7-slot Relics equipment, textured menus, `/frame`, and chat hover frames. |
-  | **Menus** | `Addon-Menus-1.0.1.jar` | Player settings, homes, warps, shop, and staff panels with native dialogs and inventory fallbacks. |
-  | **Ores** | `Addon-Ores-1.0.1.jar` | Deterministic CraftEngine custom ore generation, `/pregen`, and Jade ore overlays. |
-  | **PartyLocator** | `Addon-PartyLocator-1.0.1.jar` | `/party` groups and vanilla `1.21.6+` locator bar integration. |
-  | **SpawnerCraft** | `Addon-SpawnerCraft-1.0.1.jar` | 208+ signed mob head drops, Spawner Changers, and multi-recipe slideshow guides. |
+  | **CreativeManager** | `Addon-CreativeManager-<version>.jar` | Creative inventory separation, placement and loot restrictions, and the creative permission editor. |
+  | **Crops** | `Addon-Crops-<version>.jar` | Custom crops, fertilizers, sprinklers, Kitchen baking & pies, and Jade overlays. |
+  | **Curios** | `Addon-Curios-<version>.jar` | Trading cards, 7-slot Relics equipment, textured menus, `/frame`, and chat hover frames. |
+  | **Importer** | `Addon-Importer-<version>.jar` | Reviewed migrations from EssentialsX and legacy Allium. |
+  | **Menus** | `Addon-Menus-<version>.jar` | Player settings, homes, warps, shop, and staff panels with native dialogs and inventory fallbacks. |
+  | **Ores** | `Addon-Ores-<version>.jar` | Deterministic CraftEngine custom ore generation, `/pregen`, and Jade ore overlays. |
+  | **PartyLocator** | `Addon-PartyLocator-<version>.jar` | `/party` groups and vanilla `1.21.6+` locator bar integration. |
+  | **SpawnerCraft** | `Addon-SpawnerCraft-<version>.jar` | 208+ signed mob head drops, Spawner Changers, and multi-recipe slideshow guides. |
 ####
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).
@@ -90,9 +93,13 @@ Set `settings.locale` in `plugins/Allium/config.yml` or customize messages and `
 
 ## Server Compatibility
 
-Allium and all official addons target Minecraft `1.20` through `26.x` on **Spigot, Paper, Purpur, and Folia** (using region- and entity-owned scheduling with `teleportAsync` on Folia). Live regression coverage includes Spigot `1.20.1` and Paper `26.3`. [Live test results](https://github.com/castledking/Allium/blob/master/tests/live/signs/RESULTS.md)
+`Allium-Paper-<version>.jar` and the official addons target Minecraft `1.20` through `26.3` on **Spigot, Paper, Purpur, and Folia** (using region- and entity-owned scheduling with `teleportAsync` on Folia). Live regression coverage includes Spigot `1.20.1` and Paper `26.3`. [Live test results](https://github.com/castledking/Allium/blob/master/tests/live/signs/RESULTS.md)
 
-The core JAR targets Java 17. Use the Java version required by your server build and any addons or integrations you install.
+`Allium-Legacy-<version>.jar` runs on Bukkit-family servers from Minecraft `1.12.2` through `1.19.4` and targets Java 8 bytecode. Use the Java version your Minecraft server requires. It includes its own Essentials importer and CreativeManager.
+
+When upgrading a modern server that uses creative inventory separation or restrictions, install the matching CreativeManager addon before the first restart. It reads the existing `creative-manager` configuration and saved player data.
+
+The Paper JAR targets Java 17. Use the Java version required by your server build and any addons or integrations you install.
 
 | Minecraft version | Server Java |
 | --- | --- |
@@ -118,7 +125,7 @@ For full setup, configuration, commands, permissions, and addon guides, see the 
 ## Building from Source
 Requires JDK 17 and JDK 21:
 ```bash
-./gradlew check shadowJar :addons:crops:build :addons:curios:build :addons:menus:build :addons:ores:build :addons:partylocator:build :addons:spawnercraft:build -PdistributablePack=true
+./gradlew check paperPlatformJar legacyPlatformJar -PdistributablePack=true
 ```
 
 The native port provides the shared essentials suite (homes, warps, teleports, `/rtp` with portals, economy, chat, moderation, mail, text pages, and gameplay commands such as `/god`, `/speed`, `/top`, `/hat`, `/repair` and the crafting-station menus) on supported dedicated servers. The Fabric jar covers Minecraft `1.14`, `1.20.1`, `1.21.11`, and `26.1` through `26.3`. The NeoForge jar covers `1.20.2` and `26.1` through `26.3`. On Fabric `1.20.1` and newer, install Fabric API for your server version. [Native platform build and compatibility targets](platforms/README.md)

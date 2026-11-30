@@ -1,0 +1,8 @@
+name: Importer
+main: codes.castled.allium.importer.ImporterAddon
+version: '${version}'
+api-version: '1.20'
+depend: [Allium]
+allium-api: '^1.9'
+allium-addon-dir: true
+folia-supported: true

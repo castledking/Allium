@@ -180,6 +180,38 @@ public final class TextFileCommand implements SpecCommandHandler.Immediate {
         file.send(sender, lines, placeholders);
     }
 
+    /**
+     * Shows a fixed section (used by dynamic {@code !#name} commands declared in {@code custom.txt}),
+     * with pagination footer links pointing back at {@code /<label> <page>}.
+     */
+    public boolean showFixedSection(CommandSender viewer, String section, String label, String[] args) {
+        if (args.length > 1 || (args.length == 1 && !isPage(args[0]))) {
+            UtilitySupport.send(plugin, viewer, Messages.INVALID_ARGS, "{usage}", "/" + label + " [page]");
+            return false;
+        }
+        int page = args.length == 1 ? parsePage(args[0]) : 1;
+        String fileName = file.fileNameFor(viewer);
+        CustomTextDocument text = file.document(viewer);
+        if (text == null) {
+            UtilitySupport.send(plugin, viewer, Messages.CUSTOMTEXT_FAILED, "{file}", fileName);
+            return false;
+        }
+        List<String> lines = text.section(section).orElse(null);
+        if (lines == null || lines.isEmpty()) {
+            UtilitySupport.send(plugin, viewer, missing, "{section}", section);
+            return false;
+        }
+        CustomTextDocument.Page shown = CustomTextDocument.page(lines, page);
+        sendPage(viewer, shown, "/" + label + " ");
+        return true;
+    }
+
+    /** The shared document (without player/group overrides), used to discover {@code !#} command sections. */
+    @Nullable
+    public CustomTextDocument sharedDocument() {
+        return file.document();
+    }
+
     /** The parsed shared file (tests). */
     @Nullable
     CustomTextDocument document() {

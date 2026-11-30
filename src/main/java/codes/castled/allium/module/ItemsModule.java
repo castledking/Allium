@@ -86,6 +86,8 @@ public final class ItemsModule extends AbstractModule {
     private SkullProfiles skulls;
     private ItemLibrary library;
     private ItemDeliveryService delivery;
+    private Runnable unregisterNightCoreBridge;
+    private static final String NIGHTCORE_BRIDGE = "codes.castled.allium.item.provider.nightcore.NightCoreItemBridge";
     private volatile OverflowPolicy overflow = OverflowPolicy.DROP;
     private volatile SkullFallback skullFallback = SkullFallback.UNTEXTURED;
     private volatile ItemSpecParser parser = new ItemSpecParser(false);
@@ -139,9 +141,29 @@ public final class ItemsModule extends AbstractModule {
         GiveCommand giveCommand = new GiveCommand(plugin, () -> parser, library, delivery, () -> overflow, () -> itemPolicy);
         String route = registerGive(giveCommand);
         plugin.getCommandManager().register(new codes.castled.allium.command.items.ItemSelfCommand(plugin, giveCommand));
+        registerNightCoreBridge();
         plugin.logger().info("Item library enabled: /give harness (" + route + "), overflow " + overflow.configName() + ", skull fallback "
                 + skullFallback.configName() + ", raw item data as "
                 + (version.hasDataComponents() ? "[...] components" : "{...} NBT") + " (server " + version + ").");
+    }
+
+    private void registerNightCoreBridge() {
+        try {
+            Class.forName("su.nightexpress.nightcore.integration.item.ItemBridge");
+            Object result = Class.forName(NIGHTCORE_BRIDGE)
+                    .getMethod("register", codes.castled.allium.item.ItemService.class,
+                            java.util.function.Consumer.class, java.util.function.Consumer.class)
+                    .invoke(null, plugin.getItemService(),
+                            (java.util.function.Consumer<String>) plugin.logger()::info,
+                            (java.util.function.Consumer<String>) plugin.logger()::warning);
+            if (result instanceof Runnable cleanup) {
+                unregisterNightCoreBridge = cleanup;
+            }
+        } catch (ClassNotFoundException | NoClassDefFoundError absent) {
+            // NightCore is not installed.
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
+            plugin.logger().warning("Could not register NightCore ItemBridge provider: " + failure.getMessage());
+        }
     }
 
     public ItemSpecParser parser() {
@@ -227,6 +249,10 @@ public final class ItemsModule extends AbstractModule {
 
     @Override
     public void onDisable() {
+        if (unregisterNightCoreBridge != null) {
+            unregisterNightCoreBridge.run();
+            unregisterNightCoreBridge = null;
+        }
         if (paperGive) {
             try {
                 Class.forName(PAPER_GIVE).getMethod("unbind").invoke(null);

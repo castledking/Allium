@@ -30,6 +30,8 @@ include("addons:crops")
 include("addons:partylocator")
 include("addons:ores")
 include("addons:menus")
+include("addons:importer")
+include("addons:creativemanager")
 
 if (providers.gradleProperty("modPlatforms").orNull == "true") {
     for (platform in listOf("fabric", "fabric-1.14", "fabric-1.20.1", "fabric-1.21.11", "fabric-universal", "neoforge")) {

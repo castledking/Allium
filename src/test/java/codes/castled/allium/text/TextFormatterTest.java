@@ -39,6 +39,23 @@ class TextFormatterTest {
     }
 
     @Test
+    void gradientsTakeNamedColoursAndAMiniMessagePhase() {
+        // gold (#ffaa00) to yellow (#ffff55): the same as the hex stops.
+        String named = TextFormatter.toLegacy("<gradient:gold:yellow> CRATES </gradient>");
+        assertEquals(TextFormatter.toLegacy("<gradient:#ffaa00:#ffff55> CRATES </gradient>"), named);
+        assertTrue(named.startsWith("§x§f§f§a§a§0§0 "), named);
+        assertFalse(named.contains("<gradient"), "the tag is consumed: " + named);
+        assertEquals(TextFormatter.toLegacy("<gradient:red:#00ff00>Hi</gradient>"),
+                TextFormatter.toLegacy("<gradient:red:#00ff00:0.5>Hi</gradient>"), "a trailing phase is accepted");
+        assertTrue(TextFormatter.toLegacy("<gradient:nope:yellow>X</gradient>").contains("<gradient:nope:yellow>"),
+                "an unknown colour leaves the tag as text");
+        // Text files go through the interactive parser.
+        String line = net.md_5.bungee.api.chat.BaseComponent.toLegacyText(InteractiveText.components("<gradient:gold:yellow> CRATES </gradient>"));
+        assertFalse(line.contains("<gradient"), line);
+        assertEquals(" CRATES ", net.md_5.bungee.api.ChatColor.stripColor(line));
+    }
+
+    @Test
     void emptyAndSingleCharacterStringsOnBothPaths() {
         assertBothPathsMatch("", "");
         assertBothPathsMatch("<gradient:#ff0000:#00ff00></gradient>", "");

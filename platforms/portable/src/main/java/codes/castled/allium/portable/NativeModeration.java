@@ -253,6 +253,37 @@ public final class NativeModeration {
         );
     }
 
+    /** Every mute still in force at {@code nowMillis}, soonest to end first and permanent ones last ({@code /mutes}). */
+    public synchronized java.util.List<MuteRecord> activeMutes(long nowMillis) {
+        Properties props = load(moderationFile);
+        java.util.List<MuteRecord> mutes = new java.util.ArrayList<MuteRecord>();
+        for (String key : props.stringPropertyNames()) {
+            if (!key.startsWith("mute.") || !key.endsWith(".until")) continue;
+            String rawId = key.substring("mute.".length(), key.length() - ".until".length());
+            UUID id;
+            try {
+                id = UUID.fromString(rawId);
+            } catch (IllegalArgumentException notAPlayer) {
+                continue;
+            }
+            String prefix = "mute." + rawId + ".";
+            MuteRecord mute = new MuteRecord(id, props.getProperty(prefix + "name", rawId),
+                    props.getProperty(prefix + "by", "Console"), props.getProperty(prefix + "reason", "Muted by staff."),
+                    parseLong(props.getProperty(key), 0L));
+            if (!mute.isExpired(nowMillis)) mutes.add(mute);
+        }
+        java.util.Collections.sort(mutes, new java.util.Comparator<MuteRecord>() {
+            @Override
+            public int compare(MuteRecord a, MuteRecord b) {
+                long ea = a.isPermanent() ? Long.MAX_VALUE : a.expiresAtMillis;
+                long eb = b.isPermanent() ? Long.MAX_VALUE : b.expiresAtMillis;
+                if (ea != eb) return ea < eb ? -1 : 1;
+                return a.playerName.compareToIgnoreCase(b.playerName);
+            }
+        });
+        return mutes;
+    }
+
     // ==================== Jails ====================
 
     public synchronized boolean setJail(String name, Homes.Position pos) {

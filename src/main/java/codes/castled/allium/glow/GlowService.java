@@ -175,7 +175,7 @@ public final class GlowService implements Listener, AutoCloseable {
     public boolean restrictedCreative(Player player) {
         return player.getGameMode() == GameMode.CREATIVE && !player.hasPermission("allium.gamemode.creative.bypass")
                 && plugin.getModuleManager() != null && plugin.getModuleManager().getModule("creative") instanceof codes.castled.allium.module.CreativeModule creative
-                && creative.isEnabled();
+                && creative.active();
     }
 
     /** Whether the restricted-creative glow covers this player's own glow right now. */

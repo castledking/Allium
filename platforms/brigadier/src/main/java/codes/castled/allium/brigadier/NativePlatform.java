@@ -1,12 +1,15 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.EconomyCraftBridge;
+import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeEconomyBackend;
+import codes.castled.allium.portable.NativeMessageSounds;
 import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeText;
+import codes.castled.allium.xp.Experience;
 import com.mojang.brigadier.CommandDispatcher;
 
 import java.nio.file.Path;
@@ -126,7 +129,22 @@ public interface NativePlatform<S, P> {
     default void tell(P player, NativeConfig.Message message) {
         if (message == null) return;
         if (message.text != null && !message.text.isEmpty()) send(player, message.text);
-        if (message.sound != null) playSound(player, message.sound, message.volume, message.pitch);
+        playMessageSound(player, message);
+    }
+
+    /**
+     * Plays a message's sound at the player's message sound volume: their {@code /mfx} volume, else
+     * {@code sounds.messages.fallback-volume}. Silent at zero.
+     */
+    default void playMessageSound(P player, NativeConfig.Message message) {
+        if (player == null || message == null || message.sound == null) return;
+        float volume = message.volume;
+        S source = sourceOf(player);
+        if (source != null) {
+            volume = new NativeMessageSounds(dataDirectory(source))
+                    .played(id(player), message, config(source).messageSoundFallback());
+        }
+        if (volume > 0F) playSound(player, message.sound, volume, message.pitch);
     }
 
     /** Plays {@code sound} (a namespaced id) to the player alone. Loaders without sounds ignore it. */
@@ -147,6 +165,99 @@ public interface NativePlatform<S, P> {
 
     /** The loaded world with this id, read on the server thread; null when there is none. */
     default NativeRtp.World world(S source, String worldId) {
+        return null;
+    }
+
+    /**
+     * The block column {x, z} around which {@code /world} looks for a safe spot in {@code worldId},
+     * or null when unknown. The default knows only the world of {@link #defaultSpawn}.
+     */
+    default int[] worldSpawnColumn(S source, String worldId) {
+        Homes.Position spawn = defaultSpawn(source);
+        if (spawn == null || !spawn.world.equals(worldId)) return null;
+        return new int[]{(int) Math.floor(spawn.x), (int) Math.floor(spawn.z)};
+    }
+
+    // -- Staff tools (/exp, /more, /break, /spawnmob). The defaults mean "not on this loader". --
+
+    /** The player's experience, or null when this loader cannot read it. */
+    default Experience.State experience(P player) {
+        return null;
+    }
+
+    /** Sets the player's level, bar and total; false when unsupported. */
+    default boolean setExperience(P player, Experience.State state) {
+        return false;
+    }
+
+    /** {count, max stack size} of the held item ({0, 0} for an empty hand), or null when unsupported. */
+    default int[] heldStack(P player) {
+        return null;
+    }
+
+    /** Sets the held stack's size (1 to its max stack size); false when unsupported or the hand is empty. */
+    default boolean setHeldCount(P player, int count) {
+        return false;
+    }
+
+    /** Breaks the block as if the player mined it: true when broken, false when refused, null when unsupported. */
+    default Boolean breakBlock(P player, int x, int y, int z) {
+        return null;
+    }
+
+    /**
+     * Runs a vanilla command as the server, standing at {@code (x, y, z)} of {@code worldId}: its result,
+     * or null when this loader cannot. A command the game refuses throws {@link IllegalArgumentException}
+     * with the game's reason.
+     */
+    default Integer runAt(S source, String worldId, double x, double y, double z, String command) {
+        return null;
+    }
+
+    // -- Bans, on the server's own ban lists so vanilla's login check, /pardon and /banlist see them. --
+
+    /** Whether {@code /ban}, {@code /tempban}, the IP bans and {@code /banlist} work on this loader. */
+    default boolean supportsBans() {
+        return false;
+    }
+
+    /** Bans the player until {@code expiresAtMillis} (0 for ever); false when it could not be added. */
+    default boolean ban(S source, UUID player, String name, long expiresAtMillis, String reason, String actor) {
+        return false;
+    }
+
+    /** Lifts the bans on the player named {@code name}: how many were removed. */
+    default int pardon(S source, String name) {
+        return 0;
+    }
+
+    /** Bans the address until {@code expiresAtMillis} (0 for ever); false when it could not be added. */
+    default boolean banIp(S source, String address, long expiresAtMillis, String reason, String actor) {
+        return false;
+    }
+
+    /** Lifts the ban on the address: how many were removed. */
+    default int pardonIp(S source, String address) {
+        return 0;
+    }
+
+    /** Every player and IP ban still in force. */
+    default List<NativeBan> bans(S source) {
+        return Collections.emptyList();
+    }
+
+    /** The address the player is connected from, or null when unknown. */
+    default String addressOf(P player) {
+        return null;
+    }
+
+    /** Ticks per second over the last minute ({@code /gc}), or null when this loader does not tick Allium. */
+    default Double ticksPerSecond(S source) {
+        return null;
+    }
+
+    /** {loaded chunks, entities} of the world ({@code /gc}), or null when unknown. */
+    default int[] worldLoad(S source, String worldId) {
         return null;
     }
 

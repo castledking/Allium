@@ -59,6 +59,9 @@ public final class NativeGameplayCommands {
                 .executes(ctx -> vertical(platform, teleports, ctx.getSource(), false)), "bottom");
         registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:jump").requires(platform::isGamemaster)
                 .executes(ctx -> jump(platform, teleports, ctx.getSource())), "jump", "j", "jumpto");
+        // Bukkit's /there also sends selected entities; here it is /jump for yourself.
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:there").requires(platform::isGamemaster)
+                .executes(ctx -> jump(platform, teleports, ctx.getSource())), "there", "tpthere");
 
         // One greedy argument: Brigadier's word arguments cannot hold the "~" of relative coordinates.
         LiteralArgumentBuilder<S> tppos = LiteralArgumentBuilder.<S>literal("allium:tppos")

@@ -1,6 +1,5 @@
 package codes.castled.allium;
 
-import codes.castled.allium.legacy.LegacyCompat;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.command.ConsoleCommandSender;
@@ -409,7 +408,7 @@ public final class StartupHeader {
         if (classExists("org.purpurmc.purpur.PurpurConfig") || classExists("net.pl3x.purpur.PurpurConfig")) {
             return "Purpur";
         }
-        String detected = LegacyCompat.platformName(server);
+        String detected = platformName(server);
         if ("CraftBukkit".equals(detected) && classExists("org.spigotmc.SpigotConfig")) {
             return "Spigot";
         }
@@ -438,5 +437,18 @@ public final class StartupHeader {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /** Folia, Purpur, Paper, Spigot or CraftBukkit, from the server's name and version. */
+    public static String platformName(Server server) {
+        String name = server == null ? "" : server.getName();
+        String version = server == null ? "" : server.getVersion();
+        String combined = (name + " " + version).toLowerCase(java.util.Locale.ROOT);
+        if (combined.contains("folia")) return "Folia";
+        if (combined.contains("purpur")) return "Purpur";
+        if (combined.contains("paper")) return "Paper";
+        if (combined.contains("spigot")) return "Spigot";
+        if (combined.contains("craftbukkit")) return "CraftBukkit";
+        return name == null || name.isEmpty() ? "Bukkit" : name;
     }
 }

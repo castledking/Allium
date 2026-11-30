@@ -569,6 +569,48 @@ class TeleportServiceTest {
     }
 
     @Test
+    void thereReportsTheLandingSpotInsteadOfTheCommandName() throws Exception {
+        enable();
+        service.forceLocation(mover, mover, destination(), "there");
+        drainWorker();
+        verify(plugin.getMessageManager()).send(mover, codes.castled.allium.message.Messages.TELEPORT_THERE,
+                "{x}", "1.0", "{y}", "64.0", "{z}", "2.0", "{world}", "world");
+        verify(plugin.getMessageManager(), never()).send(eq(mover), eq(codes.castled.allium.message.Messages.TELEPORT_SUCCESS), any(String[].class));
+    }
+
+    @Test
+    void thereOnAnotherPlayerTellsTheSenderAndTheMover() throws Exception {
+        enable();
+        service.forceLocation(staff, mover, destination(), "there");
+        drainWorker();
+        verify(plugin.getMessageManager()).send(mover, codes.castled.allium.message.Messages.TELEPORT_THERE_TARGET,
+                "{x}", "1.0", "{y}", "64.0", "{z}", "2.0", "{world}", "world", "{player}", "Staff");
+        verify(plugin.getMessageManager()).send(staff, codes.castled.allium.message.Messages.TELEPORT_THERE_SENT,
+                "{x}", "1.0", "{y}", "64.0", "{z}", "2.0", "{world}", "world", "{player}", "Mover");
+    }
+
+    @Test
+    void tphereTellsTheMoverWhoBroughtThemAndConfirmsToTheActor() throws Exception {
+        enable();
+        service.force(staff, mover, staff, "tphere");
+        drainWorker();
+        verify(plugin.getMessageManager()).send(mover, codes.castled.allium.message.Messages.TELEPORT_HERE_TARGET,
+                "{player}", "Staff", "{target}", "Staff");
+        verify(plugin.getMessageManager()).send(staff, codes.castled.allium.message.Messages.TELEPORT_HERE_SUCCESS,
+                "{player}", "Mover");
+        verify(plugin.getMessageManager(), never()).send(eq(mover), eq(codes.castled.allium.message.Messages.TELEPORT_SUCCESS), any(String[].class));
+    }
+
+    @Test
+    void hereWithoutAPlayerReportsCoordinates() throws Exception {
+        enable();
+        service.forceLocation(mover, mover, mover.getLocation(), "tphere");
+        drainWorker();
+        verify(plugin.getMessageManager()).send(mover, codes.castled.allium.message.Messages.TELEPORT_POSITION,
+                "{x}", "1.0", "{y}", "64.0", "{z}", "2.0", "{world}", "world");
+    }
+
+    @Test
     void spawnUsesDedicatedSuccessKey()throws Exception{
         when(server.getWorlds()).thenReturn(List.of(world));when(world.getSpawnLocation()).thenReturn(destination());enable();service.spawn(mover);drainWorker();
         verify(plugin.getMessageManager()).send(eq(mover),eq(codes.castled.allium.message.Messages.SPAWN_TELEPORT),any(String[].class));

@@ -58,10 +58,10 @@ public final class NativeGameplayCommands {
         registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:bottom").requires(platform::isGamemaster)
                 .executes(ctx -> vertical(platform, teleports, ctx.getSource(), false)), "bottom");
         registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:jump").requires(platform::isGamemaster)
-                .executes(ctx -> jump(platform, teleports, ctx.getSource())), "jump", "j", "jumpto");
+                .executes(ctx -> jump(platform, teleports, ctx.getSource(), "teleport.position-success")), "jump", "j", "jumpto");
         // Bukkit's /there also sends selected entities; here it is /jump for yourself.
         registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:there").requires(platform::isGamemaster)
-                .executes(ctx -> jump(platform, teleports, ctx.getSource())), "there", "tpthere");
+                .executes(ctx -> jump(platform, teleports, ctx.getSource(), "teleport.there-success")), "there", "tpthere");
 
         // One greedy argument: Brigadier's word arguments cannot hold the "~" of relative coordinates.
         LiteralArgumentBuilder<S> tppos = LiteralArgumentBuilder.<S>literal("allium:tppos")
@@ -121,7 +121,8 @@ public final class NativeGameplayCommands {
         return move(platform, teleports, source, player, new Homes.Position(at.world, x + 0.5, y, z + 0.5, at.yaw, at.pitch));
     }
 
-    private static <S, P> int jump(NativePlatform<S, P> platform, TeleportRequests teleports, S source) {
+    /** {@code /jump} and {@code /there}; {@code successKey} is the lang key that reports where the player landed. */
+    private static <S, P> int jump(NativePlatform<S, P> platform, TeleportRequests teleports, S source, String successKey) {
         P player = requirePlayer(platform, source);
         if (player == null) return 0;
         Homes.Position at = platform.positionOf(player);
@@ -140,7 +141,7 @@ public final class NativeGameplayCommands {
             return 0;
         }
         return move(platform, teleports, source, player,
-                new Homes.Position(at.world, target[0] + 0.5, y, target[2] + 0.5, at.yaw, at.pitch));
+                new Homes.Position(at.world, target[0] + 0.5, y, target[2] + 0.5, at.yaw, at.pitch), successKey);
     }
 
     /** {@code /tppos <x> <y> <z> [yaw] [pitch] [world]}. */
@@ -196,13 +197,18 @@ public final class NativeGameplayCommands {
 
     private static <S, P> int move(NativePlatform<S, P> platform, TeleportRequests teleports, S source, P player,
                                    Homes.Position destination) {
+        return move(platform, teleports, source, player, destination, "teleport.position-success");
+    }
+
+    private static <S, P> int move(NativePlatform<S, P> platform, TeleportRequests teleports, S source, P player,
+                                   Homes.Position destination, String successKey) {
         Homes.Position previous = platform.positionOf(player);
         if (!platform.teleport(source, player, destination)) {
             NativeMessages.say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
             return 0;
         }
         if (teleports != null) teleports.recordBack(platform.id(player), previous);
-        platform.tell(player, platform.config(source).message("teleport.position-success",
+        platform.tell(player, platform.config(source).message(successKey,
                 "{prefix} &aTeleported to &f{x}, {y}, {z}&a in &f{world}&a.",
                 "{x}", one(destination.x), "{y}", one(destination.y), "{z}", one(destination.z),
                 "{world}", NativeRtp.label(destination.world)));

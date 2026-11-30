@@ -1014,13 +1014,42 @@ public final class TeleportService implements Listener {
             try { regionalArrival.accept(mover); }
             catch(RuntimeException failure) { plugin.logger().warning("Could not start companion follow: "+failure); }
         }
-        boolean position=operation.anchor()==null&&java.util.Set.of("tp","tpo","tppos","top","bottom","jump","rtp","rtpportal").contains(operation.command());
-        saveHistory(session,session.back,operation.command(),until,0,()->{
-            if(position){send(mover,Messages.TELEPORT_POSITION,"{x}",coordinate(landed.getX()),"{y}",coordinate(landed.getY()),"{z}",coordinate(landed.getZ()),"{world}",landed.getWorld()==null?"?":landed.getWorld().getName());return;}
-            if(operation.command().equals("world")){send(mover,Messages.TELEPORT_WORLD_SUCCESS,"{world}",landed.getWorld()==null?"?":landed.getWorld().getName());return;}
-            send(mover,switch(operation.command()){case "back"->operation.backDeath()?Messages.TELEPORT_BACK_DEATH:Messages.TELEPORT_BACK;case "spawn"->Messages.SPAWN_TELEPORT;case "tpoffline"->Messages.TELEPORT_OFFLINE_SUCCESS;default->Messages.TELEPORT_SUCCESS;},"{target}",offline!=null?offline.name:operation.anchor()==null?operation.command():operation.anchor().getName());
-        });
+        saveHistory(session,session.back,operation.command(),until,0,()->announceArrival(operation,mover,landed,offline));
     }
+    /** Commands that land on a spot rather than a player; their success line names the coordinates. */
+    private static final java.util.Set<String> POSITION_COMMANDS=java.util.Set.of("tp","tpo","tppos","top","bottom","jump","rtp","rtpportal","tphere","tpohere");
+    /**
+     * Tells the mover (and, for {@code /tphere} and {@code /there} run on someone else, the actor) where the
+     * teleport landed, each command with its own lang key.
+     */
+    private void announceArrival(Operation operation,Player mover,Location landed,@Nullable OfflineLookup offline){
+        String command=operation.command();
+        Player anchor=operation.anchor();
+        CommandSender actor=operation.actor();
+        boolean byOther=actor!=mover;
+        if(command.equals("there")){
+            if(!byOther){send(mover,Messages.TELEPORT_THERE,where(landed));return;}
+            send(mover,Messages.TELEPORT_THERE_TARGET,where(landed,"{player}",actor.getName()));
+            send(actor,Messages.TELEPORT_THERE_SENT,where(landed,"{player}",mover.getName()));
+            return;
+        }
+        if(anchor!=null&&(command.equals("tphere")||command.equals("tpohere"))){
+            send(mover,Messages.TELEPORT_HERE_TARGET,"{player}",anchor.getName(),"{target}",anchor.getName());
+            if(byOther)send(actor,Messages.TELEPORT_HERE_SUCCESS,"{player}",mover.getName());
+            return;
+        }
+        if(anchor==null&&POSITION_COMMANDS.contains(command)){send(mover,Messages.TELEPORT_POSITION,where(landed));return;}
+        if(command.equals("world")){send(mover,Messages.TELEPORT_WORLD_SUCCESS,"{world}",worldName(landed));return;}
+        send(mover,switch(command){case "back"->operation.backDeath()?Messages.TELEPORT_BACK_DEATH:Messages.TELEPORT_BACK;case "spawn"->Messages.SPAWN_TELEPORT;case "tpoffline"->Messages.TELEPORT_OFFLINE_SUCCESS;default->Messages.TELEPORT_SUCCESS;},"{target}",offline!=null?offline.name:anchor==null?command:anchor.getName());
+    }
+    /** The {@code {x} {y} {z} {world}} placeholders for a landing spot, followed by {@code extra} pairs. */
+    private static String[] where(Location landed,String... extra){
+        String[] base={"{x}",coordinate(landed.getX()),"{y}",coordinate(landed.getY()),"{z}",coordinate(landed.getZ()),"{world}",worldName(landed)};
+        String[] all=java.util.Arrays.copyOf(base,base.length+extra.length);
+        System.arraycopy(extra,0,all,base.length,extra.length);
+        return all;
+    }
+    private static String worldName(Location landed){return landed.getWorld()==null?"?":landed.getWorld().getName();}
     private static String coordinate(double value){return String.format(Locale.ROOT,"%.1f",value);}
     /**
      * The names a teleport type answers to in per-type nodes: its command ({@code home},

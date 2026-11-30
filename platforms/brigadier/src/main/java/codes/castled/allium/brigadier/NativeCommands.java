@@ -448,8 +448,8 @@ public final class NativeCommands {
                             }
                             say(platform, source, "teleport.here-success", "{prefix} &aTeleported &f{player} &ato you.",
                                     "{player}", platform.name(target));
-                            tell(platform, source, target, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
-                                    "{target}", platform.name(staff));
+                            tell(platform, source, target, "teleport.here-target", "{prefix} &f{player} &abrought you to them.",
+                                    "{player}", platform.name(staff), "{target}", platform.name(staff));
                             return 1;
                         }));
         registerAliases(dispatcher, tpHere, "tphere", "s");

@@ -191,6 +191,21 @@ teleport:
   position-success:
     - "{prefix} &aTeletransportado a &f{x}, {y}, {z}&a en &f{world}&a."
     - "[sound] entity.enderman.teleport 1.15"
+  there-success:
+    - "{prefix} &aTeletransportado a &f{x}, {y}, {z}&a en &f{world}&a."
+    - "[sound] entity.enderman.teleport 1.15"
+  there-sent:
+    - "{prefix} &aEnviaste a &f{player} &aa &f{x}, {y}, {z}&a en &f{world}&a."
+    - "[sound] entity.enderman.teleport 1.1"
+  there-target:
+    - "{prefix} &f{player} &ate envio a &f{x}, {y}, {z}&a en &f{world}&a."
+    - "[sound] entity.enderman.teleport 1.15"
+  here-success:
+    - "{prefix} &aTeletransportaste a &f{player} &acontigo."
+    - "[sound] entity.enderman.teleport 1.1"
+  here-target:
+    - "{prefix} &f{player} &ate llevo a su lado."
+    - "[sound] entity.enderman.teleport 1.15"
   request-sent:
     - "{prefix} &aSolicitud de teletransporte enviada a &f{player}&a."
     - "[sound] block.note_block.pling 1.35"

@@ -51,6 +51,13 @@ final class LegacyTravelModule {
         runtime.send(recipient, message);
     }
 
+    /** Reports where {@code player} landed with {@code key}, a lang entry taking {x} {y} {z} {world}. */
+    private void landed(Player player, String key, Location at) {
+        runtime.messageManager().send(player, key, "{prefix} &aTeleported to &f{x}, {y}, {z}&a in &f{world}&a.",
+                "{x}", String.format(Locale.ROOT, "%.1f", at.getX()), "{y}", String.format(Locale.ROOT, "%.1f", at.getY()),
+                "{z}", String.format(Locale.ROOT, "%.1f", at.getZ()), "{world}", at.getWorld() == null ? "?" : at.getWorld().getName());
+    }
+
     void enable() {
         loadRtpCenters();
         portals.enable();
@@ -253,7 +260,7 @@ final class LegacyTravelModule {
         }
         Location dest = new Location(world, x, y, z, player.getLocation().getYaw(), player.getLocation().getPitch());
         player.teleport(dest);
-        send(player, ChatColor.GREEN + String.format(Locale.US, "Teleported to %.1f, %.1f, %.1f in %s.", x, y, z, world.getName()));
+        landed(player, "teleport.position-success", dest);
         return true;
     }
 
@@ -326,7 +333,7 @@ final class LegacyTravelModule {
             return true;
         }
         player.teleport(dest);
-        runtime.send(player, ChatColor.GREEN + "Jumped to target block.");
+        landed(player, there ? "teleport.there-success" : "teleport.position-success", dest);
         return true;
     }
 
@@ -352,7 +359,10 @@ final class LegacyTravelModule {
         }
         if (here) {
             target.teleport(self.getLocation());
-            send(self, ChatColor.GREEN + "Forced teleport of " + target.getName() + " to you.");
+            runtime.messageManager().send(self, "teleport.here-success", "{prefix} &aTeleported &f{player} &ato you.",
+                    "{player}", target.getName());
+            runtime.messageManager().send(target, "teleport.here-target", "{prefix} &f{player} &abrought you to them.",
+                    "{player}", self.getName(), "{target}", self.getName());
         } else {
             self.teleport(target.getLocation());
             send(self, ChatColor.GREEN + "Forced teleport to " + target.getName() + ".");

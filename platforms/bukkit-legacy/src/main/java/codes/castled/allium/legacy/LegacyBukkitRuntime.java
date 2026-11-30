@@ -1170,7 +1170,11 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             return true;
         }
         target.teleport(self.getLocation());
-        send(sender, ChatColor.GREEN + "Teleported " + target.getName() + " to you.");
+        messageManager.send(sender, "teleport.here-success", "{prefix} &aTeleported &f{player} &ato you.", "{player}", target.getName());
+        if (target != self) {
+            messageManager.send(target, "teleport.here-target", "{prefix} &f{player} &abrought you to them.",
+                    "{player}", self.getName(), "{target}", self.getName());
+        }
         return true;
     }
 

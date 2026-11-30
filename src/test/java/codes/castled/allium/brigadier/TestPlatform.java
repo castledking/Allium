@@ -26,6 +26,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         String kickedFor;
         codes.castled.allium.xp.Experience.State experience = codes.castled.allium.xp.Experience.fromTotal(0);
         int heldCount, heldMax;
+        /** The held item: its own name (null for an empty hand), custom name and lore. */
+        String heldName, customName;
+        List<String> lore = new ArrayList<>();
         String openMenu;
         final List<NativeText> lines = new ArrayList<>();
 
@@ -75,6 +78,12 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     /** Commands run through {@link #runAt}, as "world x y z: command"; entity ids /summon refuses. */
     final List<String> ran = new ArrayList<>();
     final java.util.Set<String> unknownEntities = new java.util.HashSet<>(List.of("minecraft:dragonfly"));
+    /** Lightning, explosions and TNT the fun commands made, as "world x y z" (and power or fuse). */
+    final List<String> lightnings = new ArrayList<>();
+    final List<String> explosions = new ArrayList<>();
+    final List<String> tnt = new ArrayList<>();
+    /** Whether this loader supports names and lore, and the fun commands' world hooks. */
+    boolean itemText = true, fun = true;
     /** The server's ban list; null means this loader has none. */
     List<codes.castled.allium.portable.NativeBan> banList = new ArrayList<>();
 
@@ -174,6 +183,40 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         if (words[0].equals("summon") && unknownEntities.contains(words[1])) throw new IllegalArgumentException("Unknown entity");
         ran.add(worldId + " " + x + " " + y + " " + z + ": " + command);
         return 1;
+    }
+    @Override public double[] targetFace(Player player, int range) {
+        int[] block = looking.get(player);
+        return block == null ? null : new double[]{block[0] + 0.5, block[1] + 1.5, block[2] + 0.5};
+    }
+    @Override public Integer surfaceY(Source source, String worldId, int x, int z) { return fun ? 70 : null; }
+    @Override public boolean lightning(Source source, String worldId, double x, double y, double z) {
+        if (fun) lightnings.add(worldId + " " + x + " " + y + " " + z);
+        return fun;
+    }
+    @Override public boolean explode(Source source, String worldId, double x, double y, double z, float power) {
+        if (fun) explosions.add(worldId + " " + x + " " + y + " " + z + " " + power);
+        return fun;
+    }
+    @Override public boolean primeTnt(Source source, String worldId, double x, double y, double z, int fuse, Player owner) {
+        if (fun) tnt.add(worldId + " " + x + " " + y + " " + z + " " + fuse);
+        return fun;
+    }
+    @Override public String heldItemName(Player player) {
+        return player.heldName == null ? null : player.customName != null ? player.customName.replaceAll("§.", "") : player.heldName;
+    }
+    @Override public String heldCustomName(Player player) { return itemText && player.heldName != null ? player.customName : null; }
+    @Override public boolean setHeldCustomName(Player player, String name) {
+        if (!itemText || player.heldName == null) return false;
+        player.customName = name;
+        return true;
+    }
+    @Override public List<String> heldLore(Player player) {
+        return itemText && player.heldName != null ? new ArrayList<>(player.lore) : null;
+    }
+    @Override public boolean setHeldLore(Player player, List<String> lines) {
+        if (!itemText || player.heldName == null) return false;
+        player.lore = new ArrayList<>(lines);
+        return true;
     }
     @Override public boolean openMenu(Player viewer, String kind, Player owner) { viewer.openMenu = kind + ":" + owner.name; return true; }
     @Override public boolean isGamemasterPlayer(Player player) { return player.op; }

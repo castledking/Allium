@@ -82,6 +82,8 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 MinecraftNativePlatform.handleQuit((ServerPlayer) event.getEntity());
             }
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
+                MinecraftNativePlatform.handleStopping());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
                 MinecraftNativePlatform.handleTick(event.getServer()));
         MinecraftNativePlatform.markTicking();
@@ -90,6 +92,7 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher,
                                          String version, String game, Path dataDir) {
         MinecraftNativePlatform.useClickEvents(Clicks.forThisVersion());
+        MinecraftNativePlatform.useItemText(new codes.castled.allium.minecraft.MinecraftItemText());
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", game), dataDir, GAMEMASTER,
                 AlliumNeoForge::levelOf,
                 AlliumNeoForge::worldId,

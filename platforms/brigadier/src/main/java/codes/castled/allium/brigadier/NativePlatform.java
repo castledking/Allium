@@ -270,6 +270,63 @@ public interface NativePlatform<S, P> {
     default void showMarker(P player, int x, int y, int z) {
     }
 
+    /** The spot half a block out from the face of the block the player looks at, as {x, y, z}; null for none. */
+    default double[] targetFace(P player, int range) {
+        return null;
+    }
+
+    /** The height just above the highest solid block of the column, or null when unknown. */
+    default Integer surfaceY(S source, String worldId, int x, int z) {
+        return null;
+    }
+
+    // -- Item names and lore. Text is in section-sign colour codes. --
+
+    /** What the held item is called (its custom name, else its own name), or null for an empty hand. */
+    default String heldItemName(P player) {
+        return null;
+    }
+
+    /** The held item's custom name, or null when it has none, the hand is empty or this loader cannot tell. */
+    default String heldCustomName(P player) {
+        return null;
+    }
+
+    /** Sets the held item's custom name (null removes it); false for an empty hand or when unsupported. */
+    default boolean setHeldCustomName(P player, String name) {
+        return false;
+    }
+
+    /** The held item's lore lines, or null for an empty hand or when unsupported. */
+    default List<String> heldLore(P player) {
+        return null;
+    }
+
+    /** Replaces the held item's lore (empty removes it); false for an empty hand or when unsupported. */
+    default boolean setHeldLore(P player, List<String> lines) {
+        return false;
+    }
+
+    // -- Fun commands. Native servers do not regenerate craters, so these explosions break no blocks. --
+
+    /** Strikes lightning that hurts nothing and lights no fires; false when unsupported. */
+    default boolean lightning(S source, String worldId, double x, double y, double z) {
+        return false;
+    }
+
+    /** An explosion that hurts and knocks back but breaks no blocks and lights no fires; false when unsupported. */
+    default boolean explode(S source, String worldId, double x, double y, double z, float power) {
+        return false;
+    }
+
+    /**
+     * Primed TNT lit by {@code owner} (null for none) whose explosion breaks no blocks; false when
+     * unsupported, such as on a loader that does not tick Allium.
+     */
+    default boolean primeTnt(S source, String worldId, double x, double y, double z, int fuseTicks, P owner) {
+        return false;
+    }
+
     // -- Gameplay. Loaders override what their game version can do; the defaults mean "not here". --
 
     /** God mode (vanilla's invulnerable ability), or null when this loader cannot tell. */

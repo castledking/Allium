@@ -34,6 +34,7 @@ public final class MinecraftCommands {
                                 Path dataDirectory) {
         String game = SharedConstants.getCurrentVersion().name();
         MinecraftNativePlatform.useClickEvents(MinecraftCommands::clickable);
+        MinecraftNativePlatform.useItemText(new MinecraftItemText());
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, platform, game), dataDirectory,
                 Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 ServerPlayer::level,

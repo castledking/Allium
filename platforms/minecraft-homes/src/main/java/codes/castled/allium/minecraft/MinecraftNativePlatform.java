@@ -41,7 +41,10 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -59,6 +62,8 @@ import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -70,6 +75,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -103,6 +109,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
     private static final AtomicBoolean TICKING = new AtomicBoolean(false);
     private static final NativeTickRate TICK_RATE = new NativeTickRate();
+    /** TNT lit by /antioch and /nuke, exploded by Allium (breaking no blocks) just before vanilla would. Server thread only. */
+    private static final List<PrimedTnt> HARMLESS_TNT = new ArrayList<PrimedTnt>();
     private static volatile MinecraftNativePlatform active;
 
     private final Path dataDirectory;
@@ -124,6 +132,28 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     /** Set once by the loader adapter, before players join. */
     public static void useClickEvents(ClickStyler styler) {
         clickStyler = styler;
+    }
+
+    /** An item's custom name and lore: NBT before 1.20.5, data components after. */
+    public interface ItemText {
+        /** The custom name, or null when the item has none. */
+        Component customName(ItemStack stack);
+
+        /** Sets the custom name; null removes it. */
+        void setCustomName(ItemStack stack, Component name);
+
+        List<Component> lore(ItemStack stack);
+
+        /** Sets the lore lines; an empty list removes the lore. */
+        void setLore(ItemStack stack, List<Component> lines);
+    }
+
+    /** How this game version stores item names and lore; null leaves /rename and /lore off. */
+    private static volatile ItemText itemText;
+
+    /** Set once by the loader adapter, before players join. */
+    public static void useItemText(ItemText text) {
+        itemText = text;
     }
 
     public MinecraftNativePlatform(String about, Path dataDirectory,
@@ -175,11 +205,40 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         TICK_RATE.tick(System.nanoTime());
         CommandSourceStack console = server.createCommandSourceStack();
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
+        tickHarmlessTnt();
         try {
             HIDE.tick(current, console);
         } catch (RuntimeException failure) {
             System.err.println("[Allium] Command hiding tick failed: " + failure);
         }
+    }
+
+    /**
+     * Explodes Allium's TNT one tick before its fuse runs out, as vanilla would but breaking no blocks:
+     * the loader's tick hook runs after the worlds tick, so a fuse of 1 here would reach 0 next tick.
+     */
+    private static void tickHarmlessTnt() {
+        if (HARMLESS_TNT.isEmpty()) return;
+        Iterator<PrimedTnt> pending = HARMLESS_TNT.iterator();
+        while (pending.hasNext()) {
+            PrimedTnt tnt = pending.next();
+            if (tnt.isRemoved()) {
+                pending.remove();
+                continue;
+            }
+            if (tnt.getFuse() > 1) continue;
+            pending.remove();
+            tnt.level().explode(tnt, tnt.getX(), tnt.getY(0.0625D), tnt.getZ(), 4.0F, false, Level.ExplosionInteraction.NONE);
+            tnt.discard();
+        }
+    }
+
+    /** Called by the loader as the server stops: Allium's TNT is removed so it never explodes unguarded after a restart. */
+    public static void handleStopping() {
+        for (PrimedTnt tnt : HARMLESS_TNT) {
+            if (!tnt.isRemoved()) tnt.discard();
+        }
+        HARMLESS_TNT.clear();
     }
 
     /** The loader calls {@link #handleTick} every server tick from now on. */
@@ -208,6 +267,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
         NativeRtpCommands.quit(current, player.createCommandSourceStack(), RTP, TELEPORTS, MOD_STATE, player);
         HIDE.forget(player.getUUID());
+        codes.castled.allium.brigadier.NativeItemCommands.forget(player.getUUID());
     }
 
     public static String reloadAndMessage() {
@@ -243,9 +303,31 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                     });
             registerMethod.invoke(endEvent, endProxy);
             markTicking();
+            hookFabricStopping(registerMethod);
         } catch (Throwable unavailable) {
             System.err.println("[Allium] Fabric API's lifecycle events are missing, so /rtp and RTP portals are off: "
                     + unavailable);
+        }
+    }
+
+    /** Fabric's {@code ServerLifecycleEvents.SERVER_STOPPING}, so Allium's TNT is gone before the worlds save. */
+    private static void hookFabricStopping(Method registerMethod) {
+        try {
+            Class<?> eventsClass = Class.forName("net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents");
+            Class<?> stoppingIface = Class.forName("net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents$ServerStopping");
+            Object stoppingEvent = eventsClass.getField("SERVER_STOPPING").get(null);
+            Object stoppingProxy = Proxy.newProxyInstance(stoppingIface.getClassLoader(), new Class<?>[]{stoppingIface},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            handleStopping();
+                            return null;
+                        }
+                    });
+            registerMethod.invoke(stoppingEvent, stoppingProxy);
+        } catch (Throwable unavailable) {
+            System.err.println("[Allium] Could not watch for the server stopping: " + unavailable);
         }
     }
 
@@ -675,14 +757,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         MenuProvider provider;
         switch (kind) {
             case "invsee":
-                // The owner's 36 storage slots, hotbar first; the menu stays open while the owner is online.
-                final Inventory storage = owner.getInventory();
-                provider = new SimpleMenuProvider((id, inventory, player) -> new ChestMenu(MenuType.GENERIC_9x4, id, inventory, storage, 4) {
-                    @Override
-                    public boolean stillValid(Player player1) {
-                        return !owner.isRemoved();
-                    }
-                }, Component.literal(owner.getScoreboardName() + "'s Inventory"));
+                // The owner's 36 storage slots (hotbar first), then armour (helmet first) and off-hand;
+                // the menu stays open while the owner is online.
+                final SimpleContainer view = invseeView(owner.getInventory());
+                provider = new SimpleMenuProvider((id, inventory, player) -> invseeMenu(id, inventory, view, owner),
+                        Component.literal(owner.getScoreboardName() + "'s Inventory"));
                 break;
             case "enderchest":
                 final PlayerEnderChestContainer chest = owner.getEnderChestInventory();
@@ -756,6 +835,117 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         }
         viewer.openMenu(provider);
         return true;
+    }
+
+    /** {@code /invsee}'s cells: 0-35 storage, 36-39 helmet to boots, 40 off-hand, 41-44 locked. */
+    static final int INVSEE_LOCKED = 41;
+    static final int INVSEE_SIZE = 45;
+
+    /** The owner's inventory slot behind each {@code /invsee} cell, or -1 for a locked one. */
+    static int invseeSlot(int cell) {
+        if (cell >= 0 && cell < 36) return cell;
+        switch (cell) {
+            case 36: return 39; // helmet
+            case 37: return 38; // chestplate
+            case 38: return 37; // leggings
+            case 39: return 36; // boots
+            case 40: return 40; // off-hand
+            default: return -1;
+        }
+    }
+
+    private static SimpleContainer invseeView(final Inventory storage) {
+        return new SimpleContainer(INVSEE_SIZE) {
+            @Override
+            public ItemStack getItem(int cell) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.getItem(slot);
+            }
+
+            @Override
+            public void setItem(int cell, ItemStack stack) {
+                int slot = invseeSlot(cell);
+                if (slot >= 0) storage.setItem(slot, stack);
+            }
+
+            @Override
+            public ItemStack removeItem(int cell, int amount) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.removeItem(slot, amount);
+            }
+
+            @Override
+            public ItemStack removeItemNoUpdate(int cell) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.removeItemNoUpdate(slot);
+            }
+
+            @Override
+            public boolean isEmpty() {
+                return storage.isEmpty();
+            }
+
+            @Override
+            public void setChanged() {
+                storage.setChanged();
+            }
+
+            @Override
+            public void clearContent() {
+                // Never clears the owner's inventory.
+            }
+
+            @Override
+            public boolean stillValid(Player player) {
+                return true;
+            }
+        };
+    }
+
+    /** Five rows over {@code view}; the four cells after the off-hand take nothing and give nothing. */
+    private static ChestMenu invseeMenu(int id, Inventory viewerInventory, final SimpleContainer view, final ServerPlayer owner) {
+        ChestMenu menu = new ChestMenu(MenuType.GENERIC_9x5, id, viewerInventory, view, 5) {
+            @Override
+            public boolean stillValid(Player player) {
+                return !owner.isRemoved();
+            }
+
+            @Override
+            public boolean canDragTo(net.minecraft.world.inventory.Slot slot) {
+                return slot.container != view || invseeSlot(slot.getContainerSlot()) >= 0;
+            }
+
+            @Override
+            public ItemStack quickMoveStack(Player player, int index) {
+                if (index < INVSEE_SIZE) return invseeSlot(index) < 0 ? ItemStack.EMPTY : super.quickMoveStack(player, index);
+                // From the viewer's own inventory: into the owner's storage, never the locked cells.
+                net.minecraft.world.inventory.Slot from = this.slots.get(index);
+                if (!from.hasItem()) return ItemStack.EMPTY;
+                ItemStack moving = from.getItem();
+                ItemStack before = moving.copy();
+                if (!this.moveItemStackTo(moving, 0, 36, false)) return ItemStack.EMPTY;
+                if (moving.isEmpty()) from.set(ItemStack.EMPTY);
+                else from.setChanged();
+                return before;
+            }
+        };
+        for (int cell = INVSEE_LOCKED; cell < INVSEE_SIZE; cell++) {
+            net.minecraft.world.inventory.Slot shown = menu.slots.get(cell);
+            net.minecraft.world.inventory.Slot locked = new net.minecraft.world.inventory.Slot(view, cell, shown.x, shown.y) {
+                @Override
+                public boolean mayPlace(ItemStack stack) {
+                    return false;
+                }
+
+                @Override
+                public boolean mayPickup(Player player) {
+                    return false;
+                }
+            };
+            locked.index = cell;
+            menu.slots.set(cell, locked);
+        }
+        return menu;
     }
 
     @Override
@@ -949,6 +1139,115 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void showMarker(ServerPlayer player, int x, int y, int z) {
         player.connection.send(new ClientboundBlockUpdatePacket(new BlockPos(x, y, z), Blocks.GLOWSTONE.defaultBlockState()));
+    }
+
+    // -- Item names and lore (/rename, /lore) --
+
+    @Override
+    public String heldItemName(ServerPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        return held.isEmpty() ? null : held.getHoverName().getString();
+    }
+
+    @Override
+    public String heldCustomName(ServerPlayer player) {
+        ItemText text = itemText;
+        ItemStack held = player.getMainHandItem();
+        if (text == null || held.isEmpty()) return null;
+        Component name = text.customName(held);
+        return name == null ? null : name.getString();
+    }
+
+    @Override
+    public boolean setHeldCustomName(ServerPlayer player, String name) {
+        ItemText text = itemText;
+        ItemStack held = player.getMainHandItem();
+        if (text == null || held.isEmpty()) return false;
+        text.setCustomName(held, name == null ? null : unitalic(name));
+        player.containerMenu.broadcastChanges();
+        return true;
+    }
+
+    @Override
+    public List<String> heldLore(ServerPlayer player) {
+        ItemText text = itemText;
+        ItemStack held = player.getMainHandItem();
+        if (text == null || held.isEmpty()) return null;
+        List<String> lines = new ArrayList<String>();
+        for (Component line : text.lore(held)) lines.add(line.getString());
+        return lines;
+    }
+
+    @Override
+    public boolean setHeldLore(ServerPlayer player, List<String> lines) {
+        ItemText text = itemText;
+        ItemStack held = player.getMainHandItem();
+        if (text == null || held.isEmpty()) return false;
+        List<Component> components = new ArrayList<Component>();
+        for (String line : lines) components.add(unitalic(line));
+        text.setLore(held, components);
+        player.containerMenu.broadcastChanges();
+        return true;
+    }
+
+    /** Colour-coded text as an item shows it: not in the italics the game gives custom names and lore. */
+    private static Component unitalic(String legacy) {
+        return Component.literal(legacy).withStyle(style -> style.withItalic(false));
+    }
+
+    @Override
+    public double[] targetFace(ServerPlayer player, int range) {
+        HitResult hit = player.pick(range, 1.0F, false);
+        if (!(hit instanceof BlockHitResult) || hit.getType() != HitResult.Type.BLOCK) return null;
+        BlockHitResult block = (BlockHitResult) hit;
+        BlockPos pos = block.getBlockPos();
+        net.minecraft.core.Direction face = block.getDirection();
+        return new double[]{pos.getX() + 0.5D + face.getStepX(), pos.getY() + 0.5D + face.getStepY(),
+                pos.getZ() + 0.5D + face.getStepZ()};
+    }
+
+    @Override
+    public Integer surfaceY(CommandSourceStack source, String id, int x, int z) {
+        ServerLevel level = level(source, id);
+        return level == null ? null : level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+    }
+
+    @Override
+    public boolean lightning(CommandSourceStack source, String id, double x, double y, double z) {
+        ServerLevel level = level(source, id);
+        if (level == null) return false;
+        LightningBolt bolt = new LightningBolt(EntityType.LIGHTNING_BOLT, level);
+        bolt.setPos(x, y, z);
+        bolt.setVisualOnly(true);
+        return level.addFreshEntity(bolt);
+    }
+
+    @Override
+    public boolean explode(CommandSourceStack source, String id, double x, double y, double z, float power) {
+        ServerLevel level = level(source, id);
+        if (level == null) return false;
+        level.explode(null, x, y, z, power, false, Level.ExplosionInteraction.NONE);
+        return true;
+    }
+
+    @Override
+    public boolean primeTnt(CommandSourceStack source, String id, double x, double y, double z, int fuseTicks, ServerPlayer owner) {
+        // Without Allium's tick nothing would stop vanilla's own explosion, which breaks blocks.
+        if (!TICKING.get()) return false;
+        ServerLevel level = level(source, id);
+        if (level == null) return false;
+        PrimedTnt tnt = new PrimedTnt(level, x, y, z, owner);
+        tnt.setFuse(Math.max(2, fuseTicks));
+        if (!level.addFreshEntity(tnt)) return false;
+        HARMLESS_TNT.add(tnt);
+        return true;
+    }
+
+    private ServerLevel level(CommandSourceStack source, String id) {
+        for (ServerLevel level : source.getServer().getAllLevels()) {
+            if (worldId.apply(level).equals(id)) return level;
+        }
+        return null;
     }
 
     @Override

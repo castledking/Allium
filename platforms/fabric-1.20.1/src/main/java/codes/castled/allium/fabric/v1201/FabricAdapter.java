@@ -4,20 +4,28 @@ import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.UtilityMessages;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Collections;
 import java.util.Set;
 
 public final class FabricAdapter implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
+        MinecraftNativePlatform.useItemText(new NbtItemText());
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -30,6 +38,45 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
                 FabricAdapter::spawnPos,
                 FabricAdapter::teleport,
                 FabricAdapter::clickable);
+    }
+
+    /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */
+    private static final class NbtItemText implements MinecraftNativePlatform.ItemText {
+        @Override
+        public Component customName(ItemStack stack) {
+            return stack.hasCustomHoverName() ? stack.getHoverName() : null;
+        }
+
+        @Override
+        public void setCustomName(ItemStack stack, Component name) {
+            if (name == null) stack.resetHoverName();
+            else stack.setHoverName(name);
+        }
+
+        @Override
+        public List<Component> lore(ItemStack stack) {
+            List<Component> lines = new ArrayList<>();
+            CompoundTag display = stack.getTagElement("display");
+            if (display == null || !display.contains("Lore", Tag.TAG_LIST)) return lines;
+            ListTag lore = display.getList("Lore", Tag.TAG_STRING);
+            for (int i = 0; i < lore.size(); i++) {
+                Component line = Component.Serializer.fromJson(lore.getString(i));
+                lines.add(line == null ? Component.empty() : line);
+            }
+            return lines;
+        }
+
+        @Override
+        public void setLore(ItemStack stack, List<Component> lines) {
+            if (lines.isEmpty()) {
+                CompoundTag display = stack.getTagElement("display");
+                if (display != null) display.remove("Lore");
+                return;
+            }
+            ListTag lore = new ListTag();
+            for (Component line : lines) lore.add(StringTag.valueOf(Component.Serializer.toJson(line)));
+            stack.getOrCreateTagElement("display").put("Lore", lore);
+        }
     }
 
     /** Clickable text for 1.20.1, where click and hover events take an action. */

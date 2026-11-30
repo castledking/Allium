@@ -167,6 +167,8 @@ public final class NativeCommands {
         NativePreferenceCommands.register(dispatcher, platform, onOff);
         NativeServerCommands.register(dispatcher, platform, modState);
         NativeStaffToolCommands.register(dispatcher, platform, onlinePlayers);
+        NativeFunCommands.register(dispatcher, platform, onlinePlayers);
+        NativeItemCommands.register(dispatcher, platform);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
         registerAllium(dispatcher, platform, tree, hide);

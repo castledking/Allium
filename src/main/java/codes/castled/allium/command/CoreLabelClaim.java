@@ -22,8 +22,10 @@ import java.util.Locale;
 public final class CoreLabelClaim {
     public static final String OPTION = "force-register-core-command";
     public static final String GOD_OPTION = "force-register-god-command";
+    public static final String HEAL_OPTION = "force-register-heal-command";
     static final String LABEL = "core";
     static final String GOD_LABEL = "god";
+    static final String HEAL_LABEL = "heal";
     static final int CHECKS = 8;
     static final long PERIOD_MILLIS = 2_000L;
 
@@ -32,12 +34,14 @@ public final class CoreLabelClaim {
     public static void install(PluginStart plugin) {
         boolean claimCore = plugin.getConfig().getBoolean(OPTION, true);
         boolean claimGod = plugin.getConfig().getBoolean(GOD_OPTION, true);
-        if (!claimCore && !claimGod) return;
+        boolean claimHeal = plugin.getConfig().getBoolean(HEAL_OPTION, true);
+        if (!claimCore && !claimGod && !claimHeal) return;
         TaskScheduler scheduler = plugin.getScheduler();
         if (scheduler == null || plugin.getServer() == null) return;
         final int[] checks = {0};
         final boolean[] reportedCore = {false};
         final boolean[] reportedGod = {false};
+        final boolean[] reportedHeal = {false};
         scheduler.repeatOnServer(() -> {
             checks[0]++;
             if (claimCore) {
@@ -45,6 +49,9 @@ public final class CoreLabelClaim {
             }
             if (claimGod) {
                 claimLabel(plugin, GOD_OPTION, GOD_LABEL, "god", reportedGod);
+            }
+            if (claimHeal) {
+                claimLabel(plugin, HEAL_OPTION, HEAL_LABEL, "heal", reportedHeal);
             }
             return checks[0] < CHECKS;
         }, TaskScheduler.MILLIS_PER_TICK, PERIOD_MILLIS);

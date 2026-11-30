@@ -277,10 +277,12 @@ final class LegacyCommandManager {
     void claimCoreLabel() {
         final boolean claimCore = config.raw().getBoolean("force-register-core-command", true) && !isDisabled("core");
         final boolean claimGod = config.raw().getBoolean("force-register-god-command", true) && !isDisabled("god");
-        if (!claimCore && !claimGod) return;
+        final boolean claimHeal = config.raw().getBoolean("force-register-heal-command", true) && !isDisabled("heal");
+        if (!claimCore && !claimGod && !claimHeal) return;
         final PluginCommand allium = claimCore ? plugin.getCommand("allium") : null;
         final PluginCommand god = claimGod ? plugin.getCommand("god") : null;
-        if (allium == null && god == null) return;
+        final PluginCommand heal = claimHeal ? plugin.getCommand("heal") : null;
+        if (allium == null && god == null && heal == null) return;
         final int[] checks = {0};
         final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
         try {
@@ -300,6 +302,14 @@ final class LegacyCommandManager {
                         String owner = resolveOwner(previous);
                         plugin.getLogger().info("/god now runs Allium (force-register-god-command); " + owner
                                 + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":god.");
+                    }
+                }
+                if (heal != null) {
+                    Command previous = forceLabel(plugin.getServer(), heal, "heal");
+                    if (previous != null && previous != heal) {
+                        String owner = resolveOwner(previous);
+                        plugin.getLogger().info("/heal now runs Allium (force-register-heal-command); " + owner
+                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":heal.");
                     }
                 }
                 if (checks[0] >= 8 && task[0] != null) task[0].cancel();

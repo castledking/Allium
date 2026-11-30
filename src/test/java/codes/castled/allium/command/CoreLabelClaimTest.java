@@ -101,4 +101,27 @@ class CoreLabelClaimTest {
         assertSame(wgGod, known.get("worldguard:god"));
         assertEquals("WorldGuard's is still /worldguard:god", CoreLabelClaim.describe(wgGod, "god"));
     }
+
+    @Test
+    void healLabelIsTakenFromWorldGuardAndDescribedProperly() {
+        Command alliumHeal = mock(Command.class);
+        PluginCommand wgHeal = mock(PluginCommand.class);
+        Plugin worldGuard = mock(Plugin.class);
+        when(worldGuard.getName()).thenReturn("WorldGuard");
+        when(wgHeal.getPlugin()).thenReturn(worldGuard);
+        when(wgHeal.getName()).thenReturn("heal");
+        when(wgHeal.getAliases()).thenReturn(List.of());
+
+        Map<String, Command> known = new HashMap<>();
+        known.put("heal", wgHeal);
+        known.put("worldguard:heal", wgHeal);
+
+        CommandMapBridge.AliasClaim claim = CommandMapBridge.forceServerAlias(known, alliumHeal, "heal");
+        assertTrue(claim.reachable());
+        assertTrue(claim.changed());
+        assertSame(wgHeal, claim.previous());
+        assertSame(alliumHeal, known.get("heal"));
+        assertSame(wgHeal, known.get("worldguard:heal"));
+        assertEquals("WorldGuard's is still /worldguard:heal", CoreLabelClaim.describe(wgHeal, "heal"));
+    }
 }

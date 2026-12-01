@@ -12,7 +12,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** force-register-core-command: /core is taken from another plugin, which keeps its own labels. */
+/** force-register-commands: listed labels are taken from other plugins, which keep their own labels. */
 class CoreLabelClaimTest {
     @Test
     void theLabelIsTakenFromAnotherPluginWhoseOtherFormsStay() {
@@ -123,5 +123,57 @@ class CoreLabelClaimTest {
         assertSame(alliumHeal, known.get("heal"));
         assertSame(wgHeal, known.get("worldguard:heal"));
         assertEquals("WorldGuard's is still /worldguard:heal", CoreLabelClaim.describe(wgHeal, "heal"));
+    }
+
+    @Test
+    void theListDefaultsToCoreGodHealPtAndRestore() {
+        assertEquals(List.of("core", "god", "heal", "pt", "restore"), ForcedLabels.labels(null, Map.of()));
+        assertEquals(List.of("pt", "home"), ForcedLabels.labels(List.of("/PT", " home ", "pt", ""), Map.of()));
+        assertEquals(List.of(), ForcedLabels.labels(List.of(), Map.of()), "[] claims none");
+    }
+
+    @Test
+    void anOldSwitchTurnedOffStillLeavesItsLabelAlone() {
+        Map<String, Boolean> old = new HashMap<>();
+        old.put("force-register-god-command", false);
+        old.put("force-register-core-command", true);
+        assertEquals(List.of("core", "heal", "pt", "restore"), ForcedLabels.labels(null, old));
+    }
+
+    @Test
+    void eachDefaultLabelBelongsToAnAlliumCommand() throws Exception {
+        org.bukkit.configuration.file.YamlConfiguration yml;
+        try (var in = getClass().getClassLoader().getResourceAsStream("plugin.yml")) {
+            yml = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        Map<String, Map<String, Object>> commands = new HashMap<>();
+        for (String name : yml.getConfigurationSection("commands").getKeys(false)) {
+            commands.put(name, yml.getConfigurationSection("commands." + name).getValues(false));
+        }
+        assertEquals("allium", ForcedLabels.owner(commands, "core"));
+        assertEquals("god", ForcedLabels.owner(commands, "god"));
+        assertEquals("heal", ForcedLabels.owner(commands, "heal"));
+        assertEquals("powertool", ForcedLabels.owner(commands, "pt"));
+        assertEquals("restore", ForcedLabels.owner(commands, "restore"));
+        assertNull(ForcedLabels.owner(commands, "permissiontrust"));
+    }
+
+    @Test
+    void theOldSwitchesMigrateIntoTheList() throws Exception {
+        var plugin = mock(codes.castled.allium.PluginStart.class);
+        var config = new org.bukkit.configuration.file.YamlConfiguration();
+        config.set("config-version", 1);
+        config.set("force-register-core-command", true);
+        config.set("force-register-god-command", false);
+        config.set("force-register-commands", List.of("core", "god", "heal", "pt", "restore")); // added by the sync
+        when(plugin.getConfig()).thenReturn(config);
+        when(plugin.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
+        var manager = new codes.castled.allium.config.ConfigVersionManager(plugin, mock(codes.castled.allium.config.BackupManager.class));
+        assertTrue(manager.migrate());
+        assertEquals(List.of("core", "heal", "pt", "restore"), config.getStringList("force-register-commands"));
+        assertFalse(config.contains("force-register-core-command"));
+        assertFalse(config.contains("force-register-god-command"));
+        assertEquals(2, config.getInt("config-version"));
     }
 }

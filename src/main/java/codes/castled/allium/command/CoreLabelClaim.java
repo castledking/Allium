@@ -9,57 +9,56 @@ import org.bukkit.command.PluginIdentifiableCommand;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.HashMap;
 
 /**
- * {@code force-register-core-command} and {@code force-register-god-command}: make {@code /core}
- * run Allium's {@code /allium} (even when CoreProtect holds {@code core}) and {@code /god} run
- * Allium's {@code /god} (even when WorldGuard or another plugin holds {@code god}). Bukkit gives a
- * contested label to whichever plugin registered first, so the claim runs once every plugin is
- * enabled and is checked again every two seconds for a short while, in case a plugin registers its
- * commands late. Displaced plugins keep their own names, other aliases, and {@code plugin:label}
- * forms (such as {@code /coreprotect:core} or {@code /worldguard:god}).
+ * {@code force-register-commands}: makes each listed label run Allium's command (by default /core from
+ * CoreProtect, /god and /heal from WorldGuard, /pt from GriefPrevention's /permissiontrust and /restore
+ * from FastAsyncWorldEdit). Bukkit gives a contested label to whichever plugin registered first, so the
+ * claim runs once every plugin is enabled and is checked again every two seconds for a short while, in
+ * case a plugin registers its commands late. Displaced plugins keep their own names, other aliases, and
+ * {@code plugin:label} forms (such as {@code /coreprotect:core} or {@code /worldguard:god}).
  */
 public final class CoreLabelClaim {
-    public static final String OPTION = "force-register-core-command";
-    public static final String GOD_OPTION = "force-register-god-command";
-    public static final String HEAL_OPTION = "force-register-heal-command";
+    public static final String OPTION = ForcedLabels.OPTION;
     static final String LABEL = "core";
-    static final String GOD_LABEL = "god";
-    static final String HEAL_LABEL = "heal";
     static final int CHECKS = 8;
     static final long PERIOD_MILLIS = 2_000L;
 
     private CoreLabelClaim() {}
 
     public static void install(PluginStart plugin) {
-        boolean claimCore = plugin.getConfig().getBoolean(OPTION, true);
-        boolean claimGod = plugin.getConfig().getBoolean(GOD_OPTION, true);
-        boolean claimHeal = plugin.getConfig().getBoolean(HEAL_OPTION, true);
-        if (!claimCore && !claimGod && !claimHeal) return;
+        var config = plugin.getConfig();
+        Map<String, Boolean> oldSwitches = new LinkedHashMap<>();
+        for (String key : ForcedLabels.OLD_SWITCHES.keySet()) {
+            if (config.contains(key)) oldSwitches.put(key, config.getBoolean(key, true));
+        }
+        List<String> labels = ForcedLabels.labels(config.isList(OPTION) ? config.getStringList(OPTION) : null, oldSwitches);
+        if (labels.isEmpty()) return;
         TaskScheduler scheduler = plugin.getScheduler();
         if (scheduler == null || plugin.getServer() == null) return;
+        var description = plugin.getDescription();
+        Map<String, Map<String, Object>> declared = description == null ? Map.of() : description.getCommands();
+        Map<String, String> owners = new LinkedHashMap<>();
+        for (String label : labels) {
+            String owner = ForcedLabels.owner(declared, label);
+            if (owner == null) {
+                plugin.logger().warning(OPTION + ": /" + label + " is not an Allium command or alias, so it was left alone.");
+            } else {
+                owners.put(label, owner);
+            }
+        }
+        if (owners.isEmpty()) return;
         final int[] checks = {0};
-        final boolean[] reportedCore = {false};
-        final boolean[] reportedGod = {false};
-        final boolean[] reportedHeal = {false};
+        final Map<String, boolean[]> reported = new HashMap<>();
+        for (String label : owners.keySet()) reported.put(label, new boolean[]{false});
         scheduler.repeatOnServer(() -> {
             checks[0]++;
-            if (claimCore) {
-                claim(plugin, reportedCore);
-            }
-            if (claimGod) {
-                claimLabel(plugin, GOD_OPTION, GOD_LABEL, "god", reportedGod);
-            }
-            if (claimHeal) {
-                claimLabel(plugin, HEAL_OPTION, HEAL_LABEL, "heal", reportedHeal);
-            }
+            owners.forEach((label, owner) -> claimLabel(plugin, OPTION, label, owner, reported.get(label)));
             return checks[0] < CHECKS;
         }, TaskScheduler.MILLIS_PER_TICK, PERIOD_MILLIS);
-    }
-
-    /** One check for {@code /core}: takes the label back if needed and logs who held it, once. */
-    static void claim(PluginStart plugin, boolean[] reported) {
-        claimLabel(plugin, OPTION, LABEL, "allium", reported);
     }
 
     /** One check for a configured label: takes it back if needed and logs who held it, once. */

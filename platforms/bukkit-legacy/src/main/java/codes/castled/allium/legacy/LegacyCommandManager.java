@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.command.ForcedLabels;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
@@ -7,6 +8,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.command.SimpleCommandMap;
+import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.PluginDescriptionFile;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -269,47 +271,45 @@ final class LegacyCommandManager {
     }
 
     /**
-     * {@code force-register-core-command}: points {@code /core} at Allium's {@code /allium} even when another
-     * plugin, such as CoreProtect, holds it as an alias. Checked once every plugin is enabled and again
-     * every two seconds for a short while, in case a plugin registers its commands late; the other plugin
-     * keeps its own name, its other aliases and its {@code plugin:core} form.
+     * {@code force-register-commands}: points each listed label (by default /core, /god, /heal, /pt and
+     * /restore) at the Allium command that owns it, even when another plugin such as CoreProtect,
+     * WorldGuard, GriefPrevention or FastAsyncWorldEdit holds it. Checked once every plugin is enabled
+     * and again every two seconds for a short while, in case a plugin registers its commands late; the
+     * other plugin keeps its own name, its other aliases and its {@code plugin:label} form. The older
+     * {@code force-register-<label>-command} switches still turn their label off.
      */
     void claimCoreLabel() {
-        final boolean claimCore = config.raw().getBoolean("force-register-core-command", true) && !isDisabled("core");
-        final boolean claimGod = config.raw().getBoolean("force-register-god-command", true) && !isDisabled("god");
-        final boolean claimHeal = config.raw().getBoolean("force-register-heal-command", true) && !isDisabled("heal");
-        if (!claimCore && !claimGod && !claimHeal) return;
-        final PluginCommand allium = claimCore ? plugin.getCommand("allium") : null;
-        final PluginCommand god = claimGod ? plugin.getCommand("god") : null;
-        final PluginCommand heal = claimHeal ? plugin.getCommand("heal") : null;
-        if (allium == null && god == null && heal == null) return;
+        final FileConfiguration raw = config.raw();
+        Map<String, Boolean> oldSwitches = new LinkedHashMap<String, Boolean>();
+        for (String key : ForcedLabels.OLD_SWITCHES.keySet()) {
+            if (raw.contains(key)) oldSwitches.put(key, raw.getBoolean(key, true));
+        }
+        List<String> labels = ForcedLabels.labels(raw.isList(ForcedLabels.OPTION)
+                ? raw.getStringList(ForcedLabels.OPTION) : null, oldSwitches);
+        final Map<String, PluginCommand> claims = new LinkedHashMap<String, PluginCommand>();
+        for (String label : labels) {
+            String owner = ForcedLabels.owner(plugin.getDescription().getCommands(), label);
+            PluginCommand command = owner == null ? null : plugin.getCommand(owner);
+            if (command == null) {
+                plugin.getLogger().warning(ForcedLabels.OPTION + ": /" + label
+                        + " is not an Allium command or alias, so it was left alone.");
+            } else if (!isDisabled(label) && !isDisabled(owner)) {
+                claims.put(label, command);
+            }
+        }
+        if (claims.isEmpty()) return;
         final int[] checks = {0};
         final org.bukkit.scheduler.BukkitTask[] task = new org.bukkit.scheduler.BukkitTask[1];
         try {
             task[0] = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
                 checks[0]++;
-                if (allium != null) {
-                    Command previous = forceLabel(plugin.getServer(), allium, "core");
-                    if (previous != null && previous != allium) {
+                for (Map.Entry<String, PluginCommand> claim : claims.entrySet()) {
+                    String label = claim.getKey();
+                    Command previous = forceLabel(plugin.getServer(), claim.getValue(), label);
+                    if (previous != null && previous != claim.getValue()) {
                         String owner = resolveOwner(previous);
-                        plugin.getLogger().info("/core now runs Allium (force-register-core-command); " + owner
-                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":core.");
-                    }
-                }
-                if (god != null) {
-                    Command previous = forceLabel(plugin.getServer(), god, "god");
-                    if (previous != null && previous != god) {
-                        String owner = resolveOwner(previous);
-                        plugin.getLogger().info("/god now runs Allium (force-register-god-command); " + owner
-                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":god.");
-                    }
-                }
-                if (heal != null) {
-                    Command previous = forceLabel(plugin.getServer(), heal, "heal");
-                    if (previous != null && previous != heal) {
-                        String owner = resolveOwner(previous);
-                        plugin.getLogger().info("/heal now runs Allium (force-register-heal-command); " + owner
-                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":heal.");
+                        plugin.getLogger().info("/" + label + " now runs Allium (" + ForcedLabels.OPTION + "); " + owner
+                                + "'s is still /" + owner.toLowerCase(Locale.ROOT) + ":" + label + ".");
                     }
                 }
                 if (checks[0] >= 8 && task[0] != null) task[0].cancel();

@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 public final class ConfigVersionManager {
 
-    public static final int CURRENT_VERSION = 1;
+    public static final int CURRENT_VERSION = 2;
 
     private final PluginStart plugin;
     private final BackupManager backupManager;
@@ -23,8 +23,19 @@ public final class ConfigVersionManager {
     }
 
     private void registerMigrations() {
-        // Example: register(1, 2, config -> { config.set("new.key", "value"); });
-        // Add future migrations here as the config schema evolves.
+        // 1 -> 2: the force-register-<label>-command switches became the force-register-commands list.
+        // A switch turned off leaves its label out of the list (which the sync already added).
+        register(1, 2, config -> {
+            java.util.Map<String, Boolean> switches = new java.util.LinkedHashMap<>();
+            for (String key : codes.castled.allium.command.ForcedLabels.OLD_SWITCHES.keySet()) {
+                if (!config.contains(key)) continue;
+                switches.put(key, config.getBoolean(key, true));
+                config.set(key, null);
+            }
+            String option = codes.castled.allium.command.ForcedLabels.OPTION;
+            config.set(option, codes.castled.allium.command.ForcedLabels.labels(
+                    config.isList(option) ? config.getStringList(option) : null, switches));
+        });
     }
 
     public void register(int fromVersion, int toVersion, Consumer<FileConfiguration> action) {

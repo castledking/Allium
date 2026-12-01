@@ -3,25 +3,20 @@
 # ==========================================
 
 # Internal version tracker - do not modify
-config-version: 1
+config-version: 2
 
 # Commands disabled in Allium (canonical name or alias, e.g. [heal, gm]).
 # Disabling a command family blocks its canonical label, all aliases, and allium:<label>
 # forms, and yields its labels in Bukkit's CommandMap on startup so another plugin can own them.
 disabled-commands: []
 
-# Make /core run Allium (/allium) even when another plugin holds the label, such as CoreProtect,
-# which lists core as an alias of /coreprotect. That plugin keeps its own name and other aliases
-# (/coreprotect, /co). Checked once all plugins are enabled. Bukkit-family servers only.
-force-register-core-command: true
-
-# Make /god run Allium's /god even when another plugin holds the label, such as WorldGuard.
-# The other plugin keeps its plugin:god form (for example /worldguard:god). Bukkit-family servers only.
-force-register-god-command: true
-
-# Make /heal run Allium's /heal even when another plugin holds the label, such as WorldGuard.
-# The other plugin keeps its plugin:heal form (for example /worldguard:heal). Bukkit-family servers only.
-force-register-heal-command: true
+# Commands Allium takes back from other plugins that claim the same label, checked once every plugin
+# has enabled: /core from CoreProtect, /god and /heal from WorldGuard, /pt from GriefPrevention's
+# /permissiontrust and /restore from FastAsyncWorldEdit. Each entry is an Allium command or alias; the
+# other plugin keeps its own name, other aliases and plugin:label form (/coreprotect:core,
+# /worldguard:god). Remove a label to leave it to the other plugin; [] claims none.
+# Bukkit-family servers only.
+force-register-commands: [core, god, heal, pt, restore]
 
 # Database settings
 database:

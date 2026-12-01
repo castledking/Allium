@@ -471,7 +471,7 @@ public final class EconomyRuntime implements Listener, AutoCloseable {
             if(args.length>2)throw new IllegalArgumentException("reservations [player]");
             java.util.function.Consumer<UUID> list=id->submit(sender,()->{try{
                 var rows=reservations().list(id);if(rows.isEmpty())tell(sender,Messages.ECO_RES_NONE);
-                for(var row:rows)tell(sender,Messages.ECO_RES_ROW,"{kind}",row.kind().toString(),"{id}",row.id().toString(),"{payer}",row.account().toString(),"{amount}",display.format(row.amount()),"{state}",row.state().toString());
+                for(var row:rows)tell(sender,Messages.ECO_RES_ROW,"{kind}",row.kind().name().toLowerCase(java.util.Locale.ROOT),"{id}",row.id().toString(),"{payer}",row.account().toString(),"{amount}",display.format(row.amount()),"{state}",row.state().toLowerCase(java.util.Locale.ROOT).replace('_',' '));
             }catch(SQLException error){tell(sender,Messages.ECO_RES_STORAGE);}});
             if(args.length==2)resolve(sender,args[1],list);else list.accept(null);return;
         }

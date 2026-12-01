@@ -512,7 +512,7 @@ warp:
     - "{prefix} &cNo hay warps disponibles."
     - "[sound] block.note_block.hat 0.9"
   info:
-    - "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7) &7yaw=&f{yaw} &7pitch=&f{pitch} &7perm=&f{permission}"
+    - "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7), mirando &f{yaw}&7/&f{pitch}&7, permiso &f{permission}"
     - "[sound] item.book.page_turn 1.1"
   other:
     - "{prefix} &aTeletransportaste a &f{player} &aal warp &e{name}&a."
@@ -668,11 +668,11 @@ economy:
   top-next:
     - "&e[↪ Página siguiente]"
   reservation-entry:
-    - "{prefix} &f{kind} {id} &7payer=&f{payer} &7amount=&a{amount} &7state=&e{state}"
+    - "&7- &f{kind} &7reserva de &a{amount} &7de &f{payer} &7(&e{state}&7) &8{id}"
   outcome-unknown:
-    - "{prefix} &eOUTCOME_UNKNOWN:&f{operation}"
+    - "{prefix} &eLa transaccion puede no haberse completado. Revisa tu saldo antes de intentarlo de nuevo. &7(ref &f{operation}&7)"
   operation-committed:
-    - "{prefix} &aEconomy operation committed: &f{operation}"
+    - "{prefix} &aTransaccion completada. &7(ref &f{operation}&7)"
   payment-received:
     - "{prefix} &aReceived &f{amount} &afrom &f{player}&a."
   payment-sent:
@@ -988,8 +988,11 @@ moderation:
     exempt:
       - "{prefix} &cNo puedes actuar sobre este jugador segun la jerarquia de moderacion."
       - "[sound] entity.villager.no 0.9"
+    offline-target:
+      - "{prefix} &cEse jugador no esta conectado. Actuar sobre jugadores desconectados requiere &fallium.moderation.bypass&c."
+      - "[sound] entity.villager.no 0.9"
     success:
-      - "{prefix} &a{action}: {player}."
+      - "{prefix} &aSe aplico &f{action} &aa &f{player}&a."
       - "[sound] block.note_block.pling 1.25"
     not-active:
       - "{prefix} &cNo hay ningun registro activo coincidente para {player}."
@@ -1142,6 +1145,33 @@ moderation:
   warn:
     - "{prefix} &f{player} &cha sido advertido: &f{reason}"
     - "[sound] block.note_block.bell 0.9"
+  unban:
+    - "{prefix} &f{player} &aya no esta baneado."
+    - "[sound] block.note_block.chime 1.25"
+  ipban:
+    - "{prefix} &f{player} &cha sido baneado por IP. Razon: &f{reason}"
+    - "[sound] block.anvil.use 0.85"
+  tempbanip:
+    - "{prefix} &f{player} &cbaneado por IP durante &f{duration}&c. Razon: &f{reason}"
+    - "[sound] block.anvil.use 0.95"
+  unbanip:
+    - "{prefix} &aSe levanto el baneo por IP de &f{player}&a."
+    - "[sound] block.note_block.chime 1.25"
+  freeze:
+    - "{prefix} &f{player} &cha sido congelado."
+    - "[sound] block.glass.place 0.8"
+  unfreeze:
+    - "{prefix} &f{player} &aya no esta congelado."
+    - "[sound] block.note_block.chime 1.25"
+  jailed:
+    - "{prefix} &f{player} &cencarcelado en &f{jail} &c({duration}): &f{reason}"
+    - "[sound] block.iron_door.close 0.9"
+  unjailed:
+    - "{prefix} &aSe libero a &f{player} &ade la carcel."
+    - "[sound] block.iron_door.open 1.1"
+  note-added:
+    - "{prefix} &aNota &f#{id} &aanadida para &f{player}&a."
+    - "[sound] ui.button.click 1.2"
   muted-chat:
     - "{prefix} &cEstas silenciado y no puedes chatear."
     - "[sound] entity.villager.no 0.9"
@@ -1468,7 +1498,7 @@ utility:
   itemdb-short-names:
     - "{prefix} &fNombres cortos del objeto: &d{names}"
   itemdb-behavior:
-    - "{prefix} &fAllium ID: &d{id} &7(behavior=&f{behavior}&7)"
+    - "{prefix} &fID de Allium: &d{id} &7(comportamiento: &f{behavior}&7)"
   itemdb-id:
     - "{prefix} &fAllium ID: &d{id}"
   itemdb-enchantments:
@@ -2092,7 +2122,7 @@ tool:
     info-header:
       - "{prefix} &dPowerTool &f{name} &7({id})"
     info-uses:
-      - "&7Usos: &f{max} &7(consumir={consume}, recarga={recharge})"
+      - "&7Usos: &f{max}&7, recarga: &f{recharge}&7, se gasta al vaciarse: {consume}"
     info-perm:
       - "&7Permiso de uso: &f{permission}"
     info-binding:
@@ -2529,7 +2559,11 @@ hide:
   info:
     - "{prefix} &7{message}"
   permission:
-    - "{prefix} &f{player}&7: &f{command} &7mediante &f{source}&7, permiso=&f{permission}&7, permitido=&f{allowed}"
+    - "{prefix} &f{player} &7→ &f{command}&7: permitido {allowed}&7, permiso &f{permission} &7(segun &f{source}&7)"
+  check:
+    - "{prefix} &7Grupo &f{group}&7, &f{rule}&7: puede ejecutarse {command}&7, se muestra al tabular {tab}"
+  status:
+    - "{prefix} &7Ocultar comandos activado: {enabled}&7. Grupos: &f{groups}&7. Filtro de paquetes activo: {filter}"
   hint-failed:
     - "{prefix} &eLas reglas están activas, pero no se pudo exportar el paquete de ayuda. Consulta la consola."
 

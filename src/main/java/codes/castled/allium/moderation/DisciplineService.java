@@ -280,8 +280,16 @@ public final class DisciplineService implements Listener {
 
     /** Shared entry check for S17 and S19. Commit checks must call the pure canModerate again. */
     public boolean authorizeAction(CommandSender actor, UUID id) {
-        if (!canModerate(actor, id)) { send(actor, Messages.DISCIPLINE_EXEMPT); return false; }
+        if (!canModerate(actor, id)) { send(actor, refusal(actor, id)); return false; }
         return rate(actor);
+    }
+
+    /** Why {@link #canModerate} said no: a target who is offline (or unseen) needs the bypass; otherwise the hierarchy. */
+    private Messages refusal(CommandSender actor, UUID id) {
+        if (actor instanceof Player player && player.getUniqueId().equals(id)) return Messages.DISCIPLINE_EXEMPT;
+        Player target = plugin.getServer().getPlayer(id);
+        return target == null || !target.isOnline() || !PlayerNameVisibility.canSeeTarget(actor, target)
+                ? Messages.DISCIPLINE_OFFLINE : Messages.DISCIPLINE_EXEMPT;
     }
 
     private int rank(CommandSender actor) {
@@ -873,7 +881,7 @@ public final class DisciplineService implements Listener {
         switch (action) {
             case "kick" -> {
                 if (visible == null) { send(actor.sender(), Messages.PLAYER_NOT_FOUND, "{player}", target.name()); return; }
-                write(actor, id, online, () -> { repository.recordAudit("KICK", actorName, id, target.name(), reason); return true; }, result -> {
+                write(actor, id, online, () -> { repository.recordAudit("KICK", actorName, id, target.name(), reason); return reason; }, result -> {
                     if (sameSession(online)) kickOnOwner(online, text(Messages.DISCIPLINE_KICK_NOTICE, reason));
                     else return false;
                     return true;
@@ -1271,6 +1279,42 @@ public final class DisciplineService implements Listener {
         }, notice("unjail", actor.name(), target.name(), null, null, null));
     }
 
+    /**
+     * Tells the actor what was done, in each action's own words, filled from what was saved: the reason,
+     * how long, the jail, the note's number.
+     */
+    private void sendSuccess(CommandSender to, String action, String name, Object result) {
+        switch (action) {
+            case "kick" -> send(to, Messages.KICK, "{player}", name, "{reason}", result instanceof String reason ? reason : "No reason supplied.");
+            case "ban", "tempban", "ipban", "tempbanip" -> {
+                if (!(result instanceof BanRecord ban)) { send(to, Messages.DISCIPLINE_SUCCESS, "{action}", action, "{player}", name); return; }
+                boolean ip = action.equals("ipban") || action.equals("tempbanip");
+                if (ban.expiresAt() == null) {
+                    send(to, ip ? Messages.BAN_IP : Messages.BAN, "{player}", name, "{reason}", ban.reason());
+                } else {
+                    send(to, ip ? Messages.BAN_IP_TEMP : Messages.BAN_TEMP, "{player}", name,
+                            "{duration}", DurationParser.formatRemaining(ban.expiresAt() - ban.createdAt()), "{reason}", ban.reason());
+                }
+            }
+            case "unban" -> send(to, Messages.UNBAN, "{player}", name);
+            case "unbanip" -> send(to, Messages.UNBAN_IP, "{player}", name);
+            case "freeze" -> send(to, Messages.FREEZE_DONE, "{player}", name);
+            case "unfreeze" -> send(to, Messages.UNFREEZE_DONE, "{player}", name);
+            case "jail" -> {
+                if (!(result instanceof JailAssignment jailed)) { send(to, Messages.DISCIPLINE_SUCCESS, "{action}", action, "{player}", name); return; }
+                send(to, Messages.JAILED, "{player}", name, "{jail}", jailed.jailName(),
+                        "{duration}", jailed.expiresAt() == null ? "indefinite" : DurationParser.formatRemaining(jailed.expiresAt() - jailed.createdAt()),
+                        "{reason}", jailed.reason());
+            }
+            case "unjail" -> send(to, Messages.UNJAILED, "{player}", name);
+            case "warn" -> send(to, Messages.WARN, "{player}", name,
+                    "{reason}", result instanceof HistoryEntry entry ? entry.reason() : "No reason supplied.");
+            case "notes" -> send(to, Messages.NOTE_ADDED, "{player}", name,
+                    "{id}", result instanceof HistoryEntry entry ? Long.toString(entry.id()) : "?");
+            default -> send(to, Messages.DISCIPLINE_SUCCESS, "{action}", action, "{player}", name);
+        }
+    }
+
     private void restoreRelease(UUID id, PendingRelease release, int attempt) {
         writes.incrementAndGet();
         submit(() -> {
@@ -1318,7 +1362,8 @@ public final class DisciplineService implements Listener {
         submit(() -> serverFor(actor.sender(), () -> {
             if (!authorized(actor) || checkTargetModerate && !canModerate(actor.sender(), id)
                     || expectedTarget != null && !sameSession(expectedTarget)) {
-                finish(id, token); failed.run(); sendIfCurrent(actor, Messages.DISCIPLINE_EXEMPT); return;
+                boolean refused = checkTargetModerate && authorized(actor) && !canModerate(actor.sender(), id);
+                finish(id, token); failed.run(); sendIfCurrent(actor, refused ? refusal(actor.sender(), id) : Messages.DISCIPLINE_EXEMPT); return;
             }
             submit(() -> {
                 if (closed) { finish(id, token); return; }
@@ -1340,7 +1385,7 @@ public final class DisciplineService implements Listener {
                                     } else if (action.equals("deljail")) {
                                         send(actor.sender(), Messages.DISCIPLINE_JAIL_DELETED, "{jail}", name);
                                     } else {
-                                        send(actor.sender(), Messages.DISCIPLINE_SUCCESS, "{action}", action, "{player}", name);
+                                        sendSuccess(actor.sender(), action, name, result);
                                     }
                                 } else {
                                     send(actor.sender(), Messages.DISCIPLINE_NOT_ACTIVE, "{player}", name);

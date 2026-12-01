@@ -512,7 +512,7 @@ warp:
     - "{prefix} &cNo warps available."
     - "[sound] block.note_block.hat 0.9"
   info:
-    - "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7) &7yaw=&f{yaw} &7pitch=&f{pitch} &7perm=&f{permission}"
+    - "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7), facing &f{yaw}&7/&f{pitch}&7, permission &f{permission}"
     - "[sound] item.book.page_turn 1.1"
   other:
     - "{prefix} &aWarped &f{player} &ato &e{name}&a."
@@ -668,11 +668,11 @@ economy:
   top-next:
     - "&e[↪ Next Page]"
   reservation-entry:
-    - "{prefix} &f{kind} {id} &7payer=&f{payer} &7amount=&a{amount} &7state=&e{state}"
+    - "&7- &f{kind} &7hold of &a{amount} &7from &f{payer} &7(&e{state}&7) &8{id}"
   outcome-unknown:
-    - "{prefix} &eOUTCOME_UNKNOWN:&f{operation}"
+    - "{prefix} &eThe transaction may not have gone through. Check your balance before trying again. &7(ref &f{operation}&7)"
   operation-committed:
-    - "{prefix} &aEconomy operation committed: &f{operation}"
+    - "{prefix} &aTransaction complete. &7(ref &f{operation}&7)"
   payment-received:
     - "{prefix} &aReceived &f{amount} &afrom &f{player}&a."
   payment-sent:
@@ -988,8 +988,11 @@ moderation:
     exempt:
       - "{prefix} &cYou cannot act on this player under the moderation hierarchy."
       - "[sound] entity.villager.no 0.9"
+    offline-target:
+      - "{prefix} &cThat player is offline. Acting on offline players needs &fallium.moderation.bypass&c."
+      - "[sound] entity.villager.no 0.9"
     success:
-      - "{prefix} &a{action}: {player}."
+      - "{prefix} &aApplied &f{action} &ato &f{player}&a."
       - "[sound] block.note_block.pling 1.25"
     not-active:
       - "{prefix} &cNo matching active record for {player}."
@@ -1142,6 +1145,33 @@ moderation:
   warn:
     - "{prefix} &f{player} &chas been warned: &f{reason}"
     - "[sound] block.note_block.bell 0.9"
+  unban:
+    - "{prefix} &f{player} &ahas been unbanned."
+    - "[sound] block.note_block.chime 1.25"
+  ipban:
+    - "{prefix} &f{player} &chas been IP-banned. Reason: &f{reason}"
+    - "[sound] block.anvil.use 0.85"
+  tempbanip:
+    - "{prefix} &f{player} &cIP-banned for &f{duration}&c. Reason: &f{reason}"
+    - "[sound] block.anvil.use 0.95"
+  unbanip:
+    - "{prefix} &aLifted the IP ban on &f{player}&a."
+    - "[sound] block.note_block.chime 1.25"
+  freeze:
+    - "{prefix} &f{player} &chas been frozen."
+    - "[sound] block.glass.place 0.8"
+  unfreeze:
+    - "{prefix} &f{player} &ahas been unfrozen."
+    - "[sound] block.note_block.chime 1.25"
+  jailed:
+    - "{prefix} &f{player} &cjailed in &f{jail} &c({duration}): &f{reason}"
+    - "[sound] block.iron_door.close 0.9"
+  unjailed:
+    - "{prefix} &aReleased &f{player} &afrom jail."
+    - "[sound] block.iron_door.open 1.1"
+  note-added:
+    - "{prefix} &aAdded note &f#{id} &afor &f{player}&a."
+    - "[sound] ui.button.click 1.2"
   muted-chat:
     - "{prefix} &cYou are muted and cannot chat."
     - "[sound] entity.villager.no 0.9"
@@ -1468,7 +1498,7 @@ utility:
   itemdb-short-names:
     - "{prefix} &fItem short names: &d{names}"
   itemdb-behavior:
-    - "{prefix} &fAllium ID: &d{id} &7(behavior=&f{behavior}&7)"
+    - "{prefix} &fAllium ID: &d{id} &7(behavior: &f{behavior}&7)"
   itemdb-id:
     - "{prefix} &fAllium ID: &d{id}"
   itemdb-enchantments:
@@ -2092,7 +2122,7 @@ tool:
     info-header:
       - "{prefix} &dPowerTool &f{name} &7({id})"
     info-uses:
-      - "&7Uses: &f{max} &7(consume={consume}, recharge={recharge})"
+      - "&7Uses: &f{max}&7, recharge: &f{recharge}&7, used up when empty: {consume}"
     info-perm:
       - "&7Use permission: &f{permission}"
     info-binding:
@@ -2529,7 +2559,11 @@ hide:
   info:
     - "{prefix} &7{message}"
   permission:
-    - "{prefix} &f{player}&7: &f{command} &7via &f{source}&7, permission=&f{permission}&7, allowed=&f{allowed}"
+    - "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)"
+  check:
+    - "{prefix} &7Group &f{group}&7, &f{rule}&7: can run {command}&7, shown in tab-complete {tab}"
+  status:
+    - "{prefix} &7Command hiding enabled: {enabled}&7. Groups: &f{groups}&7. Packet filter active: {filter}"
   hint-failed:
     - "{prefix} &eHide rules are active, but the command hint pack could not be exported. Check console."
 

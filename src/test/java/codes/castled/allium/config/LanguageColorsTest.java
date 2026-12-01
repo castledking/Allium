@@ -30,4 +30,18 @@ class LanguageColorsTest {
   assertEquals(List.of("{prefix} &aTimed flight on: &f{time} &aleft.","[sound] entity.bat.takeoff 1.15"),yaml.getList("player.tfly-on"));
   assertEquals(0,LanguageColors.upgrade(yaml));
  }
+ @Test void debugStyleStockLinesBecomeSentencesInTheirOwnLanguage(){
+  var english=new YamlConfiguration();
+  english.set("economy.outcome-unknown",List.of("{prefix} &eOUTCOME_UNKNOWN:&f{operation}"));
+  english.set("moderation.discipline.success",List.of("{prefix} &a{action}: {player}.","[sound] block.note_block.pling 1.25"));
+  assertEquals(2,LanguageColors.upgrade(english,"lang/en_US.yml"));
+  assertEquals(List.of("{prefix} &aApplied &f{action} &ato &f{player}&a.","[sound] block.note_block.pling 1.25"),english.getList("moderation.discipline.success"));
+  assertTrue(english.getStringList("economy.outcome-unknown").get(0).contains("Check your balance"));
+  // The Spanish file shipped the same English line; it gets the Spanish sentence.
+  var spanish=new YamlConfiguration();
+  spanish.set("economy.outcome-unknown",List.of("{prefix} &eOUTCOME_UNKNOWN:&f{operation}"));
+  assertEquals(1,LanguageColors.upgrade(spanish,"lang/es_ES.yml"));
+  assertTrue(spanish.getStringList("economy.outcome-unknown").get(0).contains("Revisa tu saldo"));
+  assertEquals(0,LanguageColors.upgrade(spanish,"lang/es_ES.yml"));
+ }
 }

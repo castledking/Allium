@@ -181,7 +181,7 @@ class DisciplineServiceTest {
         verify(repository).saveBan(saved.capture());
         assertEquals("&c<rainbow>badreason", saved.getValue().reason());
         verify(p).kickPlayer("§cYou are banned: &c<rainbow>badreason");
-        verify(messages).send(console, Messages.DISCIPLINE_SUCCESS, "{action}", "ban", "{player}", "Target");
+        verify(messages).send(console, Messages.BAN, "{player}", "Target", "{reason}", "&c<rainbow>badreason");
     }
 
     @Test void discordHearsOfActionsOnlyOnceTheyAreSavedAndNotesGoAsNotes() throws Exception {
@@ -229,7 +229,7 @@ class DisciplineServiceTest {
         assertFalse(service.isBanned(p.getUniqueId())); assertEquals(0, service.pendingWrites());
         verify(p, never()).kickPlayer(anyString());
         verify(messages).send(console, Messages.DISCIPLINE_UNAVAILABLE);
-        verify(messages, never()).send(eq(console), eq(Messages.DISCIPLINE_SUCCESS), any(String[].class));
+        verify(messages, never()).send(eq(console), eq(Messages.BAN), any(String[].class));
     }
 
     @Test void deniedPreloginDoesNoStorageAndHandlerRunsAtMonitor() throws Exception {
@@ -301,7 +301,7 @@ class DisciplineServiceTest {
         service.dispatch(actor, "ban", new String[]{"Target"}); io.drain();
         assertTrue(service.isBanned(target.getUniqueId()));
         verify(target).kickPlayer(anyString());
-        verify(messages, never()).send(eq(actor), eq(Messages.DISCIPLINE_SUCCESS), any(String[].class));
+        verify(messages, never()).send(eq(actor), eq(Messages.BAN), any(String[].class));
         assertEquals(0, service.pendingWrites());
     }
 
@@ -311,7 +311,7 @@ class DisciplineServiceTest {
         doAnswer(i -> { grants.clear(); return null; }).when(repository).recordAudit(eq("KICK"), anyString(), any(), anyString(), anyString());
         service.dispatch(actor, "kick", new String[]{"Target"}); io.drain();
         verify(target).kickPlayer(anyString());
-        verify(messages, never()).send(eq(actor), eq(Messages.DISCIPLINE_SUCCESS), any(String[].class));
+        verify(messages, never()).send(eq(actor), eq(Messages.KICK), any(String[].class));
     }
 
     @Test void committedJailMovesCapturedTargetAfterActorQuitsDuringSql() throws Exception {
@@ -323,7 +323,7 @@ class DisciplineServiceTest {
         }).when(repository).setJailed(any());
         service.dispatch(actor, "jail", new String[]{"Target", "cell"}); io.drain();
         assertTrue(service.jailed(target.getUniqueId())); assertEquals(.5, target.getLocation().getX());
-        verify(messages, never()).send(eq(actor), eq(Messages.DISCIPLINE_SUCCESS), any(String[].class));
+        verify(messages, never()).send(eq(actor), eq(Messages.JAILED), any(String[].class));
     }
 
     @Test void storageUsesCapturedActorNameWithoutCallingBukkitNameGetter() throws Exception {
@@ -336,6 +336,16 @@ class DisciplineServiceTest {
         verify(repository).recordAudit("DISCIPLINE_BYPASS", "Staff", id, "Target", "offline permission override action=freeze");
         ArgumentCaptor<FreezeRecord> record = ArgumentCaptor.forClass(FreezeRecord.class);
         verify(repository).setFrozen(record.capture()); assertEquals("Staff", record.getValue().actorName());
+    }
+
+    @Test void offlineTargetRefusalSaysTheyAreOfflineNotOutranked() throws Exception {
+        enable(); Player actor = player("Staff", Set.of("allium.unban")); joined(actor);
+        UUID id = UUID.randomUUID(); directory.put("target", new NameCache.Entry(id, "Target", clock.get()));
+        bans.put(id, ban(id, null));
+        service.dispatch(actor, "unban", new String[]{"Target"}); io.drain();
+        verify(messages).send(actor, Messages.DISCIPLINE_OFFLINE);
+        verify(messages, never()).send(actor, Messages.DISCIPLINE_EXEMPT);
+        verify(repository, never()).removeBan(any(), anyString());
     }
 
     @Test void rankExemptionSelfAndOfflineChecksNeedExplicitBypass() {
@@ -431,7 +441,7 @@ class DisciplineServiceTest {
         when(p.getLocation()).thenReturn(respawn.getRespawnLocation());
         io.drain();
         assertFalse(service.jailed(p.getUniqueId())); assertEquals(origin, p.getLocation());
-        verify(messages).send(console, Messages.DISCIPLINE_SUCCESS, "{action}", "unjail", "{player}", "Target");
+        verify(messages).send(console, Messages.UNJAILED, "{player}", "Target");
     }
 
     @Test void unsafeRespawnDuringDeleteRestoresAssignmentInsteadOfLosingReturn() throws Exception {
@@ -448,7 +458,7 @@ class DisciplineServiceTest {
         service.dispatch(console, "unjail", new String[]{"Target"}); io.drain();
         assertEquals(assignment, prisoners.get(p.getUniqueId())); assertTrue(service.jailed(p.getUniqueId()));
         verify(repository).setJailed(assignment);
-        verify(messages, never()).send(eq(console), eq(Messages.DISCIPLINE_SUCCESS), any(String[].class));
+        verify(messages, never()).send(eq(console), eq(Messages.UNJAILED), any(String[].class));
     }
 
     @Test void staleConnectionLoadCannotUnfreezeAReplacementConnection() throws Exception {

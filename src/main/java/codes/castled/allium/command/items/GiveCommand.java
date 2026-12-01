@@ -7,6 +7,7 @@ import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.item.ProviderKey;
+import codes.castled.allium.item.ResolutionStatus;
 import codes.castled.allium.item.delivery.DeliveryOutcome;
 import codes.castled.allium.item.delivery.ItemDeliveryService;
 import codes.castled.allium.item.delivery.OverflowPolicy;
@@ -174,7 +175,7 @@ public final class GiveCommand implements SpecCommandHandler {
                 send(sender, "privileged", "{item}", itemText, "{behavior}", e.behavior(), "{permission}", PERMISSION_PRIVILEGED);
                 return;
             } catch (ItemBuildException.Unresolved e) {
-                send(sender, "unresolved", "{item}", itemText, "{status}", e.status().name(), "{reason}", e.getMessage());
+                send(sender, "unresolved", "{item}", itemText, "{status}", describe(e.status()), "{reason}", e.getMessage());
                 return;
             } catch (ItemBuildException e) {
                 if(codes.castled.allium.item.library.EnchantFeedback.send(plugin,sender,e.getMessage()))return;
@@ -334,5 +335,17 @@ public final class GiveCommand implements SpecCommandHandler {
             plugin.getMessageManager().sendByKey(context.sender(), spec().messageKeys().playerNotFoundKey(), "{player}", raw);
         }
         return out;
+    }
+
+    /** Why an item could not be found, in words: "unknown item", "its plugin is not installed", ... */
+    static String describe(ResolutionStatus status) {
+        return switch (status) {
+            case RESOLVED -> "found";
+            case UNKNOWN_ID -> "unknown item";
+            case PROVIDER_ABSENT -> "its plugin is not installed";
+            case PROVIDER_LOADING -> "its plugin is still loading";
+            case PROVIDER_FAILED -> "its plugin failed to load";
+            case REJECTED -> "refused";
+        };
     }
 }

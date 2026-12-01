@@ -344,6 +344,7 @@ public final class HideService implements Listener,AutoCloseable {
         byte[] before=Files.readAllBytes(file);Path temp=Files.createTempFile(file.getParent(),".allium-hide-",".tmp");
         try{Files.writeString(temp,next.saveToString(),java.nio.charset.StandardCharsets.UTF_8);Files.write(file.resolveSibling("hide.yml.before-edit"),before);Files.move(temp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}finally{Files.deleteIfExists(temp);}
     }
+    private String yesNo(boolean value){return plugin.getMessageManager().resolve(value?Messages.INFO_YES:Messages.INFO_NO);}
     private void send(CommandSender to,Messages key,String... args){
         UtilitySupport.onOwner(plugin,to,()->{if(!closed&&(!(to instanceof Player p)||p.isOnline()))plugin.getMessageManager().send(to,key,args);});
     }
@@ -352,10 +353,10 @@ public final class HideService implements Listener,AutoCloseable {
     public void admin(CommandSender actor,String[] args,java.util.function.Consumer<String> usage){
         if(!actor.hasPermission(ADMIN)){send(actor,Messages.NO_PERMISSION);return;}
         try{
-            if(args.length==0||args[0].equals("status")){send(actor,Messages.HIDE_INFO,"{message}","enabled="+settings.enabled()+", groups="+String.join(", ",settings.policy().groupNames())+", packet-filter="+(packets!=null));return;}
+            if(args.length==0||args[0].equals("status")){send(actor,Messages.HIDE_STATUS,"{enabled}",yesNo(settings.enabled()),"{groups}",settings.policy().groupNames().isEmpty()?plugin.getMessageManager().resolve(Messages.INFO_NONE):String.join(", ",settings.policy().groupNames()),"{filter}",yesNo(packets!=null));return;}
             if(args[0].equals("reload")&&args.length==1){update(actor,null);return;}
             if(args[0].equals("enabled")&&args.length==2&&Set.of("true","false").contains(args[1])){boolean on=Boolean.parseBoolean(args[1]);audit(actor,"enabled");update(actor,c->c.set("settings.enabled",on));return;}
-            if(args[0].equals("resolve")&&args.length>=3){Player target=plugin.getServer().getPlayerExact(args[1]);if(target==null||!codes.castled.allium.naming.PlayerNameVisibility.canSeeTarget(actor,target)){send(actor,Messages.CHAT_PLAYER_NOT_FOUND);return;}String line=String.join(" ",Arrays.copyOfRange(args,2,args.length));UtilitySupport.onTarget(plugin,actor,target,()->{var d=permissions.resolve(target,line,commands,settings.permissionOverrides());send(actor,Messages.HIDE_PERMISSION,"{player}",target.getName(),"{command}",d.label(),"{source}",d.source().name(),"{permission}",Objects.toString(d.permission(),"native/unknown"),"{allowed}",Boolean.toString(d.allowed()));});return;}
+            if(args[0].equals("resolve")&&args.length>=3){Player target=plugin.getServer().getPlayerExact(args[1]);if(target==null||!codes.castled.allium.naming.PlayerNameVisibility.canSeeTarget(actor,target)){send(actor,Messages.CHAT_PLAYER_NOT_FOUND);return;}String line=String.join(" ",Arrays.copyOfRange(args,2,args.length));UtilitySupport.onTarget(plugin,actor,target,()->{var d=permissions.resolve(target,line,commands,settings.permissionOverrides());send(actor,Messages.HIDE_PERMISSION,"{player}",target.getName(),"{command}","/"+d.label(),"{source}",d.source().name().toLowerCase(java.util.Locale.ROOT).replace('_',' '),"{permission}",d.permission()==null?plugin.getMessageManager().resolve(Messages.INFO_NONE):d.permission(),"{allowed}",yesNo(d.allowed()));});return;}
             if(args[0].equals("fix")&&args.length==3){String label=HidePolicy.root(args[1]),permission=args[2];audit(actor,"permission-map");update(actor,c->{var rows=new ArrayList<Map<?,?>>(c.getMapList("permission-overrides"));rows.removeIf(r->label.equals(r.get("command")));rows.add(Map.of("command",label,"permission",permission));c.set("permission-overrides",rows);});return;}
             if(args[0].equals("unfix")&&args.length==2){String label=HidePolicy.root(args[1]);audit(actor,"permission-unmap");update(actor,c->{var rows=new ArrayList<Map<?,?>>(c.getMapList("permission-overrides"));rows.removeIf(r->label.equals(r.get("command")));c.set("permission-overrides",rows);});return;}
             if(args[0].equals("group")){groupAdmin(actor,Arrays.copyOfRange(args,1,args.length),usage);return;}
@@ -373,7 +374,7 @@ public final class HideService implements Listener,AutoCloseable {
         int start=2;String flag="-tc";if(args[start].startsWith("-")){flag=args[start++];if(!Set.of("-c","-t","-tc","-ct").contains(flag))throw new IllegalArgumentException("scope");}
         if(start>=args.length)throw new IllegalArgumentException("rule missing");List<String> rules=Arrays.stream(String.join(" ",Arrays.copyOfRange(args,start,args.length)).split(",")).map(HidePolicy::normalize).toList();
         var scopes=flag.equals("-c")?List.of("commands"):flag.equals("-t")?List.of("tabcompletes"):List.of("commands","tabcompletes");
-        if(action.equals("check")){var g=settings.policy().select(List.of(name)).get(0);for(String rule:rules)send(actor,Messages.HIDE_INFO,"{message}",name+" "+rule+": command="+g.allowsNormalized(rule,false)+", tab="+g.allowsNormalized(rule,true));return;}
+        if(action.equals("check")){var g=settings.policy().select(List.of(name)).get(0);for(String rule:rules)send(actor,Messages.HIDE_CHECK,"{group}",name,"{rule}",rule,"{command}",yesNo(g.allowsNormalized(rule,false)),"{tab}",yesNo(g.allowsNormalized(rule,true)));return;}
         List<String> yamlRules=rules.stream().map(r->r.startsWith("/")?"/"+r:r).toList();
         audit(actor,"group-"+action);update(actor,c->{for(String scope:scopes){String path=groupPath(c,name)+"."+scope;var values=new LinkedHashSet<>(c.getStringList(path));if(action.equals("add"))values.addAll(yamlRules);else{values.removeAll(yamlRules);values.removeAll(rules);}c.set(path,List.copyOf(values));}});
     }

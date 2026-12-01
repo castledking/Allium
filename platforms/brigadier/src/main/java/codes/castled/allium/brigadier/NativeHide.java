@@ -457,10 +457,12 @@ public final class NativeHide {
 
     private <S, P> int status(NativePlatform<S, P> platform, S source) {
         NativeHideConfig current = config;
+        NativeMessages.say(platform, source, "hide.status", "{prefix} &7Command hiding enabled: {enabled}&7. Groups: &f{groups}&7. Packet filter active: {filter}",
+                "{enabled}", yesNo(platform, source, current.enabled),
+                "{groups}", current.groupNames().isEmpty() ? none(platform, source) : String.join(", ", current.groupNames()),
+                "{filter}", yesNo(platform, source, REQUIREMENT != null && !warnedUnavailable));
         NativeMessages.say(platform, source, "hide.info", "{prefix} &7{message}", "{message}",
-                "enabled=" + current.enabled + ", groups=" + String.join(", ", current.groupNames())
-                        + ", permissions=" + (NativePermissions.available() ? "LuckPerms" : "operator level")
-                        + ", filtering=" + (REQUIREMENT != null && !warnedUnavailable));
+                "Permission checks use " + (NativePermissions.available() ? "LuckPerms" : "operator levels") + ".");
         return 1;
     }
 
@@ -522,9 +524,10 @@ public final class NativeHide {
         }
         HidePolicyEngine.Group group = config.policy.select(Collections.singletonList(name)).get(0);
         for (String rule : scoped.rules) {
-            NativeMessages.say(platform, ctx.getSource(), "hide.info", "{prefix} &7{message}", "{message}",
-                    name + " " + rule + ": command=" + group.allowsNormalized(rule, false)
-                            + ", tab=" + group.allowsNormalized(rule, true));
+            NativeMessages.say(platform, ctx.getSource(), "hide.check", "{prefix} &7Group &f{group}&7, &f{rule}&7: can run {command}&7, shown in tab-complete {tab}",
+                    "{group}", name, "{rule}", rule,
+                    "{command}", yesNo(platform, ctx.getSource(), group.allowsNormalized(rule, false)),
+                    "{tab}", yesNo(platform, ctx.getSource(), group.allowsNormalized(rule, true)));
         }
         return 1;
     }
@@ -584,7 +587,7 @@ public final class NativeHide {
         String label = HidePolicyEngine.rootOfPath(command);
         CommandNode<S> root = dispatcher.getRoot().getChild(label);
         String decidedBy = "native";
-        String permission = "native/op level";
+        String permission = "operator level";
         if (root != null && root.getRequirement() instanceof Rule && config.enabled) {
             Rule<S> rule = (Rule<S>) root.getRequirement();
             String override = config.useResolver ? override(config, rule) : null;
@@ -599,10 +602,19 @@ public final class NativeHide {
         ParseResults<S> parsed = dispatcher.parse(line.startsWith("/") ? line.substring(1) : line, as);
         boolean allowed = root != null && root.canUse(as) && !parsed.getReader().canRead() && parsed.getExceptions().isEmpty();
         NativeMessages.say(platform, source, "hide.permission",
-                "{prefix} &f{player}&7: &f{command} &7via &f{source}&7, permission=&f{permission}&7, allowed=&f{allowed}",
-                "{player}", platform.name(target), "{command}", label, "{source}", decidedBy,
-                "{permission}", permission, "{allowed}", Boolean.toString(allowed));
+                "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)",
+                "{player}", platform.name(target), "{command}", "/" + label, "{source}", decidedBy,
+                "{permission}", permission, "{allowed}", yesNo(platform, source, allowed));
         return 1;
+    }
+
+    private static <S, P> String yesNo(NativePlatform<S, P> platform, S source, boolean value) {
+        return value ? platform.config(source).message("info.answer-yes", "&ayes").text
+                : platform.config(source).message("info.answer-no", "&cno").text;
+    }
+
+    private static <S, P> String none(NativePlatform<S, P> platform, S source) {
+        return platform.config(source).message("info.none", "&7none").text;
     }
 
     private static <S, P> void audit(NativePlatform<S, P> platform, S source, String action) {

@@ -337,10 +337,11 @@ public final class NativeTravelCommands {
             return 0;
         }
         say(platform, source, "warp.info",
-                "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7) &7yaw=&f{yaw} &7pitch=&f{pitch} &7perm=&f{permission}",
+                "{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7), facing &f{yaw}&7/&f{pitch}&7, permission &f{permission}",
                 "{name}", name.toLowerCase(Locale.ROOT), "{world}", NativeRtp.label(warp.world),
                 "{x}", oneDecimal(warp.x), "{y}", oneDecimal(warp.y), "{z}", oneDecimal(warp.z),
-                "{yaw}", oneDecimal(warp.yaw), "{pitch}", oneDecimal(warp.pitch), "{permission}", "-");
+                "{yaw}", oneDecimal(warp.yaw), "{pitch}", oneDecimal(warp.pitch),
+                "{permission}", platform.config(source).message("info.none", "&7none").text);
         return 1;
     }
 

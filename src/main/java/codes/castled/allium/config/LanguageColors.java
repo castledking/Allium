@@ -8,7 +8,10 @@ import java.util.*;
 final class LanguageColors {
     private LanguageColors() {}
 
-    private record Replacement(String key,String before,String after) {}
+    /** {@code locale} limits a replacement to one language file ({@code es_ES}); null applies to any. */
+    private record Replacement(String key,String before,String after,String locale) {
+        Replacement(String key,String before,String after){this(key,before,after,null);}
+    }
 
     private static final List<Replacement> STOCK = List.of(
             color("moderation.discipline.ban-denied","You are banned: {message}"),
@@ -51,15 +54,45 @@ final class LanguageColors {
             new Replacement("info.whois.dates","&7Primer ingreso: &f{first_join} &8| &7{seen_label}: &f{seen_value}","&7Primer ingreso: &f{first_join}\n&7{seen_label}: &f{seen_value}"),
             new Replacement("info.whois.state","&7Modo: &f{gamemode} &8| &7Vuelo: {fly} &8| &7Volando: {flying} &8| &7Dios: {god} &8| &7Invisible: {vanished} &8| &7AFK: {afk}","&7Modo: &f{gamemode}\n&7Vuelo: {fly}\n&7Volando: {flying}\n&7Dios: {god}\n&7Invisible: {vanished}\n&7AFK: {afk}"),
             new Replacement("info.whois.vitals","&7Vida: &f{health}&7/&f{max_health} &8| &7Comida: &f{food} &8| &7Nivel: &f{level} &8| &7Ping: &f{ping}ms &8| &7Velocidad: &f{speed}","&7Vida: &f{health}&7/&f{max_health}\n&7Comida: &f{food}\n&7Nivel: &f{level}\n&7Ping: &f{ping}ms\n&7Velocidad: &f{speed}"),
-            new Replacement("info.whois.flags","&7Op: {op} &8| &7Silenciado: {muted} &8| &7Baneado: {banned} &8| &7En lista blanca: {whitelisted} &8| &7Congelado: {frozen} &8| &7Encarcelado: {jailed}","&7Op: {op}\n&7Silenciado: {muted}\n&7Baneado: {banned}\n&7En lista blanca: {whitelisted}\n&7Congelado: {frozen}\n&7Encarcelado: {jailed}"));
+            new Replacement("info.whois.flags","&7Op: {op} &8| &7Silenciado: {muted} &8| &7Baneado: {banned} &8| &7En lista blanca: {whitelisted} &8| &7Congelado: {frozen} &8| &7Encarcelado: {jailed}","&7Op: {op}\n&7Silenciado: {muted}\n&7Baneado: {banned}\n&7En lista blanca: {whitelisted}\n&7Congelado: {frozen}\n&7Encarcelado: {jailed}"),
+            // Debug-style stock lines became sentences. Spanish files shipped some of them in English,
+            // so the Spanish wording is matched first, only in es_ES.
+            spanish("moderation.discipline.success","{prefix} &a{action}: {player}.","{prefix} &aSe aplico &f{action} &aa &f{player}&a."),
+            new Replacement("moderation.discipline.success","{prefix} &a{action}: {player}.","{prefix} &aApplied &f{action} &ato &f{player}&a."),
+            spanish("economy.outcome-unknown","{prefix} &eOUTCOME_UNKNOWN:&f{operation}","{prefix} &eLa transaccion puede no haberse completado. Revisa tu saldo antes de intentarlo de nuevo. &7(ref &f{operation}&7)"),
+            new Replacement("economy.outcome-unknown","{prefix} &eOUTCOME_UNKNOWN:&f{operation}","{prefix} &eThe transaction may not have gone through. Check your balance before trying again. &7(ref &f{operation}&7)"),
+            spanish("economy.operation-committed","{prefix} &aEconomy operation committed: &f{operation}","{prefix} &aTransaccion completada. &7(ref &f{operation}&7)"),
+            new Replacement("economy.operation-committed","{prefix} &aEconomy operation committed: &f{operation}","{prefix} &aTransaction complete. &7(ref &f{operation}&7)"),
+            spanish("economy.reservation-entry","{prefix} &f{kind} {id} &7payer=&f{payer} &7amount=&a{amount} &7state=&e{state}","&7- &f{kind} &7reserva de &a{amount} &7de &f{payer} &7(&e{state}&7) &8{id}"),
+            new Replacement("economy.reservation-entry","{prefix} &f{kind} {id} &7payer=&f{payer} &7amount=&a{amount} &7state=&e{state}","&7- &f{kind} &7hold of &a{amount} &7from &f{payer} &7(&e{state}&7) &8{id}"),
+            spanish("utility.itemdb-behavior","{prefix} &fAllium ID: &d{id} &7(behavior=&f{behavior}&7)","{prefix} &fID de Allium: &d{id} &7(comportamiento: &f{behavior}&7)"),
+            new Replacement("utility.itemdb-behavior","{prefix} &fAllium ID: &d{id} &7(behavior=&f{behavior}&7)","{prefix} &fAllium ID: &d{id} &7(behavior: &f{behavior}&7)"),
+            spanish("warp.info","{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7) &7yaw=&f{yaw} &7pitch=&f{pitch} &7perm=&f{permission}","{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7), mirando &f{yaw}&7/&f{pitch}&7, permiso &f{permission}"),
+            new Replacement("warp.info","{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7) &7yaw=&f{yaw} &7pitch=&f{pitch} &7perm=&f{permission}","{prefix} &6Warp &e{name}&6: &f{world} &7(&f{x}, {y}, {z}&7), facing &f{yaw}&7/&f{pitch}&7, permission &f{permission}"),
+            new Replacement("tool.powertool.info-uses","&7Uses: &f{max} &7(consume={consume}, recharge={recharge})","&7Uses: &f{max}&7, recharge: &f{recharge}&7, used up when empty: {consume}"),
+            new Replacement("tool.powertool.info-uses","&7Usos: &f{max} &7(consumir={consume}, recarga={recharge})","&7Usos: &f{max}&7, recarga: &f{recharge}&7, se gasta al vaciarse: {consume}"),
+            new Replacement("hide.permission","{prefix} &f{player}&7: &f{command} &7via &f{source}&7, permission=&f{permission}&7, allowed=&f{allowed}","{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)"),
+            new Replacement("hide.permission","{prefix} &f{player}&7: &f{command} &7mediante &f{source}&7, permiso=&f{permission}&7, permitido=&f{allowed}","{prefix} &f{player} &7→ &f{command}&7: permitido {allowed}&7, permiso &f{permission} &7(segun &f{source}&7)"));
+
+    private static Replacement spanish(String key,String before,String after) {
+        return new Replacement(key,before,after,"es_ES");
+    }
 
     private static Replacement color(String key,String text) {
         return new Replacement(key,text,"&c"+text);
     }
 
     static int upgrade(YamlConfiguration yaml) {
+        return upgrade(yaml,"");
+    }
+
+    /** Upgrades the language file at {@code resourcePath} ({@code lang/es_ES.yml}). */
+    static int upgrade(YamlConfiguration yaml,String resourcePath) {
+        String file=resourcePath.substring(resourcePath.lastIndexOf('/')+1);
+        String locale=file.endsWith(".yml")?file.substring(0,file.length()-4):file;
         int count=0;
         for(var replacement:STOCK){
+            if(replacement.locale()!=null&&!replacement.locale().equals(locale))continue;
             String key=replacement.key();
             Object raw=yaml.get(key);
             var parsed=LanguageEntry.read(raw);

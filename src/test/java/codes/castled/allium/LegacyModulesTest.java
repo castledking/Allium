@@ -1471,7 +1471,7 @@ class LegacyModulesTest {
         // 4. /allium hide admin commands work and update hide.yml
         clearInvocations(op);
         assertTrue(h.run(op, "allium", "hide", "status"));
-        verify(op).sendMessage(argThat((String msg) -> msg.contains("enabled=true") && msg.contains("default")));
+        verify(op).sendMessage(argThat((String msg) -> msg.contains("Command hiding enabled: §ayes") && msg.contains("default")));
 
         clearInvocations(op);
         assertTrue(h.run(op, "allium", "hide", "group", "default", "add", "//set"));

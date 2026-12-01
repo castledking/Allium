@@ -206,7 +206,7 @@ class NativeTravelCommandsTest {
         new Warps(folder).set("Market", new Homes.Position("minecraft:overworld", 10.25, 70, -4.5, 90F, 12.5F), s -> { });
 
         assertEquals(1, run(admin, "warpinfo market"));
-        assertTrue(last(admin).contains("Warp market: overworld (10.3, 70.0, -4.5) yaw=90.0 pitch=12.5"), admin.text().toString());
+        assertTrue(last(admin).contains("Warp market: overworld (10.3, 70.0, -4.5), facing 90.0/12.5, permission none"), admin.text().toString());
 
         assertEquals(0, run(admin, "warpinfo nowhere"));
         assertTrue(last(admin).contains("Warp nowhere not found"), admin.text().toString());

@@ -995,8 +995,8 @@ public final class PowerToolCommand implements SpecCommandHandler {
         if (params.uses().isLimited()) {
             send(sender, Messages.POWERTOOL_INFO_USES,
                     "{max}", Integer.toString(params.uses().max()),
-                    "{consume}", Boolean.toString(params.uses().consumeOnEmpty()),
-                    "{recharge}", params.uses().rechargeSeconds() + "s");
+                    "{consume}", plugin.getMessageManager().resolve(params.uses().consumeOnEmpty() ? Messages.INFO_YES : Messages.INFO_NO),
+                    "{recharge}", params.uses().rechargeSeconds() > 0 ? params.uses().rechargeSeconds() + "s" : plugin.getMessageManager().resolve(Messages.INFO_NONE));
         }
         if (resolved.usePermission() != null) {
             send(sender, Messages.POWERTOOL_INFO_PERM, "{permission}", resolved.usePermission());

@@ -356,10 +356,11 @@ final class LegacyHideModule implements Listener {
         try {
             if (args.length == 0 || "status".equalsIgnoreCase(args[0])) {
                 Settings s = settings;
-                messages.send(actor, "hide.info", "{prefix} &7{message}",
-                        "{message}", "enabled=" + isActive()
-                                + ", groups=" + joinStrings(new ArrayList<String>(s.policy.groupNames()), ", ")
-                                + ", tree-filter=" + commandSendHooked);
+                messages.send(actor, "hide.status", "{prefix} &7Command hiding enabled: {enabled}&7. Groups: &f{groups}&7. Packet filter active: {filter}",
+                        "{enabled}", yesNo(isActive()),
+                        "{groups}", s.policy.groupNames().isEmpty() ? none()
+                                : joinStrings(new ArrayList<String>(s.policy.groupNames()), ", "),
+                        "{filter}", yesNo(commandSendHooked));
                 return true;
             }
             if ("reload".equalsIgnoreCase(args[0]) && args.length == 1) {
@@ -390,12 +391,12 @@ final class LegacyHideModule implements Listener {
                 String line = joinArgs(args, 2);
                 PermissionDecision d = resolvePermission(target, line, currentCommands(), settings.permissionOverrides);
                 messages.send(actor, "hide.permission",
-                        "{prefix} &f{player}&7: &f{command} &7via &f{source}&7, permission=&f{permission}&7, allowed=&f{allowed}",
+                        "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)",
                         "{player}", target.getName(),
-                        "{command}", d.label,
-                        "{source}", d.source.name(),
-                        "{permission}", d.permission == null ? "native/unknown" : d.permission,
-                        "{allowed}", Boolean.toString(d.allowed));
+                        "{command}", "/" + d.label,
+                        "{source}", d.source.name().toLowerCase(Locale.ROOT).replace('_', ' '),
+                        "{permission}", d.permission == null ? none() : d.permission,
+                        "{allowed}", yesNo(d.allowed));
                 return true;
             }
             if ("fix".equalsIgnoreCase(args[0]) && args.length == 3) {
@@ -532,9 +533,10 @@ final class LegacyHideModule implements Listener {
         if ("check".equals(action)) {
             HidePolicyEngine.Group g = settings.policy.select(Collections.singletonList(name)).get(0);
             for (String rule : rules) {
-                messages.send(actor, "hide.info", "{prefix} &7{message}",
-                        "{message}", name + " " + rule + ": command=" + g.allowsNormalized(rule, false)
-                                + ", tab=" + g.allowsNormalized(rule, true));
+                messages.send(actor, "hide.check", "{prefix} &7Group &f{group}&7, &f{rule}&7: can run {command}&7, shown in tab-complete {tab}",
+                        "{group}", name, "{rule}", rule,
+                        "{command}", yesNo(g.allowsNormalized(rule, false)),
+                        "{tab}", yesNo(g.allowsNormalized(rule, true)));
             }
             return true;
         }
@@ -1246,6 +1248,14 @@ final class LegacyHideModule implements Listener {
             sb.append(args[i]);
         }
         return sb.toString();
+    }
+
+    private String yesNo(boolean value) {
+        return value ? messages.resolveColored("info.answer-yes", "&ayes") : messages.resolveColored("info.answer-no", "&cno");
+    }
+
+    private String none() {
+        return messages.resolveColored("info.none", "&7none");
     }
 
     private static String joinStrings(List<String> items, String sep) {

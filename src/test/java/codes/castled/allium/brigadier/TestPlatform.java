@@ -229,6 +229,18 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public Integer maxStackSize(Source source, String itemId) { return itemId.endsWith("_sword") || itemId.endsWith("_pickaxe") ? 1 : 64; }
     @Override public Integer freeSlots(Player player) { return free; }
     @Override public List<String> storageItemSpecs(Player player) { return new ArrayList<>(storage); }
+    final Map<Player, String> glows = new java.util.HashMap<>();
+    final java.util.Set<Player> spectatorGlow = new java.util.HashSet<>();
+    @Override public boolean setGlow(Player player, String choice) {
+        if (!fun) return false;
+        if (choice == null) glows.remove(player); else glows.put(player, choice);
+        return true;
+    }
+    @Override public Boolean toggleGlowSpectatorOnly(Player player) {
+        if (!fun) return null;
+        if (!spectatorGlow.add(player)) spectatorGlow.remove(player);
+        return spectatorGlow.contains(player);
+    }
     @Override public String heldItemName(Player player) {
         return player.heldName == null ? null : player.customName != null ? player.customName.replaceAll("§.", "") : player.heldName;
     }

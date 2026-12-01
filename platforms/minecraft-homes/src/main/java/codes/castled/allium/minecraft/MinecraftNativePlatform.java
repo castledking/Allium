@@ -102,6 +102,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final NativeDiscordRelay DISCORD = new NativeDiscordRelay();
     private static final NativeRtpRuntime RTP = new NativeRtpRuntime();
     private static final NativeHide HIDE = new NativeHide();
+    private static final MinecraftGlow GLOW = new MinecraftGlow();
     private static final codes.castled.allium.brigadier.NativeCommandSpy COMMAND_SPY = new codes.castled.allium.brigadier.NativeCommandSpy();
     private static final AtomicBoolean FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
     /** CommandSourceStack's CommandSource: who the output goes to, which /execute as keeps. Null when unreadable. */
@@ -255,6 +256,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         CommandSourceStack console = server.createCommandSourceStack();
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
         tickHarmlessTnt();
+        GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
         try {
             HIDE.tick(current, console);
@@ -318,6 +320,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (current == null || player == null) return;
         NativeChatCommands.handleJoin(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
+        GLOW.join(player);
     }
 
     public static void handleQuit(ServerPlayer player) {
@@ -331,6 +334,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         codes.castled.allium.brigadier.NativePreferenceCommands.forget(player.getUUID());
         COMMAND_SPY.forget(player.getUUID());
         PLAYER_TIME.remove(player.getUUID());
+        GLOW.quit(player, levelOf(current, player).getServer());
         PLAYER_WEATHER.remove(player.getUUID());
     }
 
@@ -1432,6 +1436,23 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         text.setLore(held, components);
         player.containerMenu.broadcastChanges();
         return true;
+    }
+
+    // -- Glow (/glow) --
+
+    @Override
+    public boolean setGlow(ServerPlayer player, String choice) {
+        GLOW.set(player, choice, levelOf.apply(player).getServer());
+        return true;
+    }
+
+    @Override
+    public Boolean toggleGlowSpectatorOnly(ServerPlayer player) {
+        return GLOW.toggleSpectatorOnly(player, levelOf.apply(player).getServer());
+    }
+
+    private static ServerLevel levelOf(MinecraftNativePlatform platform, ServerPlayer player) {
+        return platform.levelOf.apply(player);
     }
 
     // -- Kits (/kit, /createkit) --

@@ -1,13 +1,14 @@
 package codes.castled.allium.fabric.v114;
 
+import codes.castled.allium.brigadier.NativeAutoRestart;
 import codes.castled.allium.brigadier.NativeChatCommands;
 import codes.castled.allium.brigadier.NativeCommandTree;
-import codes.castled.allium.brigadier.NativeAutoRestart;
 import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
+import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
@@ -18,21 +19,37 @@ import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.UtilityMessages;
+import codes.castled.allium.xp.Experience;
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.event.server.ServerTickCallback;
 import net.fabricmc.fabric.api.registry.CommandRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.command.arguments.EntityArgumentType;
+import net.minecraft.container.Container;
+import net.minecraft.container.ContainerProvider;
+import net.minecraft.container.ContainerType;
+import net.minecraft.container.GenericContainer;
+import net.minecraft.container.NameableContainerProvider;
+import net.minecraft.container.Slot;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.inventory.BasicInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextComponent;
+import net.minecraft.server.BannedIpEntry;
+import net.minecraft.server.BannedIpList;
+import net.minecraft.server.BannedPlayerEntry;
+import net.minecraft.server.BannedPlayerList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
@@ -40,15 +57,22 @@ import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.registry.Registry;
 import net.minecraft.world.GameMode;
+import net.minecraft.world.RayTraceContext;
 import net.minecraft.world.dimension.DimensionType;
 import net.minecraft.world.level.LevelProperties;
 
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -357,6 +381,169 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
             return source.getMinecraftServer();
         }
 
+        // -- Staff tools (/exp, /more, /break, /spawnmob, /invsee) --
+
+        @Override
+        public Experience.State experience(ServerPlayerEntity player) {
+            return Experience.fromBar(player.experienceLevel, player.experienceProgress);
+        }
+
+        @Override
+        public boolean setExperience(ServerPlayerEntity player, Experience.State state) {
+            player.experienceProgress = state.progress();
+            player.totalExperience = (int) Math.min(Integer.MAX_VALUE, state.total());
+            player.setExperienceLevel(state.level()); // also marks the bar to be sent again
+            return true;
+        }
+
+        @Override
+        public int[] heldStack(ServerPlayerEntity player) {
+            ItemStack held = player.getMainHandStack();
+            return held.isEmpty() ? new int[]{0, 0} : new int[]{held.getAmount(), held.getMaxAmount()};
+        }
+
+        @Override
+        public boolean setHeldCount(ServerPlayerEntity player, int count) {
+            ItemStack held = player.getMainHandStack();
+            if (held.isEmpty() || count < 1 || count > held.getMaxAmount()) return false;
+            held.setAmount(count);
+            player.container.sendContentUpdates();
+            return true;
+        }
+
+        @Override
+        public Boolean breakBlock(ServerPlayerEntity player, int x, int y, int z) {
+            return player.interactionManager.tryBreakBlock(new BlockPos(x, y, z));
+        }
+
+        @Override
+        public int[] targetBlock(ServerPlayerEntity player, int range) {
+            Vec3d eye = player.getCameraPosVec(1.0F);
+            Vec3d look = player.getRotationVec(1.0F);
+            Vec3d end = eye.add(look.x * range, look.y * range, look.z * range);
+            BlockHitResult hit = player.world.rayTrace(new RayTraceContext(eye, end, RayTraceContext.ShapeType.OUTLINE,
+                    RayTraceContext.FluidHandling.NONE, player));
+            if (hit == null || hit.getType() != HitResult.Type.BLOCK) return null;
+            BlockPos pos = hit.getBlockPos();
+            return new int[]{pos.getX(), pos.getY(), pos.getZ()};
+        }
+
+        @Override
+        public Integer runAt(ServerCommandSource source, String worldId, double x, double y, double z, String command) {
+            MinecraftServer server = source.getMinecraftServer();
+            DimensionType type = DimensionType.byId(new Identifier(worldId));
+            ServerWorld world = type == null ? null : server.getWorld(type);
+            if (world == null) throw new IllegalArgumentException("unknown world " + worldId);
+            ServerCommandSource at = server.getCommandSource().withWorld(world).withPosition(new Vec3d(x, y, z)).withSilent();
+            try {
+                return server.getCommandManager().getDispatcher().execute(command, at);
+            } catch (CommandSyntaxException refused) {
+                throw new IllegalArgumentException(refused.getMessage(), refused);
+            }
+        }
+
+        @Override
+        public boolean openMenu(ServerPlayerEntity viewer, String kind, final ServerPlayerEntity owner) {
+            final String title;
+            final ContainerProvider menu;
+            if ("invsee".equals(kind)) {
+                title = owner.getEntityName() + "'s Inventory";
+                menu = (syncId, inventory, player) -> invseeMenu(syncId, inventory, owner);
+            } else if ("enderchest".equals(kind)) {
+                title = owner == viewer ? "Ender Chest" : owner.getEntityName() + "'s Ender Chest";
+                menu = (syncId, inventory, player) -> GenericContainer.createGeneric9x3(syncId, inventory, owner.getEnderChestInventory());
+            } else {
+                return false;
+            }
+            viewer.openContainer(new NameableContainerProvider() {
+                @Override
+                public Component getDisplayName() {
+                    return new TextComponent(title);
+                }
+
+                @Override
+                public Container createMenu(int syncId, PlayerInventory inventory, PlayerEntity player) {
+                    return menu.createMenu(syncId, inventory, player);
+                }
+            });
+            return true;
+        }
+
+        // -- Bans, on the server's own lists so the login check, /pardon and /banlist see them --
+
+        @Override
+        public boolean supportsBans() {
+            return true;
+        }
+
+        @Override
+        public boolean ban(ServerCommandSource source, UUID player, String name, long expiresAtMillis, String reason, String actor) {
+            try {
+                source.getMinecraftServer().getPlayerManager().getUserBanList().add(new BannedPlayerEntry(new GameProfile(player, name),
+                        new Date(), actor, expiresAtMillis > 0L ? new Date(expiresAtMillis) : null, reason));
+                return true;
+            } catch (RuntimeException failure) {
+                return false;
+            }
+        }
+
+        @Override
+        public int pardon(ServerCommandSource source, String name) {
+            BannedPlayerList bans = source.getMinecraftServer().getPlayerManager().getUserBanList();
+            int removed = 0;
+            for (BannedPlayerEntry entry : new ArrayList<BannedPlayerEntry>(bans.values())) {
+                if (!name.equalsIgnoreCase(entry.asTextComponent().getString())) continue;
+                bans.removeEntry(entry);
+                removed++;
+            }
+            return removed;
+        }
+
+        @Override
+        public boolean banIp(ServerCommandSource source, String address, long expiresAtMillis, String reason, String actor) {
+            try {
+                source.getMinecraftServer().getPlayerManager().getIpBanList().add(new BannedIpEntry(address, new Date(), actor,
+                        expiresAtMillis > 0L ? new Date(expiresAtMillis) : null, reason));
+                return true;
+            } catch (RuntimeException failure) {
+                return false;
+            }
+        }
+
+        @Override
+        public int pardonIp(ServerCommandSource source, String address) {
+            BannedIpList bans = source.getMinecraftServer().getPlayerManager().getIpBanList();
+            if (!bans.isBanned(address)) return 0;
+            bans.remove(address);
+            return 1;
+        }
+
+        @Override
+        public List<NativeBan> bans(ServerCommandSource source) {
+            long now = System.currentTimeMillis();
+            List<NativeBan> out = new ArrayList<NativeBan>();
+            for (BannedPlayerEntry entry : source.getMinecraftServer().getPlayerManager().getUserBanList().values()) {
+                NativeBan ban = new NativeBan(entry.asTextComponent().getString(), false, entry.getReason(), entry.getSource(),
+                        entry.getExpiryDate() == null ? 0L : entry.getExpiryDate().getTime());
+                if (!ban.isExpired(now)) out.add(ban);
+            }
+            for (BannedIpEntry entry : source.getMinecraftServer().getPlayerManager().getIpBanList().values()) {
+                NativeBan ban = new NativeBan(entry.asTextComponent().getString(), true, entry.getReason(), entry.getSource(),
+                        entry.getExpiryDate() == null ? 0L : entry.getExpiryDate().getTime());
+                if (!ban.isExpired(now)) out.add(ban);
+            }
+            return out;
+        }
+
+        @Override
+        public String addressOf(ServerPlayerEntity player) {
+            SocketAddress address = player.networkHandler.client.getAddress();
+            if (address instanceof InetSocketAddress && ((InetSocketAddress) address).getAddress() != null) {
+                return ((InetSocketAddress) address).getAddress().getHostAddress();
+            }
+            return address == null ? null : address.toString();
+        }
+
         // -- Gameplay that 1.14 can do (menus, speeds and random teleport need newer adapters) --
 
         @Override
@@ -526,5 +713,112 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
     private static int reply(ServerCommandSource source, String text) {
         source.sendFeedback(new TextComponent(text), false);
         return 1;
+    }
+
+    /** /invsee's cells: 0-35 storage, 36-39 helmet to boots, 40 off-hand, 41-44 locked. */
+    static final int INVSEE_LOCKED = 41;
+    static final int INVSEE_SIZE = 45;
+
+    static int invseeSlot(int cell) {
+        if (cell >= 0 && cell < 36) return cell;
+        switch (cell) {
+            case 36: return 39;
+            case 37: return 38;
+            case 38: return 37;
+            case 39: return 36;
+            case 40: return 40;
+            default: return -1;
+        }
+    }
+
+    /** Five rows over the owner's inventory; the four cells after the off-hand take nothing and give nothing. */
+    private static GenericContainer invseeMenu(int syncId, PlayerInventory viewerInventory, final ServerPlayerEntity owner) {
+        final PlayerInventory storage = owner.inventory;
+        final BasicInventory view = new BasicInventory(INVSEE_SIZE) {
+            @Override
+            public ItemStack getInvStack(int cell) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.getInvStack(slot);
+            }
+
+            @Override
+            public void setInvStack(int cell, ItemStack stack) {
+                int slot = invseeSlot(cell);
+                if (slot >= 0) storage.setInvStack(slot, stack);
+            }
+
+            @Override
+            public ItemStack takeInvStack(int cell, int amount) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.takeInvStack(slot, amount);
+            }
+
+            @Override
+            public ItemStack removeInvStack(int cell) {
+                int slot = invseeSlot(cell);
+                return slot < 0 ? ItemStack.EMPTY : storage.removeInvStack(slot);
+            }
+
+            @Override
+            public boolean isInvEmpty() {
+                return storage.isInvEmpty();
+            }
+
+            @Override
+            public void markDirty() {
+                storage.markDirty();
+            }
+
+            @Override
+            public boolean canPlayerUseInv(PlayerEntity player) {
+                return true;
+            }
+
+            @Override
+            public void clear() {
+                // Never clears the owner's inventory.
+            }
+        };
+        GenericContainer menu = new GenericContainer(ContainerType.GENERIC_9X5, syncId, viewerInventory, view, 5) {
+            @Override
+            public boolean canUse(PlayerEntity player) {
+                return !owner.removed;
+            }
+
+            @Override
+            public boolean canInsertIntoSlot(Slot slot) {
+                return slot.inventory != view || invseeSlot(slot.id) >= 0; // the view's slots come first, so id is the cell
+            }
+
+            @Override
+            public ItemStack transferSlot(PlayerEntity player, int index) {
+                if (index < INVSEE_SIZE) return invseeSlot(index) < 0 ? ItemStack.EMPTY : super.transferSlot(player, index);
+                Slot from = this.slotList.get(index);
+                if (from == null || !from.hasStack()) return ItemStack.EMPTY;
+                ItemStack moving = from.getStack();
+                ItemStack before = moving.copy();
+                if (!this.insertItem(moving, 0, 36, false)) return ItemStack.EMPTY;
+                if (moving.isEmpty()) from.setStack(ItemStack.EMPTY);
+                else from.markDirty();
+                return before;
+            }
+        };
+        for (int cell = INVSEE_LOCKED; cell < INVSEE_SIZE; cell++) {
+            Slot shown = menu.slotList.get(cell);
+            Slot locked = new Slot(view, cell, shown.xPosition, shown.yPosition) {
+                @Override
+                public boolean canInsert(ItemStack stack) {
+                    return false;
+                }
+
+                @Override
+                public boolean canTakeItems(PlayerEntity player) {
+                    return false;
+                }
+            };
+            locked.id = cell;
+            menu.slotList.set(cell, locked);
+        }
+        return menu;
     }
 }

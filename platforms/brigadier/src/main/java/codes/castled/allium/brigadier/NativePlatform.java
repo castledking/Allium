@@ -321,6 +321,18 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    // -- Glow (/glow), for the session. --
+
+    /** Sets the player's glow: a colour name, {@code rainbow}, or null for none; false when unsupported. */
+    default boolean setGlow(P player, String choice) {
+        return false;
+    }
+
+    /** Toggles showing the player's glow only while in spectator: the new state, or null when unsupported. */
+    default Boolean toggleGlowSpectatorOnly(P player) {
+        return null;
+    }
+
     // -- Kits. --
 
     /** Whether vanilla would accept this command line from the server, without running it; null when unsupported. */

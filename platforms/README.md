@@ -130,6 +130,10 @@ Teleport commands and tab completion accept partial usernames, nicknames, and cl
 
 `/tpoffline <player>` uses known logout locations saved in `logout-locations-legacy.yml`. Saved positions from vanished players require `allium.vanish.see`. When the named player is currently online, the command checks visibility and uses their current location.
 
+## Command coverage on Bukkit 1.12.2–1.19.4
+
+Allium-Legacy answers every command the Paper plugin declares except `/scale` (player size arrived in Minecraft 1.20.5). A few need a newer game than 1.12.2 and say so on older servers: `/ice` (the frost overlay, 1.17+) and `/rest` (1.13+).
+
 ## Development build
 
 Run Gradle with JDK 25. JDK 17 and JDK 21 are also required by the build.

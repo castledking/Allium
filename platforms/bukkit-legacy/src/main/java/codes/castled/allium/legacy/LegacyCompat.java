@@ -318,6 +318,18 @@ public final class LegacyCompat {
         }
     }
 
+    /** Fills the player's freeze meter (1.17+), as standing in powder snow does; false on older servers. */
+    public static boolean freeze(Player player) {
+        try {
+            Method max = player.getClass().getMethod("getMaxFreezeTicks");
+            Method set = player.getClass().getMethod("setFreezeTicks", int.class);
+            set.invoke(player, max.invoke(player));
+            return true;
+        } catch (Throwable unavailable) {
+            return false;
+        }
+    }
+
     /** Reads recent server TPS (1m, 5m, 15m) via Paper API or Spigot NMS, or {@code null} if unavailable. */
     public static double[] recentTps(Server server) {
         if (server == null) return null;

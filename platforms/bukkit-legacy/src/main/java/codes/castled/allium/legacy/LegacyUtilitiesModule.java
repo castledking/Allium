@@ -133,6 +133,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "glow":
             case "pvp":
             case "rest":
+            case "ice":
             case "compass":
             case "ptime":
             case "pweather":
@@ -184,6 +185,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "glow": return handleGlow(sender, args);
             case "pvp": return handlePvp(sender, args);
             case "rest": return handleRest(sender, args);
+            case "ice": return handleIce(sender, args);
             case "compass": return handleCompass(sender);
             case "ptime": return handlePlayerTime(sender, args);
             case "pweather": return handlePlayerWeather(sender, args);
@@ -235,6 +237,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "glow":
             case "pvp":
             case "rest":
+            case "ice":
             case "skull":
             case "explode":
                 return args.length == 1 ? onlinePlayers(prefix) : Collections.<String>emptyList();
@@ -857,6 +860,25 @@ final class LegacyUtilitiesModule implements Listener {
             if (!target.equals(sender)) send(sender, ChatColor.GREEN + "Reset rest timer for " + target.getName() + ".");
         } else {
             send(sender, ChatColor.YELLOW + "Phantom insomnia tracking was introduced in Minecraft 1.13.");
+        }
+        return true;
+    }
+
+    /** {@code /ice [player]}: the powder-snow frost overlay, from Minecraft 1.17. */
+    private boolean handleIce(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("allium.ice")) {
+            send(sender, ChatColor.RED + "You do not have permission to use /ice.");
+            return true;
+        }
+        Player target = resolveSelfOrOther(sender, args, "allium.ice.others", "/ice <player>");
+        if (target == null) return true;
+        if (!LegacyCompat.freeze(target)) {
+            send(sender, ChatColor.YELLOW + "Freezing was introduced in Minecraft 1.17.");
+            return true;
+        }
+        runtime.messageManager().send(target, "utility.ice.self", "{prefix} &bYou feel a sudden chill.");
+        if (!target.equals(sender)) {
+            runtime.messageManager().send(sender, "utility.ice.other", "{prefix} &bApplied frost to &f{player}&b.", "{player}", target.getName());
         }
         return true;
     }

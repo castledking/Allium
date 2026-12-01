@@ -1459,6 +1459,17 @@ public final class CoreCommandSpecs {
             List.of(), CommandMessageKeys.ofOutcomes(Map.of())
     );
 
+    /** {@code /sudo <player|*> <command|c:message>}: a player runs a command or says something, as in Essentials. */
+    public static final CommandSpec SUDO = new CommandSpec(
+            "sudo", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("esudo"),
+            "Make a player run a command or say something in chat",
+            "/sudo <player> <command|c:message>", "/sudo <player> <command|c:message>",
+            "allium.sudo", null,
+            List.of(CommandArgSpec.required("player", null, SuggestionSpec.onlinePlayers(null)),
+                    CommandArgSpec.required("command", null, SuggestionSpec.none())),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of())
+    );
+
     /** {@code /broadcasts [send <name>|next]}: the timed broadcasts of {@code broadcasts.txt}. */
     public static final CommandSpec BROADCASTWORLD = new CommandSpec(
             "broadcastworld", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("bcw", "bcastw", "shoutworld"),
@@ -1556,7 +1567,7 @@ public final class CoreCommandSpecs {
     public static final List<CommandSpec> PARITY_UTILITY_SPECS = List.of(
             SPEED, SCALE, PING, COORDS, COMPASS, GLOW, EXT, BURN, SMITE, NV, CLEARINVENTORY, CLEAR_CONFIRM_TOGGLE, MORE, HAT, SKULL,
             ITEMDB, GC, TIME, DAY, NIGHT, WEATHER, PTIME, PWEATHER, ENCHANT, RENAME, LORE, ITEMFLAG, XP, XPBOTTLE, INFO, INFORM, CUSTOMTEXT, MOTD, RULES,
-            BROADCAST, BROADCASTWORLD, BROADCASTS, REALNAME, SPAWNMOB, RECIPE, POTION, FIREWORK, PVP
+            BROADCAST, BROADCASTWORLD, BROADCASTS, REALNAME, SPAWNMOB, RECIPE, POTION, FIREWORK, PVP, SUDO
     );
 
     public static final List<CommandSpec> ESSENTIALS_PROOF_SPECS = List.of(

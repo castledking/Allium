@@ -145,6 +145,59 @@ class ParityUtilityCommandsTest {
     }
 
     @Test
+    void sudoRunsACommandOrChatAsThePlayer() {
+        BukkitCommandRenderer renderer = new BukkitCommandRenderer(plugin, policy, new SudoCommand(plugin));
+        when(alice.hasPermission("allium.sudo")).thenReturn(true);
+
+        renderer.onCommand(alice, command, "sudo", new String[]{"Bob", "/spawn", "now"});
+        verify(bob).chat("/spawn now");
+        verify(alice).sendMessage(containsPlain("Forcing Bob to run: /spawn now"));
+
+        renderer.onCommand(alice, command, "sudo", new String[]{"Bob", "c:hello", "there"});
+        verify(bob).chat("hello there");
+        verify(alice).sendMessage(containsPlain("Forcing Bob to say: hello there"));
+
+        renderer.onCommand(alice, command, "esudo", new String[]{"Bob", "C:Hi"});
+        verify(bob).chat("Hi");
+    }
+
+    @Test
+    void sudoRespectsExemptSelfVanishAndMultiple() {
+        BukkitCommandRenderer renderer = new BukkitCommandRenderer(plugin, policy, new SudoCommand(plugin));
+        when(alice.hasPermission("allium.sudo")).thenReturn(true);
+        when(server.getPlayer("Alice")).thenReturn(alice);
+
+        renderer.onCommand(alice, command, "sudo", new String[]{"Alice", "spawn"});
+        verify(alice, never()).chat(anyString());
+        verify(alice).sendMessage(containsPlain("You can't sudo yourself"));
+
+        when(bob.hasPermission("allium.sudo.exempt")).thenReturn(true);
+        renderer.onCommand(alice, command, "sudo", new String[]{"Bob", "spawn"});
+        verify(bob, never()).chat(anyString());
+        verify(alice).sendMessage(containsPlain("You cannot sudo Bob"));
+        when(bob.hasPermission("allium.sudo.exempt")).thenReturn(false);
+
+        renderer.onCommand(alice, command, "sudo", new String[]{"*", "spawn"});
+        verify(bob, never()).chat(anyString());
+        when(alice.hasPermission("allium.sudo.multiple")).thenReturn(true);
+        renderer.onCommand(alice, command, "sudo", new String[]{"*", "c:hi"});
+        verify(bob).chat("hi");
+        verify(alice, never()).chat(anyString());
+
+        setVanished(bob, true);
+        renderer.onCommand(alice, command, "sudo", new String[]{"Bob", "spawn"});
+        verify(bob, never()).chat("/spawn");
+        verify(alice).sendMessage(containsPlain("Bob not found"));
+    }
+
+    @Test
+    void sudoTellsCommandsFromChat() {
+        org.junit.jupiter.api.Assertions.assertEquals(new SudoCommand.Action(false, "home base"), SudoCommand.Action.parse("//home base"));
+        org.junit.jupiter.api.Assertions.assertEquals(new SudoCommand.Action(true, "/not a command"), SudoCommand.Action.parse("c:/not a command"));
+        org.junit.jupiter.api.Assertions.assertEquals("/home base", SudoCommand.Action.parse("home base").line());
+    }
+
+    @Test
     void pingReportsVisibleTargetAndHidesVanished() {
         BukkitCommandRenderer renderer = new BukkitCommandRenderer(plugin, policy, new PingCommand(plugin));
         when(alice.hasPermission("allium.ping")).thenReturn(true);

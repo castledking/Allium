@@ -134,6 +134,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "pvp":
             case "rest":
             case "ice":
+            case "sudo":
             case "compass":
             case "ptime":
             case "pweather":
@@ -186,6 +187,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "pvp": return handlePvp(sender, args);
             case "rest": return handleRest(sender, args);
             case "ice": return handleIce(sender, args);
+            case "sudo": return handleSudo(sender, args);
             case "compass": return handleCompass(sender);
             case "ptime": return handlePlayerTime(sender, args);
             case "pweather": return handlePlayerWeather(sender, args);
@@ -241,6 +243,12 @@ final class LegacyUtilitiesModule implements Listener {
             case "skull":
             case "explode":
                 return args.length == 1 ? onlinePlayers(prefix) : Collections.<String>emptyList();
+            case "sudo":
+                if (args.length != 1) return Collections.emptyList();
+                List<String> sudoTargets = new ArrayList<String>();
+                if (sender.hasPermission("allium.sudo.multiple") && "*".startsWith(prefix)) sudoTargets.add("*");
+                sudoTargets.addAll(runtime.teleportPlayerSuggestions(sender, prefix));
+                return sudoTargets;
             case "ptime":
                 if (args.length == 1) return filter(Arrays.asList("day", "noon", "night", "midnight", "reset"), prefix);
                 if (args.length == 2) return onlinePlayers(prefix);
@@ -860,6 +868,77 @@ final class LegacyUtilitiesModule implements Listener {
             if (!target.equals(sender)) send(sender, ChatColor.GREEN + "Reset rest timer for " + target.getName() + ".");
         } else {
             send(sender, ChatColor.YELLOW + "Phantom insomnia tracking was introduced in Minecraft 1.13.");
+        }
+        return true;
+    }
+
+    /**
+     * {@code /sudo <player|*> <command|c:message>}, as in Essentials: the player runs the command as if they
+     * had typed it, with their own permissions, or with {@code c:} says the message in chat. {@code *}
+     * needs allium.sudo.multiple; a player holding allium.sudo.exempt can be sudoed only from the console.
+     */
+    private boolean handleSudo(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("allium.sudo")) {
+            send(sender, ChatColor.RED + "You do not have permission to use /sudo.");
+            return true;
+        }
+        if (args.length < 2) {
+            LegacyUsageCards.invalid(sender, "/sudo <player> <command|c:message>");
+            return true;
+        }
+        StringBuilder joined = new StringBuilder();
+        for (int i = 1; i < args.length; i++) joined.append(i > 1 ? " " : "").append(args[i]);
+        String line = joined.toString().trim();
+        boolean chat = line.regionMatches(true, 0, "c:", 0, 2);
+        String text = chat ? line.substring(2).trim() : line.replaceFirst("^/+", "").trim();
+        if (text.isEmpty()) {
+            LegacyUsageCards.invalid(sender, "/sudo <player> <command|c:message>");
+            return true;
+        }
+        List<Player> targets = new ArrayList<Player>();
+        if (args[0].equals("*") || args[0].equals("**")) {
+            if (!sender.hasPermission("allium.sudo.multiple")) {
+                send(sender, ChatColor.RED + "You do not have permission to sudo everyone.");
+                return true;
+            }
+            for (Player online : new ArrayList<Player>(plugin.getServer().getOnlinePlayers())) {
+                if (!online.equals(sender) && runtime.findTeleportPlayer(sender, online.getName()) != null) targets.add(online);
+            }
+            if (targets.isEmpty()) {
+                runtime.messageManager().send(sender, "sudo.none", "{prefix} &7No other players are online.");
+                return true;
+            }
+        } else {
+            Player target = runtime.findTeleportPlayer(sender, args[0]);
+            if (target == null) {
+                send(sender, ChatColor.RED + "Player '" + args[0] + "' is not online.");
+                return true;
+            }
+            if (target.equals(sender)) {
+                runtime.messageManager().send(sender, "sudo.self", "{prefix} &cYou can't sudo yourself; run it yourself instead.");
+                return true;
+            }
+            targets.add(target);
+        }
+        List<String> sudoed = new ArrayList<String>();
+        for (Player target : targets) {
+            if (sender instanceof Player && target.hasPermission("allium.sudo.exempt")) {
+                runtime.messageManager().send(sender, "sudo.exempt", "{prefix} &cYou cannot sudo &f{player}&c.", "{player}", target.getName());
+                continue;
+            }
+            sudoed.add(target.getName());
+            target.chat(chat ? text : "/" + text);
+            plugin.getLogger().info("Sudo audit actor=" + sender.getName() + " target=" + target.getName()
+                    + (chat ? " chat=" : " command=/") + text);
+        }
+        if (sudoed.isEmpty()) return true;
+        String names = String.join(", ", sudoed);
+        if (chat) {
+            runtime.messageManager().send(sender, "sudo.chat", "{prefix} &6Forcing &f{player} &6to say: &f{message}",
+                    "{player}", names, "{message}", text);
+        } else {
+            runtime.messageManager().send(sender, "sudo.run", "{prefix} &6Forcing &f{player} &6to run: &f/{command}",
+                    "{player}", names, "{command}", text);
         }
         return true;
     }

@@ -3077,6 +3077,22 @@ glow:
     - "{prefix} &7It shows while you are in spectator."
   overridden:
     - "{prefix} &7In restricted creative you show the creative glow; yours comes back when you leave it."
+sudo:
+  run:
+    - "{prefix} &6Forcing &f{player} &6to run: &f/{command}"
+    - "[sound] ui.button.click 1.2"
+  chat:
+    - "{prefix} &6Forcing &f{player} &6to say: &f{message}"
+    - "[sound] ui.button.click 1.2"
+  exempt:
+    - "{prefix} &cYou cannot sudo &f{player}&c."
+    - "[sound] block.note_block.bass 0.8"
+  self:
+    - "{prefix} &cYou can't sudo yourself; run it yourself instead."
+    - "[sound] block.note_block.bass 0.8"
+  none:
+    - "{prefix} &7No other players are online."
+    - "[sound] block.note_block.bass 0.85"
 pvp:
   toggle:
     "on":

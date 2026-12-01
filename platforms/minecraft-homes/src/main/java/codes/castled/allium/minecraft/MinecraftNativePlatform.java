@@ -1438,6 +1438,25 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         return true;
     }
 
+    // -- Acting as a player (/sudo) --
+
+    @Override
+    public boolean runAs(ServerPlayer player, String command) {
+        // The server's own path for a typed command: parsing, permission level, errors and logging.
+        levelOf.apply(player).getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), command);
+        return true;
+    }
+
+    @Override
+    public boolean chatAs(ServerPlayer player, String message) {
+        // Allium's chat channels and mutes first; with channels off, the line vanilla chat would show.
+        if (!handleChat(player, message)) {
+            Component line = Component.translatable("chat.type.text", player.getDisplayName(), Component.literal(message));
+            levelOf.apply(player).getServer().getPlayerList().broadcastSystemMessage(line, false);
+        }
+        return true;
+    }
+
     // -- Glow (/glow) --
 
     @Override

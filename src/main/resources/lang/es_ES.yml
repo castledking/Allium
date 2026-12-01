@@ -3077,6 +3077,22 @@ glow:
     - "{prefix} &7Se ve mientras estés en modo espectador."
   overridden:
     - "{prefix} &7En creativo restringido muestras el brillo de creativo; el tuyo vuelve al salir."
+sudo:
+  run:
+    - "{prefix} &6Obligando a &f{player} &6a ejecutar: &f/{command}"
+    - "[sound] ui.button.click 1.2"
+  chat:
+    - "{prefix} &6Obligando a &f{player} &6a decir: &f{message}"
+    - "[sound] ui.button.click 1.2"
+  exempt:
+    - "{prefix} &cNo puedes usar sudo con &f{player}&c."
+    - "[sound] block.note_block.bass 0.8"
+  self:
+    - "{prefix} &cNo puedes usar sudo contigo mismo; ejecutalo tu."
+    - "[sound] block.note_block.bass 0.8"
+  none:
+    - "{prefix} &7No hay otros jugadores conectados."
+    - "[sound] block.note_block.bass 0.85"
 pvp:
   toggle:
     "on":

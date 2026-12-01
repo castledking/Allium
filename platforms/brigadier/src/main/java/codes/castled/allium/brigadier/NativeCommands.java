@@ -158,6 +158,7 @@ public final class NativeCommands {
         NativePlayerClockCommands.register(dispatcher, platform, onlinePlayers);
         NativeAutoRestart.register(dispatcher, platform, NativeAutoRestart.shared());
         NativeGlowCommands.register(dispatcher, platform, onlinePlayers);
+        NativeSudoCommands.register(dispatcher, platform, onlinePlayers);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
         registerAllium(dispatcher, platform, tree, hide);

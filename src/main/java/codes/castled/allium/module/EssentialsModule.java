@@ -221,6 +221,7 @@ public final class EssentialsModule extends AbstractModule {
         broadcasts = new codes.castled.allium.broadcast.BroadcastService(plugin);
         broadcasts.start();
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.BroadcastCommand(plugin, CoreCommandSpecs.BROADCAST, broadcasts));
+        plugin.getCommandManager().register(new codes.castled.allium.command.essentials.SudoCommand(plugin));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.BroadcastCommand(plugin, CoreCommandSpecs.BROADCASTWORLD, broadcasts));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.ThunderCommand(plugin));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.BroadcastCommand(plugin, CoreCommandSpecs.BROADCASTS, broadcasts));

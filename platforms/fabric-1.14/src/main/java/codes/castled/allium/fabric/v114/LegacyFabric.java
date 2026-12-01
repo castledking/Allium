@@ -54,6 +54,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.network.packet.ChatMessageC2SPacket;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
@@ -466,6 +467,20 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
                     return menu.createMenu(syncId, inventory, player);
                 }
             });
+            return true;
+        }
+
+        // -- Acting as a player (/sudo): the same paths as a typed command or chat line --
+
+        @Override
+        public boolean runAs(ServerPlayerEntity player, String command) {
+            player.getServer().getCommandManager().execute(player.getCommandSource(), "/" + command);
+            return true;
+        }
+
+        @Override
+        public boolean chatAs(ServerPlayerEntity player, String message) {
+            player.networkHandler.onChatMessage(new ChatMessageC2SPacket(message));
             return true;
         }
 

@@ -241,6 +241,18 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         if (!spectatorGlow.add(player)) spectatorGlow.remove(player);
         return spectatorGlow.contains(player);
     }
+    /** What /sudo made each player do, as "Name: /command" or "Name: message". */
+    final List<String> sudoed = new ArrayList<>();
+    @Override public boolean runAs(Player player, String command) {
+        if (!fun) return false;
+        sudoed.add(player.name + ": /" + command);
+        return true;
+    }
+    @Override public boolean chatAs(Player player, String message) {
+        if (!fun) return false;
+        sudoed.add(player.name + ": " + message);
+        return true;
+    }
     @Override public String heldItemName(Player player) {
         return player.heldName == null ? null : player.customName != null ? player.customName.replaceAll("§.", "") : player.heldName;
     }

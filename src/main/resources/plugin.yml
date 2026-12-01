@@ -348,6 +348,11 @@ commands:
     usage: /<command> <message>
     aliases: [bc, bcast]
     permission: allium.broadcast
+  sudo:
+    description: Make a player run a command or say something in chat
+    usage: /<command> <player> <command|c:message>
+    aliases: [esudo]
+    permission: allium.sudo
   broadcasts:
     description: Show the timed broadcasts, or send one now
     usage: /<command> [send <name>|next]
@@ -1183,6 +1188,8 @@ permissions:
       allium.bottom: true
       allium.motd: true
       allium.broadcast: true
+      allium.sudo: true
+      allium.sudo.multiple: true
       allium.broadcasts.admin: true
       allium.broadcasts.receive: true
       allium.rules: true
@@ -2512,6 +2519,15 @@ permissions:
   allium.broadcast:
     description: Allows /broadcast, which sends a message to everyone online
     default: op
+  allium.sudo:
+    description: Allows /sudo, which makes a player run a command (with their own permissions) or say something in chat
+    default: op
+  allium.sudo.multiple:
+    description: Allows /sudo * for everyone online at once
+    default: op
+  allium.sudo.exempt:
+    description: Keeps a player from being sudoed by another player (the console still can). Explicit only; not in allium.*
+    default: false
   allium.broadcasts.admin:
     description: Allows /broadcasts, to see the timed broadcasts and send one now
     default: op

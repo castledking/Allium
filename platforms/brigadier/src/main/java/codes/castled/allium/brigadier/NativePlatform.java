@@ -321,6 +321,18 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    // -- Acting as a player (/sudo). --
+
+    /** Runs a command as the player, as if they had typed it, with their own permissions; false when unsupported. */
+    default boolean runAs(P player, String command) {
+        return false;
+    }
+
+    /** Has the player say a message in chat, through Allium's chat handling; false when unsupported. */
+    default boolean chatAs(P player, String message) {
+        return false;
+    }
+
     // -- Glow (/glow), for the session. --
 
     /** Sets the player's glow: a colour name, {@code rainbow}, or null for none; false when unsupported. */

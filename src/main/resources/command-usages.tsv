@@ -509,6 +509,10 @@ U		Shows what you spy on everywhere, with clickable toggles
 U	<player>	Shows spy status for a player with clickable toggles	
 C	stonecutter		Open a virtual stonecutter
 U			
+C	sudo	esudo	Make a player run a command or say something in chat
+U	<player> <command>	Makes a player run a command as if they typed it	
+U	<player> c:<message>	Makes a player say a message in chat	
+U	* <command|c:message>	Does it for everyone online but you	allium.sudo.multiple
 C	tax		Inspect, impose, list or refund server taxes
 U	balance		allium.tax.balance
 U	impose <player|*|*> <percent>		allium.tax.impose

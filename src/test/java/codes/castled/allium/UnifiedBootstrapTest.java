@@ -215,8 +215,8 @@ class UnifiedBootstrapTest {
         assertTrue(runtime.onCommand(alice, cmd("fly"), "fly", new String[0]));
         verify(alice).setAllowFlight(true);
 
-        // 1.20+-only command gives clear notice
-        assertTrue(runtime.onCommand(alice, cmd("ice"), "ice", new String[0]));
+        // 1.20+-only command gives clear notice (/scale: player size arrived in 1.20.5)
+        assertTrue(runtime.onCommand(alice, cmd("scale"), "scale", new String[0]));
         verify(alice).sendMessage(argThat((String msg) -> msg.contains("requires Minecraft 1.20+")));
 
         // Color helper works safely

@@ -12,6 +12,8 @@ repositories {
 
 dependencies {
     implementation(project(":allium-text"))
+    // Anonymous usage statistics (bstats.org/plugin/bukkit/Allium), relocated into each Bukkit JAR.
+    implementation("org.bstats:bstats-bukkit:3.2.1")
     compileOnly("org.spigotmc:spigot-api:1.12.2-R0.1-SNAPSHOT") { isTransitive = false }
 }
 

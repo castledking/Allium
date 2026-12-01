@@ -348,6 +348,7 @@ tasks {
             exclude(project(":allium-legacy"))
             exclude(project(":allium-text"))
             exclude(dependency("com.zaxxer:HikariCP:.*"))
+            exclude(dependency("org.bstats:.*:.*"))
         }
 
         exclude("META-INF/maven/**", "org/jetbrains/annotations/**", "org/intellij/lang/**")
@@ -365,6 +366,7 @@ tasks {
         mergeServiceFiles()
 
         relocate("com.zaxxer.hikari", "codes.castled.allium.lib.hikari")
+        relocate("org.bstats", "codes.castled.allium.lib.bstats")
 
         // Classes left out (the compatibility runtime, addon code) must not be referenced by
         // anything shipped: every Allium class named in a shipped class has to be in the JAR too.
@@ -405,13 +407,18 @@ tasks {
 // and the defaults it reads. Nothing in it needs Java 17, so Java 8 servers can load all of it.
 evaluationDependsOn(":allium-legacy")
 val legacyRuntimeProject = project(":allium-legacy")
-val legacyPlatformJar by tasks.registering(Jar::class) {
+// bStats for the Legacy JAR, relocated as in the Paper one.
+val legacyBstats by configurations.creating { isTransitive = false }
+dependencies { legacyBstats("org.bstats:bstats-bukkit:3.2.1"); legacyBstats("org.bstats:bstats-base:3.2.1") }
+val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar::class) {
     group = "build"
     description = "Builds the Minecraft 1.12.2-1.19.4 artifact (Allium-Legacy-<version>.jar)."
     archiveFileName.set("Allium-Legacy-${project.version}.jar")
     destinationDirectory.set(layout.buildDirectory.dir("platforms"))
     from(legacyRuntimeProject.extensions.getByType<SourceSetContainer>()["main"].output)
     from(project(":allium-text").extensions.getByType<SourceSetContainer>()["main"].output)
+    configurations.set(setOf(legacyBstats))
+    relocate("org.bstats", "codes.castled.allium.lib.bstats")
     from(tasks.named("processResources")) {
         include(
             "plugin.yml", "config.yml", "lang/*.yml", "command-usages.tsv", "hide.yml", "autorestart.yml",

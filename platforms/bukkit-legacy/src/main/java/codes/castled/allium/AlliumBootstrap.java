@@ -1,5 +1,6 @@
 package codes.castled.allium;
 
+import org.bstats.bukkit.Metrics;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -23,6 +24,8 @@ public final class AlliumBootstrap extends JavaPlugin {
     static final String MODERN_RUNTIME_CLASS = "codes.castled.allium.PluginStart";
     static final String LEGACY_RUNTIME_CLASS = "codes.castled.allium.legacy.LegacyBukkitRuntime";
     static final String DOWNLOADS = "https://modrinth.com/plugin/allium-essentials/versions";
+    /** Allium's id on bStats: https://bstats.org/plugin/bukkit/Allium */
+    static final int BSTATS_PLUGIN_ID = 35813;
 
     /** What this JAR does on this server. */
     enum Choice {
@@ -130,6 +133,20 @@ public final class AlliumBootstrap extends JavaPlugin {
             return;
         }
         target.onEnable();
+        startMetrics();
+    }
+
+    /**
+     * Anonymous usage statistics through bStats: server software, Minecraft and Java versions and
+     * player counts, nothing about players. Server owners turn it off for every plugin in
+     * {@code plugins/bStats/config.yml}.
+     */
+    private void startMetrics() {
+        try {
+            new Metrics(this, BSTATS_PLUGIN_ID);
+        } catch (Throwable unavailable) {
+            getLogger().fine("bStats metrics are unavailable: " + unavailable);
+        }
     }
 
     @Override

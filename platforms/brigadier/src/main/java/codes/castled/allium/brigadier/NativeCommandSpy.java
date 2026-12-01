@@ -55,7 +55,9 @@ public final class NativeCommandSpy {
         if (!seen.add(node)) return;
         try {
             Object command = COMMAND.get(node);
-            if (command != null && !(command instanceof Spying) && plainCommand(command.getClass())) {
+            // Usage cards stand in for missing arguments; /help and registration tell them apart by type.
+            if (command != null && !(command instanceof Spying) && !(command instanceof NativeCommandTree.UsageCard)
+                    && plainCommand(command.getClass())) {
                 COMMAND.set(node, new Spying<S, P>(this, (Command<S>) command, platform, console));
             }
         } catch (IllegalAccessException blocked) {

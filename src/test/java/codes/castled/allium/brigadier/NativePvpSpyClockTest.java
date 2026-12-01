@@ -109,6 +109,11 @@ class NativePvpSpyClockTest {
         run(alex, "say hello there");
         assertEquals(lines + 1, admin.text().size(), "the same line again in a later tick shows again");
 
+        boolean cardsKept = false;
+        for (com.mojang.brigadier.tree.CommandNode<TestPlatform.Source> root : dispatcher.getRoot().getChildren()) {
+            if (NativeCommandTree.isCard(root)) cardsKept = true;
+        }
+        assertTrue(cardsKept, "usage cards stay usage cards after the spy wraps the tree, so /help can tell them apart");
         assertEquals(1, run(admin, "cspy off"));
         run(alex, "say quiet");
         assertFalse(last(admin).contains("quiet"), admin.text().toString());

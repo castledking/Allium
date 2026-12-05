@@ -64,7 +64,7 @@ final class LegacyCheques {
             ItemStack item = new ItemStack(Material.PAPER, 1);
             ItemMeta meta = item.getItemMeta();
             meta.setDisplayName(NAME);
-            meta.setLore(Arrays.asList("§fValue: §a" + value, "§fSigner: §e" + signer, hidden(id)));
+            meta.setLore(Arrays.asList("§fValue: §a" + value, "§fSigner: §e" + LegacyCompat.color(signer), hidden(id)));
             meta.addEnchant(Enchantment.DURABILITY, 1, true);
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
             item.setItemMeta(meta);
@@ -143,12 +143,18 @@ final class LegacyCheques {
             if (amount == null) return invalidAmount(sender);
             return playerCheque((Player) sender, amount);
         }
-        if (args.length != 2) return false;
+        if (args.length < 2) return false;
         if (sender instanceof Player && !sender.hasPermission("allium.cheque.others")) {
             messages.send(sender, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
             return true;
         }
-        // /cheque <amount|min-max> <player>, and legacy's /cheque <player> <amount|min-max>.
+        // Anything after the player and amount signs the note, spaces and & colours included ("Token Shop").
+        String customSigner = signer(args);
+        if (customSigner != null && sender instanceof Player && !sender.hasPermission("allium.cheque.signer")) {
+            messages.send(sender, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
+            return true;
+        }
+        // /cheque <amount|min-max> <player> [signer...], and legacy's /cheque <player> <amount|min-max> [signer...].
         BigDecimal amount = rolled(args[0]);
         String targetName = args[1];
         if (amount == null) {
@@ -165,15 +171,15 @@ final class LegacyCheques {
             messages.send(sender, "economy.cheque-full", "{prefix} &c{player}'s inventory is full.", "{player}", target.getName());
             return true;
         }
-        String signer = sender instanceof Player ? sender.getName() : "Server";
+        String signer = customSigner != null ? customSigner : sender instanceof Player ? sender.getName() : "Server";
         String id = issue(amount, signer);
         if (id == null) return storageUnavailable(sender);
         target.getInventory().addItem(note(id, amount, signer));
         String formatted = economy.format(amount);
-        messages.send(sender, "economy.cheque-given", "{prefix} &aGave an admin cheque for &e{amount} &ato &f{player}&a.",
-                "{amount}", formatted, "{player}", target.getName());
+        messages.send(sender, "economy.cheque-given", "{prefix} &aGave an admin cheque for &e{amount} &ato &f{player}&a, signed by &f{signer}&a.",
+                "{amount}", formatted, "{player}", target.getName(), "{signer}", signer);
         if (target != sender) {
-            messages.send(target, "economy.cheque-received", "{prefix} &aYou received a cheque for &e{amount} &afrom &f{signer}&a.",
+            messages.send(target, "economy.cheque-received", "{prefix} &aYou received a cheque for &e{amount} &asigned by &f{signer}&a.",
                     "{amount}", formatted, "{signer}", signer);
         }
         return true;
@@ -298,6 +304,18 @@ final class LegacyCheques {
         String id = line.substring(3);
         for (char c : id.toCharArray()) if (Character.digit(c, 16) < 0) return null;
         return id;
+    }
+
+    /** The custom signer after the player and amount, joined with single spaces; null when none was given. */
+    static String signer(String[] args) {
+        if (args.length < 3) return null;
+        StringBuilder joined = new StringBuilder();
+        for (int i = 2; i < args.length; i++) {
+            if (joined.length() > 0) joined.append(' ');
+            joined.append(args[i]);
+        }
+        String signer = joined.toString().trim();
+        return signer.isEmpty() ? null : signer;
     }
 
     private static BigDecimal positive(String raw) {

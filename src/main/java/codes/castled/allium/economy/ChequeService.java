@@ -53,9 +53,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *       reservation with a {@code PENDING} cheque row, delivers the note with
  *       {@code allium:cheque_receipts} in the same {@code saveData()}, then captures (with
  *       optional tax to the Tax account) and marks the cheque {@code ISSUED}.</li>
- *   <li><b>Admin-issued ({@code /cheque <amount|min-max> <player>}):</b> requires
- *       {@code allium.cheque.others} (or console), mints an {@code ISSUED} cheque without
- *       withdrawing from the staff member, and supports ranged amounts such as {@code 500-1000}.</li>
+ *   <li><b>Admin-issued ({@code /cheque <amount|min-max> <player> [signer...]}, or player first):</b>
+ *       requires {@code allium.cheque.others} (or console), mints an {@code ISSUED} cheque without
+ *       withdrawing from the staff member, and supports ranged amounts such as {@code 500-1000}. A
+ *       trailing signer such as {@code Token Shop} (players need {@code allium.cheque.signer}) replaces
+ *       the issuer's name on the note and in the messages.</li>
  *   <li><b>Redemption:</b> right-clicking a cheque note executes a single atomic economy
  *       {@code DEPOSIT} coupled with {@code ISSUED -> REDEEMED}, so duplicated notes or crashes
  *       can never pay twice.</li>
@@ -117,8 +119,8 @@ public final class ChequeService implements Listener {
             send(sender, Messages.ECO_UNAVAILABLE);
             return;
         }
-        if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("/cheque <amount> [player]");
+        if (args.length < 1) {
+            throw new IllegalArgumentException("/cheque <amount> [player] [signer]");
         }
         if (args.length == 1) {
             if (!(sender instanceof Player player)) {
@@ -128,8 +130,14 @@ public final class ChequeService implements Listener {
             startPlayerCheque(player, gross);
             return;
         }
-        // Admin cheque: /cheque <amount|min-max> <player> (also accepts legacy /cheque <player> <amount|min-max>).
+        // Admin cheque: /cheque <amount|min-max> <player> [signer...] (also accepts /cheque <player> <amount|min-max>
+        // [signer...]). The signer may hold spaces and & colours, e.g. "Token Shop"; it defaults to the issuer's name.
         if (sender instanceof Player && !sender.hasPermission("allium.cheque.others")) {
+            send(sender, Messages.NO_PERMISSION);
+            return;
+        }
+        String signer = signer(args);
+        if (signer != null && sender instanceof Player && !sender.hasPermission("allium.cheque.signer")) {
             send(sender, Messages.NO_PERMISSION);
             return;
         }
@@ -145,7 +153,15 @@ public final class ChequeService implements Listener {
         Player target = UtilitySupport.resolveVisibleOnlinePlayer(plugin, sender, targetArg);
         if (target == null) return;
         Money amount = range.sample(ThreadLocalRandom.current());
-        startAdminCheque(sender, target, amount);
+        startAdminCheque(sender, target, amount, signer);
+    }
+
+    /** The custom signer after the player and amount, joined with single spaces; null when none was given. */
+    @Nullable
+    static String signer(String[] args) {
+        if (args.length < 3) return null;
+        String joined = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length)).trim();
+        return joined.isEmpty() ? null : joined;
     }
 
     // -- Player-funded cheque ----------------------------------------------------------------------
@@ -336,9 +352,9 @@ public final class ChequeService implements Listener {
 
     // -- Admin cheque ------------------------------------------------------------------------------
 
-    private void startAdminCheque(CommandSender sender, Player target, Money amount) {
+    private void startAdminCheque(CommandSender sender, Player target, Money amount, @Nullable String signer) {
         UUID issuerUuid = sender instanceof Player p ? p.getUniqueId() : null;
-        String signerName = sender instanceof Player p ? p.getName() : "Console";
+        String signerName = signer != null ? signer : sender instanceof Player p ? p.getName() : "Console";
         String targetName = target.getName();
         onPlayerNow(target, () -> {
             if (closed || plugin.getServer().getPlayer(target.getUniqueId()) != target || !target.isOnline()) {
@@ -390,12 +406,14 @@ public final class ChequeService implements Listener {
                         target.saveData();
                     } catch (RuntimeException ignored) {
                     }
-                    send(sender, Messages.ECO_CHEQUE_GIVEN, "{amount}", display.format(amount), "{player}", target.getName());
+                    send(sender, Messages.ECO_CHEQUE_GIVEN, "{amount}", display.format(amount), "{player}", target.getName(),
+                            "{signer}", signerName);
                     if (sender != target) {
                         send(target, Messages.ECO_CHEQUE_RECEIVED, "{amount}", display.format(amount), "{signer}", signerName);
                     }
                     UtilitySupport.audit(plugin, sender, "cheque_admin_give",
-                            "cheque=" + chequeId + " target=" + target.getName() + " amount=" + amount.minor());
+                            "cheque=" + chequeId + " target=" + target.getName() + " amount=" + amount.minor()
+                                    + " signer=" + signerName);
                 }, () -> {
                     busy.remove(targetId);
                     voidAsync(chequeId);
@@ -630,7 +648,7 @@ public final class ChequeService implements Listener {
             meta.setDisplayName("§a§lMoney Note §7(Right Click)");
             meta.setLore(List.of(
                     "§fValue: §a" + display.format(amount),
-                    "§fSigner: §e" + signerName
+                    "§fSigner: §e" + org.bukkit.ChatColor.translateAlternateColorCodes('&', signerName)
             ));
             Enchantment glow = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
             if (glow != null) {

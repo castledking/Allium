@@ -86,7 +86,7 @@ U		Lists the channels you can read
 U	join <channel> [read|write]	Joins a channel to read it, or to write to it	
 U	leave <channel>	Leaves a channel	
 C	cheque		Write a redeemable money cheque
-U	<amount> [player]		
+U	<amount> [player] [signer]		
 C	clearchat		Clear the chat window for everyone or one player
 U	[player]		
 C	clearinventory	clear,ci,clean,clearinvent	Clear inventory items for yourself, a player, or a group

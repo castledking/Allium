@@ -139,10 +139,69 @@ class ChequeFoliaTest {
             when(adminOwner.isServerThread()).thenReturn(true);
             when(targetOwner.isServerThread()).thenReturn(false);
             adminTasks.remove().run();
-            verify(messages).send(eq(admin), eq(Messages.ECO_CHEQUE_GIVEN), eq("{amount}"), anyString(), eq("{player}"), eq("Bob"));
+            verify(messages).send(eq(admin), eq(Messages.ECO_CHEQUE_GIVEN), eq("{amount}"), anyString(), eq("{player}"), eq("Bob"),
+                    eq("{signer}"), eq("Admin"));
             assertFalse(cheques.busy(target));
             verify(scheduler, never()).runOnServer(any());
         }
+    }
+
+    @Test
+    void aTrailingSignerWithSpacesSignsTheNoteAndBothMessages() throws Exception {
+        when(repository.insertAdminIssued(any())).thenReturn(true);
+
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS);
+             var files = mockStatic(PlayerDataFiles.class)) {
+            platform.when(BukkitServerThread::isFolia).thenReturn(true);
+            platform.when(() -> BukkitServerThread.entity(plugin, admin)).thenReturn(adminOwner);
+            platform.when(() -> BukkitServerThread.entity(plugin, target)).thenReturn(targetOwner);
+            files.when(() -> PlayerDataFiles.directory(server)).thenReturn(tempDir);
+
+            ChequeService cheques = spy(new ChequeService(plugin, runtime, repository, workers::add));
+            doReturn(mock(ItemStack.class)).when(cheques).createChequeItem(any(), any(), anyString(), any());
+
+            // Player first, as /cheque <player> <amount> <signer...>
+            cheques.dispatch(admin, new String[]{"Bob", "250", "Token", "Shop"});
+            when(adminOwner.isServerThread()).thenReturn(false);
+            when(targetOwner.isServerThread()).thenReturn(true);
+            targetTasks.remove().run();
+            workers.remove().run();
+            var record = org.mockito.ArgumentCaptor.forClass(ChequeRecord.class);
+            verify(repository).insertAdminIssued(record.capture());
+            assertEquals("Token Shop", record.getValue().issuerName(), "redemption says signed by the stored issuer name");
+            assertEquals(25000L, record.getValue().amount().minor());
+            targetTasks.remove().run();
+            verify(cheques).createChequeItem(any(), any(), eq("Token Shop"), any());
+            verify(messages).send(eq(target), eq(Messages.ECO_CHEQUE_RECEIVED), eq("{amount}"), anyString(), eq("{signer}"), eq("Token Shop"));
+
+            when(adminOwner.isServerThread()).thenReturn(true);
+            when(targetOwner.isServerThread()).thenReturn(false);
+            adminTasks.remove().run();
+            verify(messages).send(eq(admin), eq(Messages.ECO_CHEQUE_GIVEN), eq("{amount}"), anyString(), eq("{player}"), eq("Bob"),
+                    eq("{signer}"), eq("Token Shop"));
+        }
+    }
+
+    @Test
+    void aCustomSignerNeedsItsOwnPermission() {
+        when(admin.hasPermission("allium.cheque.signer")).thenReturn(false);
+        try (var files = mockStatic(PlayerDataFiles.class)) {
+            files.when(() -> PlayerDataFiles.directory(server)).thenReturn(tempDir);
+            ChequeService cheques = new ChequeService(plugin, runtime, repository, workers::add);
+
+            cheques.dispatch(admin, new String[]{"Bob", "250", "Token", "Shop"});
+
+            verify(messages).send(admin, Messages.NO_PERMISSION);
+            assertTrue(workers.isEmpty());
+            assertTrue(targetTasks.isEmpty());
+        }
+    }
+
+    @Test
+    void theSignerIsEverythingAfterThePlayerAndAmount() {
+        assertNull(ChequeService.signer(new String[]{"Bob", "250"}));
+        assertEquals("Token Shop", ChequeService.signer(new String[]{"Bob", "250", "Token", "Shop"}));
+        assertEquals("&6Token Shop", ChequeService.signer(new String[]{"250", "Bob", "&6Token", "Shop"}));
     }
 
     @Test

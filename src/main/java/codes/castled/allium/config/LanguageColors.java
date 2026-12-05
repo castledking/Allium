@@ -36,6 +36,10 @@ final class LanguageColors {
             new Replacement("economy.payment-sent-taxed","{prefix} &aPagaste &f{net} &aa &f{player} &7({tax} impuesto a {account})&a. &7Operacion {operation}","{prefix} &aPagaste &f{net} &aa &f{player} &7({tax} impuesto)&a."),
             new Replacement("economy.cheque-created-taxed","{prefix} &aCreated a cheque for &e{amount} &7({tax} tax to {account})&a.","{prefix} &aCreated a cheque for &e{amount} &7({tax} tax)&a."),
             new Replacement("economy.cheque-created-taxed","{prefix} &aCheque creado por &e{amount} &7({tax} impuesto a {account})&a.","{prefix} &aCheque creado por &e{amount} &7({tax} impuesto)&a."),
+            new Replacement("economy.cheque-given","{prefix} &aGave an admin cheque for &e{amount} &ato &f{player}&a.","{prefix} &aGave an admin cheque for &e{amount} &ato &f{player}&a, signed by &f{signer}&a."),
+            new Replacement("economy.cheque-received","{prefix} &aYou received a cheque for &e{amount} &afrom &f{signer}&a.","{prefix} &aYou received a cheque for &e{amount} &asigned by &f{signer}&a."),
+            new Replacement("economy.cheque-given","{prefix} &aCheque administrativo de &e{amount} &aentregado a &f{player}&a.","{prefix} &aCheque administrativo de &e{amount} &aentregado a &f{player}&a, firmado por &f{signer}&a."),
+            new Replacement("economy.cheque-received","{prefix} &aRecibiste un cheque de &e{amount} &ade &f{signer}&a.","{prefix} &aRecibiste un cheque de &e{amount} &afirmado por &f{signer}&a."),
             new Replacement("economy.operation-refused","{prefix} &cEconomy refused: &f{reason}","{prefix} &cThat economy transaction could not be completed (&f{reason}&c)."),
             // tfly-on's first text described the while-flying count, now tfly-on-flying.
             new Replacement("player.tfly-on","{prefix} &aTimed flight on: &f{time} &aleft. It only runs while you fly.","{prefix} &aTimed flight on: &f{time} &aleft."),

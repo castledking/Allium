@@ -1004,6 +1004,7 @@ permissions:
       allium.economy.*: true
       allium.cheque: true
       allium.cheque.others: true
+      allium.cheque.signer: true
       allium.tax: true
       allium.tax.balance: true
       allium.tax.impose: true
@@ -2291,6 +2292,9 @@ permissions:
     default: true
   allium.cheque.others:
     description: Mint an admin cheque (or ranged cheque) for another player
+    default: op
+  allium.cheque.signer:
+    description: Sign an admin cheque with any name, spaces allowed (/cheque <player> <amount> Token Shop)
     default: op
   allium.tax:
     description: View the server tax rate (and tax account balance with allium.tax.balance)

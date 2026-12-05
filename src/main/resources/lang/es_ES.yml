@@ -684,9 +684,9 @@ economy:
   cheque-created-taxed:
     - "{prefix} &aCheque creado por &e{amount} &7({tax} impuesto)&a."
   cheque-given:
-    - "{prefix} &aCheque administrativo de &e{amount} &aentregado a &f{player}&a."
+    - "{prefix} &aCheque administrativo de &e{amount} &aentregado a &f{player}&a, firmado por &f{signer}&a."
   cheque-received:
-    - "{prefix} &aRecibiste un cheque de &e{amount} &ade &f{signer}&a."
+    - "{prefix} &aRecibiste un cheque de &e{amount} &afirmado por &f{signer}&a."
   cheque-redeemed:
     - "{prefix} &aCanjeaste un cheque de &e{amount} &7(firmado por {signer})&a."
     - "[sound] entity.experience_orb.pickup 0.9"

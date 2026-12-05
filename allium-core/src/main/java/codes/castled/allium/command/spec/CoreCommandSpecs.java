@@ -898,10 +898,11 @@ public final class CoreCommandSpecs {
                                             CommandArgSpec.required("reason", null, SuggestionSpec.none())), List.of()))),
             economySpec("baltop", List.of("balancetop"), "/baltop [page]", null,
                     List.of(CommandArgSpec.optional("page", null, SuggestionSpec.literals(List.of("1", "2", "3"), null))), List.of()),
-            economySpec("cheque", List.of(), "/cheque <amount> [player]", "allium.cheque.others",
+            economySpec("cheque", List.of(), "/cheque <amount> [player] [signer]", "allium.cheque.others",
                     List.of(CommandArgSpec.required("amount", null, SuggestionSpec.literals(MONEY_AMOUNTS, null)),
                             CommandArgSpec.optional("player", "allium.cheque.others",
-                                    SuggestionSpec.onlinePlayers("allium.cheque.others"))), List.of()),
+                                    SuggestionSpec.onlinePlayers("allium.cheque.others")),
+                            CommandArgSpec.optional("signer", "allium.cheque.signer", SuggestionSpec.none())), List.of()),
             economySpec("tax", List.of(), "/tax [balance|impose|history|refund]", null, List.of(),
                     List.of(
                             new CommandNodeSpec("balance", List.of("bal"), "allium.tax.balance",

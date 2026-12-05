@@ -32,9 +32,11 @@ class LegacyChequesTest {
     /** Note items as mocks: each remembers its cheque id; a copy carries the same id. */
     static final class FakeNotes implements LegacyCheques.Notes {
         final java.util.Map<ItemStack, String> ids = new java.util.IdentityHashMap<>();
+        final java.util.List<String> signers = new java.util.ArrayList<>();
 
         @Override
         public ItemStack create(String id, String value, String signer) {
+            signers.add(signer);
             ItemStack item = mock(ItemStack.class);
             when(item.getAmount()).thenReturn(1);
             when(item.clone()).thenAnswer(inv -> {
@@ -129,6 +131,39 @@ class LegacyChequesTest {
         BigDecimal paid = economy.getBalance(bob.getUniqueId());
         assertTrue(paid.compareTo(new BigDecimal("500")) >= 0 && paid.compareTo(new BigDecimal("1000")) <= 0, paid.toString());
         assertNull(LegacyCheques.rolled("1000-500"));
+    }
+
+    @Test
+    void aTrailingSignerWithSpacesSignsAdminCheques() {
+        JavaPlugin plugin = mock(JavaPlugin.class);
+        Server server = mock(Server.class);
+        when(plugin.getServer()).thenReturn(server);
+        when(plugin.getDataFolder()).thenReturn(folder.toFile());
+        when(plugin.getLogger()).thenReturn(Logger.getLogger("test"));
+        LegacyMessageManager messages = mock(LegacyMessageManager.class);
+        var economy = new LegacyEconomyModule(plugin, null, messages);
+        economy.enable();
+        Player staff = player("Staff");
+        Player bob = player("Bob");
+        when(server.getPlayerExact("Bob")).thenReturn(bob);
+        when(staff.canSee(bob)).thenReturn(true);
+        FakeNotes notes = new FakeNotes();
+        economy.cheques().notes = notes;
+
+        when(staff.hasPermission("allium.cheque.signer")).thenReturn(false);
+        assertTrue(economy.cheques().command(staff, new String[]{"Bob", "500", "Token", "Shop"}));
+        verify(bob.getInventory(), never()).addItem(any(ItemStack.class));
+
+        when(staff.hasPermission("allium.cheque.signer")).thenReturn(true);
+        assertTrue(economy.cheques().command(staff, new String[]{"Bob", "500", "Token", "Shop"}));
+        assertEquals(java.util.List.of("Token Shop"), notes.signers);
+        verify(messages).send(eq(bob), eq("economy.cheque-received"), anyString(), eq("{amount}"), anyString(), eq("{signer}"), eq("Token Shop"));
+        verify(messages).send(eq(staff), eq("economy.cheque-given"), anyString(), eq("{amount}"), anyString(), eq("{player}"), eq("Bob"),
+                eq("{signer}"), eq("Token Shop"));
+        ArgumentCaptor<ItemStack> given = ArgumentCaptor.forClass(ItemStack.class);
+        verify(bob.getInventory()).addItem(given.capture());
+        economy.cheques().onInteract(new PlayerInteractEvent(bob, Action.RIGHT_CLICK_AIR, given.getValue(), null, null));
+        verify(messages).send(eq(bob), eq("economy.cheque-redeemed"), anyString(), eq("{amount}"), anyString(), eq("{signer}"), eq("Token Shop"));
     }
 
     private static Player player(String name) {

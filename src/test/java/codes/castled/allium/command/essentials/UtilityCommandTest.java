@@ -50,6 +50,28 @@ class UtilityCommandTest {
     }
 
     @Test
+    void anvilNeverFallsBackToAPlainInventoryThatDeletesItsContents() {
+        var plugin = mock(PluginStart.class);
+        var server = mock(Server.class);
+        var messages = mock(codes.castled.allium.message.MessageManager.class);
+        when(plugin.getModuleManager()).thenReturn(mock(ModuleManager.class));
+        when(plugin.getServer()).thenReturn(server);
+        when(plugin.getMessageManager()).thenReturn(messages);
+        var p = mock(Player.class);
+        var context = mock(BukkitCommandContext.class);
+        when(context.sender()).thenReturn(p);
+        when(context.args()).thenReturn(new String[0]);
+
+        // The unit-test API has neither MenuType's registry nor Paper's openAnvil, as on Spigot 1.20.
+        new UtilityCommand(plugin, CoreCommandSpecs.ANVIL).execute(context);
+
+        verify(server, never()).createInventory(any(), any(org.bukkit.event.inventory.InventoryType.class), anyString());
+        verify(server, never()).createInventory(any(), any(org.bukkit.event.inventory.InventoryType.class));
+        verify(p, never()).openInventory(any(Inventory.class));
+        verify(messages).send(same(p), eq(codes.castled.allium.message.Messages.WORKSTATION_UNAVAILABLE), eq("{workstation}"), eq("anvil"));
+    }
+
+    @Test
     void inventoryRecoveryBlocksRepairBeforeReadingAnyItem() {
         var plugin = mock(PluginStart.class);
         var modules = mock(ModuleManager.class);

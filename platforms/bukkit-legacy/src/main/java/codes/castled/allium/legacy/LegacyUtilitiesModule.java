@@ -162,12 +162,12 @@ final class LegacyUtilitiesModule implements Listener {
             case "firework": return fireworks.execute(sender, args);
             case "potion": return potions.execute(sender, args);
             case "disposal": return handleDisposal(sender);
-            case "anvil": return handleWorkstation(sender, "allium.anvil", "ANVIL", "openAnvil", "Anvil");
-            case "grindstone": return handleWorkstation(sender, "allium.grindstone", "GRINDSTONE", "openGrindstone", "Grindstone");
-            case "cartographytable": return handleWorkstation(sender, "allium.cartographytable", "CARTOGRAPHY", "openCartographyTable", "Cartography Table");
-            case "stonecutter": return handleWorkstation(sender, "allium.stonecutter", "STONECUTTER", "openStonecutter", "Stonecutter");
-            case "loom": return handleWorkstation(sender, "allium.loom", "LOOM", "openLoom", "Loom");
-            case "smithing": return handleWorkstation(sender, "allium.smithing", "SMITHING", "openSmithingTable", "Smithing Table");
+            case "anvil": return handleWorkstation(sender, "allium.anvil", "openAnvil", "Anvil");
+            case "grindstone": return handleWorkstation(sender, "allium.grindstone", "openGrindstone", "Grindstone");
+            case "cartographytable": return handleWorkstation(sender, "allium.cartographytable", "openCartographyTable", "Cartography Table");
+            case "stonecutter": return handleWorkstation(sender, "allium.stonecutter", "openStonecutter", "Stonecutter");
+            case "loom": return handleWorkstation(sender, "allium.loom", "openLoom", "Loom");
+            case "smithing": return handleWorkstation(sender, "allium.smithing", "openSmithingTable", "Smithing Table");
             case "rename": return handleRename(sender, args);
             case "lore": return handleLore(sender, args);
             case "enchant": return handleEnchant(sender, args);
@@ -324,7 +324,7 @@ final class LegacyUtilitiesModule implements Listener {
         return true;
     }
 
-    private boolean handleWorkstation(CommandSender sender, String perm, String invType, String paperMethod, String display) {
+    private boolean handleWorkstation(CommandSender sender, String perm, String paperMethod, String display) {
         if (!(sender instanceof Player)) {
             send(sender, ChatColor.RED + "Only players can open a " + display + ".");
             return true;
@@ -333,7 +333,7 @@ final class LegacyUtilitiesModule implements Listener {
             send(sender, ChatColor.RED + "You do not have permission to open a " + display + ".");
             return true;
         }
-        if (!LegacyCompat.openWorkstation((Player) sender, invType, paperMethod)) {
+        if (!LegacyCompat.openWorkstation((Player) sender, paperMethod)) {
             send(sender, ChatColor.YELLOW + display + " is not available on this Minecraft version.");
         }
         return true;

@@ -12,13 +12,13 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCloseEvent;
-import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.Damageable;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /** Shared command/sign entry point for self-service inventory utilities. */
@@ -124,17 +124,29 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
                 yield player.openInventory(disposal) != null;
             }
             case "workbench" -> player.openWorkbench(null, true) != null;
-            case "anvil" -> player.openInventory(plugin.getServer().createInventory(null, InventoryType.ANVIL, "Anvil")) != null;
-            case "grindstone", "cartographytable", "stonecutter", "loom", "smithing" -> openWorkstation(player);
+            case "anvil", "grindstone", "cartographytable", "stonecutter", "loom", "smithing" -> openWorkstation(player);
             default -> throw new IllegalArgumentException("unknown utility");
         };
     }
 
+    /** Paper's own openers, for Paper before MenuType (1.20.x). */
+    private static final Map<String, String> PAPER_OPENERS = Map.of(
+            "anvil", "openAnvil",
+            "grindstone", "openGrindstone",
+            "cartographytable", "openCartographyTable",
+            "stonecutter", "openStonecutter",
+            "loom", "openLoom",
+            "smithing", "openSmithingTable");
+
+    /**
+     * Opens the server's real menu, which works out results and hands inputs back when it closes. A plain
+     * inventory of the same type does neither, and anything left in it is deleted on close, so when the
+     * server has no real menu to offer the player is told it is unavailable instead.
+     */
     private boolean openWorkstation(Player player) {
         String name = spec.canonicalName();
         String field = name.equals("cartographytable") ? "CARTOGRAPHY_TABLE" : name.toUpperCase(Locale.ROOT);
         try {
-            // Use the platform's real menu so result slots and input returns retain vanilla behavior.
             Class<?> menu = Class.forName("org.bukkit.inventory.MenuType");
             Class<?> typed = Class.forName("org.bukkit.inventory.MenuType$Typed");
             Object type = menu.getField(field).get(null);
@@ -142,9 +154,16 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
             org.bukkit.entity.HumanEntity.class.getMethod("openInventory", org.bukkit.inventory.InventoryView.class)
                     .invoke(player, view);
             return player.getOpenInventory() == view;
-        } catch (ReflectiveOperationException | LinkageError | UnsupportedOperationException unavailable) {
-            UtilitySupport.send(plugin, player, Messages.WORKSTATION_UNAVAILABLE, "{workstation}", name);
-            return false;
+        } catch (ReflectiveOperationException | LinkageError | UnsupportedOperationException noMenuType) {
+            try {
+                Object view = org.bukkit.entity.HumanEntity.class
+                        .getMethod(PAPER_OPENERS.get(name), org.bukkit.Location.class, boolean.class)
+                        .invoke(player, null, true);
+                return view != null;
+            } catch (ReflectiveOperationException | LinkageError | UnsupportedOperationException unavailable) {
+                UtilitySupport.send(plugin, player, Messages.WORKSTATION_UNAVAILABLE, "{workstation}", name);
+                return false;
+            }
         }
     }
 

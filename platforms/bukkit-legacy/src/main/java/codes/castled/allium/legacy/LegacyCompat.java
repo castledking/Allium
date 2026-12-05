@@ -1,6 +1,5 @@
 package codes.castled.allium.legacy;
 
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Color;
 import org.bukkit.DyeColor;
@@ -19,8 +18,6 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -284,25 +281,17 @@ public final class LegacyCompat {
     }
 
     /**
-     * Opens a virtual workstation inventory (ANVIL, GRINDSTONE, CARTOGRAPHY, STONECUTTER, LOOM, SMITHING).
-     * Returns {@code true} if opened, or {@code false} if not supported by this Minecraft version.
+     * Opens a real workstation menu (anvil, grindstone, cartography table, stonecutter, loom, smithing table)
+     * through Paper's {@code paperMethodName}. Returns {@code false} when this server has no such method. A
+     * plain inventory of the same type is no substitute: it works out no results and deletes whatever is
+     * left in it when it closes.
      */
-    public static boolean openWorkstation(Player player, String inventoryTypeName, String paperMethodName) {
-        if (player == null) return false;
-        if (paperMethodName != null) {
-            try {
-                Method m = player.getClass().getMethod(paperMethodName, Location.class, boolean.class);
-                Object view = m.invoke(player, null, Boolean.TRUE);
-                if (view != null) return true;
-            } catch (Throwable ignored) {
-            }
-        }
+    public static boolean openWorkstation(Player player, String paperMethodName) {
+        if (player == null || paperMethodName == null) return false;
         try {
-            InventoryType type = InventoryType.valueOf(inventoryTypeName);
-            Inventory inv = Bukkit.createInventory(player, type);
-            player.openInventory(inv);
-            return true;
-        } catch (Throwable ignored) {
+            Method m = player.getClass().getMethod(paperMethodName, Location.class, boolean.class);
+            return m.invoke(player, null, Boolean.TRUE) != null;
+        } catch (Throwable unavailable) {
             return false;
         }
     }

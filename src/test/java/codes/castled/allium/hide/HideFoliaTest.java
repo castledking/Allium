@@ -9,22 +9,41 @@ import codes.castled.allium.scheduler.ServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.scheduler.TaskScheduler;
 import codes.castled.allium.util.AlliumLogger;
+import net.luckperms.api.LuckPerms;
+import net.luckperms.api.LuckPermsProvider;
+import net.luckperms.api.cacheddata.CachedDataManager;
+import net.luckperms.api.cacheddata.CachedPermissionData;
+import net.luckperms.api.model.group.Group;
+import net.luckperms.api.model.group.GroupManager;
+import net.luckperms.api.model.user.User;
+import net.luckperms.api.platform.PlayerAdapter;
+import net.luckperms.api.query.QueryOptions;
+import net.luckperms.api.util.Tristate;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerCommandSendEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -105,6 +124,225 @@ class HideFoliaTest {
     }
 
     @Test
+    void packetFilteringKeepsFawePositionAliasesBehindTheirNativePermission(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service()) {
+            var fawe = mock(Plugin.class);
+            when(fawe.getName()).thenReturn("FastAsyncWorldEdit");
+            var position = mock(Command.class, withSettings().extraInterfaces(PluginIdentifiableCommand.class));
+            when(((PluginIdentifiableCommand) position).getPlugin()).thenReturn(fawe);
+            when(position.getName()).thenReturn("/pos1");
+            when(position.getPermission()).thenReturn("worldedit.selection.pos");
+            when(position.testPermissionSilent(h.target())).thenAnswer(invocation ->
+                    h.target().hasPermission("worldedit.selection.pos"));
+            List<String> labels = List.of("/pos1", "/1", "fastasyncworldedit:/pos1");
+            HideHelpTest.set(service, "commands", Map.of(labels.get(0), position, labels.get(1), position,
+                    labels.get(2), position));
+            var hide = new YamlConfiguration();
+            hide.set("settings.enabled", true);
+            hide.set("settings.allow-namespaced-suggestions", List.of("fastasyncworldedit:*"));
+            hide.set("groups.default.commands", List.of("*"));
+            hide.set("groups.default.tabcompletes", List.of("^"));
+            hide.save(dir.resolve("hide.yml").toFile());
+            service.prepareReload().publish();
+
+            var roots = new ArrayList<>(labels);
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertTrue(roots.isEmpty());
+            var viewer = service.viewer(h.target().getUniqueId());
+            for (String label : labels) assertFalse(HideService.packetVisible(viewer, label), label);
+            assertFalse(HideService.unmatchedSuggestionVisible(viewer, "//pos1"));
+            assertFalse(HideService.unmatchedSuggestionVisible(viewer, "/pos1"));
+            assertTrue(HideService.unmatchedSuggestionVisible(viewer, "pos1"));
+
+            when(h.target().hasPermission("worldedit.selection.pos")).thenReturn(true);
+            roots.addAll(labels);
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertEquals(labels, roots);
+            var builder = service.viewer(h.target().getUniqueId());
+            for (String label : labels) assertTrue(HideService.packetVisible(builder, label), label);
+            assertTrue(HideService.unmatchedSuggestionVisible(builder, "//pos1"));
+        }
+    }
+
+    @Test
+    void altWhitelistPreservesGodAndHealGrantedByRank(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service()) {
+            var commands = new java.util.LinkedHashMap<String, Command>();
+            for (String label : List.of("god", "heal")) {
+                Command command = mock(Command.class);
+                when(command.getName()).thenReturn(label);
+                when(command.getPermission()).thenReturn("allium." + label);
+                when(command.testPermissionSilent(h.target())).thenReturn(true);
+                commands.put(label, command);
+            }
+            HideHelpTest.set(service, "commands", commands);
+            when(h.target().hasPermission("group.vip")).thenReturn(true);
+            when(h.target().hasPermission("group.secondary")).thenReturn(true);
+            configureAltGroups(h, dir, true, List.of("pay"));
+
+            for (String label : commands.keySet()) {
+                var command = new PlayerCommandPreprocessEvent(h.target(), "/" + label);
+                service.command(command);
+                assertFalse(command.isCancelled(), label + " should still be allowed by the rank");
+            }
+            var roots = new ArrayList<>(commands.keySet());
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertEquals(List.of("god", "heal"), roots);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void emptyAltCompletionsKeepListedDeniedRootsAndRankCommandsVisible(boolean whitelist,@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service()) {
+            Command god = mock(Command.class);
+            Command pay = mock(Command.class);
+            when(god.getName()).thenReturn("god");
+            when(pay.getName()).thenReturn("pay");
+            when(pay.getPermission()).thenReturn("allium.pay");
+            HideHelpTest.set(service, "commands", Map.of("god", god, "pay", pay));
+            when(h.target().hasPermission("group.vip")).thenReturn(true);
+            when(h.target().hasPermission("group.secondary")).thenReturn(true);
+            configureAltGroups(h, dir, whitelist, List.of("pay", "unregistered"), List.of());
+
+            var roots = new ArrayList<>(List.of("god", "pay"));
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertEquals(List.of("god", "pay"), roots);
+            var viewer = service.viewer(h.target().getUniqueId());
+            assertTrue(HideService.packetVisible(viewer, "pay"));
+            assertFalse(HideService.packetVisible(viewer, "pay player"));
+            assertEquals(Set.of("pay"), viewer.feedbackRoots());
+            assertEquals(List.of("god"), service.helpEntries(h.target()).stream().map(HideService.HelpEntry::path).toList());
+
+            var blocked = new PlayerCommandPreprocessEvent(h.target(), "/pay player 5");
+            service.command(blocked);
+            assertTrue(blocked.isCancelled());
+            verify(h.messages()).send(h.target(), Messages.HIDE_NO_PERMISSION, "{cmd}", "pay");
+        }
+    }
+
+    @Test
+    void altBlacklistBlocksOnlyListedCommandsAndReportsKnownDenials(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service()) {
+            Command help = mock(Command.class);
+            Command pay = mock(Command.class);
+            when(help.getName()).thenReturn("help");
+            when(pay.getName()).thenReturn("pay");
+            HideHelpTest.set(service, "commands", Map.of("help", help, "pay", pay));
+            when(h.target().hasPermission("group.vip")).thenReturn(true);
+            when(h.target().hasPermission("group.secondary")).thenReturn(true);
+            when(h.target().hasPermission(HideService.BYPASS)).thenReturn(true);
+            configureAltGroups(h, dir, false, List.of("pay"));
+
+            var roots = new ArrayList<>(List.of("help", "pay"));
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertEquals(List.of("help"), roots);
+            var viewer = service.viewer(h.target().getUniqueId());
+            assertFalse(HideService.packetVisible(viewer, "pay"));
+            assertTrue(HideService.packetVisible(viewer, "help"));
+            assertEquals(List.of("help"), service.helpEntries(h.target()).stream().map(HideService.HelpEntry::path).toList());
+
+            var allowed = new PlayerCommandPreprocessEvent(h.target(), "/help");
+            service.command(allowed);
+            assertFalse(allowed.isCancelled());
+
+            var blocked = new PlayerCommandPreprocessEvent(h.target(), "/pay player 5");
+            service.command(blocked);
+            assertTrue(blocked.isCancelled());
+            verify(h.messages()).send(h.target(), Messages.HIDE_NO_PERMISSION, "{cmd}", "pay");
+
+            var unknown = new PlayerCommandPreprocessEvent(h.target(), "/unregistered");
+            service.command(unknown);
+            assertTrue(unknown.isCancelled());
+            verify(h.messages()).send(h.target(), Messages.HIDE_UNKNOWN, "{cmd}", "unregistered", "{suggestion}", "");
+
+            when(h.target().hasPermission("group.secondary")).thenReturn(false);
+            var promoted = new PlayerCommandPreprocessEvent(h.target(), "/pay player 5");
+            service.command(promoted);
+            assertFalse(promoted.isCancelled());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void altGroupsPermissionDenialWinsOverEffectiveRankGrant(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service(); var provider = mockStatic(LuckPermsProvider.class)) {
+            var lp = mock(LuckPerms.class);
+            provider.when(LuckPermsProvider::get).thenReturn(lp);
+            var lpPlugin = mock(Plugin.class);
+            when(h.server().getPluginManager().getPlugin("LuckPerms")).thenReturn(lpPlugin);
+            when(lpPlugin.isEnabled()).thenReturn(true);
+            var adapter = (PlayerAdapter<Player>) mock(PlayerAdapter.class);
+            when(lp.getPlayerAdapter(Player.class)).thenReturn(adapter);
+            var user = mock(User.class);
+            when(adapter.getUser(h.target())).thenReturn(user);
+            var context = mock(QueryOptions.class);
+            when(adapter.getQueryOptions(h.target())).thenReturn(context);
+            var group = mock(Group.class);
+            when(group.getName()).thenReturn("secondary");
+            when(user.getInheritedGroups(context)).thenReturn(List.of(group));
+            var groupManager = mock(GroupManager.class);
+            when(lp.getGroupManager()).thenReturn(groupManager);
+            when(groupManager.getGroup("secondary")).thenReturn(group);
+            var cached = mock(CachedDataManager.class);
+            when(group.getCachedData()).thenReturn(cached);
+            var data = mock(CachedPermissionData.class);
+            when(cached.getPermissionData(context)).thenReturn(data);
+            when(data.checkPermission("allium.pay")).thenReturn(Tristate.FALSE);
+
+            Command pay = mock(Command.class);
+            when(pay.getPermission()).thenReturn("allium.pay");
+            when(pay.testPermissionSilent(h.target())).thenReturn(true);
+            when(h.target().hasPermission("group.secondary")).thenReturn(true);
+            when(h.target().hasPermission("group.vip")).thenReturn(true);
+            HideHelpTest.set(service, "commands", Map.of("pay", pay));
+            configureAltGroups(h, dir, true, List.of("pay"));
+
+            var event = new PlayerCommandPreprocessEvent(h.target(), "/pay player 5");
+            service.command(event);
+            assertTrue(event.isCancelled());
+            verify(h.messages()).send(h.target(), Messages.HIDE_NO_PERMISSION, "{cmd}", "pay");
+
+            var roots = new ArrayList<>(List.of("pay"));
+            service.roots(new PlayerCommandSendEvent(h.target(), roots));
+            assertTrue(roots.isEmpty());
+            assertTrue(service.helpEntries(h.target()).isEmpty());
+
+            // A wildcard group permission is not membership when LuckPerms knows the player's parents.
+            when(user.getInheritedGroups(context)).thenReturn(List.of());
+            var nonAlt = new PlayerCommandPreprocessEvent(h.target(), "/pay player 5");
+            service.command(nonAlt);
+            assertFalse(nonAlt.isCancelled());
+        }
+    }
+
+    private static void configureAltGroups(Harness h, Path dir, boolean whitelist, List<String> altCommands) throws Exception {
+        configureAltGroups(h, dir, whitelist, altCommands, List.of("^"));
+    }
+
+    private static void configureAltGroups(Harness h, Path dir, boolean whitelist, List<String> altCommands,
+                                           List<String> altCompletions) throws Exception {
+        var root = new YamlConfiguration();
+        root.set("modules.alts", true);
+        root.set("alts.group", "Secondary");
+        when(h.plugin().getConfig()).thenReturn(root);
+        var hide = new YamlConfiguration();
+        hide.set("settings.enabled", true);
+        hide.set("groups.secondary.whitelist", whitelist);
+        hide.set("groups.secondary.commands", altCommands);
+        hide.set("groups.secondary.tabcompletes", altCompletions);
+        hide.set("groups.vip.commands", List.of("*"));
+        hide.set("groups.vip.tabcompletes", List.of("^"));
+        hide.save(dir.resolve("hide.yml").toFile());
+        h.service().prepareReload().publish();
+    }
+
+    @Test
     void tickRoutesRefreshAndUpdateCommandsToPlayerEntityRegion(@TempDir Path dir) throws Exception {
         Harness h = harness(dir);
         try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
@@ -129,7 +367,7 @@ class HideFoliaTest {
             verify(h.target()).updateCommands();
 
             // Force a stale snapshot and verify two ticks coalesce into one in-flight regional refresh.
-            var stale = new HideService.Viewer(h.service().settings(), List.of(), false, Map.of(), 0L);
+            var stale = new HideService.Viewer(h.service().settings(), List.of(), false, Map.of(), 0L, null, Set.of(), Set.of(), true);
             var viewersField = HideService.class.getDeclaredField("viewers");
             viewersField.setAccessible(true);
             @SuppressWarnings("unchecked")
@@ -148,6 +386,40 @@ class HideFoliaTest {
             refreshTask.getValue().run();
             verify(h.target(), times(1)).updateCommands();
             verify(replacement, never()).updateCommands();
+        } finally {
+            h.service().close();
+        }
+    }
+
+    @Test
+    void aCommandAfterDemotionRefreshesPreviouslyVisibleWorldEditRoots(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        var config = YamlConfiguration.loadConfiguration(dir.resolve("hide.yml").toFile());
+        config.set("settings.use-allium-permission-resolver", false);
+        config.set("groups.builder.commands", List.of("//pos1", "//pos2"));
+        config.set("groups.builder.tabcompletes", List.of("^"));
+        HideHelpTest.set(h.service(), "settings", HideSettings.read(config, Map.of()));
+        var sent = new ArrayList<List<String>>();
+        doAnswer(invocation -> {
+            var roots = new ArrayList<>(List.of("guarded", "/pos1", "/pos2"));
+            h.service().roots(new PlayerCommandSendEvent(h.target(), roots));
+            sent.add(List.copyOf(roots));
+            return null;
+        }).when(h.target()).updateCommands();
+
+        try {
+            when(h.target().hasPermission("group.builder")).thenReturn(true);
+            h.service().joined(new PlayerJoinEvent(h.target(), "joined"));
+            h.service().tick();
+            assertEquals(List.of(List.of("/pos1", "/pos2")), sent);
+
+            when(h.target().hasPermission("group.builder")).thenReturn(false);
+            var command = new PlayerCommandPreprocessEvent(h.target(), "//pos1");
+            h.service().command(command);
+            assertTrue(command.isCancelled());
+            h.service().tick();
+
+            assertEquals(List.of(List.of("/pos1", "/pos2"), List.of("guarded")), sent);
         } finally {
             h.service().close();
         }
@@ -182,5 +454,49 @@ class HideFoliaTest {
         } finally {
             h.service().close();
         }
+    }
+
+    @Test
+    void hideGroupShortcutsSaveAndApplyEdits(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        Path file = dir.resolve("hide.yml");
+        when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+        var serverTasks = new LinkedBlockingQueue<Runnable>();
+        when(h.scheduler().runOnServer(any())).thenAnswer(call -> {
+            serverTasks.add(call.getArgument(0));
+            return TaskHandle.NONE;
+        });
+
+        try (HideService service = h.service()) {
+            assertEquals(List.of("blacklist", "whitelist"), service.complete(h.actor(), new String[]{"creategroup", "Builders", ""}));
+            service.admin(h.actor(), new String[]{"creategroup", "Builders", "blacklist"});
+            applyEdit(serverTasks);
+            assertFalse(service.settings().policy().select(List.of("builders")).get(0).whitelist());
+            assertEquals(List.of("builders"), service.complete(h.actor(), new String[]{"removegroup", "BU"}));
+
+            var config = YamlConfiguration.loadConfiguration(file.toFile());
+            config.set("groups.default.inherits.commands", List.of("Builders", "other"));
+            config.set("groups.default.inherits.tabcompletes", List.of("BUILDERS"));
+            config.set("groups.other.commands", List.of("help"));
+            config.save(file.toFile());
+            String beforeRemoval = Files.readString(file);
+
+            service.admin(h.actor(), new String[]{"removegroup", "BUILDERS"});
+            applyEdit(serverTasks);
+            assertEquals(Set.of("default", "other"), service.settings().policy().groupNames());
+            var saved = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals(List.of("other"), saved.getStringList("groups.default.inherits.commands"));
+            assertEquals(List.of(), saved.getStringList("groups.default.inherits.tabcompletes"));
+            assertEquals(beforeRemoval, Files.readString(dir.resolve("hide.yml.before-edit")));
+        }
+    }
+
+    private static void applyEdit(LinkedBlockingQueue<Runnable> serverTasks) throws InterruptedException {
+        Runnable validate = serverTasks.poll(5, TimeUnit.SECONDS);
+        assertNotNull(validate, "Hide edit did not reach validation");
+        validate.run();
+        Runnable publish = serverTasks.poll(5, TimeUnit.SECONDS);
+        assertNotNull(publish, "Hide edit did not reach publication");
+        publish.run();
     }
 }

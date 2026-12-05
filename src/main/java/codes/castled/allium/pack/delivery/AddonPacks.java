@@ -29,8 +29,8 @@ import java.util.stream.Stream;
  * then {@code plugins/Allium/addons/<Name>/config.yml}, then the jar's bundled {@code config.yml},
  * and finally defaults to {@code allium}:
  * <ul>
- *   <li>{@code allium} — merged into Allium's core pack before standalone export/self-host or
- *       ResourcePackManager mixer export.</li>
+ *   <li>{@code allium} — delivered with Allium. Standalone delivery combines the packs for older
+ *       clients. ResourcePackManager reads each addon ZIP separately from its mixer.</li>
  *   <li>{@code rspm} — exported as {@code <Name>_resource_pack.zip} directly into
  *       ResourcePackManager's mixer directory, regardless of Allium's own pack owner.</li>
  *   <li>{@code none} — skipped; the server owner hosts the addon's pack manually.</li>
@@ -59,6 +59,9 @@ public final class AddonPacks {
     }
 
     public record Discovered(String addonName, Mode mode, byte[] zipBytes) {
+        boolean exportsToMixer(ResourcePackSettings.Owner owner) {
+            return mode == Mode.RSPM || mode == Mode.ALLIUM && owner == ResourcePackSettings.Owner.RPM_EXPORT;
+        }
     }
 
     public record RspmExportResult(
@@ -181,14 +184,14 @@ public final class AddonPacks {
         }
     }
 
-    /** Exports every {@link Mode#RSPM} contribution into ResourcePackManager's mixer directory and reconciles stale addon exports. */
+    /** Exports mixer contributions and reconciles stale addon exports. */
     public static RspmExportResult exportRspm(Path pluginsFolder, ResourcePackSettings settings, List<Discovered> discovered, PackExport.Logs logs) {
         return exportRspm(pluginsFolder.resolve("Allium"), pluginsFolder, settings, discovered, logs);
     }
 
     public static RspmExportResult exportRspm(Path dataFolder, Path pluginsFolder, ResourcePackSettings settings,
                                               List<Discovered> discovered, PackExport.Logs logs) {
-        List<Discovered> rspmPacks = discovered.stream().filter(d -> d.mode() == Mode.RSPM).toList();
+        List<Discovered> rspmPacks = discovered.stream().filter(d -> d.exportsToMixer(settings.owner())).toList();
         if (rspmPacks.isEmpty()) {
             List<Path> removed = PackExportLedger.reconcile(dataFolder, PackExportLedger.SCOPE_ADDON, java.util.Map.of(), settings.dryRun(), logs);
             return new RspmExportResult(settings.dryRun() ? PackExport.ExportStatus.DRY_RUN : PackExport.ExportStatus.UNCHANGED,

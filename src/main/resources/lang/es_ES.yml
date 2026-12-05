@@ -3167,3 +3167,50 @@ helpop:
   staff:
     - "&e[HelpOp] &f{player}&7: &f{message} &8{where}"
     - "[sound] block.note_block.bell 1.35"
+xray:
+  alerts-on:
+    - "{prefix} &aAlertas de minerales activadas."
+  alerts-off:
+    - "{prefix} &eAlertas de minerales silenciadas."
+  discovery:
+    - "&6[Xray] &f{player} &7encontró &f{count} {ore} &7en &f{world} &8({coordinates})"
+  tnt:
+    - "&6[Xray] &f{player} &7extrajo &f{count} {ore} &7con TNT en &f{world} &8({coordinates})"
+  rapid:
+    - "&c[Xray] &f{player} &7encontró &c{count} {ore} &7en &f{seconds}s &7en &f{world} &8({coordinates})"
+  blocks:
+    - "&6Grupos de minerales registrados"
+  block-row:
+    - "&f{id} &8· &7{ore} &8· &7Activado {state} &8· &7{materials}"
+  block-threshold:
+    - "  &7Alerta de hallazgo rápido al encontrar &f{count} &7bloques en &f{seconds}s&7."
+  unknown-ore:
+    - "{prefix} &cGrupo de minerales desconocido &f{ore}&c."
+  log:
+    - "&6Hallazgos de minerales &7(página {page})"
+  log-row:
+    - "&8{time} &f{player} &7encontró &f{count} {ore} &7en &f{world} &8({coordinates})"
+  log-tnt-row:
+    - "&8{time} &f{player} &7extrajo &f{count} {ore} &7con TNT en &f{world} &8({coordinates})"
+  stats:
+    - "&6Totales de minerales de &f{player}"
+  stats-row:
+    - "&f{ore} &8· &f{mined} &7extraídos &8· &f{found} &7encontrados"
+  top:
+    - "&6Clasificación por {metric} &f{ore} &7(página {page})"
+  top-row:
+    - "&6#{rank} &f{player} &8· &f{count}"
+  mined:
+    - "&6extracción de"
+  found:
+    - "&6hallazgos de"
+  all-ores:
+    - "&fminerales"
+  empty:
+    - "&7No hay registros de minería coincidentes."
+  previous:
+    - "&7Página anterior &f{command}"
+  next:
+    - "&7Página siguiente &f{command}"
+  storage-failed:
+    - "{prefix} &cEl historial de minería no está disponible temporalmente."

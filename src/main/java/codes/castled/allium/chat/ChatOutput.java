@@ -125,7 +125,9 @@ public final class ChatOutput {
         }
         BaseComponent[] tooltip = frame == null ? null : hooks.frame().apply(frame, List.copyOf(lines));
         if (tooltip == null) tooltip = join(lines);
-        var hover = lines.isEmpty() ? null : new HoverEvent(HoverEvent.Action.SHOW_TEXT, tooltip);
+        // A component array inherits the first entry's style. Give glyphs and text an unstyled parent.
+        var hover = lines.isEmpty() ? null : new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                new BaseComponent[]{new TextComponent(tooltip)});
         ClickEvent click = canDelete ? new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/delmsg " + id)
                 : configuredClick(section, values, realName, group, hooks);
         return new Decoration(hover, click);

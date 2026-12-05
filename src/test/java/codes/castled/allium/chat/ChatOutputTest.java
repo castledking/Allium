@@ -1,6 +1,12 @@
 package codes.castled.allium.chat;
 import codes.castled.allium.messaging.UntrustedText;
 import codes.castled.allium.text.*;
+import com.google.gson.JsonParser;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.Test;
@@ -30,6 +36,65 @@ class ChatOutputTest {
         assertTrue(regularJson.contains("/help"));
         assertFalse(regularJson.contains("/delmsg"));
     }
+
+    @Test void hoverTextDoesNotInheritTheFrameOrIconFont() {
+        var config = new YamlConfiguration();
+        config.set("chat-hover.groups.default.name.hover", List.of("[frame:red]", "<glyph:coin>&6Balance"));
+        var hooks = new ChatOutput.Hooks(text -> text, id -> glyph("\ue001", "nexo:default"), (frame, lines) -> {
+            assertEquals("red", frame);
+            var rendered = new ArrayList<BaseComponent>();
+            rendered.add(glyph("\ue002", "curios:frames"));
+            for (var line : lines) {
+                rendered.add(new TextComponent("\n"));
+                rendered.addAll(Arrays.asList(line));
+            }
+            return rendered.toArray(BaseComponent[]::new);
+        });
+        var audience = ChatOutput.prepare("{name}", Map.of("name", TextFormatter.parse("Alice")),
+                "session:4", "Alice", "default", config, hooks);
+        var withoutFrame = ChatOutput.prepare("{name}", Map.of("name", TextFormatter.parse("Alice")),
+                "session:4", "Alice", "default", config, new ChatOutput.Hooks(hooks.expand(), hooks.glyph(),
+                        (frame, lines) -> null));
+
+        for (String json : List.of(audience.ordinary(), audience.staff())) {
+            var fonts = hoverFonts(json);
+            assertEquals(Key.key("curios:frames"), fonts.get("\ue002"));
+            assertEquals(Key.key("nexo:default"), fonts.get("\ue001"));
+            assertEquals(Key.key("minecraft:default"), fonts.get("Balance"));
+        }
+        assertEquals(Key.key("minecraft:default"), hoverFonts(audience.staff()).get("Click to delete this message"));
+        var unframedFonts = hoverFonts(withoutFrame.ordinary());
+        assertEquals(Key.key("nexo:default"), unframedFonts.get("\ue001"));
+        assertEquals(Key.key("minecraft:default"), unframedFonts.get("Balance"));
+    }
+
+    private static BaseComponent glyph(String text, String font) {
+        var component = new TextComponent(text);
+        component.setFont(font);
+        return component;
+    }
+
+    private static Map<String, Key> hoverFonts(String json) {
+        var hover = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("extra").get(0)
+                .getAsJsonObject().getAsJsonObject("hoverEvent");
+        // Decode the hover payload as one component, including style inheritance between array entries.
+        var tooltip = GsonComponentSerializer.gson().deserializeFromTree(
+                hover.has("contents") ? hover.get("contents") : hover.get("value"));
+        var fonts = new HashMap<String, Key>();
+        collectFonts(tooltip, Key.key("minecraft:default"), fonts);
+        return fonts;
+    }
+
+    private static void collectFonts(Component node, Key inherited, Map<String, Key> fonts) {
+        Key font = node.font() == null ? inherited : node.font();
+        if (node instanceof net.kyori.adventure.text.TextComponent text) fonts.put(text.content(), font);
+        for (Component child : node.children()) collectFonts(child, font, fonts);
+    }
+
     @Test void gradientPlusWhiteMeansUnsetAndRealEndpointsAreRetained(){assertTrue(ChatDecorations.palette("&fAlice").isEmpty());assertTrue(ChatDecorations.palette("%gradient_displayname%").isEmpty());assertEquals(List.of(0xff0000,0x00ff00),ChatDecorations.palette("&#ff0000A&#00ff00B"));}
+    @Test void solidCustomGradientColorUsesTheLegacyNamedStop() {
+        assertEquals(List.of(0xf25657, 0xff5555), ChatDecorations.palette("&#f25657A&#f25657lice"));
+        assertEquals(List.of(0xff5555, 0xff5555), ChatDecorations.palette("&cAlice"));
+    }
     @Test void channelSettingsRejectAmbiguousAliasesAndBadRadius(){var c=new YamlConfiguration();c.set("chat.channels.list.alpha.aliases",List.of("same"));c.set("chat.channels.list.beta.aliases",List.of("same"));final var ambiguous=c;assertThrows(IllegalArgumentException.class,()->ChatSettings.read(ambiguous));c=new YamlConfiguration();c.set("chat.channels.local-channel.radius",Double.NaN);final var bad=c;assertThrows(IllegalArgumentException.class,()->ChatSettings.read(bad));}
 }

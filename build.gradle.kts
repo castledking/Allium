@@ -176,65 +176,31 @@ dependencies {
     testRuntimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
 }
 
-// Core resource pack: generated from pack/manifest.json by allium-core's CorePackMain.
-// The output is byte-identical for identical inputs (sorted, stored, fixed timestamps).
+// One core pack per jar. The public build uses the checked-in art. A local SF build can
+// substitute the archived textures and exact Spawner Changer model without committing them.
+val distributablePack = providers.gradleProperty("distributablePack").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
+val sfArchive = if (distributablePack) null else listOfNotNull(
+    providers.gradleProperty("sfPlugins").orNull?.let(::File),
+    File("/mnt/storage/LegacySFResources"),
+    System.getenv("SF")?.takeIf { it.isNotBlank() }?.let(::File)
+).firstOrNull { File(it, "Nexo/pack/assets/sf/textures/items/tree_axe.png").isFile }
 val corePackDir = layout.buildDirectory.dir("pack")
 val corePack = tasks.register<JavaExec>("corePack") {
     group = "build"
-    description = "Generates and validates the deterministic core resource pack."
+    description = "Builds the hide hint, Invsee icons, and legacy tool resource pack."
     classpath = coreProject.the<SourceSetContainer>()["main"].runtimeClasspath
     mainClass.set("codes.castled.allium.pack.CorePackMain")
     inputs.file("pack/manifest.json")
-    inputs.file("pack/pack.png")
     inputs.dir("pack/assets")
+    inputs.property("sfArchive", sfArchive?.absolutePath.orEmpty())
     outputs.dir(corePackDir)
     doFirst { delete(corePackDir) }
     args("build", file("pack/manifest.json").absolutePath, file("pack").absolutePath, corePackDir.get().asFile.absolutePath)
-}
-
-// Optional local standalone pack: when SF's Nexo textures are available locally (and -PdistributablePack
-// is not set), build the complete SF + invsee merged pack into git-ignored build/standalone-pack/ so
-// standalone mode delivers it automatically as allium-core-pack.zip without committing non-distributable art.
-val distributablePack = providers.gradleProperty("distributablePack").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
-val sfPluginsCandidate: File? = if (distributablePack) null else listOfNotNull(
-    providers.gradleProperty("sfPlugins").orNull?.let(::File),
-    System.getenv("SF")?.takeIf { it.isNotBlank() }?.let(::File),
-    File("/mnt/storage/backups/survivalfun/daily.0/survivalfun/var/lib/pterodactyl/volumes/db85ca1b-2fae-4f63-848f-2870a86f6ed7/plugins")
-).firstOrNull { File(it, "Nexo/pack/assets/sf/textures/items/tree_axe.png").isFile }
-val vanillaClientCandidate: File? = if (distributablePack) null else listOfNotNull(
-    providers.gradleProperty("vanillaClient").orNull?.let(::File),
-    File(System.getProperty("user.home"), ".minecraft/versions/26.4-snapshot-6/26.4-snapshot-6.jar")
-).firstOrNull { it.isFile }
-val sfExportScriptCandidate: File? = if (distributablePack) null else listOfNotNull(
-    providers.gradleProperty("alliumToolsDir").orNull?.let { File(it, "pack/tools/sf_export.py") },
-    File(rootProject.projectDir.parentFile, "AlliumTools/pack/tools/sf_export.py")
-).firstOrNull { it.isFile }
-val standalonePackDir = layout.buildDirectory.dir("standalone-pack")
-val standalonePack = tasks.register<Exec>("standalonePack") {
-    group = "build"
-    description = "Builds the local SF + invsee merged pack for standalone delivery (skipped if SF art, AlliumTools, or -PdistributablePack=true)."
-    dependsOn(":allium-core:jar")
-    onlyIf { sfPluginsCandidate != null && sfExportScriptCandidate != null }
-    inputs.file("pack/manifest.json")
-    inputs.file("pack/pack.png")
-    inputs.dir("pack/assets")
-    outputs.dir(standalonePackDir)
-    doFirst {
-        delete(standalonePackDir)
-        val coreJar = coreProject.tasks.named<Jar>("jar").get().archiveFile.get().asFile
-        val cmd = mutableListOf(
-            "python3",
-            sfExportScriptCandidate!!.absolutePath,
-            "--plugins", sfPluginsCandidate!!.absolutePath,
-            "--allium-jar", coreJar.absolutePath,
-            "--out", standalonePackDir.get().asFile.absolutePath,
-            "--name", "allium-standalone-pack.zip",
-            "--include-lazy-axe"
-        )
-        if (vanillaClientCandidate != null) {
-            cmd += listOf("--vanilla-client", vanillaClientCandidate.absolutePath)
-        }
-        commandLine(cmd)
+    sfArchive?.let {
+        val assets = it.resolve("Nexo/pack/assets/sf")
+        inputs.dir(assets.resolve("textures/items"))
+        inputs.file(assets.resolve("models/items/spawner_changer.json"))
+        args("--sf-archive", it.absolutePath)
     }
 }
 
@@ -282,10 +248,6 @@ tasks {
         }
         // The deterministic core pack and its manifest ship inside the plugin jar.
         from(corePack) { into("pack") }
-        from(standalonePack) {
-            into("pack")
-            include("allium-standalone-pack.zip", "allium-standalone-pack.zip.sha1", "allium-standalone-pack.zip.json")
-        }
         from("pack/manifest.json") { into("pack") }
     }
 

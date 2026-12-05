@@ -25,10 +25,12 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.persistence.PersistentDataType;
 import java.util.*;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /** Face PDC is the sole action authority, with no location cache to survive destruction. */
 public final class SignService implements Listener,AutoCloseable {
     public static final String ESSENTIALS_SIGN_MARKER = "import/essentials-signs-adopted";
+    private static final Pattern SIGN_HEX = Pattern.compile("&#[0-9a-fA-F]{6}");
     private final PluginStart plugin;
     private final Set<SignIdentity.Type> enabled=EnumSet.noneOf(SignIdentity.Type.class);
     private final Map<UUID, Object> pending = new java.util.concurrent.ConcurrentHashMap<>();
@@ -72,6 +74,10 @@ public final class SignService implements Listener,AutoCloseable {
         Side side=event.getSide();var old=identity(sign,side);var type=header(event.getLine(0));
         if(old.isPresent()&&!permission(event.getPlayer(),"break",old.get().type())){event.setCancelled(true);return;}
         if (type == null || !enabled.contains(type)) {
+            if (type == null && enabled.contains(SignIdentity.Type.COLOR)
+                    && permission(event.getPlayer(), "create", SignIdentity.Type.COLOR)) {
+                colorLines(event);
+            }
             if (old.isPresent() || type != null) afterEdit(event, () -> {
                 if (closed || event.isCancelled()) return;
                 if (event.getBlock().getState() instanceof Sign current
@@ -226,7 +232,8 @@ public final class SignService implements Listener,AutoCloseable {
             invalid(event,type,2,"<name>","Enter a name with 1–32 letters, digits, underscores or hyphens.");
             return;
         }
-        for(int i=0;i<4;i++)event.setLine(i,ChatColor.translateAlternateColorCodes('&',Objects.toString(event.getLine(i),"")));
+        if (type == SignIdentity.Type.COLOR) colorLines(event);
+        else for(int i=0;i<4;i++)event.setLine(i,ChatColor.translateAlternateColorCodes('&',Objects.toString(event.getLine(i),"")));
         event.setLine(0,ChatColor.DARK_BLUE+displayHeader(type));
         if(type==SignIdentity.Type.REPAIR){
             event.setLine(1,argument.equals("all")?"All":"Hand");
@@ -244,6 +251,17 @@ public final class SignService implements Listener,AutoCloseable {
             if(!Arrays.equals(current.getSide(side).getLines(),event.getLines()))return;
             current.getPersistentDataContainer().set(key(side),PersistentDataType.STRING,created.encode());current.update(false,false);
         });
+    }
+
+    private static void colorLines(SignChangeEvent event) {
+        for (int i = 0; i < 4; i++) {
+            String line = event.getLine(i);
+            if (line == null || line.indexOf('&') < 0) continue;
+            String hex = SIGN_HEX.matcher(line).replaceAll(match -> net.md_5.bungee.api.ChatColor
+                    .of(match.group().substring(1).toLowerCase(Locale.ROOT)).toString());
+            String formatted = ChatColor.translateAlternateColorCodes('&', hex);
+            if (!line.equals(formatted)) event.setLine(i, formatted);
+        }
     }
 
     private void afterEdit(SignChangeEvent event, Runnable edit) {

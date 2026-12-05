@@ -470,7 +470,8 @@ class DisarmBehaviorTest {
     @Test
     void legacyToolsImportChargesTimestampAndUsesBeforeActing() {
         Map<NamespacedKey, Object> legacy = new HashMap<>();
-        ItemStack old = MockItemStacks.create(Material.DIAMOND_SWORD, 1, legacy, new AtomicReference<>(), new AtomicReference<>());
+        ItemStack old = MockItemStacks.create(Material.DIAMOND_SWORD, 1, legacy,
+                new AtomicReference<>("My enchanted disarmer"), new AtomicReference<>(1007), new AtomicReference<>(79));
         legacy.put(DisarmBehavior.LEGACY_ITEM_ID, "mob_disarmer_0-3");
         legacy.put(DisarmBehavior.LEGACY_CHARGES, 0);
         legacy.put(DisarmBehavior.LEGACY_RECHARGE_AT, clock.get() + 5_000L);
@@ -478,7 +479,9 @@ class DisarmBehaviorTest {
         mainHand.set(old);
 
         service.handleAirUse(player, EquipmentSlot.HAND);
-        assertNotSame(old, mainHand.get());
+        assertSame(old, mainHand.get());
+        assertEquals("My enchanted disarmer", old.getItemMeta().getDisplayName());
+        assertEquals(79, ((org.bukkit.inventory.meta.Damageable) old.getItemMeta()).getDamage());
         assertEquals(new DisarmerCharges(0, clock.get() + 5_000L, false, 7L), toolState());
         assertEquals(List.of(Messages.TOOL_DISARMER_RECHARGING), sent);
 

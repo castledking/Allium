@@ -4,8 +4,10 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.alts.AltRepository;
 import codes.castled.allium.alts.AltService;
 import codes.castled.allium.command.alts.AltExemptCommand;
+import codes.castled.allium.config.ReloadCoordinator;
 import codes.castled.allium.core.AbstractModule;
 import codes.castled.allium.naming.PlayerNameRepository;
+import org.bukkit.configuration.file.FileConfiguration;
 
 import java.sql.SQLException;
 
@@ -45,6 +47,11 @@ public final class AltsModule extends AbstractModule {
             alts.disable();
             alts = null;
         }
+    }
+
+    @Override
+    public ReloadCoordinator.Prepared prepareReload(FileConfiguration candidateRoot) {
+        return alts == null ? null : alts.prepareReload(candidateRoot);
     }
 
     /** The alt service, or null while the module is disabled. */

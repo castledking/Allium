@@ -232,6 +232,36 @@ class NativeHelpHideTest {
                 op.text().toString());
     }
 
+    @Test
+    void coreHideCreatesAndRemovesGroupsWithInheritedRules() throws Exception {
+        writeHide("settings:", "  enabled: false", "groups:", "  default:", "    commands: [help]");
+        TestPlatform.Player op = platform.join("Admin", true);
+        TestPlatform.Player player = platform.join("Steve", false);
+        assertThrows(CommandSyntaxException.class, () -> run(player, "core hide creategroup blocked"));
+        assertEquals(1, run(op, "core hide creategroup Builders"));
+        assertEquals(1, run(op, "core hide group Builders add home"));
+        assertEquals(1, run(op, "core hide group default inherit commands BUILDERS"));
+        assertEquals(1, run(op, "core hide group default inherit tabcompletes Builders"));
+
+        Path file = folder.resolve("hide.yml");
+        NativeHideConfig before = NativeHideConfig.load(file);
+        assertTrue(before.policy.select(List.of("builders")).get(0).whitelist());
+        assertTrue(before.policy.select(List.of("default")).get(0).allows("home", false));
+        assertTrue(before.policy.select(List.of("default")).get(0).allows("home", true));
+        String original = Files.readString(file);
+        assertEquals(0, run(op, "core hide creategroup BUILDERS blacklist"));
+        assertEquals(original, Files.readString(file));
+
+        assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("core hide removegroup bu", op.source()))
+                .get().getList().stream().anyMatch(suggestion -> suggestion.getText().equals("builders")));
+        assertEquals(1, run(op, "core hide removegroup BUILDERS"));
+        NativeHideConfig after = NativeHideConfig.load(file);
+        assertEquals(List.of("default"), after.groupNames());
+        assertFalse(after.policy.select(List.of("default")).get(0).allows("home", false));
+        assertFalse(after.policy.select(List.of("default")).get(0).allows("home", true));
+        assertEquals(original, Files.readString(folder.resolve("hide.yml.before-edit")));
+    }
+
     // -- Shared pieces --
 
     @Test

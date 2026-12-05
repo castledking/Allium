@@ -21,7 +21,6 @@ public record AssetManifest(
         int schema,
         String namespace,
         PackSpec pack,
-        Range customModelData,
         Map<String, Carrier> carriers,
         List<Tool> tools,
         List<Texture> textures
@@ -87,17 +86,24 @@ public record AssetManifest(
             return states.stream().filter(s -> s.key().equals(key)).findFirst();
         }
 
-        public String itemModelId(String namespace) {
-            return namespace + ":" + id;
-        }
-
-        /** 1.21.2/1.21.3 resolve {@code item_model ns:id} to the model {@code ns:item/id}. */
-        public String legacyItemModelTarget(String namespace) {
-            return namespace + ":item/" + id;
+        public boolean usesItemModel() {
+            return defaultState().itemModel() != null;
         }
     }
 
-    public record State(String key, int customModelData, String texture, String meaning) {
+    public record State(String key, int customModelData, String texture, String meaning, String itemModel,
+                        List<String> modelAliases) {
+        public State {
+            modelAliases = List.copyOf(modelAliases);
+        }
+
+        public State(String key, int customModelData, String texture, String meaning) {
+            this(key, customModelData, texture, meaning, null, List.of());
+        }
+
+        public boolean matchesItemModel(String model) {
+            return model.equals(itemModel) || modelAliases.contains(model);
+        }
     }
 
     public record Texture(String id, String file, String sha256, String author, String origin, String license, boolean distributable) {
@@ -132,8 +138,6 @@ public record AssetManifest(
                 id(string(overlay, "directory", "pack.itemDefinitionsOverlay."), "pack.itemDefinitionsOverlay.directory"),
                 integer(overlay, "minFormat", "pack.itemDefinitionsOverlay."));
 
-        Range block = range(object(root, "customModelData", ""), "customModelData.");
-
         Map<String, Carrier> carriers = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : object(root, "carriers", "").entrySet()) {
             String path = "carriers." + e.getKey() + ".";
@@ -155,8 +159,21 @@ public record AssetManifest(
                 if (texture != null && !RESOURCE.matcher(texture).matches()) {
                     throw new IllegalArgumentException(statePath + "texture '" + texture + "' is not a namespaced id");
                 }
+                String itemModel = optionalString(st, "itemModel");
+                if (itemModel != null && !RESOURCE.matcher(itemModel).matches()) {
+                    throw new IllegalArgumentException(statePath + "itemModel '" + itemModel + "' is not a namespaced id");
+                }
+                List<String> aliases = new ArrayList<>();
+                if (st.containsKey("modelAliases")) {
+                    for (Object value : list(st, "modelAliases", statePath)) {
+                        if (!(value instanceof String alias) || !RESOURCE.matcher(alias).matches()) {
+                            throw new IllegalArgumentException(statePath + "modelAliases must contain namespaced ids");
+                        }
+                        aliases.add(alias);
+                    }
+                }
                 states.add(new State(id(string(st, "key", statePath), statePath + "key"), integer(st, "cmd", statePath),
-                        texture, optionalString(st, "meaning")));
+                        texture, optionalString(st, "meaning"), itemModel, aliases));
             }
             if (states.isEmpty()) {
                 throw new IllegalArgumentException(path + "states must not be empty");
@@ -188,7 +205,7 @@ public record AssetManifest(
             textures.add(new Texture(string(t, "id", path), string(t, "file", path), string(t, "sha256", path),
                     string(t, "author", path), string(t, "origin", path), string(t, "license", path), (Boolean) distributable));
         }
-        return new AssetManifest(schema, namespace, spec, block, carriers, tools, textures);
+        return new AssetManifest(schema, namespace, spec, carriers, tools, textures);
     }
 
     private static Range range(Map<String, Object> object, String path) {

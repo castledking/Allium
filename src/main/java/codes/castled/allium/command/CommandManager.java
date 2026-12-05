@@ -44,6 +44,7 @@ public final class CommandManager {
         all.addAll(CoreCommandSpecs.ITEM_SPECS);
         all.addAll(CoreCommandSpecs.MESSAGING_SPECS);
         all.addAll(CoreCommandSpecs.MODERATION_SPECS);
+        all.add(CoreCommandSpecs.XRAY);
         all.addAll(CoreCommandSpecs.INFO_SPECS);
         all.addAll(CoreCommandSpecs.ALTS_SPECS);
         all.addAll(CoreCommandSpecs.RESTORE_SPECS);

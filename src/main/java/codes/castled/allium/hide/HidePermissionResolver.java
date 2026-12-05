@@ -10,7 +10,7 @@ import java.util.function.Predicate;
 
 /** Inspects public permission metadata; UNKNOWN delegates to the command's native enforcement. */
 public final class HidePermissionResolver {
-    public enum Source { BUKKIT, PAPER_BASIC, BRIGADIER, NIGHTCORE, LUCKPERMS, REGISTERED, EFFECTIVE, OVERRIDE, UNKNOWN }
+    public enum Source { BUKKIT, PAPER_BASIC, BRIGADIER, NIGHTCORE, LUCKPERMS, REGISTERED, EFFECTIVE, OVERRIDE, HIDE_GROUP, ALT_GROUP, UNKNOWN }
     public record Decision(boolean allowed,Source source,String permission,String label) {}
     private final PluginStart plugin;
     private Registered registeredCache=Registered.EMPTY;
@@ -44,13 +44,19 @@ public final class HidePermissionResolver {
      */
     public static final class Batch{
         final Player player;private Set<String> effective;private LuckPermsView luckPerms;private boolean luckPermsRead;
-        Batch(Player player){this.player=player;}
+        private final Predicate<String> altDenials;
+        Batch(Player player,String altGroup){
+            this.player=player;
+            this.altDenials=BukkitAltCommandGroup.permissionDenials(player,altGroup);
+        }
+        boolean altDenies(String permission){return BukkitAltCommandGroup.blocksPermission(player,permission,altDenials);}
         Set<String> effective(){
             if(effective==null){var out=new HashSet<String>();for(var info:player.getEffectivePermissions())out.add(info.getPermission().toLowerCase(Locale.ROOT));effective=out;}
             return effective;
         }
     }
-    public Batch batch(Player player){return new Batch(player);}
+    public Batch batch(Player player){return batch(player,null);}
+    Batch batch(Player player,String altGroup){return new Batch(player,altGroup);}
     /**
      * What a command class exposes, found once per class: tab completion asks for every suggestion,
      * and repeated reflection (and the exceptions of absent methods) made each keystroke expensive.
@@ -88,9 +94,16 @@ public final class HidePermissionResolver {
         String[] tokens=normalized.split(" ",3);return tokens.length>1?root+" "+tokens[1]:root;
     }
     public Decision resolve(Player player,String line,Map<String,Command> commands,Map<String,String> overrides){
-        return resolve(new Batch(player),line,commands,overrides);
+        return resolve(batch(player),line,commands,overrides);
     }
     public Decision resolve(Batch batch,String line,Map<String,Command> commands,Map<String,String> overrides){
+        Decision decision=resolveCommand(batch,line,commands,overrides);
+        if(decision.allowed()&&batch.altDenies(decision.permission())){
+            return new Decision(false,Source.ALT_GROUP,decision.permission(),decision.label());
+        }
+        return decision;
+    }
+    private Decision resolveCommand(Batch batch,String line,Map<String,Command> commands,Map<String,String> overrides){
         Player player=batch.player;
         String rawPath=HidePolicy.normalizePath(line),rawLabel=HidePolicy.rootOfPath(rawPath);
         String path,label;
@@ -105,11 +118,12 @@ public final class HidePermissionResolver {
         if(command==null)return new Decision(false,Source.UNKNOWN,null,label);
         String[] tokens=path.split(" ",256);List<String> args=Arrays.asList(tokens).subList(1,tokens.length);
         Decision d=paperBasic(player,command,label);if(d!=null)return d;
-        d=framework(player,command,label,args);if(d!=null)return d;
+        d=framework(batch,command,label,args);if(d!=null)return d;
         String permission=command.getPermission();
         if(permission!=null&&!permission.isBlank())return new Decision(command.testPermissionSilent(player),Source.BUKKIT,permission,label);
+        if(BukkitCommandPermissions.nativeTestDenies(command,player))return new Decision(false,Source.BUKKIT,null,label);
         d=brigadier(player,command,label,args);if(d!=null)return d;
-        String owner=command instanceof PluginIdentifiableCommand pc?pc.getPlugin().getName().toLowerCase(Locale.ROOT):null;
+        String owner=BukkitCommandOwners.ownerOf(command,label,commands);
         Registered index=registered();var registered=index.all();
         Set<String> effective=batch.effective();
         var candidates=candidates(owner,command,label,args,ownerKeys(index,owner));
@@ -158,14 +172,20 @@ public final class HidePermissionResolver {
             return new Decision(Boolean.TRUE.equals(access.canUse().invoke(basic,p)),Source.PAPER_BASIC,(String)access.permission().invoke(basic),label);
         }catch(ReflectiveOperationException|LinkageError|RuntimeException unavailable){}return null;
     }
-    private Decision framework(Player p,Command command,String label,List<String> args){
+    private Decision framework(Batch batch,Command command,String label,List<String> args){
         if(!SHAPES.get(command.getClass()).framework())return null;
+        Player p=batch.player;
         try{
             // NightCore exposes a public root/node API. Do not run executors or parse arbitrary arguments.
 
             Object node=call(command,"getRoot");String permission=null;boolean inspectable=false;
             for(int i=-1;node!=null&&i<args.size();i++){
-                Object raw=call(node,"getPermission");if(raw instanceof String v&&!v.isBlank()){permission=v;inspectable=true;if(!p.hasPermission(v))return new Decision(false,Source.NIGHTCORE,v,label);}
+                Object raw=call(node,"getPermission");
+                if(raw instanceof String v&&!v.isBlank()){
+                    permission=v;inspectable=true;
+                    if(!p.hasPermission(v))return new Decision(false,Source.NIGHTCORE,v,label);
+                    if(batch.altDenies(v))return new Decision(false,Source.ALT_GROUP,v,label);
+                }
                 if(!Boolean.TRUE.equals(invoke(node,"hasPermission",new Class<?>[]{CommandSender.class},p))||!Boolean.TRUE.equals(invoke(node,"canUse",new Class<?>[]{CommandSender.class},p)))return new Decision(false,Source.NIGHTCORE,permission,label);
                 String next=i+1<args.size()?args.get(i+1):null;
                 if(next==null){

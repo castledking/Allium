@@ -35,7 +35,10 @@ class CommandHintPackTest {
                 "modern/" + english, "{\"existing\":\"overlay\"}"));
         byte[] merged = CommandHintPack.merge(base, "&c&lOops 100%");
         assertArrayEquals(merged, CommandHintPack.merge(base, "&c&lOops 100%"));
-        assertSame(base, CommandHintPack.merge(base, ""));
+        Map<String, String> disabled = unpack(CommandHintPack.merge(merged, ""));
+        assertEquals("{\"existing\":\"base\"}", disabled.get(english));
+        assertEquals("{\"existing\":\"overlay\"}", disabled.get("modern/" + english));
+        assertFalse(disabled.containsKey("assets/minecraft/lang/es_es.json"));
         Map<String, String> files = unpack(merged);
         assertEquals(metadata, files.get("pack.mcmeta"));
         assertEquals("icon", files.get("pack.png"));
@@ -71,6 +74,19 @@ class CommandHintPackTest {
         CommandHintPack.cleanup(generated, mixer);
         assertFalse(Files.exists(oldExport));
         assertEquals("keep", Files.readString(other));
+
+        String oldMeta = "{\"pack\":{\"description\":\"Allium unknown-command helper text\"}}";
+        byte[] oldHelper = pack(Map.of("pack.mcmeta", oldMeta, "assets/minecraft/lang/en_us.json",
+                "{\"command.unknown.command\":\"Old hint\"}"));
+        Files.write(oldExport, oldHelper);
+        CommandHintPack.cleanup(generated, mixer);
+        assertFalse(Files.exists(oldExport));
+
+        byte[] modified = pack(Map.of("pack.mcmeta", oldMeta, "assets/minecraft/lang/en_us.json",
+                "{\"command.unknown.command\":\"Old hint\",\"custom.line\":\"Keep it\"}"));
+        Files.write(oldExport, modified);
+        CommandHintPack.cleanup(generated, mixer);
+        assertArrayEquals(modified, Files.readAllBytes(oldExport));
     }
 
     @Test

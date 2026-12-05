@@ -9,10 +9,14 @@ import java.lang.reflect.*;
 final class HideGroups {
     private final PluginStart plugin;
     HideGroups(PluginStart plugin){this.plugin=plugin;}
-    Set<String> memberships(Player player,Collection<String> configured){
+    Set<String> memberships(Player player,Collection<String> configured,String altGroup){
         var names=new LinkedHashSet<String>();
         for(String group:configured)if(player.hasPermission("group."+group))names.add(group);
         try{if(plugin.getServer().getPluginManager().isPluginEnabled("Vault"))names.addAll(Vault.groups(plugin,player,configured));}catch(LinkageError|RuntimeException unavailable){}
+        if (altGroup != null && configured.contains(altGroup)) {
+            if (BukkitAltCommandGroup.isMember(player, altGroup, names.contains(altGroup))) names.add(altGroup);
+            else names.remove(altGroup);
+        }
         return Set.copyOf(names);
     }
     Map<String,Set<String>> parents(Collection<String> configured){

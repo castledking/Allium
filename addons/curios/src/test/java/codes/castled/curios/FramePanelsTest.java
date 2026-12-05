@@ -1,13 +1,24 @@
 package codes.castled.curios;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.md_5.bungee.api.ChatColor;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class FramePanelsTest {
 
@@ -22,6 +33,9 @@ class FramePanelsTest {
         for (String frame : frames) {
             assertTrue(FramePanels.bundled().draws(frame), frame);
             assertNotNull(FramePanels.bundled().panel(frame, null, 22, 0, 0), frame);
+            for (int lines : List.of(1, 2, 8, 22)) {
+                assertEquals(lines, FramePanels.bundled().hoverPanel(frame, lines, 150).prefixes().size(), frame);
+            }
         }
         assertEquals(52, FramePanels.bundled().spriteFrames().size());
     }
@@ -71,10 +85,83 @@ class FramePanelsTest {
     }
 
     @Test
+    void chatFramesUseTheLegacyHoverOffsetsAndCuts() throws Exception {
+        var panels = FramePanels.bundled();
+        var sprite = panels.hoverPanel("gold", 2, 150);
+        assertEquals("", sprite.header());
+        assertEquals(List.of("\ue001\ue17f\ue010", "\ue001\ue180\ue010"), sprite.prefixes());
+        assertEquals("", sprite.last());
+
+        var ornate = panels.hoverPanel("fabled", 2, 150);
+        int frameWidth = panels.panelWidth(CardRules.Tier.FABLED, 150, 0);
+        assertEquals(FramePanels.MARGIN - 4, advance(ornate.prefixes().get(0)));
+        assertEquals(frameWidth - 8, advance(ornate.last()));
+        assertFalse(ornate.blankAfter());
+    }
+
+    @Test
     void textIsMeasuredWithTheClientsDefaultFont() {
         assertEquals(44, TextWidth.of("ᴛʀᴀᴅᴇ ɪɴ"));
         assertEquals(34, TextWidth.of("\ue151"), "the elite label glyph is 33 pixels plus spacing");
         assertEquals(9, TextWidth.of("\uD83D\uDD12"), "unifont emoji fall back to a wide advance");
+    }
+
+    @Test
+    void chatHoverKeepsTheFullStaffMessageIdInsideBothFrameKinds() {
+        var plugin = mock(CuriosPlugin.class);
+        when(plugin.texturedMenu()).thenReturn(true);
+        when(plugin.framePanels()).thenReturn(FramePanels.bundled());
+        var renderer = new HoverFrames(plugin);
+        String id = "11223344-ab12-4cd3-82e4-abc123def456:957";
+        var messageId = new TextComponent(id);
+        messageId.setColor(ChatColor.WHITE);
+        var icon = new TextComponent("\ue151");
+        icon.setFont("nexo:default");
+        List<BaseComponent[]> lines = List.of(
+                new BaseComponent[]{new TextComponent("First Joined: 12/18/25 21:57:50")},
+                new BaseComponent[]{icon, new TextComponent(" 243 Hours")},
+                new BaseComponent[0],
+                new BaseComponent[]{new TextComponent("Click to delete this message")},
+                new BaseComponent[]{new TextComponent("["), messageId, new TextComponent("]")});
+
+        for (String style : List.of("gold", "fabled")) {
+            var hover = renderer.render(null, style, lines);
+            assertNotNull(hover, style);
+            String visible = Arrays.stream(hover).filter(component -> component.getFont() == null)
+                    .map(component -> component.toPlainText()).collect(java.util.stream.Collectors.joining());
+            assertTrue(visible.replace("\n", "").contains("[" + id + "]"), visible);
+            assertTrue(visible.lines().allMatch(line -> TextWidth.of(line) <= 176), visible);
+            assertTrue(Arrays.stream(hover).anyMatch(component -> "nexo:default".equals(component.getFont())), style);
+            if (style.equals("gold")) {
+                assertTrue(Arrays.stream(hover).anyMatch(component -> "minecraft:default".equals(component.getFont())
+                        && component.toPlainText().equals(" ".repeat(44) + "\u200c")));
+            }
+            assertEquals(id, Arrays.stream(hover).filter(component -> ChatColor.WHITE.equals(component.getColorRaw())
+                            && component.getFont() == null).map(component -> component.toPlainText())
+                    .collect(java.util.stream.Collectors.joining()));
+        }
+    }
+
+    @Test
+    void plushieTooltipFitsItsVisibleLoreWithAHexGradientRank() {
+        var owner = Component.text().append(Component.text("♛ "));
+        String rank = "ᴏᴡɴᴇʀ";
+        for (int i = 0; i < rank.length(); i++) {
+            owner.append(Component.text(rank.substring(i, i + 1), TextColor.color(0xe63428 + i * 0x010102)));
+        }
+        var ownerLine = owner.append(Component.text(" Player")).build();
+        String divider = "─".repeat(16);
+        var separator = Component.text(divider).decorate(TextDecoration.STRIKETHROUGH);
+        int width = Stream.of(Component.text("Player Plushie"), separator, ownerLine)
+                .map(TextWidth::plain).mapToInt(TextWidth::of).max().orElseThrow();
+        assertEquals("♛ ᴏᴡɴᴇʀ Player", TextWidth.plain(ownerLine));
+        assertEquals(TextWidth.of(divider), width);
+        assertEquals(TextWidth.of(divider) + 2 * FramePanels.MARGIN,
+                FramePanels.bundled().panelWidth(CardRules.Tier.FABLED, width, 0));
+
+        var marker = Component.text("[frame:", TextColor.color(0xeb442c))
+                .append(Component.text("fabled]", TextColor.color(0xf76d60)));
+        assertEquals("fabled", ItemFrameMarker.style(TextWidth.plain(marker)));
     }
 
     @Test

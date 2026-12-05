@@ -30,9 +30,13 @@ class CommandUsagesTest {
         assertEquals(CommandUsages.of("allium").size(), all.size());
 
         List<CommandUsage> hide = CommandUsages.select(CoreCommandSpecs.ALLIUM, "/allium hide");
-        assertEquals(12, hide.size());
+        assertEquals(15, hide.size());
         assertTrue(hide.stream().allMatch(u -> u.syntax().startsWith("hide ")));
         assertTrue(hide.stream().allMatch(u -> "allium.hide.admin".equals(u.permission())));
+        assertEquals(List.of("hide creategroup <name>", "hide creategroup <name> <whitelist|blacklist>"),
+                syntaxes(CommandUsages.select(CoreCommandSpecs.ALLIUM, "/core hide creategroup")));
+        assertEquals(List.of("hide removegroup <name>"),
+                syntaxes(CommandUsages.select(CoreCommandSpecs.ALLIUM, "/core hide removegroup")));
 
         List<CommandUsage> group = CommandUsages.select(CoreCommandSpecs.ALLIUM, "/allium hide group");
         assertEquals(6, group.size());

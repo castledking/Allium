@@ -1,0 +1,32 @@
+# Ore groups for /xray. Variants in one group share totals and a rolling alert window.
+# Empty tracks all worlds. Player-placed blocks are marked even if they are mined later.
+worlds: []
+ignore-player-placed: true
+ignore-silk-touch: false
+
+alerts:
+  enabled: true
+  console: false
+  # Also send individual discoveries to the Xray Discord feed. Rapid finds use that feed whenever configured.
+  discord-discoveries: true
+
+blocks:
+  diamond:
+    name: Diamond Ore
+    materials: [DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE]
+    # Alert when this many new ore blocks are found within this many seconds. Zero turns off the rate alert.
+    threshold:
+      count: 20
+      seconds: 600
+  emerald:
+    name: Emerald Ore
+    materials: [EMERALD_ORE, DEEPSLATE_EMERALD_ORE]
+  ancient-debris:
+    name: Ancient Debris
+    materials: [ANCIENT_DEBRIS]
+    tnt: true
+    threshold:
+      count: 10
+      seconds: 600
+  # Optional fields per group: enabled, discovery-alerts, tnt, max-y, max-light.
+  # max-y and max-light include the given value and limit both logging and alerts.

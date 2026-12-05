@@ -107,6 +107,28 @@ class ChatServiceTest {
     @Test void paperDisplayNormalizationDoesNotCauseRepeatedUpdates()throws Exception{
         var stored=new ChatRepository.State(alice.getUniqueId(),"Red","default",Set.of("default"),1);when(repository.load(alice.getUniqueId())).thenReturn(stored);when(alice.getDisplayName()).thenReturn("Red\u00a7r");command(alice,"nick","nick","Red");flush();for(int i=0;i<5;i++)tick.getAsBoolean();verify(alice,times(1)).setDisplayName("Red");
     }
+    @Test void gradientPlaceholderAdvancesAtLegacySpeedOutsideTheRefreshQueue() {
+        service.close();
+        config.set("nickname.updates-per-tick", 1);
+        grants.get(alice).add("allium.gradientname");
+        var clock = new java.util.concurrent.atomic.AtomicLong();
+        var palette = new ChatDecorations.Value("", "", "default", List.of(0xFF0000, 0x0000FF));
+        service = new ChatService(plugin, repository, jobs::add, relay, player -> palette,
+                System::currentTimeMillis, clock::get);
+        service.enable();
+        flush();
+
+        String first = service.placeholder(alice, true);
+        String staticName = service.placeholder(bob, true);
+        clock.set(50_000_000);
+        assertNotEquals(first, service.placeholder(alice, true));
+        clock.set(500_000_000);
+        assertEquals(0x0000FF, codes.castled.allium.text.TextFormatter.parse(service.placeholder(alice, true)).glyphs().get(0).rgb());
+        assertEquals(staticName, service.placeholder(bob, true));
+        clock.set(1_000_000_000);
+        assertEquals(first, service.placeholder(alice, true));
+        verify(alice, never()).setPlayerListName(any());
+    }
     @Test void moduleDisablePreventsCommandsAndLeavesNativeChatToItsOwner(){config.set("modules.chat",false);service.reload();var event=new AsyncPlayerChatEvent(true,alice,"vanilla",new HashSet<>(Set.of(alice,bob)));service.legacyChat(event);assertFalse(event.isCancelled());command(alice,"nick","nick","Red");assertTrue(jobs.isEmpty());assertTrue(history(bob).isEmpty());}
     @Test void failedLoadRetriesWithoutBroadcastingOrLosingIdentity()throws Exception{
         var restored=new ChatRepository.State(alice.getUniqueId(),null,"",Set.of(),0);

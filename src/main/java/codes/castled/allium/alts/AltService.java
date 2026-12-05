@@ -2,6 +2,8 @@ package codes.castled.allium.alts;
 
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.essentials.UtilitySupport;
+import codes.castled.allium.config.ReloadCoordinator;
+import codes.castled.allium.hide.BukkitAltCommandGroup;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.naming.NameCache;
 import codes.castled.allium.naming.PlayerNameRepository;
@@ -40,10 +42,7 @@ public final class AltService implements Listener {
 
     public record Settings(boolean assignGroup, String group, boolean notifyStaff, int maxListed, boolean ignoreLocal) {
         static Settings read(@Nullable ConfigurationSection c) {
-            String group = c == null ? "alt" : c.getString("group", "alt");
-            if (group == null || !group.matches("[A-Za-z0-9_.-]{1,64}")) {
-                throw new IllegalArgumentException("alts.group must be a plain group name");
-            }
+            String group = BukkitAltCommandGroup.configuredName(c);
             return new Settings(c == null || c.getBoolean("assign-group", true), group,
                     c == null || c.getBoolean("notify-staff", true),
                     Math.max(1, Math.min(50, c == null ? 10 : c.getInt("max-listed", 10))),
@@ -92,6 +91,11 @@ public final class AltService implements Listener {
             plugin.logger().warning("Invalid alts settings; previous settings kept: " + invalid.getMessage());
             return false;
         }
+    }
+
+    public ReloadCoordinator.Prepared prepareReload(ConfigurationSection config) {
+        Settings candidate = Settings.read(config.getConfigurationSection("alts"));
+        return ReloadCoordinator.Prepared.of(() -> settings = candidate);
     }
 
     public Settings settings() {
@@ -233,7 +237,7 @@ public final class AltService implements Listener {
      * Vault. Server thread only.
      */
     Assignment addGroup(Player player, String group) {
-        if (player.hasPermission("group." + group)) {
+        if (BukkitAltCommandGroup.isMember(player, group, player.hasPermission("group." + group))) {
             return Assignment.ALREADY;
         }
         if (luckPerms()) {

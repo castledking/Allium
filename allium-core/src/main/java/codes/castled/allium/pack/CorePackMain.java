@@ -14,7 +14,7 @@ import java.util.SortedMap;
  * Build and validation entry point used by the Gradle build and the live pack gate.
  *
  * <pre>
- * build    &lt;manifest.json&gt; &lt;pack root&gt; &lt;out dir&gt; [--texture-root &lt;dir&gt;] [--name &lt;zip name&gt;]
+ * build    &lt;manifest.json&gt; &lt;pack root&gt; &lt;out dir&gt; [--texture-root &lt;dir&gt;] [--sf-archive &lt;dir&gt;] [--name &lt;zip name&gt;]
  * validate &lt;pack.zip&gt; &lt;manifest.json&gt; [--lane &lt;label&gt; &lt;format&gt; &lt;client.jar&gt;]... [--report &lt;file&gt;]
  * mcmeta   &lt;client format&gt; &lt;pack.mcmeta&gt;...   (how that client reads each file; one JSON line each)
  * </pre>
@@ -52,26 +52,27 @@ public final class CorePackMain {
         Path out = Path.of(args[3]);
         Path textureRoot = null;
         Path packIcon = null;
+        Path sfAssets = null;
         String name = DEFAULT_NAME;
         for (int i = 4; i < args.length; i += 2) {
             if (i + 1 >= args.length) usage();
             switch (args[i]) {
                 case "--texture-root" -> textureRoot = Path.of(args[i + 1]);
                 case "--pack-icon" -> packIcon = Path.of(args[i + 1]);
+                case "--sf-archive" -> sfAssets = Path.of(args[i + 1]).resolve("Nexo/pack/assets/sf");
                 case "--name" -> name = args[i + 1];
                 default -> usage();
             }
         }
         AssetManifest manifest = AssetManifest.parse(Files.readString(manifestPath));
         Path textures = textureRoot == null ? root : textureRoot;
-        SortedMap<String, byte[]> files = CorePackBuilder.files(manifest, t -> Files.readAllBytes(textures.resolve(t.file())), textureRoot == null);
-        Path resolvedIcon = packIcon != null ? packIcon : root.resolve("pack.png");
-        if (Files.isRegularFile(resolvedIcon)) {
-            files.put("pack.png", Files.readAllBytes(resolvedIcon));
-        } else if (packIcon != null) {
-            throw new IOException("pack icon does not exist: " + packIcon);
+        SortedMap<String, byte[]> files = CorePackBuilder.files(manifest, t -> Files.readAllBytes(textures.resolve(t.file())),
+                textureRoot == null, sfAssets);
+        if (packIcon != null) {
+            files.put("pack.png", Files.readAllBytes(packIcon));
         }
-        List<String> problems = PackValidator.structure(files, manifest, textureRoot != null);
+        boolean localExport = textureRoot != null || sfAssets != null;
+        List<String> problems = PackValidator.structure(files, manifest, localExport);
         if (!problems.isEmpty()) {
             problems.forEach(p -> System.err.println("INVALID " + p));
             return 1;
@@ -88,7 +89,7 @@ public final class CorePackMain {
         info.put("bytes", zip.length);
         info.put("entries", files.size());
         info.put("manifestSha256", CorePackBuilder.sha256(Files.readAllBytes(manifestPath)));
-        info.put("provenanceVerified", textureRoot == null);
+        info.put("provenanceVerified", !localExport);
         Files.writeString(out.resolve(name + ".json"), Json.write(info) + "\n");
         System.out.println("PACK " + name + " sha1=" + sha1 + " bytes=" + zip.length + " entries=" + files.size());
         return 0;
@@ -168,7 +169,7 @@ public final class CorePackMain {
     }
 
     private static void usage() {
-        System.err.println("usage: build <manifest> <pack root> <out dir> [--texture-root <dir>] [--pack-icon <png>] [--name <zip>]\n"
+        System.err.println("usage: build <manifest> <pack root> <out dir> [--texture-root <dir>] [--sf-archive <dir>] [--pack-icon <png>] [--name <zip>]\n"
                 + "       validate <zip> <manifest> [--lane <label> <format> <client.jar>]... [--report <file>] [--local-export]\n"
                 + "       mcmeta <client format> <pack.mcmeta>...");
         System.exit(2);

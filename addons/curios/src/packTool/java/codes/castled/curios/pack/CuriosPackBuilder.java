@@ -30,6 +30,7 @@ public final class CuriosPackBuilder {
     private static final int PANEL_BASE = 0xE200;
     private static final int NEGATIVE_BASE = 0xE301;
     private static final int PANEL_IN = 0xE310;
+    private static final String CURIOS_ASSETS = "assets/curios/";
 
     static {
         ICONS.put("charm", "slot/charm");
@@ -283,23 +284,26 @@ public final class CuriosPackBuilder {
             }
         }
         Map<String, Object> manifestFrames = (Map<String, Object>) manifest.get("frames");
-        String manifestIn = String.valueOf(manifest.get("in"));
         for (String style : ((Map<String, Object>) config.get("frames")).keySet()) {
             if (TIERS.contains(style)) continue;
             Map<String, Object> frame = (Map<String, Object>) manifestFrames.get(style);
-            if (frame == null) throw new IllegalArgumentException("frame-glyphs.json: no lore panel for frame " + style);
-            Map<String, Object> item = (Map<String, Object>) frame.get("item");
+            if (frame == null) throw new IllegalArgumentException("frame-glyphs.json: no layout for frame " + style);
             Set<Character> used = new TreeSet<>();
-            addChars(used, manifestIn);
+            addChars(used, String.valueOf(manifest.get("in")));
+            addChars(used, String.valueOf(manifest.get("hoverIn")));
             addChars(used, String.valueOf(frame.get("out")));
-            for (String key : List.of("header", "top", "body", "bottom", "final")) {
-                addChars(used, String.valueOf(item.get(key)));
-            }
-            for (Object cutObj : ((Map<?, ?>) item.get("fixed")).values()) {
-                Map<String, Object> cut = (Map<String, Object>) cutObj;
-                addChars(used, String.valueOf(cut.get("header")));
-                addChars(used, String.valueOf(cut.get("lines")));
-                addChars(used, String.valueOf(cut.get("final")));
+            for (String context : List.of("item", "hover")) {
+                Map<String, Object> layout = (Map<String, Object>) frame.get(context);
+                if (layout == null) throw new IllegalArgumentException("frame-glyphs.json: no " + context + " layout for " + style);
+                for (String key : List.of("header", "top", "body", "bottom", "final")) {
+                    addChars(used, String.valueOf(layout.get(key)));
+                }
+                for (Object cutObj : ((Map<?, ?>) layout.get("fixed")).values()) {
+                    Map<String, Object> cut = (Map<String, Object>) cutObj;
+                    addChars(used, String.valueOf(cut.get("header")));
+                    addChars(used, String.valueOf(cut.get("lines")));
+                    addChars(used, String.valueOf(cut.get("final")));
+                }
             }
             List<String> missing = new ArrayList<>();
             for (char c : used) {
@@ -322,14 +326,37 @@ public final class CuriosPackBuilder {
         return out;
     }
 
+    private static String legacyItemModel(Map<String, Object> definition) {
+        if (definition.get("legacy-relic") instanceof String relic && !relic.isBlank()) return relic;
+        if (definition.get("legacy-card") instanceof String card && !card.isBlank()) {
+            String tier = Objects.toString(definition.get("legacy-tier"), "").toLowerCase(Locale.ROOT);
+            if (!TIERS.contains(tier)) throw new IllegalArgumentException(card + ": invalid legacy tier " + tier);
+            String prefix = "simple".equals(tier) ? "" : tier + "_";
+            return "nexo:" + prefix + card + "_trading_card";
+        }
+        return null;
+    }
+
+    private static Map<String, String> modelRef(String model) {
+        Map<String, String> ref = new LinkedHashMap<>();
+        ref.put("type", "minecraft:model");
+        ref.put("model", model);
+        return ref;
+    }
+
     @SuppressWarnings("unchecked")
     public static void build(Path packDir, Path resourcesDir, Path definitionsFile, Path output, Path manifestOut) throws IOException {
         Path assets = packDir.resolve("assets");
         Map<String, Object> config = new Yaml().load(Files.readString(definitionsFile, StandardCharsets.UTF_8));
         List<Route> routes = new ArrayList<>();
+        Map<String, String> legacyModels = new TreeMap<>();
         for (var entry : ((Map<String, Object>) config.get("items")).entrySet()) {
             Map<String, Object> def = (Map<String, Object>) entry.getValue();
             routes.add(new Route(((Number) def.get("model")).intValue(), entry.getKey(), String.valueOf(def.get("texture"))));
+            String oldId = legacyItemModel(def);
+            if (oldId != null && legacyModels.putIfAbsent(oldId, "curios:item/" + entry.getKey()) != null) {
+                throw new IllegalArgumentException("Duplicate legacy item model " + oldId);
+            }
         }
         int iconIndex = 0;
         for (var entry : ICONS.entrySet()) {
@@ -343,7 +370,8 @@ public final class CuriosPackBuilder {
 
         Map<Integer, String> selectors = new TreeMap<>();
         for (Route r : routes) {
-            if (!Files.isRegularFile(assets.resolve("curios/textures").resolve(r.texture() + ".png"))) {
+            if (!r.texture().startsWith("minecraft:")
+                    && !Files.isRegularFile(assets.resolve("curios/textures").resolve(r.texture() + ".png"))) {
                 throw new IllegalArgumentException(r.name() + ": missing texture " + r.texture());
             }
             selectors.put(r.model(), "curios:item/" + r.name());
@@ -394,10 +422,19 @@ public final class CuriosPackBuilder {
                 assetFiles = walk.filter(Files::isRegularFile).sorted().toList();
             }
             for (Path p : assetFiles) {
-                writeBytes(archive, packDir.relativize(p).toString().replace('\\', '/'), Files.readAllBytes(p));
+                String path = packDir.relativize(p).toString().replace('\\', '/');
+                byte[] bytes = Files.readAllBytes(p);
+                writeBytes(archive, path, bytes);
+                // Saved lore still uses sf:card_frame, and the tooltip style still points to sf's sprites.
+                if (path.equals(CURIOS_ASSETS + "font/card_frame.json")
+                        || path.startsWith(CURIOS_ASSETS + "textures/gui/sprites/tooltip/card_")) {
+                    writeBytes(archive, "assets/sf/" + path.substring(CURIOS_ASSETS.length()), bytes);
+                }
             }
             Set<String> textures = new TreeSet<>();
-            for (Route r : routes) textures.add(r.texture());
+            for (Route r : routes) {
+                if (!r.texture().startsWith("minecraft:")) textures.add(r.texture());
+            }
             for (String tex : textures) {
                 for (String ext : List.of(".png", ".png.mcmeta")) {
                     Path src = assets.resolve("curios/textures").resolve(tex + ext);
@@ -409,8 +446,14 @@ public final class CuriosPackBuilder {
             for (Route r : routes) {
                 Map<String, Object> itemModel = new LinkedHashMap<>();
                 itemModel.put("parent", "minecraft:item/generated");
-                itemModel.put("textures", Map.of("layer0", "curios:item/" + r.texture()));
+                String texture = r.texture().startsWith("minecraft:") ? r.texture() : "curios:item/" + r.texture();
+                itemModel.put("textures", Map.of("layer0", texture));
                 writeJson(archive, "assets/curios/models/item/" + r.name() + ".json", itemModel);
+            }
+            // Explicit item_model components bypass the vanilla paper selector on existing items.
+            for (var alias : legacyModels.entrySet()) {
+                String path = "assets/" + alias.getKey().replace(":", "/items/") + ".json";
+                writeJson(archive, path, Map.of("model", modelRef(alias.getValue())));
             }
             writeJson(archive, "assets/curios/models/item/plain_paper.json", paperBase());
 
@@ -422,26 +465,20 @@ public final class CuriosPackBuilder {
                 ov.put("model", e.getValue());
                 overrides.add(ov);
 
-                Map<String, Object> mod = new LinkedHashMap<>();
-                mod.put("type", "minecraft:model");
-                mod.put("model", e.getValue());
                 Map<String, Object> ent = new LinkedHashMap<>();
                 ent.put("threshold", e.getKey());
-                ent.put("model", mod);
+                ent.put("model", modelRef(e.getValue()));
                 entries.add(ent);
             }
             Map<String, Object> legacyPaper = paperBase();
             legacyPaper.put("overrides", overrides);
             writeJson(archive, "assets/minecraft/models/item/paper.json", legacyPaper);
 
-            Map<String, Object> fallback = new LinkedHashMap<>();
-            fallback.put("type", "minecraft:model");
-            fallback.put("model", "minecraft:item/paper");
             Map<String, Object> dispatch = new LinkedHashMap<>();
             dispatch.put("type", "minecraft:range_dispatch");
             dispatch.put("property", "custom_model_data");
             dispatch.put("index", 0);
-            dispatch.put("fallback", fallback);
+            dispatch.put("fallback", modelRef("minecraft:item/paper"));
             dispatch.put("entries", entries);
             writeJson(archive, "assets/minecraft/items/paper.json", Map.of("model", dispatch));
         }

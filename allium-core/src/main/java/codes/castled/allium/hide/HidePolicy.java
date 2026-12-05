@@ -39,6 +39,7 @@ public final class HidePolicy {
         var g=new Group(name,d.whitelist(),List.copyOf(commands),List.copyOf(allowed),List.copyOf(tabs));visiting.remove(name);result.put(name,g);return g;
     }
     public Set<String> groupNames(){return groups.keySet();}
+    public Group findGroup(String name){return groups.get(name.toLowerCase(Locale.ROOT));}
     public List<Group> select(Collection<String> memberships){
         var selected=new ArrayList<Group>();for(String name:memberships){Group g=groups.get(name.toLowerCase(Locale.ROOT));if(g!=null&&!selected.contains(g))selected.add(g);}
         if(selected.isEmpty()&&groups.containsKey("default"))selected.add(groups.get("default"));return List.copyOf(selected);

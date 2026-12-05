@@ -14,8 +14,8 @@ class HideSettingsTest {
   c.set("groups.default.commands",List.of("msg","r"));c.set("groups.default.tabcompletes",List.of("^"));
   var s=HideSettings.read(c,Map.of()).keepingVisible(label->Set.of("msg","r").contains(label));
   assertEquals(Set.of("plugins","bukkit:msg"),s.unsafe());
-  var v=new HideService.Viewer(s,s.policy().select(List.of("default")),false,Map.of(),0);
+  var v=new HideService.Viewer(s,s.policy().select(List.of("default")),false,Map.of(),0,null,Set.of(),Set.of(),true);
   assertTrue(HideService.packetVisible(v,"msg"));assertFalse(HideService.packetVisible(v,"plugins"));
  }
- @Test void packetSnapshotUsesAliasOwnerAndBlacklistPriority(){var c=new YamlConfiguration();c.set("settings.enabled",true);c.set("groups.staff.commands",List.of("provider:*"));c.set("groups.staff.tabcompletes",List.of("^"));c.set("groups.alt.whitelist",false);c.set("groups.alt.commands",List.of("shop admin"));c.set("groups.alt.tabcompletes",List.of("^"));var s=HideSettings.read(c,Map.of());var v=new HideService.Viewer(s,s.policy().select(List.of("staff","alt")),false,Map.of("shop",List.of("provider:shop")),0);assertTrue(HideService.packetVisible(v,"shop open"));assertFalse(HideService.packetVisible(v,"shop admin"));}
+ @Test void packetSnapshotUsesAliasOwnerAndBlacklistPriority(){var c=new YamlConfiguration();c.set("settings.enabled",true);c.set("groups.staff.commands",List.of("provider:*"));c.set("groups.staff.tabcompletes",List.of("^"));c.set("groups.alt.whitelist",false);c.set("groups.alt.commands",List.of("shop admin"));c.set("groups.alt.tabcompletes",List.of("^"));var s=HideSettings.read(c,Map.of());var v=new HideService.Viewer(s,s.policy().select(List.of("staff","alt")),false,Map.of("shop",List.of("provider:shop")),0,null,Set.of(),Set.of(),true);assertTrue(HideService.packetVisible(v,"shop open"));assertFalse(HideService.packetVisible(v,"shop admin"));}
 }

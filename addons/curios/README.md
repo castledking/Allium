@@ -30,9 +30,8 @@ to `build/libs/addons/Curios.jar` in the root project, beside `build/libs/Allium
 Configure `resource-pack.delivery` in `plugins/Curios/config.yml` (restart or run
 `/allium reload` after changing; reload ResourcePackManager when using `rspm` or `rpm-export`):
 
-- `allium` (default): Allium merges Curios's bundled pack into `allium-core-pack.zip` at startup, so
-  Allium's standalone self-hosting (`resource-pack.owner: standalone` + `self-host.enabled: true`)
-  and `rpm-export` deliver Curios's cards, relics, frames, and menus automatically out of the box.
+- `allium` (default) includes Curios's pack in Allium's standalone download. With `rpm-export`,
+  Allium writes a separate `Curios_resource_pack.zip` into ResourcePackManager's mixer.
 - `rspm`: Allium writes `Curios_resource_pack.zip` straight into ResourcePackManager's mixer
   directory (`resource-pack.rpm-export.mixer-directory`) with the Curios icon and description.
   This works with any Allium pack owner, including `none` and `standalone`.
@@ -54,6 +53,9 @@ players see, never a raw `[frame:...]` marker. Every textured card shows SF's
 `hyronic_ae_configuration` tier label (simple, elite, ultimate, legendary, fabled) under its title,
 in white so the label keeps its own colours. Card titles use legacy's mob colours, which
 `card-menu.mob-colours` can override.
+
+Chat hovers use the legacy hover layout. Long lines, including staff message IDs, wrap inside the
+frame and keep their colours and icons.
 
 Players running the Jade client mod see "Trading Cards" as a card's mod name, not "Minecraft":
 cards carry Jade's `$jade:stack` id (`trading_cards:card`), and the pack's
@@ -151,7 +153,10 @@ UUID file, stages every slot and writes the loadout and one-time marker together
 data. Occupied or unsupported slots refuse the whole import. Source files stay available
 for inspection.
 
-`/curios import held` replaces a recognized legacy item in the administrator's main hand.
+With the Curios pack active, stored SF trading cards and Antiquities relics render in chests
+and inventories using their original models. The pack also supplies the original card tooltip assets.
+`/curios import held` replaces a recognized legacy item in the administrator's main hand
+with a Curios item for use in equipment and card menus.
 Equipped and held card conversion supports the original typed `alliumcards` tags and keeps
 the card family, tier, level, XP, bound flag, quality, rerolls and legacy boost metadata.
 Antiquities items are recognized by their known legacy IDs. Arbitrary third-party item components

@@ -52,10 +52,31 @@ public final class ChatService implements Listener,AutoCloseable {
     private static final int MAX_PRELOADED = 1024;
     private final Map<UUID, Preloaded> preloaded = new ConcurrentHashMap<>();
     private final java.util.function.Function<Player, ChatDecorations.Value> decorQuery;
+    private final java.util.function.LongSupplier animationClock;
     private final ChatFilterPolicy filterPolicy;
+    private record GradientName(String text, int first, int last, boolean animated) {
+        FormattedText render(long nanos) {
+            // Legacy advanced 0.1 per tick. Use the same 20 distinct frames without a duplicate at the wrap.
+            double phase = animated ? (Math.floorMod(nanos, 1_000_000_000L) / 50_000_000L) / 10.0 : 0;
+            return TextFormatter.parse(text, (index, length) -> {
+                double offset = (length <= 1 ? 0 : (double) index / (length - 1)) + phase;
+                offset %= 2;
+                if (offset > 1) offset = 2 - offset;
+                return interpolate(first, last, offset, 16) << 16
+                        | interpolate(first, last, offset, 8) << 8 | interpolate(first, last, offset, 0);
+            });
+        }
+
+        private static int interpolate(int first, int last, double phase, int shift) {
+            int from = (first >> shift) & 255;
+            int to = (last >> shift) & 255;
+            return (int) Math.round(from + phase * (to - from));
+        }
+    }
     private static final class Session {
         final Player player;
-        volatile String nickname,display,gradient;
+        volatile String nickname,display;
+        volatile GradientName gradient;
         volatile String write="";
         volatile Set<String> reads=Set.of();
         volatile boolean ready;
@@ -64,7 +85,7 @@ public final class ChatService implements Listener,AutoCloseable {
         volatile ChatDecorations.Value decor=ChatDecorations.Value.EMPTY;
         volatile String lastTab,lastDisplay;
         final List<Runnable> readyCallbacks = new java.util.concurrent.CopyOnWriteArrayList<>();
-        Session(Player p){player=p;display=p.getName();gradient=p.getName();}
+        Session(Player p){player=p;display=p.getName();}
     }
     private static final class Replay {
         final Player player;
@@ -89,10 +110,16 @@ public final class ChatService implements Listener,AutoCloseable {
     ChatService(PluginStart plugin,ChatRepository repository,Executor io,ChatRelay relay,
                 java.util.function.Function<Player,ChatDecorations.Value> decorQuery,
                 java.util.function.LongSupplier clock){
+        this(plugin, repository, io, relay, decorQuery, clock, System::nanoTime);
+    }
+    ChatService(PluginStart plugin,ChatRepository repository,Executor io,ChatRelay relay,
+                java.util.function.Function<Player,ChatDecorations.Value> decorQuery,
+                java.util.function.LongSupplier clock, java.util.function.LongSupplier animationClock){
         this.plugin=plugin;this.repository=repository;this.io=io;
         settings=ChatSettings.read(plugin.getConfig());
         decorations=new ChatDecorations(plugin);
         this.decorQuery=decorQuery!=null?decorQuery:decorations::query;
+        this.animationClock=animationClock;
         this.filterPolicy=new ChatFilterPolicy(clock!=null?clock:System::currentTimeMillis);
         if(relay!=null)this.relay=relay;
     }
@@ -184,7 +211,7 @@ public final class ChatService implements Listener,AutoCloseable {
         Session s=sessions.get(p.getUniqueId());
         if(s!=null&&s.ready){
             if(s.decorationsAt==0){s.decor=decorQuery.apply(p);s.decorationsAt=System.currentTimeMillis();update(s);}
-            return new IdentitySnapshot(s.display,s.gradient,true);
+            return new IdentitySnapshot(s.display,renderGradient(s),true);
         }
         String fallback=p.getDisplayName();
         if(fallback==null||fallback.isEmpty())fallback=p.getName();
@@ -234,26 +261,25 @@ public final class ChatService implements Listener,AutoCloseable {
         }
     }
     private void update(Session s){
-        if(!settings.enabled()){s.display=s.player.getName();s.gradient=s.display;if(!Objects.equals(s.lastDisplay,s.display)){s.player.setDisplayName(s.display);s.lastDisplay=s.display;}if(s.lastTab!=null){s.player.setPlayerListName(null);s.lastTab=null;}return;}
-        FormattedText name=name(s,false),gradient=name(s,true);s.display=name.toLegacy();s.gradient=gradient.toLegacy();
+        if(!settings.enabled()){s.display=s.player.getName();s.gradient=null;if(!Objects.equals(s.lastDisplay,s.display)){s.player.setDisplayName(s.display);s.lastDisplay=s.display;}if(s.lastTab!=null){s.player.setPlayerListName(null);s.lastTab=null;}return;}
+        FormattedText name=name(s);s.display=name.toLegacy();
+        var colors = s.decor.colors();
+        s.gradient = colors.isEmpty() ? null : new GradientName(name.toPlainText(), colors.get(0), colors.get(colors.size() - 1),
+                s.player.hasPermission("allium.gradientname"));
         if(!Objects.equals(s.lastDisplay,s.display)){s.player.setDisplayName(s.display);s.lastDisplay=s.display;}
         if(settings.animate()){
-            String desired=s.gradient;if(!Objects.equals(desired,s.lastTab)){s.player.setPlayerListName(desired);s.lastTab=desired;}
+            String desired=renderGradient(s);if(!Objects.equals(desired,s.lastTab)){s.player.setPlayerListName(desired);s.lastTab=desired;}
         }else if(s.lastTab!=null){s.player.setPlayerListName(null);s.lastTab=null;}
     }
-    public String placeholder(Player p,boolean gradient){var s=sessions.get(p.getUniqueId());return s==null?p.getName():gradient?s.gradient:s.display;}
-    private FormattedText name(Session s,boolean gradient){
+    public String placeholder(Player p,boolean gradient){var s=sessions.get(p.getUniqueId());return s==null?p.getName():gradient?renderGradient(s):s.display;}
+    private String renderGradient(Session session) {
+        GradientName gradient = session.gradient;
+        return gradient == null ? session.display : gradient.render(animationClock.getAsLong()).toLegacy();
+    }
+    private FormattedText name(Session s){
         String raw=s.nickname==null?s.player.getName():s.nickname;
         var allowed=new UntrustedText.Allow(s.player.hasPermission("allium.nick.color"),s.player.hasPermission("allium.nick.hex"),s.player.hasPermission("allium.nick.gradient"));
         String clean=TextFormatter.parse(raw).toPlainText();
-        if(gradient&&!s.decor.colors().isEmpty()){
-            int first=s.decor.colors().get(0),last=s.decor.colors().get(s.decor.colors().size()-1);
-            double phase=s.player.hasPermission("allium.gradientname")?(System.nanoTime()/1_000_000L%6000)/3000.0:0;
-            return TextFormatter.parse(clean,(index,length)->{
-                double x=(length<=1?0:(double)index/(length-1))+phase;x%=2;if(x>1)x=2-x;
-                int r=(int)Math.round(((first>>16)&255)*(1-x)+((last>>16)&255)*x),g=(int)Math.round(((first>>8)&255)*(1-x)+((last>>8)&255)*x),b=(int)Math.round((first&255)*(1-x)+(last&255)*x);return r<<16|g<<8|b;
-            });
-        }
         FormattedText parsed=UntrustedText.parse(raw,allowed);
         return parsed.toPlainText().equals(clean)?parsed:UntrustedText.parse(clean,UntrustedText.Allow.NONE);
     }
@@ -566,7 +592,9 @@ public final class ChatService implements Listener,AutoCloseable {
         plugin.getServer().getConsoleSender().sendMessage("[action] * "+p.getName()+" "+body.toPlainText()+" ["+id+"]");
     }
     private Map<String,FormattedText> values(Session s,FormattedText body){
-        var values=new LinkedHashMap<String,FormattedText>();values.put("prefix",TextFormatter.parse(s.decor.prefix()));values.put("name",name(s,false));values.put("gradient_name",name(s,true));values.put("suffix",TextFormatter.parse(s.decor.suffix()));values.put("player",UntrustedText.parse(s.player.getName(),UntrustedText.Allow.NONE));values.put("message",body);return values;
+        FormattedText name = name(s);
+        GradientName gradient = s.gradient;
+        var values=new LinkedHashMap<String,FormattedText>();values.put("prefix",TextFormatter.parse(s.decor.prefix()));values.put("name",name);values.put("gradient_name",gradient == null ? name : gradient.render(animationClock.getAsLong()));values.put("suffix",TextFormatter.parse(s.decor.suffix()));values.put("player",UntrustedText.parse(s.player.getName(),UntrustedText.Allow.NONE));values.put("message",body);return values;
     }
     public void inbound(String discordId,String destination,String author,String body){
         plugin.getScheduler().runOnServer(()->{

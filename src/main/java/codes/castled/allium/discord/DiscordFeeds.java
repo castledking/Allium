@@ -30,7 +30,8 @@ public record DiscordFeeds(String serverName, String webhookName, String webhook
         MODERATION("moderation"),
         NOTES("notes"),
         REPORTS("reports"),
-        ESCALATIONS("escalations");
+        ESCALATIONS("escalations"),
+        XRAY("xray");
 
         private final String key;
 

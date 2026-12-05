@@ -16,16 +16,32 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class Heads {
+    private static final String HEAD_BEHAVIOR = "spawnercraft:sc_";
+    private static final String TEXTURE_HOST = "textures.minecraft.net";
+    private static final String TEXTURE_PATH = "/texture/";
+    private static final Map<String, String> DEFAULT_HEADS = Map.of(
+            "sheep", "white_sheep_head", "wolf", "ashen_wolf_head", "rabbit", "brown_rabbit_head");
+    private static final Set<NamespacedKey> SIGNED_TAGS = Set.of(
+            new NamespacedKey("allium", "behavior_id"), new NamespacedKey("allium", "signature"),
+            new NamespacedKey("allium", "instance_uuid"));
+    // Older head drops found on SF with the corresponding catalogue mob sound.
+    private static final Map<String, String> OLD_TEXTURES = Map.of(
+            "51a57c3d0a9b10e13f66df74200cb8a6d484c672226812d74e25f6c027410616", "toast_rabbit_head",
+            "9b1760e3778f8087046b86bec6a0a83a567625f30f0d6bce866d4bed95dba6c1", "temperate_pig_head",
+            "8f8ce3915a21168d8394214552e855e9e382001d596972fe3c009ea7d", "cow_head");
+
     record Head(String mob, String id, String name, String texture, String sound, double chance,
                 double looting, double bonus, String variant) {}
 
     private final AddonItems items;
     private final Map<String, Head> byId = new LinkedHashMap<>();
+    private final Map<String, Head> byTexture = new HashMap<>();
     private final Map<String, List<Head>> byMob = new TreeMap<>();
     private final Map<String, EntityType> types = new TreeMap<>();
     private final Map<String, ItemStack> prototypes = new java.util.concurrent.ConcurrentHashMap<>();
@@ -37,6 +53,10 @@ final class Heads {
         }
         load(catalog);
         load(legacy);
+        OLD_TEXTURES.forEach((texture, id) -> {
+            Head head = byId.get(id);
+            if (head != null) byTexture.putIfAbsent(texture, head);
+        });
         Material core = Optional.ofNullable(Material.matchMaterial("TRIAL_SPAWNER")).orElse(Material.SPAWNER);
         items.defineStackableSigned(new ItemDefinition("spawner_core", core, "Spawner Core", null, Map.of(), true));
         items.defineVariants("spawner_core", mobs().stream().filter(types::containsKey).toList(), this::initializeCore);
@@ -51,6 +71,7 @@ final class Heads {
                         Double.parseDouble(f[6]), Double.parseDouble(f[7]), f.length > 8 ? f[8] : "");
                 if (byId.putIfAbsent(head.id(), head) != null) throw new IOException("Duplicate head ID " + head.id());
                 byMob.computeIfAbsent(head.mob(), ignored -> new ArrayList<>()).add(head);
+                if (carrier(head) == Material.PLAYER_HEAD) byTexture.putIfAbsent(head.texture(), head);
                 items.defineStackableSigned(new ItemDefinition(itemId(head), carrier(head), head.name(), null, Map.of(), true));
             }
         }
@@ -72,16 +93,46 @@ final class Heads {
 
     Head find(String idOrMob) {
         Head head = byId.get(idOrMob);
-        return head != null ? head : byMob.getOrDefault(idOrMob, List.of()).stream()
-                .filter(row -> row.id().equals(idOrMob + "_head")).findFirst()
-                .orElseGet(() -> byMob.getOrDefault(idOrMob, List.of()).stream().findFirst().orElse(null));
+        if (head != null) return head;
+        Head preferred = byId.get(DEFAULT_HEADS.getOrDefault(idOrMob, idOrMob + "_head"));
+        return preferred != null ? preferred : byMob.getOrDefault(idOrMob, List.of()).stream().findFirst().orElse(null);
     }
 
     String mob(ItemStack stack) {
-        if (stack == null || stack.getAmount() <= 0 || !stack.hasItemMeta() || !(stack.getItemMeta() instanceof SkullMeta)) return null;
-        return items.identify(stack).flatMap(ref -> ref.behavior()).filter(id -> id.startsWith("spawnercraft:sc_"))
-                .map(id -> byId.get(id.substring("spawnercraft:sc_".length())))
-                .filter(head -> carrier(head) == stack.getType()).map(Head::mob).orElse(null);
+        if (stack == null || stack.getAmount() <= 0 || !stack.hasItemMeta() || !(stack.getItemMeta() instanceof SkullMeta skull)) return null;
+        String behavior = items.identify(stack).flatMap(ref -> ref.behavior()).orElse(null);
+        if (behavior != null) {
+            if (!behavior.startsWith(HEAD_BEHAVIOR)) return null;
+            Head head = byId.get(behavior.substring(HEAD_BEHAVIOR.length()));
+            return head != null && carrier(head) == stack.getType() ? head.mob() : null;
+        }
+        if (stack.getType() != Material.PLAYER_HEAD
+                || !Collections.disjoint(skull.getPersistentDataContainer().getKeys(), SIGNED_TAGS)) return null;
+        return legacyMob(skull);
+    }
+
+    private String legacyMob(SkullMeta skull) {
+        var profile = skull.getOwnerProfile();
+        if (profile == null) return null;
+        URL skin = profile.getTextures().getSkin();
+        if (skin == null || !TEXTURE_HOST.equalsIgnoreCase(skin.getHost()) || !skin.getPath().startsWith(TEXTURE_PATH)) return null;
+        Head head = byTexture.get(skin.getPath().substring(TEXTURE_PATH.length()));
+        if (head == null) return null;
+        NamespacedKey sound = noteSound(skull);
+        if (sound != null && head.sound().equals(sound.toString())) return head.mob();
+
+        // Allium also used a deterministic profile ID on servers without a note sound API.
+        UUID legacyId = UUID.nameUUIDFromBytes(("allium:mobhead:" + head.mob().toUpperCase(Locale.ROOT))
+                .getBytes(StandardCharsets.UTF_8));
+        return legacyId.equals(profile.getUniqueId()) ? head.mob() : null;
+    }
+
+    private static NamespacedKey noteSound(SkullMeta skull) {
+        try {
+            return skull.getNoteBlockSound();
+        } catch (LinkageError unavailable) {
+            return null;
+        }
     }
 
     String coreMob(ItemStack stack) {
@@ -99,7 +150,7 @@ final class Heads {
                     if (carrier(head) == Material.PLAYER_HEAD) {
                         var profile = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(head.texture().getBytes(StandardCharsets.UTF_8)));
                         var textures = profile.getTextures();
-                        textures.setSkin(URI.create("https://textures.minecraft.net/texture/" + head.texture()).toURL());
+                        textures.setSkin(URI.create("https://" + TEXTURE_HOST + TEXTURE_PATH + head.texture()).toURL());
                         profile.setTextures(textures);
                         skull.setOwnerProfile(profile);
                         // Spigot 1.20.1 has the skull profile API but not note-block sounds on SkullMeta.

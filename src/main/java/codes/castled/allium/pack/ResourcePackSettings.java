@@ -24,7 +24,7 @@ public record ResourcePackSettings(Owner owner, String url, boolean verifyHosted
                                    boolean required, String prompt, String kickMessage, String mixerDirectory,
                                    String mixerFileName, boolean dryRun, String packFile, List<String> warnings) {
 
-    public static final String DEFAULT_PROMPT = "&eThis pack shows Allium's custom tool models. Without it you see named vanilla items.";
+    public static final String DEFAULT_PROMPT = "&eThis pack shows Allium's tool models and inventory icons.";
     public static final String DEFAULT_KICK = "&cThis server requires its resource pack. Reconnect and accept it to play.";
     public static final String DEFAULT_MIXER = "ResourcePackManager/mixer";
     public static final String DEFAULT_MIXER_FILE = "Allium_core_resource_pack.zip";

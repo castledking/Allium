@@ -30,7 +30,7 @@ class CoreItemsTest {
         Map<String, AlliumItemDefinition> byId = new HashMap<>();
         definitions.forEach(d -> byId.put(d.id(), d));
         assertEquals(Material.DIAMOND_SWORD, byId.get("mob_disarmer").carrierMaterial(), "pre-recode Allium's material");
-        assertEquals(2577020, byId.get("mob_disarmer").customModelData());
+        assertEquals(1004, byId.get("mob_disarmer").customModelData());
         assertTrue(byId.get("mob_disarmer").signed());
         assertFalse(byId.get("mob_disarmer").privileged());
         assertEquals(Material.FISHING_ROD, byId.get("handcuffs").carrierMaterial(), "pre-recode Allium's material: casting is how they work");
@@ -40,7 +40,7 @@ class CoreItemsTest {
         assertEquals(Map.of("charges", "3"), byId.get("phantom_obliterator").defaultState());
         assertEquals(Material.NAME_TAG, byId.get("item_renamer").carrierMaterial());
         assertEquals(Material.NETHERITE_AXE, byId.get("lazy_axe").carrierMaterial());
-        assertEquals(2577050, byId.get("lazy_axe").customModelData());
+        assertEquals(1001, byId.get("lazy_axe").customModelData());
         assertTrue(byId.get("lazy_axe").signed());
         assertFalse(byId.get("lazy_axe").privileged());
         // A core tool item binds to its bundled definition's id (tools/<id>.yml), never to the
@@ -61,29 +61,30 @@ class CoreItemsTest {
         CoreItems.definitions(manifest).forEach(items::registerAlliumItem);
         Map<String, Integer> byState = new HashMap<>();
         manifest.tool("mob_disarmer").orElseThrow().states().forEach(s -> byState.put(s.key(), s.customModelData()));
+        byState.put("broken", byState.get("empty"));
         items.setModelSelector("mob_disarmer", state -> byState.get(DisarmerVisualState.of(DisarmerCharges.fromState(state, 3), 3).key()));
 
         ItemStack tool = items.createForBehavior("allium:mob_disarmer", 1).itemStack().orElseThrow();
-        assertEquals(2577020, tool.getItemMeta().getCustomModelData());
+        assertEquals(1004, tool.getItemMeta().getCustomModelData());
         String uuid = items.identify(tool).orElseThrow().stateData().toString();
         assertNotNull(uuid);
 
         assertTrue(items.updateState(tool, new DisarmerCharges(2, 0L, false, 1L).toState()));
-        assertEquals(2577021, tool.getItemMeta().getCustomModelData());
+        assertEquals(1005, tool.getItemMeta().getCustomModelData());
         assertEquals(Material.DIAMOND_SWORD, tool.getType(), "never an item swap");
         assertTrue(items.updateState(tool, new DisarmerCharges(0, 5L, false, 3L).toState()));
-        assertEquals(2577023, tool.getItemMeta().getCustomModelData());
+        assertEquals(1007, tool.getItemMeta().getCustomModelData());
         assertTrue(items.updateState(tool, new DisarmerCharges(0, 5L, true, 4L).toState()));
-        assertEquals(2577024, tool.getItemMeta().getCustomModelData());
+        assertEquals(1007, tool.getItemMeta().getCustomModelData());
         assertEquals(java.util.Optional.of("allium:mob_disarmer"), items.identify(tool).orElseThrow().behaviorId(), "still verifies");
 
         ItemStack created = items.create(new ItemRef(ProviderKey.allium("mob_disarmer"), "allium:mob_disarmer", 1,
                 new DisarmerCharges(1, 0L, false, 2L).toState())).itemStack().orElseThrow();
-        assertEquals(2577022, created.getItemMeta().getCustomModelData(), "created with state selects its model too");
+        assertEquals(1006, created.getItemMeta().getCustomModelData(), "created with state selects its model too");
 
         items.setModelSelector("mob_disarmer", null);
         assertTrue(items.updateState(created, DisarmerCharges.full(3).toState()));
-        assertEquals(2577022, created.getItemMeta().getCustomModelData(), "no selector leaves model data alone");
+        assertEquals(1006, created.getItemMeta().getCustomModelData(), "no selector leaves model data alone");
     }
 
     @Test
@@ -92,12 +93,12 @@ class CoreItemsTest {
         List<AssetManifest.State> disarmer = manifest.tool("mob_disarmer").orElseThrow().states();
         List<AssetManifest.State> obliterator = manifest.tool("phantom_obliterator").orElseThrow().states();
         assertEquals(disarmer.stream().map(AssetManifest.State::key).toList(), obliterator.stream().map(AssetManifest.State::key).toList(),
-                "the same selector (full, two_thirds, one_third, empty, broken) picks its models");
+                "both tools share the legacy charge states");
         for (int i = 0; i < obliterator.size(); i++) {
-            assertEquals(2577030 + i, obliterator.get(i).customModelData());
+            assertEquals(1008 + i, obliterator.get(i).customModelData());
         }
         for (DisarmerCharges charges : List.of(DisarmerCharges.full(3), new DisarmerCharges(2, 0L, false, 1L),
-                new DisarmerCharges(1, 0L, false, 2L), new DisarmerCharges(0, 5L, false, 3L), new DisarmerCharges(0, 5L, true, 3L))) {
+                new DisarmerCharges(1, 0L, false, 2L), new DisarmerCharges(0, 5L, false, 3L))) {
             String key = DisarmerVisualState.of(charges, 3).key();
             assertTrue(manifest.tool("phantom_obliterator").orElseThrow().state(key).isPresent(), key);
         }

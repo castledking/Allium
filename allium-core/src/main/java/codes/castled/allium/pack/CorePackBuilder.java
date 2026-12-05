@@ -3,6 +3,8 @@ package codes.castled.allium.pack;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
@@ -26,14 +28,10 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Layout, for each ready tool on carrier {@code C} with states {@code S}:
  * <ul>
- *   <li>Base pack (1.20 to 1.21.3): {@code assets/minecraft/models/item/C.json} is the vanilla
- *       model plus {@code custom_model_data} overrides. Each Allium value selects its state model;
- *       the value after each run of Allium values closes the range back to a vanilla copy, so other
- *       plugins' higher values on the same carrier are not swallowed.
- *       {@code assets/<ns>/models/item/<tool>.json} is the 1.21.2+ {@code item_model} target.</li>
- *   <li>Overlay (1.21.4+): {@code assets/minecraft/items/C.json} keeps the vanilla item definition
- *       but dispatches the same values with {@code range_dispatch}; {@code assets/<ns>/items/<tool>.json}
- *       is the {@code item_model} target.</li>
+ *   <li>Tools use their legacy item model keys and model data. Clients through 1.21.3 also have
+ *       numeric carrier overrides, with one closing override after each range.</li>
+ *   <li>From 1.21.4 the tool item definitions resolve directly. Only the Invsee pane still needs a
+ *       modern carrier dispatch.</li>
  * </ul>
  * Charge states are model selections on one stack, never item swaps.
  */
@@ -55,47 +53,49 @@ public final class CorePackBuilder {
      *                         for local exports that substitute server-only art
      */
     public static SortedMap<String, byte[]> files(AssetManifest manifest, TextureSource textures, boolean verifyProvenance) throws IOException {
+        return files(manifest, textures, verifyProvenance, null);
+    }
+
+    static SortedMap<String, byte[]> files(AssetManifest manifest, TextureSource textures, boolean verifyProvenance,
+                                           Path sfAssets) throws IOException {
         SortedMap<String, byte[]> files = new TreeMap<>();
         String ns = manifest.namespace();
         AssetManifest.PackSpec spec = manifest.pack();
         String overlay = spec.overlayDirectory() + "/";
-
-        files.put("pack.mcmeta", json(packMcmeta(manifest)));
+        boolean spawnerGeometry = sfAssets != null && manifest.tool("spawner_changer").filter(AssetManifest.Tool::ready).isPresent();
+        files.put("pack.mcmeta", json(packMcmeta(manifest, spawnerGeometry)));
+        byte[] hint = json(Map.of(CommandHintAssets.KEY, CommandHintAssets.DEFAULT_TEXT));
+        CommandHintAssets.PATHS.forEach(path -> files.put(path, hint));
 
         Map<String, List<Dispatch>> byCarrier = new TreeMap<>();
+        Map<String, List<Dispatch>> modernDispatches = new TreeMap<>();
         for (AssetManifest.Tool tool : manifest.readyTools()) {
-            AssetManifest.State fallback = tool.defaultState();
-            List<Map<String, Object>> overrides = new ArrayList<>();
-            List<Object> entries = new ArrayList<>();
             for (AssetManifest.State state : tool.states()) {
                 String model = stateModel(ns, tool, state);
-                Map<String, Object> textureMap = new LinkedHashMap<>();
-                textureMap.put("layer0", state.texture());
-                Map<String, Object> stateModel = new LinkedHashMap<>();
-                stateModel.put("parent", tool.modelParent());
-                stateModel.put("textures", textureMap);
-                files.put(modelPath(model), json(stateModel));
-
-                AssetManifest.Texture texture = manifest.texture(state.texture())
-                        .orElseThrow(() -> new IOException("no manifest texture " + state.texture()));
-                byte[] png = textures.read(texture);
-                if (verifyProvenance && !texture.sha256().equals(sha256(png))) {
-                    throw new IOException(texture.file() + " does not match its recorded sha256; update the manifest's provenance");
+                String texture = texture(files, ns, manifest, tool, state, textures, verifyProvenance, sfAssets);
+                if (spawnerGeometry && tool.id().equals("spawner_changer")) {
+                    var modern = LegacySpawnerModel.modern(Files.readString(sfAssets.resolve("models/items/spawner_changer.json")), texture);
+                    files.put(LegacySpawnerModel.MODERN_OVERLAY + "/" + modelPath(model), json(modern));
+                    files.put(modelPath(model), json(LegacySpawnerModel.legacy(modern)));
+                } else {
+                    Map<String, Object> body = new LinkedHashMap<>();
+                    body.put("parent", tool.modelParent());
+                    body.put("textures", Map.of("layer0", texture));
+                    files.put(modelPath(model), json(body));
                 }
-                files.put(texturePath(state.texture()), png);
-
-                overrides.add(override(state.customModelData(), model));
-                entries.add(entry(state.customModelData(), model));
-                byCarrier.computeIfAbsent(tool.carrier(), c -> new ArrayList<>()).add(new Dispatch(state.customModelData(), model));
+                Dispatch dispatch = new Dispatch(state.customModelData(), model);
+                byCarrier.computeIfAbsent(tool.carrier(), carrier -> new ArrayList<>()).add(dispatch);
+                if (state.itemModel() == null) {
+                    modernDispatches.computeIfAbsent(tool.carrier(), carrier -> new ArrayList<>()).add(dispatch);
+                } else {
+                    byte[] definition = json(Map.of("model", modelRef(model)));
+                    files.put(itemDefinitionPath(state.itemModel()), definition);
+                    for (String alias : state.modelAliases()) {
+                        files.put(modelPath(itemModelTarget(alias)), json(Map.of("parent", model)));
+                        files.put(itemDefinitionPath(alias), definition);
+                    }
+                }
             }
-            Map<String, Object> itemModel = new LinkedHashMap<>();
-            itemModel.put("parent", stateModel(ns, tool, fallback));
-            itemModel.put("overrides", overrides);
-            files.put(modelPath(tool.legacyItemModelTarget(ns)), json(itemModel));
-
-            Map<String, Object> definition = new LinkedHashMap<>();
-            definition.put("model", rangeDispatch(entries, modelRef(stateModel(ns, tool, fallback))));
-            files.put(overlay + itemDefinitionPath(tool.itemModelId(ns)), json(definition));
         }
 
         for (Map.Entry<String, List<Dispatch>> e : byCarrier.entrySet()) {
@@ -107,13 +107,9 @@ public final class CorePackBuilder {
             String vanillaCopy = ns + ":item/vanilla/" + carrier;
             files.put(modelPath(vanillaCopy), json(vanilla.vanillaModel()));
 
-            List<Dispatch> dispatch = withClosers(e.getValue());
             List<Map<String, Object>> overrides = new ArrayList<>();
-            List<Object> entries = new ArrayList<>();
-            Object vanillaItemModel = vanilla.vanillaItem().get("model");
-            for (Dispatch d : dispatch) {
+            for (Dispatch d : withClosers(e.getValue())) {
                 overrides.add(override(d.value(), d.model() == null ? vanillaCopy : d.model()));
-                entries.add(d.model() == null ? entry(d.value(), vanillaItemModel) : entry(d.value(), d.model()));
             }
             Map<String, Object> carrierModel = new LinkedHashMap<>(vanilla.vanillaModel());
             // The carrier's own vanilla overrides (a fishing rod's cast look) stay, first: the last
@@ -126,11 +122,45 @@ public final class CorePackBuilder {
             carrierModel.put("overrides", combined);
             files.put("assets/minecraft/models/item/" + carrier + ".json", json(carrierModel));
 
+        }
+        for (var e : modernDispatches.entrySet()) {
+            AssetManifest.Carrier vanilla = manifest.carriers().get(e.getKey());
+            Object vanillaModel = vanilla.vanillaItem().get("model");
+            List<Object> entries = new ArrayList<>();
+            for (Dispatch d : withClosers(e.getValue())) {
+                entries.add(d.model() == null ? entry(d.value(), vanillaModel) : entry(d.value(), d.model()));
+            }
             Map<String, Object> carrierItem = new LinkedHashMap<>(vanilla.vanillaItem());
-            carrierItem.put("model", rangeDispatch(entries, vanillaItemModel));
-            files.put(overlay + "assets/minecraft/items/" + carrier + ".json", json(carrierItem));
+            carrierItem.put("model", rangeDispatch(entries, vanillaModel));
+            files.put(overlay + "assets/minecraft/items/" + e.getKey() + ".json", json(carrierItem));
         }
         return files;
+    }
+
+    private static String texture(Map<String, byte[]> files, String namespace, AssetManifest manifest,
+                                  AssetManifest.Tool tool, AssetManifest.State state, TextureSource textures,
+                                  boolean verifyProvenance, Path sfAssets) throws IOException {
+        String legacyPath = sfAssets == null ? null : switch (tool.id()) {
+            case "lazy_axe" -> "tree_axe.png";
+            case "spawner_changer" -> "spawner_changer.png";
+            case "handcuffs", "claim_handcuffs" -> "handcuffs/" + state.itemModel().substring("nexo:".length()) + ".png";
+            case "mob_disarmer", "phantom_obliterator" -> "specials/" + state.itemModel().substring("nexo:".length()) + ".png";
+            default -> null;
+        };
+        if (legacyPath != null) {
+            String id = namespace + ":item/" + tool.id() + "/" + state.key();
+            files.put(texturePath(id), Files.readAllBytes(sfAssets.resolve("textures/items").resolve(legacyPath)));
+            return id;
+        }
+        if (state.texture().startsWith("minecraft:")) return state.texture();
+        AssetManifest.Texture texture = manifest.texture(state.texture())
+                .orElseThrow(() -> new IOException("no manifest texture " + state.texture()));
+        byte[] png = textures.read(texture);
+        if (verifyProvenance && !texture.sha256().equals(sha256(png))) {
+            throw new IOException(texture.file() + " does not match its recorded sha256; update the manifest's provenance");
+        }
+        files.put(texturePath(state.texture()), png);
+        return state.texture();
     }
 
     /** A value and the model it selects; {@code model == null} closes back to vanilla. */
@@ -152,7 +182,7 @@ public final class CorePackBuilder {
         return out;
     }
 
-    static Map<String, Object> packMcmeta(AssetManifest manifest) {
+    static Map<String, Object> packMcmeta(AssetManifest manifest, boolean spawnerGeometry) {
         AssetManifest.PackSpec spec = manifest.pack();
         Map<String, Object> pack = new LinkedHashMap<>();
         pack.put("description", spec.description());
@@ -166,11 +196,19 @@ public final class CorePackBuilder {
         entry.put("formats", List.of(spec.overlayMinFormat(), spec.maxFormat()));
         entry.put("min_format", spec.overlayMinFormat());
         entry.put("max_format", spec.maxFormat());
-        Map<String, Object> overlays = new LinkedHashMap<>();
-        overlays.put("entries", List.of(entry));
+        List<Map<String, Object>> overlayEntries = new ArrayList<>();
+        overlayEntries.add(entry);
+        if (spawnerGeometry) {
+            Map<String, Object> geometry = new LinkedHashMap<>();
+            geometry.put("directory", LegacySpawnerModel.MODERN_OVERLAY);
+            geometry.put("formats", List.of(LegacySpawnerModel.MODERN_FORMAT, spec.maxFormat()));
+            geometry.put("min_format", LegacySpawnerModel.MODERN_FORMAT);
+            geometry.put("max_format", spec.maxFormat());
+            overlayEntries.add(geometry);
+        }
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("pack", pack);
-        root.put("overlays", overlays);
+        root.put("overlays", Map.of("entries", overlayEntries));
         return root;
     }
 
@@ -197,7 +235,12 @@ public final class CorePackBuilder {
     }
 
     public static String stateModel(String ns, AssetManifest.Tool tool, AssetManifest.State state) {
-        return ns + ":item/" + tool.id() + "/" + state.key();
+        return state.itemModel() == null ? ns + ":item/" + tool.id() + "/" + state.key() : itemModelTarget(state.itemModel());
+    }
+
+    /** The model file addressed by an item_model component before the 1.21.4 format change. */
+    static String itemModelTarget(String id) {
+        return id.replaceFirst(":", ":item/");
     }
 
     public static String modelPath(String id) {

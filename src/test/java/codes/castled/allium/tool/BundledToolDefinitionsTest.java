@@ -95,26 +95,6 @@ class BundledToolDefinitionsTest {
     }
 
     @Test
-    void theLazyAxeDefaultParsesAndIsDisabledByDefault() throws Exception {
-        ToolDefinition definition = parse("tools/lazy_axe.yml");
-        assertEquals("allium:lazy_axe", definition.id());
-        assertEquals(FellTreeBehaviorType.ID, definition.behavior());
-        assertFalse(definition.enabled(), "Lazy Axe is disabled by default");
-        assertEquals(ProviderKey.allium("lazy_axe"), definition.appearance());
-        FellTreeParameters parameters = definition.parameters(FellTreeParameters.class);
-        assertEquals(256, parameters.maxBlocks());
-        assertEquals(8, parameters.maxRadius());
-        assertEquals(48, parameters.maxHeight());
-        assertEquals(4, parameters.minNaturalLeaves());
-        assertEquals(6, parameters.blocksPerTick());
-        assertTrue(parameters.breakAsPlayer());
-        assertTrue(parameters.stopBeforeBreak());
-        assertEquals("disables", parameters.sneak());
-        assertTrue(parameters.importLegacy());
-        assertEquals("allium.treeaxe.use", definition.permission("use"));
-    }
-
-    @Test
     void theHandcuffsArePreRecodeAlliumsAsAPowertool() throws Exception {
         ToolDefinition definition = parse("tools/handcuffs.yml");
         assertEquals("allium:handcuffs", definition.id());

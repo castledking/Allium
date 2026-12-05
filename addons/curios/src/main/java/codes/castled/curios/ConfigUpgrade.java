@@ -6,7 +6,7 @@ import org.bukkit.configuration.ConfigurationSection;
 /** Upgrades a {@code config.yml} written by an earlier Curios build. */
 final class ConfigUpgrade {
     /** The config.yml layout this build writes. */
-    static final int VERSION = 3;
+    static final int VERSION = 4;
 
     private ConfigUpgrade() {}
 
@@ -17,6 +17,7 @@ final class ConfigUpgrade {
      *   <li>v2 -&gt; v3: adds missing relic {@code abilities}, {@code attributes}, and {@code effects}
      *       blocks from defaults onto existing bundled relic entries without overwriting user edits
      *       or flipping {@code textured-menu}.</li>
+     *   <li>v3 -&gt; v4: restores the legacy Heart of Village relic.</li>
      * </ul>
      *
      * @return whether the config changed and should be saved
@@ -41,6 +42,10 @@ final class ConfigUpgrade {
             }
             if (current < 3) {
                 upgradeRelicDefaults(config, defaults);
+            }
+            if (current < 4 && !config.isSet("items.heart_of_village")) {
+                var legacyHeart = defaults.getConfigurationSection("items.heart_of_village");
+                if (legacyHeart != null) config.createSection("items.heart_of_village", legacyHeart.getValues(false));
             }
         }
         if (current < 2 && config.isSet("textured-menu") && !config.getBoolean("textured-menu")) {

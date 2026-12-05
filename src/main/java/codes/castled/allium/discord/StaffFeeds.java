@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /**
  * Posts the staff feeds ({@link DiscordFeeds}) to Discord: moderation actions, staff notes,
- * {@code /report} and {@code /escalate}. A post goes through DiscordSRV's bot when DiscordSRV is
+ * {@code /report}, {@code /escalate} and Xray alerts. A post goes through DiscordSRV's bot when DiscordSRV is
  * connected and the feed names a channel, else to the feed's webhook. Posting never waits: webhook
  * requests run on Java's HTTP client, a rate limit is retried once, and a failure is logged (at
  * most once a minute per feed) and dropped.

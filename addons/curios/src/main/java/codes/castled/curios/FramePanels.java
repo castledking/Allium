@@ -18,12 +18,12 @@ import java.util.*;
  * ornaments and fill strips ({@code curios:card_panel}, laid out by {@code card-panels.json}) so a
  * panel can be drawn at any width: as wide as its widest line plus a margin. Every other frame uses the
  * strips cut from its tooltip sprites into {@code curios:frames}, described by the bundled
- * {@code frame-glyphs.json}: SF's {@code frames-built.json} item layouts, whose glyphs match the
+ * {@code frame-glyphs.json}: SF's {@code frames-built.json} item and hover layouts, whose glyphs match the
  * bundled {@code font/frames.json} exactly.
  *
- * <p>A panel is a header line above the first text line, one prefix glyph per text line, and a
- * last line below them. Each prefix steps back to the tooltip's left edge, draws its strip, and
- * steps forward to the text column again, so it sits behind the line without moving it.
+ * <p>Each prefix draws the art behind one text line, then moves back to the text column. Item
+ * panels and tier hovers have separate caps. Sprite hovers draw their caps on the first and last
+ * text lines, using the opaque strips made for vanilla's chat hover backdrop.
  */
 final class FramePanels {
 
@@ -93,11 +93,14 @@ final class FramePanels {
         }
         String font = manifest.get("font").getAsString();
         String in = manifest.get("in").getAsString();
+        String hoverIn = manifest.has("hoverIn") ? manifest.get("hoverIn").getAsString() : null;
         for (var entry : manifest.getAsJsonObject("frames").entrySet()) {
             JsonObject frame = entry.getValue().getAsJsonObject();
             String name = CustomFramesConfig.normalizeName(entry.getKey());
             if (!name.isEmpty() && frame.has("out") && frame.has("item")) {
-                frames.put(name, new Sprite(font, in, frame.get("out").getAsString(), frame.getAsJsonObject("item")));
+                int width = frame.has("width") ? frame.get("width").getAsInt() : CARD_WIDTH;
+                frames.put(name, new Sprite(font, in, hoverIn, frame.get("out").getAsString(), width,
+                        frame.getAsJsonObject("item"), frame.getAsJsonObject("hover")));
             }
         }
         return frames;
@@ -135,7 +138,17 @@ final class FramePanels {
 
     /** True when {@code frame} is a card tier, a sprite frame, or an alias to one this panel set can draw. */
     boolean draws(String frame) {
+        return drawableFrame(frame, null) != null;
+    }
+
+    String drawableFrame(String frame, String fallback) {
         String resolved = resolveName(frame);
+        if (isDrawable(resolved)) return resolved;
+        resolved = resolveName(fallback);
+        return isDrawable(resolved) ? resolved : null;
+    }
+
+    private boolean isDrawable(String resolved) {
         return resolved != null && (tier(resolved) != null || sprites.containsKey(resolved));
     }
 
@@ -148,15 +161,25 @@ final class FramePanels {
      */
     Panel panel(String frame, String fallback, int lines, int textWidth, int minWidth) {
         if (lines <= 0) return null;
-        for (String candidate : new String[]{frame, fallback}) {
-            String resolved = resolveName(candidate);
-            if (resolved == null) continue;
-            CardRules.Tier tier = tier(resolved);
-            if (tier != null) return cards.panel(tier, lines, panelWidth(tier, textWidth, minWidth));
-            Sprite sprite = sprites.get(resolved);
-            if (sprite != null) return sprite.panel(lines);
-        }
-        return null;
+        String resolved = drawableFrame(frame, fallback);
+        if (resolved == null) return null;
+        CardRules.Tier tier = tier(resolved);
+        if (tier != null) return cards.panel(tier, lines, panelWidth(tier, textWidth, minWidth), false);
+        return sprites.get(resolved).panel(lines);
+    }
+
+    int hoverTextWidth(String frame) {
+        Sprite sprite = tier(frame) == null ? sprites.get(frame) : null;
+        // The client can wrap SHOW_TEXT hovers at 200px, so fit text and both margins in that
+        // budget. A narrower custom sprite leaves less room for text.
+        int width = sprite == null ? CARD_WIDTH : Math.min(CARD_WIDTH, sprite.width());
+        return Math.max(1, width - 2 * MARGIN);
+    }
+
+    Panel hoverPanel(String frame, int lines, int textWidth) {
+        CardRules.Tier tier = tier(frame);
+        if (tier != null) return cards.panel(tier, lines, panelWidth(tier, textWidth, 0), true);
+        return sprites.get(frame).hover(lines);
     }
 
     /** The width a tier panel is drawn at: its widest line plus a margin each side, within the art's limits. */
@@ -190,18 +213,19 @@ final class FramePanels {
             return Math.min(width, MAX_WIDTH);
         }
 
-        Panel panel(CardRules.Tier tier, int lines, int width) {
+        Panel panel(CardRules.Tier tier, int lines, int width, boolean hover) {
             Strip[] strips = tiers.get(tier);
             String joiner = negative.get(1);
             // Back from the text column to the tooltip's edge, the strip, then forward to the text
             // column again, MARGIN pixels in from where the strip started.
             String out = advance(width - MARGIN);
-            String body = in + strips[1].draw(width, joiner) + out;
-            // The bottom cap is taller than a line; the blank line after it keeps the tooltip box
-            // (and vanilla's advanced-tooltip lines) below it. It has no OUT, so the line is the
-            // panel's full width and the client sizes the tooltip by it.
-            return new Panel(font, in + strips[0].draw(width, joiner) + out, Collections.nCopies(lines, body),
-                    in + strips[2].draw(width, joiner), true);
+            String left = hover ? in + joiner : in;
+            String body = left + strips[1].draw(width, joiner) + out;
+            // Chat hovers always have a vanilla backdrop. As in legacy, the cap accounts for the
+            // backdrop's inset and ends the hover. Items leave a line for the taller cap.
+            String bottom = left + strips[2].draw(width, joiner) + (hover ? advance(4) : "");
+            return new Panel(font, left + strips[0].draw(width, joiner) + out, Collections.nCopies(lines, body),
+                    bottom, !hover);
         }
 
         /** Space characters moving back {@code pixels}, largest steps first. */
@@ -273,33 +297,42 @@ final class FramePanels {
         return null;
     }
 
-    /** One sprite frame's item layout, cut for every line count (legacy {@code SpriteFrame.item}). */
-    private record Sprite(String font, String in, String out, JsonObject item) {
+    /** The item and hover cuts from legacy {@code SpriteFrame}. */
+    private record Sprite(String font, String in, String hoverIn, String out, int width, JsonObject item, JsonObject hover) {
         Panel panel(int n) {
-            int max = item.get("max").getAsInt();
-            char header;
-            String strips;
-            char last;
-            if (n <= max) {
-                JsonObject fixed = item.getAsJsonObject("fixed").getAsJsonObject(Integer.toString(n));
-                header = fixed.get("header").getAsString().charAt(0);
-                strips = fixed.get("lines").getAsString();
-                last = fixed.get("final").getAsString().charAt(0);
-            } else {
-                // Past max lines the panel's middle row repeats between fixed top and bottom strips.
-                String top = item.get("top").getAsString();
-                String bottom = item.get("bottom").getAsString();
-                char body = item.get("body").getAsString().charAt(0);
-                int middle = Math.max(0, n - top.length() - bottom.length());
-                header = item.get("header").getAsString().charAt(0);
-                strips = top + String.valueOf(body).repeat(middle) + bottom;
-                last = item.get("final").getAsString().charAt(0);
-            }
+            Cut cut = Cut.read(item, n, n);
             List<String> prefixes = new ArrayList<>(n);
-            for (int k = 0; k < n; k++) prefixes.add(in + strips.charAt(k) + out);
+            for (int k = 0; k < n; k++) prefixes.add(in + cut.strips().charAt(k) + out);
             // The last line has no OUT, so the line is the frame's full width and the client keeps the
             // tooltip on screen by it.
-            return new Panel(font, in + header + out, List.copyOf(prefixes), in + last, false);
+            return new Panel(font, in + cut.header() + out, List.copyOf(prefixes), in + cut.last(), false);
+        }
+
+        Panel hover(int n) {
+            if (hoverIn == null || hover == null) return panel(n);
+            Cut cut = Cut.read(hover, n, Math.max(0, n - 2));
+            List<String> prefixes = new ArrayList<>(n);
+            for (int k = 0; k < n; k++) {
+                char strip = k == 0 ? cut.header() : k == n - 1 ? cut.last() : cut.strips().charAt(k - 1);
+                prefixes.add(hoverIn + strip + out);
+            }
+            return new Panel(font, "", List.copyOf(prefixes), "", false);
+        }
+    }
+
+    private record Cut(char header, String strips, char last) {
+        static Cut read(JsonObject layout, int n, int middleRows) {
+            if (n <= layout.get("max").getAsInt()) {
+                JsonObject fixed = layout.getAsJsonObject("fixed").getAsJsonObject(Integer.toString(n));
+                return new Cut(fixed.get("header").getAsString().charAt(0), fixed.get("lines").getAsString(),
+                        fixed.get("final").getAsString().charAt(0));
+            }
+            String top = layout.get("top").getAsString();
+            String bottom = layout.get("bottom").getAsString();
+            int middle = Math.max(0, middleRows - top.length() - bottom.length());
+            String strips = top + layout.get("body").getAsString().repeat(middle) + bottom;
+            return new Cut(layout.get("header").getAsString().charAt(0), strips,
+                    layout.get("final").getAsString().charAt(0));
         }
     }
 }

@@ -11,6 +11,6 @@ public final class HideModule extends AbstractModule {
     public void onDisable(){if(service!=null)service.close();}
     @Override public int reloadOrder(){return 90;}
     @Override public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration candidateRoot) throws Exception {
-        return service == null ? null : service.prepareReload();
+        return service == null ? null : service.prepareReload(candidateRoot);
     }
 }

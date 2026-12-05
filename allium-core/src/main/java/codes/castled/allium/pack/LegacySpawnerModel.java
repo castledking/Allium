@@ -1,28 +1,34 @@
-package codes.castled.spawnercraft.pack;
+package codes.castled.allium.pack;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import org.yaml.snakeyaml.Yaml;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.util.*;
-import java.util.zip.Deflater;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
+/** Keeps the archived Spawner Changer geometry compatible with older client model readers. */
+final class LegacySpawnerModel {
+    static final String MODERN_OVERLAY = "spawnercraft_model_1_21_11";
+    static final int MODERN_FORMAT = 75;
 
-/** Builds the SpawnerCraft resource pack from bundled art and optional SF changer assets. */
-public final class SpawnerCraftPackBuilder {
-    private static final String MODEL = "spawnercraft:item/spawner_changer";
-    private static final String PLAIN = "spawnercraft:item/plain_blaze_rod";
-    private static final String CARRIER = "minecraft:item/blaze_rod";
-    private static final String MODEL_FILE = "assets/spawnercraft/models/item/spawner_changer.json";
-    private static final String OVERLAY = "spawnercraft_model_1_21_11";
-    private static final LocalDateTime FIXED_TIME = LocalDateTime.of(2000, 1, 1, 0, 0, 0);
-    private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
+    private LegacySpawnerModel() {
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> modern(String json, String texture) {
+        Map<String, Object> model = Json.parseObject(json);
+        Map<String, Object> textures = (Map<String, Object>) model.get("textures");
+        textures.replaceAll((layer, original) -> texture);
+        return model;
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> legacy(Map<String, Object> modern) {
+        Map<String, Object> model = Json.parseObject(Json.write(modern));
+        model.remove("format_version");
+        if (model.get("display") instanceof Map<?, ?> display) display.remove("on_shelf");
+        for (Object element : (List<?>) model.get("elements")) rebaseElement((Map<String, Object>) element);
+        return model;
+    }
 
     private record Vec3i(int x, int y, int z) {
         Vec3i negate() { return new Vec3i(-x, -y, -z); }
@@ -41,24 +47,6 @@ public final class SpawnerCraftPackBuilder {
         FACES.put("west", new FaceBasis(new Vec3i(-1, 0, 0), new Vec3i(0, 0, 1), new Vec3i(0, -1, 0)));
         FACES.put("east", new FaceBasis(new Vec3i(1, 0, 0), new Vec3i(0, 0, -1), new Vec3i(0, -1, 0)));
         for (var e : FACES.entrySet()) FACE_NAMES.put(e.getValue().normal(), e.getKey());
-    }
-
-    private SpawnerCraftPackBuilder() {}
-
-    public static void main(String[] args) throws IOException {
-        if (args.length < 3) {
-            throw new IllegalArgumentException("Usage: SpawnerCraftPackBuilder <packDir> <resourcesDir> <outputZip> [--sf <sfDir>]");
-        }
-        Path packDir = Path.of(args[0]);
-        Path resourcesDir = Path.of(args[1]);
-        Path output = Path.of(args[2]);
-        Path sf = null;
-        for (int i = 3; i < args.length; i++) {
-            if ("--sf".equals(args[i]) && i + 1 < args.length) {
-                sf = Path.of(args[++i]);
-            }
-        }
-        build(packDir, resourcesDir, output, sf);
     }
 
     private static double[][] rotation(char axis, double degrees) {
@@ -208,99 +196,4 @@ public final class SpawnerCraftPackBuilder {
         return new double[]{round6(origin[0] + offset[0]), round6(origin[1] + offset[1]), round6(origin[2] + offset[2])};
     }
 
-    private static Map<String, Object> modelRef(String model) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("type", "minecraft:model");
-        out.put("model", model);
-        return out;
-    }
-
-    @SuppressWarnings("unchecked")
-    public static void build(Path packDir, Path resourcesDir, Path output, Path sf) throws IOException {
-        Map<String, Object> yaml = new Yaml().load(Files.readString(resourcesDir.resolve("spawner_changer.yml"), StandardCharsets.UTF_8));
-        int modelData = ((Number) ((Map<String, Object>) yaml.get("item")).get("custom-model-data")).intValue();
-
-        Map<String, Object> modern = null;
-        Map<String, Object> legacy = null;
-        byte[] texture = null;
-        if (sf != null) {
-            Path assets = sf.resolve("Nexo/pack/assets/sf");
-            String modernJson = Files.readString(assets.resolve("models/items/spawner_changer.json"), StandardCharsets.UTF_8);
-            modern = GSON.fromJson(modernJson, Map.class);
-            Map<String, Object> textures = (Map<String, Object>) modern.get("textures");
-            Map<String, Object> rebound = new LinkedHashMap<>();
-            for (String key : textures.keySet()) rebound.put(key, MODEL);
-            modern.put("textures", rebound);
-            texture = Files.readAllBytes(assets.resolve("textures/items/spawner_changer.png"));
-
-            legacy = GSON.fromJson(GSON.toJson(modern), Map.class);
-            legacy.remove("format_version");
-            Map<String, Object> display = (Map<String, Object>) legacy.get("display");
-            if (display != null) display.remove("on_shelf");
-            for (Object el : (List<?>) legacy.get("elements")) {
-                rebaseElement((Map<String, Object>) el);
-            }
-        }
-
-        Map<String, Object> carrier = new LinkedHashMap<>();
-        carrier.put("parent", "minecraft:item/handheld");
-        carrier.put("textures", Map.of("layer0", CARRIER));
-
-        Files.createDirectories(output.getParent());
-        try (ZipOutputStream archive = new ZipOutputStream(Files.newOutputStream(output))) {
-            archive.setLevel(Deflater.DEFAULT_COMPRESSION);
-
-            Map<String, Object> pack = new LinkedHashMap<>();
-            pack.put("description", "§bSpawnercraft Resources §7v1.0");
-            pack.put("pack_format", 15);
-            pack.put("supported_formats", List.of(15, 97));
-            pack.put("min_format", 15);
-            pack.put("max_format", List.of(97, 1));
-            Map<String, Object> metadata = new LinkedHashMap<>();
-            metadata.put("pack", pack);
-            if (sf != null) {
-                Map<String, Object> overlayEntry = new LinkedHashMap<>();
-                overlayEntry.put("directory", OVERLAY);
-                overlayEntry.put("formats", List.of(75, 97));
-                overlayEntry.put("min_format", 75);
-                overlayEntry.put("max_format", List.of(97, 1));
-                metadata.put("overlays", Map.of("entries", List.of(overlayEntry)));
-            }
-            write(archive, "pack.mcmeta", metadata);
-            write(archive, "pack.png", Files.readAllBytes(packDir.resolve("pack.png")));
-            if (sf == null) return;
-
-            write(archive, "assets/spawnercraft/textures/item/spawner_changer.png", texture);
-            write(archive, MODEL_FILE, legacy);
-            write(archive, OVERLAY + "/" + MODEL_FILE, modern);
-            write(archive, "assets/spawnercraft/models/item/plain_blaze_rod.json", carrier);
-
-            Map<String, Object> rodLegacy = new LinkedHashMap<>(carrier);
-            rodLegacy.put("overrides", List.of(
-                    Map.of("predicate", Map.of("custom_model_data", modelData), "model", MODEL),
-                    Map.of("predicate", Map.of("custom_model_data", modelData + 1), "model", PLAIN)
-            ));
-            write(archive, "assets/minecraft/models/item/blaze_rod.json", rodLegacy);
-
-            Map<String, Object> dispatch = new LinkedHashMap<>();
-            dispatch.put("type", "minecraft:range_dispatch");
-            dispatch.put("property", "custom_model_data");
-            dispatch.put("index", 0);
-            dispatch.put("fallback", modelRef(CARRIER));
-            dispatch.put("entries", List.of(
-                    Map.of("threshold", modelData, "model", modelRef(MODEL)),
-                    Map.of("threshold", modelData + 1, "model", modelRef(CARRIER))
-            ));
-            write(archive, "assets/minecraft/items/blaze_rod.json", Map.of("model", dispatch));
-        }
-    }
-
-    private static void write(ZipOutputStream archive, String path, Object data) throws IOException {
-        byte[] bytes = data instanceof byte[] raw ? raw : GSON.toJson(data).getBytes(StandardCharsets.UTF_8);
-        ZipEntry entry = new ZipEntry(path);
-        entry.setTimeLocal(FIXED_TIME);
-        archive.putNextEntry(entry);
-        archive.write(bytes);
-        archive.closeEntry();
-    }
 }

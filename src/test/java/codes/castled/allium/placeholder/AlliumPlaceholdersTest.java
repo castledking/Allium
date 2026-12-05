@@ -1,8 +1,10 @@
 package codes.castled.allium.placeholder;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.chat.ChatService;
 import codes.castled.allium.core.ModuleManager;
 import codes.castled.allium.economy.EconomyRuntime;
+import codes.castled.allium.module.ChatModule;
 import codes.castled.allium.module.EconomyModule;
 import codes.castled.allium.module.TravelModule;
 import codes.castled.allium.scheduler.TaskScheduler;
@@ -17,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -133,6 +136,25 @@ class AlliumPlaceholdersTest {
         assertEquals("", placeholders.request(null, "baltop_player_3"), "past the end is empty");
         assertNull(placeholders.request(null, "baltop_player_x"));
         assertNull(placeholders.request(null, "baltop_balance_weird_1"));
+    }
+
+    @Test
+    void tabRequestsSeeTheCurrentGradientFrameBetweenPlayerSnapshots() {
+        var chatModule = mock(ChatModule.class);
+        var chat = mock(ChatService.class);
+        when(plugin.getModuleManager().getModule("chat")).thenReturn(chatModule);
+        when(chatModule.isEnabled()).thenReturn(true);
+        when(chatModule.chat()).thenReturn(chat);
+        var frame = new AtomicReference<>("§cSteve");
+        when(chat.placeholder(steve, true)).thenAnswer(inv -> frame.get());
+        when(scheduler.isServerThread()).thenReturn(false);
+
+        placeholders.refreshSnapshots();
+        assertEquals("§cSteve", placeholders.request(steve, "gradientdisplayname"));
+        frame.set("§dSteve");
+        when(steve.getPing()).thenReturn(99);
+        assertEquals("§dSteve", placeholders.request(steve, "gradientdisplayname"));
+        assertEquals("42", placeholders.request(steve, "ping"));
     }
 
     @Test

@@ -24,6 +24,8 @@ class CorePackTest {
     private static final String DIAMOND_SWORD_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/diamond_sword\"}}";
     private static final String NETHERITE_SWORD_MODEL = "{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"minecraft:item/netherite_sword\"}}";
     private static final String NETHERITE_SWORD_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/netherite_sword\"}}";
+    private static final String NETHERITE_AXE_MODEL = "{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"minecraft:item/netherite_axe\"}}";
+    private static final String BLAZE_ROD_MODEL = "{\"parent\":\"minecraft:item/handheld\",\"textures\":{\"layer0\":\"minecraft:item/blaze_rod\"}}";
     private static final String PANE_MODEL = "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"minecraft:block/light_gray_stained_glass\"}}";
     private static final String PANE_ITEM = "{\"model\":{\"type\":\"minecraft:model\",\"model\":\"minecraft:item/light_gray_stained_glass_pane\"}}";
 
@@ -40,6 +42,8 @@ class CorePackTest {
         Map<String, String> files = new HashMap<>();
         files.put("assets/minecraft/models/item/diamond_sword.json", DIAMOND_SWORD_MODEL);
         files.put("assets/minecraft/models/item/netherite_sword.json", NETHERITE_SWORD_MODEL);
+        files.put("assets/minecraft/models/item/netherite_axe.json", NETHERITE_AXE_MODEL);
+        files.put("assets/minecraft/models/item/blaze_rod.json", BLAZE_ROD_MODEL);
         files.put("assets/minecraft/models/item/light_gray_stained_glass_pane.json", PANE_MODEL);
         if (itemDefinitions) {
             files.put("assets/minecraft/models/item/fishing_rod.json",
@@ -59,24 +63,23 @@ class CorePackTest {
                         "minecraft:item/netherite_sword", "minecraft:item/light_gray_stained_glass_pane",
                         "minecraft:item/handheld_rod", "minecraft:item/fishing_rod", "minecraft:item/fishing_rod_cast"),
                 Set.of("minecraft:item/diamond_sword", "minecraft:item/netherite_sword",
-                        "minecraft:block/light_gray_stained_glass", "minecraft:item/fishing_rod"),
+                        "minecraft:block/light_gray_stained_glass", "minecraft:item/fishing_rod",
+                        "minecraft:item/netherite_axe", "minecraft:item/blaze_rod"),
                 itemDefinitions ? Set.of("minecraft:diamond_sword", "minecraft:netherite_sword",
                         "minecraft:light_gray_stained_glass_pane", "minecraft:fishing_rod") : Set.of(),
                 files);
     }
 
     @Test
-    void manifestAllocatesEveryCoreToolInsideTheBlockWithoutCollisions() throws IOException {
+    void manifestAllocatesEveryCoreToolWithoutCollisions() throws IOException {
         AssetManifest manifest = manifest();
         assertEquals(List.of(), PackValidator.manifest(manifest));
-        assertEquals(List.of("handcuffs", "mob_disarmer", "phantom_obliterator", "item_renamer", "lazy_axe", "claim_handcuffs", "gui_slot"),
+        assertEquals(List.of("handcuffs", "mob_disarmer", "phantom_obliterator", "item_renamer", "lazy_axe", "claim_handcuffs", "spawner_changer", "gui_slot"),
                 manifest.tools().stream().map(AssetManifest.Tool::id).toList());
         AssetManifest.Tool disarmer = manifest.tool("mob_disarmer").orElseThrow();
         assertTrue(disarmer.ready());
         assertEquals("diamond_sword", disarmer.carrier());
-        for (DisarmerVisualState state : DisarmerVisualState.values()) {
-            assertTrue(disarmer.state(state.key()).isPresent(), "manifest state for " + state);
-        }
+        assertEquals(List.of("full", "two_thirds", "one_third", "empty"), disarmer.states().stream().map(AssetManifest.State::key).toList());
         for (AssetManifest.Texture texture : manifest.textures()) {
             assertTrue(texture.distributable());
             assertFalse(texture.author().isBlank() || texture.origin().isBlank() || texture.license().isBlank());
@@ -95,16 +98,20 @@ class CorePackTest {
         SortedMap<String, byte[]> unzipped = PackValidator.unzip(zip);
         assertEquals(first.keySet(), unzipped.keySet());
         assertEquals(List.of(), PackValidator.structure(unzipped, manifest));
-        assertTrue(first.containsKey("assets/allium/models/item/mob_disarmer.json"), "1.21.2 item_model ns:id reads models/item/id");
-        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/mob_disarmer.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/diamond_sword.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/phantom_obliterator.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/netherite_sword.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/handcuffs.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/allium/items/claim_handcuffs.json"));
-        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/fishing_rod.json"));
-        assertFalse(first.keySet().stream().anyMatch(p -> p.contains("name_tag") || p.contains("netherite_axe")),
-                "planned tools reserve values but generate nothing");
+        assertTrue(first.containsKey("assets/nexo/models/item/mob_disarmer.json"));
+        assertTrue(first.containsKey("assets/nexo/items/mob_disarmer.json"));
+        assertTrue(first.containsKey("assets/nexo/items/phantom_obliterator.json"));
+        assertTrue(first.containsKey("assets/nexo/items/handcuffs.json"));
+        assertTrue(first.containsKey("assets/nexo/items/claim_handcuffs.json"));
+        assertTrue(first.containsKey("assets/nexo/items/tree_axe.json"));
+        assertTrue(first.containsKey("assets/nexo/items/spawner_changer.json"));
+        assertTrue(first.containsKey("allium_item_definitions/assets/minecraft/items/light_gray_stained_glass_pane.json"));
+        assertEquals(Map.of(CommandHintAssets.KEY, CommandHintAssets.DEFAULT_TEXT),
+                Json.parseObject(new String(first.get("assets/minecraft/lang/en_us.json"), StandardCharsets.UTF_8)));
+        assertFalse(first.keySet().stream().anyMatch(path -> path.contains("/assets/minecraft/items/")
+                && !path.endsWith("light_gray_stained_glass_pane.json")));
+        assertFalse(first.containsKey("assets/allium/models/item/mob_disarmer.json"));
+        assertFalse(first.keySet().stream().anyMatch(path -> path.contains("/broken.") || path.contains("name_tag")));
     }
 
     @Test
@@ -169,12 +176,17 @@ class CorePackTest {
             PackValidator.Report report = PackValidator.lane(format, client, files, manifest, vanilla(client.major() >= 46));
             assertEquals(List.of(), report.errors(), format);
             assertTrue(report.clean(), format);
-            assertEquals("allium:item/mob_disarmer/two_thirds", report.renders().get("diamond_sword cmd=2577021"), format);
-            assertEquals("allium:item/mob_disarmer/broken", report.renders().get("diamond_sword cmd=2577024"), format);
-            assertTrue(report.renders().get("diamond_sword cmd=2577025").endsWith("diamond_sword"), format + " closer");
-            assertTrue(report.renders().get("diamond_sword cmd=none").endsWith("diamond_sword"), format);
+            if (client.major() < 46) {
+                assertEquals("nexo:item/mob_disarmer_2-3", report.renders().get("diamond_sword cmd=1005"), format);
+                assertEquals("nexo:item/mob_disarmer_0-3", report.renders().get("diamond_sword cmd=1007"), format);
+                assertTrue(report.renders().get("diamond_sword cmd=1008").endsWith("diamond_sword"), format + " closer");
+                assertTrue(report.renders().get("diamond_sword cmd=none").endsWith("diamond_sword"), format);
+                assertEquals("nexo:item/tree_axe", report.renders().get("netherite_axe cmd=1001"), format);
+            }
             if (client.major() >= 42) {
-                assertEquals("allium:item/mob_disarmer/one_third", report.renders().get("item_model allium:mob_disarmer cmd=2577022"), format);
+                assertEquals("nexo:item/mob_disarmer_1-3", report.renders().get("item_model nexo:mob_disarmer_1-3"), format);
+                assertEquals("nexo:item/tree_axe", report.renders().get("item_model nexo:tree_axe"), format);
+                assertEquals("nexo:item/spawner_changer", report.renders().get("item_model nexo:spawner_changer"), format);
             }
         }
     }
@@ -189,36 +201,27 @@ class CorePackTest {
         assertEquals(Map.of("predicate", Map.of("cast", 1L), "model", "item/fishing_rod_cast"), overrides.get(0),
                 "vanilla's cast override comes first, so Allium's values still win");
         assertEquals("item/handheld_rod", rod.get("parent"));
-        Map<String, Object> item = Json.parseObject(new String(files.get("allium_item_definitions/assets/minecraft/items/fishing_rod.json"),
-                StandardCharsets.UTF_8));
-        assertEquals("minecraft:condition", ((Map<?, ?>) ((Map<?, ?>) item.get("model")).get("fallback")).get("type"),
-                "plain rods fall back to vanilla's cast condition");
-
-        for (String format : List.of("15", "42", "46", "97.1")) {
-            PackFormatRules.Format client = PackFormatRules.Format.parse(format);
-            PackValidator.Report report = PackValidator.lane(format, client, files, manifest, vanilla(client.major() >= 46));
-            assertEquals(List.of(), report.errors(), format);
-            assertEquals("allium:item/handcuffs/default", report.renders().get("fishing_rod cmd=2577010"), format);
-            assertEquals("allium:item/handcuffs/restrained", report.renders().get("fishing_rod cmd=2577011"), format);
-            assertEquals("allium:item/claim_handcuffs/default", report.renders().get("fishing_rod cmd=2577060"), format);
-            assertEquals("allium:item/claim_handcuffs/restrained", report.renders().get("fishing_rod cmd=2577061"), format);
-            assertEquals("allium:item/phantom_obliterator/full", report.renders().get("netherite_sword cmd=2577030"), format);
-            assertTrue(report.renders().get("fishing_rod cmd=none").endsWith("item/fishing_rod"), format);
-        }
-
-        rod.put("overrides", overrides.subList(1, overrides.size()));
-        files.put("assets/minecraft/models/item/fishing_rod.json", Json.write(rod).getBytes(StandardCharsets.UTF_8));
-        PackValidator.Report dropped = PackValidator.lane("15", PackFormatRules.Format.parse("15"), files, manifest, vanilla(false));
-        assertTrue(dropped.errors().stream().anyMatch(e -> e.contains("drops vanilla's own overrides")), dropped.errors().toString());
+        assertFalse(files.containsKey("allium_item_definitions/assets/minecraft/items/fishing_rod.json"));
+        var older = PackValidator.lane("1.20", PackFormatRules.Format.parse("15"), files, manifest, vanilla(false));
+        assertTrue(older.clean(), older.errors().toString());
+        assertEquals("nexo:item/handcuffs", older.renders().get("fishing_rod cmd=1012"));
+        assertEquals("nexo:item/handcuffs_restrained", older.renders().get("fishing_rod cmd=1013"));
+        assertEquals("nexo:item/claim_handcuffs", older.renders().get("fishing_rod cmd=1014"));
+        assertEquals("nexo:item/claim_handcuffs_restrained", older.renders().get("fishing_rod cmd=1015"));
+        assertTrue(older.renders().get("fishing_rod cmd=1016").endsWith("fishing_rod"));
+        var modern = PackValidator.lane("26.3", PackFormatRules.Format.parse("97.1"), files, manifest, vanilla(true));
+        assertTrue(modern.clean(), modern.errors().toString());
+        assertEquals("nexo:item/handcuffs_restrained", modern.renders().get("item_model template:fishing_rod_locked"));
+        assertEquals("nexo:item/phantom_obliterator", modern.renders().get("item_model nexo:phantom_obliterator"));
     }
 
     @Test
     void validatorCatchesCollisionsUnusedFilesBrokenReferencesAndBadTextures() throws IOException {
         AssetManifest manifest = manifest();
         AssetManifest.Tool cuffs = manifest.tools().get(0);
-        AssetManifest colliding = new AssetManifest(manifest.schema(), manifest.namespace(), manifest.pack(), manifest.customModelData(),
+        AssetManifest colliding = new AssetManifest(manifest.schema(), manifest.namespace(), manifest.pack(),
                 manifest.carriers(), List.of(cuffs, new AssetManifest.Tool("extra", "allium:extra", "stick", "x", "planned",
-                new AssetManifest.Range(2577015, 2577025), null, List.of(new AssetManifest.State("default", 2577019, null, null)))),
+                new AssetManifest.Range(1012, 1014), null, List.of(new AssetManifest.State("default", 1012, null, null)))),
                 manifest.textures());
         assertTrue(PackValidator.manifest(colliding).stream().anyMatch(e -> e.contains("collides with")), "reserved slots collide too");
 
@@ -246,7 +249,7 @@ class CorePackTest {
         List<AssetManifest.Texture> textures = new java.util.ArrayList<>(manifest.textures());
         AssetManifest.Texture first = textures.get(0);
         textures.set(0, new AssetManifest.Texture(first.id(), first.file(), first.sha256(), "SF", "$SF/...", "server-only", false));
-        AssetManifest serverOnly = new AssetManifest(manifest.schema(), manifest.namespace(), manifest.pack(), manifest.customModelData(),
+        AssetManifest serverOnly = new AssetManifest(manifest.schema(), manifest.namespace(), manifest.pack(),
                 manifest.carriers(), manifest.tools(), textures);
         assertTrue(PackValidator.manifest(serverOnly).stream().anyMatch(e -> e.contains("is not distributable")));
         assertEquals(List.of(), PackValidator.manifest(serverOnly, true), "sf_export.py's derived manifest is never committed");

@@ -90,30 +90,39 @@ public final class PackMerger {
         return new Result(writeZip(files), List.copyOf(warnings));
     }
 
-    /** Writes one configured translation while preserving the pack's other entries. */
+    /** Sets or removes one configured translation while preserving the pack's other entries. */
     public static byte[] setTranslations(byte[] baseZip, List<String> paths, String key, String value) throws IOException {
         var files = readZip(baseZip);
         var overlays = overlayDirectories(files.get("pack.mcmeta"));
+        boolean changed = false;
         for (String path : paths) {
-            setTranslation(files, path, key, value);
+            changed |= setTranslation(files, path, key, value);
             for (String overlay : overlays) {
                 String shadow = overlay + "/" + path;
-                if (files.containsKey(shadow)) setTranslation(files, shadow, key, value);
+                if (files.containsKey(shadow)) changed |= setTranslation(files, shadow, key, value);
             }
         }
-        return writeZip(files);
+        return changed ? writeZip(files) : baseZip;
     }
 
-    private static void setTranslation(Map<String, byte[]> files, String path, String key, String value) throws IOException {
+    private static boolean setTranslation(Map<String, byte[]> files, String path, String key, String value) throws IOException {
         byte[] existing = files.get(path);
+        if (existing == null && value == null) return false;
         Map<String, Object> language;
         try {
             language = existing == null ? new LinkedHashMap<>() : new LinkedHashMap<>(Json.parseObject(utf8(existing)));
         } catch (RuntimeException invalid) {
             throw new IOException("Invalid pack language entry " + path, invalid);
         }
-        language.put(key, value);
-        files.put(path, utf8Bytes(Json.write(language)));
+        if (value == null) {
+            if (!language.containsKey(key)) return false;
+            language.remove(key);
+        } else if (value.equals(language.put(key, value))) {
+            return false;
+        }
+        if (language.isEmpty()) files.remove(path);
+        else files.put(path, utf8Bytes(Json.write(language)));
+        return true;
     }
 
     private static byte[] mergeEntry(String path, byte[] baseBytes, byte[] addonBytes, String addon, List<String> warnings) {
@@ -414,7 +423,7 @@ public final class PackMerger {
         return idx >= 0 ? path.substring(idx + 1) : path;
     }
 
-    private static List<String> overlayDirectories(byte[] mcmeta) {
+    static List<String> overlayDirectories(byte[] mcmeta) {
         if (mcmeta == null) return List.of();
         try {
             List<Object> entries = extractOverlayEntries(Json.parseObject(utf8(mcmeta)));

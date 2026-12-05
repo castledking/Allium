@@ -533,11 +533,9 @@ public final class FellTreeBehavior {
         if (target == null || !target.parameters().importLegacy()) {
             return stack;
         }
-        ProviderKey nativeAppearance = items.identify(stack).map(ItemRef::appearance).filter(k -> !k.isVanilla()).orElse(null);
-        ProviderKey appearance = nativeAppearance != null ? nativeAppearance : target.definition().appearance();
-        if (items.adopt(stack, appearance, target.definition().id(), Map.of())) {
+        if (items.adoptLegacy(stack, ProviderKey.allium("lazy_axe"), target.definition().id(), Map.of())) {
             player.getInventory().setItemInMainHand(stack);
-            diagnostics.accept("Imported legacy Lazy Axe for " + player.getName() + " as " + appearance + ".");
+            diagnostics.accept("Imported legacy Lazy Axe for " + player.getName() + ".");
             return player.getInventory().getItemInMainHand();
         }
         return stack;

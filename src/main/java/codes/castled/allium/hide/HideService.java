@@ -8,6 +8,7 @@ import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
@@ -19,10 +20,28 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
+import static codes.castled.allium.hide.BukkitHideGroupEdits.groupPath;
+
 /** Server-thread authorization plus immutable packet-thread snapshots. No disk work in command listeners. */
 public final class HideService implements Listener,AutoCloseable {
     public static final String BYPASS="allium.hide.bypass",ADMIN="allium.hide.admin";
-    public record Viewer(HideSettings settings,List<HidePolicy.Group> groups,boolean bypass,Map<String,List<String>> labels,long refreshed) {}
+    private static final List<String> GROUP_MODES = List.of("whitelist", "blacklist");
+    private static final String WORLD_EDIT_POSITION_PERMISSION = "worldedit.selection.pos";
+    private enum GroupDecision { ALLOWED, HIDDEN, ALT_DENIED }
+
+    private record CommandLabels(Map<String,List<String>> aliases, Set<String> worldEditPositions) {}
+
+    public record Viewer(HideSettings settings,List<HidePolicy.Group> groups,boolean bypass,Map<String,List<String>> labels,
+                         long refreshed,HidePolicy.Group altGroup,Set<String> feedbackRoots,
+                         Set<String> worldEditPositions,boolean canSetWorldEditPosition) {
+        boolean bypassesCompletionFilters() {
+            return bypass && altGroup == null;
+        }
+
+        Viewer withFeedbackRoots(Set<String> roots) {
+            return new Viewer(settings,groups,bypass,labels,refreshed,altGroup,roots,worldEditPositions,canSetWorldEditPosition);
+        }
+    }
     private final PluginStart plugin;
     private final HideGroups groups;
     private final HidePermissionResolver permissions;
@@ -34,7 +53,7 @@ public final class HideService implements Listener,AutoCloseable {
     private volatile HideSettings settings;
     private volatile boolean closed;
     private volatile Map<String,Command> commands=Map.of();
-    private volatile Map<String,List<String>> labels=Map.of();
+    private volatile CommandLabels labels=new CommandLabels(Map.of(),Set.of());
     private TaskHandle timer=TaskHandle.NONE;
     private volatile HidePacketHooks packets;
     private volatile YamlConfiguration config;
@@ -42,7 +61,7 @@ public final class HideService implements Listener,AutoCloseable {
     public HideService(PluginStart plugin){this.plugin=plugin;groups=new HideGroups(plugin);permissions=new HidePermissionResolver(plugin);io=plugin.getScheduler().boundedPool("Allium-Hide-Config",1,32);file=plugin.getDataFolder().toPath().resolve("hide.yml");}
     public void enable(){
         if(!Files.exists(file))plugin.saveResource("hide.yml",false);
-        try{config=read();settings=prepare(config);normalize();}catch(Exception invalid){
+        try{config=read();settings=prepare(config,plugin.getConfig());normalize();}catch(Exception invalid){
             plugin.logger().warning("Invalid hide.yml; non-bypass command access is blocked until a valid reload.");
             config=new YamlConfiguration();config.set("settings.enabled",true);config.set("groups.default.whitelist",true);settings=HideSettings.read(config,Map.of());
         }
@@ -56,9 +75,9 @@ public final class HideService implements Listener,AutoCloseable {
     private void normalize()throws IOException{if(!config.contains("settings.use-allium-permission-resolver"))config.set("settings.use-allium-permission-resolver",true);codes.castled.allium.config.YamlFiles.normalize(file,config);}
     public HideSettings settings(){return settings;}
     public Viewer viewer(UUID id){return viewers.get(id);}
-    private HideSettings prepare(YamlConfiguration c){
+    private HideSettings prepare(YamlConfiguration c,ConfigurationSection rootConfig){
         var root=c.getConfigurationSection("groups");Set<String> names=root==null?Set.of():root.getKeys(false).stream().map(v->v.toLowerCase(Locale.ROOT)).collect(java.util.stream.Collectors.toSet());
-        HideSettings read=HideSettings.read(c,groups.parents(names));
+        HideSettings read=HideSettings.read(c,groups.parents(names),BukkitAltCommandGroup.enabledName(rootConfig));
         HideSettings kept=read.keepingVisible(this::ownsLabel);
         if(kept!=read){var dropped=new ArrayList<>(read.unsafe());dropped.removeAll(kept.unsafe());
             plugin.logger().info("hide.yml unsafe-commands-list names Allium's own "+dropped+"; those stay in the command list sent to players.");}
@@ -70,11 +89,34 @@ public final class HideService implements Listener,AutoCloseable {
         catch(RuntimeException unavailable){return false;}
     }
     private YamlConfiguration read()throws IOException,org.bukkit.configuration.InvalidConfigurationException{if(Files.size(file)>1_048_576)throw new IOException("hide.yml exceeds 1 MiB");var c=new YamlConfiguration();c.load(file.toFile());return c;}
+    /** Every observer of a policy change queues a resend, except the event already sending the tree. */
     private Viewer refresh(Player p,boolean update){
-        var selected=new ArrayList<>(settings.policy().select(groups.memberships(p,settings.policy().groupNames())));boolean bypass=p.hasPermission(BYPASS);
+        HideSettings active = settings;
+        String altName = active.altGroup();
+        Set<String> memberships = groups.memberships(p, active.policy().groupNames(), altName);
+        HidePolicy.Group altGroup = altName != null && memberships.contains(altName)
+                ? active.policy().findGroup(altName) : null;
+        if (altGroup != null) {
+            memberships = new LinkedHashSet<>(memberships);
+            memberships.remove(altName);
+        }
+        var selected = new ArrayList<>(active.policy().select(memberships));
+        if (altGroup != null && !selected.contains(altGroup)) selected.add(altGroup);
+        boolean bypass = p.hasPermission(BYPASS);
         if(bypass)selected.add(new HidePolicy.Group("bypass",true,List.of("*"),List.of(),List.of("*")));
-        Viewer next=new Viewer(settings,List.copyOf(selected),bypass,labels,System.currentTimeMillis()),old=viewers.put(p.getUniqueId(),next);
-        if(update&&(old==null||old.settings()!=next.settings()||old.bypass()!=next.bypass()||!old.groups().equals(next.groups())))queueRefresh(p);
+        CommandLabels registered = labels;
+        Set<String> worldEditPositions = registered.worldEditPositions();
+        boolean canSetWorldEditPosition = worldEditPositions.isEmpty() || p.hasPermission(WORLD_EDIT_POSITION_PERMISSION);
+        UUID id = p.getUniqueId();
+        Viewer old = viewers.get(id);
+        boolean changed = old == null || old.settings() != active || old.bypass() != bypass
+                || !old.groups().equals(selected) || !Objects.equals(old.altGroup(), altGroup)
+                || old.canSetWorldEditPosition() != canSetWorldEditPosition || !old.worldEditPositions().equals(worldEditPositions);
+        Set<String> shown = changed ? Set.of() : old.feedbackRoots();
+        Viewer next = new Viewer(active,List.copyOf(selected),bypass,registered.aliases(),System.currentTimeMillis(),altGroup,
+                shown,worldEditPositions,canSetWorldEditPosition);
+        viewers.put(id,next);
+        if (update && changed) queueRefresh(p);
         return next;
     }
     private void enqueuePoll(Player p){if(pollTracked.add(p.getUniqueId()))poll.add(p);}
@@ -136,14 +178,25 @@ public final class HideService implements Listener,AutoCloseable {
     }
     private void logCapability(){if(settings.enabled())plugin.logger().info("Hide execution/root filtering enabled; packet filtering="+(packets!=null)+". Native command permissions remain authoritative.");}
     public Set<String> scopedRoots(Viewer v){
-        if(v==null||v.bypass()||!v.settings().enabled())return Set.of();var out=new LinkedHashSet<String>();
+        if(v==null||v.bypassesCompletionFilters()||!v.settings().enabled())return Set.of();var out=new LinkedHashSet<String>();
         for(var group:v.groups())for(String path:group.completions())if(path.contains(" ")){String r=HidePolicy.rootOfPath(path);out.add(r);out.add(HidePolicy.plainOfPath(r));}
         return Set.copyOf(out);
     }
     private void refreshLabels(){
-        var out=new HashMap<String,List<String>>();for(var entry:commands.entrySet()){
-            Command command=entry.getValue();if(command instanceof PluginIdentifiableCommand pc){String owner=pc.getPlugin().getName().toLowerCase(Locale.ROOT);out.put(entry.getKey(),List.of(owner+":"+HidePolicy.plainOfPath(entry.getKey()),owner+":"+command.getName().toLowerCase(Locale.ROOT)));}
-        }labels=Map.copyOf(out);
+        var aliases = new HashMap<String,List<String>>();
+        var worldEditPositions = new HashSet<String>();
+        for (var entry : commands.entrySet()) {
+            Command command = entry.getValue();
+            if (!(command instanceof PluginIdentifiableCommand identifiable)) continue;
+            String owner = identifiable.getPlugin().getName().toLowerCase(Locale.ROOT);
+            String label = entry.getKey();
+            aliases.put(label,List.of(owner+":"+HidePolicy.plainOfPath(label),owner+":"+command.getName().toLowerCase(Locale.ROOT)));
+            if ((owner.equals("worldedit") || owner.equals("fastasyncworldedit"))
+                    && WORLD_EDIT_POSITION_PERMISSION.equals(command.getPermission())) {
+                worldEditPositions.add(label);
+            }
+        }
+        labels = new CommandLabels(Map.copyOf(aliases),Set.copyOf(worldEditPositions));
     }
     private List<String> variants(String path){
         var out=new ArrayList<String>();path=HidePolicy.normalizePath(path);out.add(path);String label=HidePolicy.rootOfPath(path),args=path.substring(label.length());Command command=commands.get(label);
@@ -151,23 +204,62 @@ public final class HideService implements Listener,AutoCloseable {
         return out;
     }
     private boolean groupAllows(Viewer v,String path,boolean completion){
-        List<String> paths=variants(path);
-        // A denied alias/qualified path must not escape another group's blacklist.
-        for(var g:v.groups())if(!g.whitelist())for(String candidate:paths)if(!g.allowsNormalized(candidate,completion))return false;
-        if(v.groups().stream().noneMatch(HidePolicy.Group::whitelist))return true;
-        return paths.stream().anyMatch(candidate->v.groups().stream().anyMatch(g->g.whitelist()&&g.allowsNormalized(candidate,completion)));
+        return groupDecision(v,variants(path),completion) == GroupDecision.ALLOWED;
+    }
+
+    private static boolean rankBlacklistDenies(Viewer v,List<String> paths,boolean completion) {
+        for (var group : v.groups()) {
+            if (group != v.altGroup() && !group.whitelist()
+                    && paths.stream().anyMatch(path -> !group.allowsNormalized(path,completion))) return true;
+        }
+        return false;
+    }
+
+    private static GroupDecision groupDecision(Viewer v,List<String> paths,boolean completion) {
+        HidePolicy.Group alt = v.altGroup();
+        if (alt != null && !alt.whitelist()) {
+            List<String> rules = completion ? alt.completions() : alt.commands();
+            if (paths.stream().anyMatch(path -> HidePolicy.matchesNormalized(rules,path,false))) {
+                return GroupDecision.ALT_DENIED;
+            }
+        }
+        if (rankBlacklistDenies(v,paths,completion)) return GroupDecision.HIDDEN;
+
+        boolean hasRankWhitelist = false;
+        for (var group : v.groups()) {
+            if (!group.whitelist()) continue;
+            if (group != alt) hasRankWhitelist = true;
+            if (paths.stream().anyMatch(path -> group.allowsNormalized(path,completion))) return GroupDecision.ALLOWED;
+        }
+        return hasRankWhitelist ? GroupDecision.HIDDEN : GroupDecision.ALLOWED;
+    }
+
+    private static boolean passesCompletionFilters(Viewer v,String root) {
+        HideSettings s = v.settings();
+        if (!s.namespacedVisible(root,v.bypass())) return false;
+        if (v.bypassesCompletionFilters()) return true;
+        if (s.removeUnsafe() && s.unsafe().contains(root)) return false;
+        return !s.filterSuggestions() || s.suggestionPrefixes().stream().noneMatch(root::startsWith);
     }
     /** Pure snapshot check used by Netty packet listeners, without Bukkit permission/provider calls. */
     public static boolean packetVisible(Viewer v,String path){
         if(v==null)return false;HideSettings s=v.settings();if(!s.enabled())return true;
         String normalized=HidePolicy.normalizePath(path),root=HidePolicy.rootOfPath(normalized);
-        if(!s.namespacedVisible(root,v.bypass()))return false;if(v.bypass())return true;
-        if(s.removeUnsafe()&&s.unsafe().contains(root))return false;
-        if(s.filterSuggestions()&&s.suggestionPrefixes().stream().anyMatch(root::startsWith))return false;
+        if(!passesCompletionFilters(v,root))return false;
+        if(v.feedbackRoots().contains(root))return normalized.equals(root);
+        if(!v.canSetWorldEditPosition()&&v.worldEditPositions().contains(root))return false;
+        if(v.bypassesCompletionFilters())return true;
         String suffix=normalized.substring(root.length());
         var variants=new ArrayList<String>();variants.add(normalized);for(String label:v.labels().getOrDefault(root,List.of()))variants.add(label+suffix);
-        for(var g:v.groups())if(!g.whitelist())for(String variant:variants)if(!g.allowsNormalized(variant,true))return false;
-        return v.groups().stream().noneMatch(HidePolicy.Group::whitelist)||variants.stream().anyMatch(variant->v.groups().stream().anyMatch(g->g.whitelist()&&g.allowsNormalized(variant,true)));
+        return groupDecision(v,variants,true) == GroupDecision.ALLOWED;
+    }
+
+    /** A slash-shaped WorldEdit literal is identifiable even when the response has no known input range. */
+    static boolean unmatchedSuggestionVisible(Viewer viewer,String candidate) {
+        String label = HidePolicy.normalizePath(candidate);
+        if (label.indexOf('/') < 0) return true;
+        if (label.startsWith("//")) label = HidePolicy.normalize(label);
+        return !viewer.worldEditPositions().contains(label) || packetVisible(viewer,label);
     }
     private boolean visible(Player p,Viewer v,String path){return visible(p,v,path,null,null);}
     private boolean visible(Player p,Viewer v,String path,Map<String,Boolean> memo){return visible(p,v,path,memo,null);}
@@ -178,30 +270,62 @@ public final class HideService implements Listener,AutoCloseable {
     private boolean visible(Player p,Viewer v,String path,Map<String,Boolean> memo,HidePermissionResolver.Batch batch){
         if(!v.settings().enabled())return true;
         String normalized=HidePolicy.normalizePath(path),root=HidePolicy.rootOfPath(normalized);
-        if(!v.settings().namespacedVisible(root,v.bypass()))return false;
-        if(!v.bypass()){
-            if(v.settings().removeUnsafe()&&v.settings().unsafe().contains(root))return false;
-            if(v.settings().filterSuggestions()&&v.settings().suggestionPrefixes().stream().anyMatch(root::startsWith))return false;
+        if(!passesCompletionFilters(v,root))return false;
+        if(v.feedbackRoots().contains(root))return normalized.equals(root);
+        if(!v.bypassesCompletionFilters()){
             if(!groupAllows(v,normalized,true))return false;
         }
         if(!v.settings().useResolver()||commands.isEmpty())return true;
         if(v.bypass()&&!commands.containsKey(root))return true;
-        HidePermissionResolver.Batch shared=batch!=null?batch:permissions.batch(p);
+        HidePermissionResolver.Batch shared=batch!=null?batch:permissionBatch(p,v);
         if(memo==null)return permissions.resolve(shared,normalized,commands,v.settings().permissionOverrides()).allowed();
         String key=permissions.decisionKey(commands.get(root),normalized);
         Boolean known=memo.get(key);if(known!=null)return known;
         boolean allowed=permissions.resolve(shared,normalized,commands,v.settings().permissionOverrides()).allowed();memo.put(key,allowed);return allowed;
     }
+    private GroupDecision executionRules(Viewer v,String line) {
+        if (!v.settings().enabled()) return GroupDecision.ALLOWED;
+        if (v.bypass() && v.settings().blockNamespacedForBypass() && HidePolicy.rootOfPath(line).contains(":")) {
+            return GroupDecision.HIDDEN;
+        }
+        return groupDecision(v,variants(line),false);
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void command(PlayerCommandPreprocessEvent event){
-        if(closed||!settings.enabled())return;Player p=event.getPlayer();String line=HidePolicy.normalize(event.getMessage());String root=HidePolicy.rootOfPath(line);Viewer v=refresh(p,false);
-        if(v.bypass()&&v.settings().blockNamespacedForBypass()&&root.contains(":" )||!groupAllows(v,line,false)){
-            event.setCancelled(true);unknown(p,line);return;
+        if(closed||!settings.enabled())return;
+        Player p=event.getPlayer();String line=HidePolicy.normalize(event.getMessage());Viewer v=refresh(p,true);
+        GroupDecision rules = executionRules(v,line);
+        if (rules != GroupDecision.ALLOWED) {
+            event.setCancelled(true);
+            if (rules == GroupDecision.ALT_DENIED) refuse(p,line);
+            else unknown(p,line);
+            return;
         }
-        if(v.bypass()||!v.settings().useResolver())return;
-        var decision=permissions.resolve(p,line,commands,v.settings().permissionOverrides());
+        if(!v.settings().enabled()||v.bypassesCompletionFilters()||!v.settings().useResolver())return;
+        var decision=permissions.resolve(permissionBatch(p,v),line,commands,v.settings().permissionOverrides());
         if(!decision.allowed()){
-            event.setCancelled(true);if(!commands.containsKey(root))unknown(p,line);else plugin.getMessageManager().send(p,Messages.HIDE_NO_PERMISSION,"{cmd}",root);
+            event.setCancelled(true);refuse(p,line);
         }
+    }
+    private HidePermissionResolver.Batch permissionBatch(Player player, Viewer viewer) {
+        HidePolicy.Group alt = viewer.altGroup();
+        return permissions.batch(player, alt == null || !viewer.settings().enabled() || !viewer.settings().useResolver()
+                ? null : alt.name());
+    }
+    private void refuse(Player player,String line) {
+        String root = HidePolicy.rootOfPath(line);
+        if (commands.containsKey(root)) plugin.getMessageManager().send(player,Messages.HIDE_NO_PERMISSION,"{cmd}",root);
+        else unknown(player,line);
+    }
+
+    private HidePermissionResolver.Decision resolveCommand(Player player,Viewer viewer,String line) {
+        GroupDecision rules = executionRules(viewer,line);
+        if (rules == GroupDecision.ALLOWED) {
+            return permissions.resolve(permissionBatch(player,viewer),line,commands,viewer.settings().permissionOverrides());
+        }
+        var source = rules == GroupDecision.ALT_DENIED ? HidePermissionResolver.Source.ALT_GROUP
+                : HidePermissionResolver.Source.HIDE_GROUP;
+        return new HidePermissionResolver.Decision(false,source,null,HidePolicy.rootOfPath(line));
     }
     public record HelpEntry(String path,String owner,String description,String usage,String permission) {
         public HelpEntry(String path,String owner,String description){this(path,owner,description,"/"+path,"");}
@@ -232,9 +356,9 @@ public final class HideService implements Listener,AutoCloseable {
         }
     }
     public List<HelpEntry> helpEntries(CommandSender sender){
-        Viewer v=sender instanceof Player p?refresh(p,false):null;
+        Viewer v=sender instanceof Player p?refresh(p,true):null;
         // One batch for the whole list: the player's permissions and LuckPerms data are read once.
-        HidePermissionResolver.Batch batch=sender instanceof Player p?permissions.batch(p):null;
+        HidePermissionResolver.Batch batch=sender instanceof Player p?permissionBatch(p,v):null;
         var out=new TreeMap<String,HelpEntry>();
         for(var entry:commands.entrySet()){
             String root=entry.getKey();if(root.contains(":"))continue;Command command=entry.getValue();
@@ -269,16 +393,41 @@ public final class HideService implements Listener,AutoCloseable {
     static String closest(String input,List<String> allowed){
         return HidePolicyEngine.closest(input,allowed);
     }
+
+    private Set<String> feedbackRoots(Viewer viewer,Collection<String> offered,HidePermissionResolver.Batch batch) {
+        if (viewer.altGroup() == null || viewer.settings().altFeedbackRoots().isEmpty()) return Set.of();
+        var roots = new LinkedHashSet<String>();
+        Set<String> offeredRoots = new HashSet<>(offered);
+        for (String root : viewer.settings().altFeedbackRoots()) {
+            if (!commands.containsKey(root) || !passesCompletionFilters(viewer,root)
+                    || rankBlacklistDenies(viewer,variants(root),true)) continue;
+            if (!offeredRoots.contains(root) || executionRules(viewer,root) == GroupDecision.ALT_DENIED
+                    || viewer.settings().useResolver()
+                    && !permissions.resolve(batch,root,commands,viewer.settings().permissionOverrides()).allowed()) {
+                roots.add(root);
+            }
+        }
+        return Collections.unmodifiableSet(roots);
+    }
+
     @EventHandler(priority=EventPriority.HIGHEST) public void roots(PlayerCommandSendEvent event){
-        if(closed)return;refreshLabels();Viewer v=refresh(event.getPlayer(),false);if(!settings.enabled())return;Set<String> scoped=scopedRoots(v);
+        if(closed)return;
+        refreshLabels();
+        Player player=event.getPlayer();
+        Viewer current=refresh(player,false);
+        if(!current.settings().enabled())return;
         // The whole command list is one batch: permission lookups once, one decision per distinct key.
-        var memo=new HashMap<String,Boolean>();var batch=permissions.batch(event.getPlayer());
-        event.getCommands().removeIf(label->!visible(event.getPlayer(),v,label,memo,batch)||packets==null&&scoped.contains(HidePolicy.plainOfPath(label)));
+        var memo=new HashMap<String,Boolean>();var batch=permissionBatch(player,current);
+        Viewer viewer=current.withFeedbackRoots(feedbackRoots(current,event.getCommands(),batch));
+        viewers.replace(player.getUniqueId(),current,viewer);
+        Set<String> scoped=scopedRoots(viewer);
+        event.getCommands().removeIf(label->!visible(player,viewer,label,memo,batch)
+                ||packets==null&&scoped.contains(HidePolicy.plainOfPath(label))&&!viewer.feedbackRoots().contains(label));
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void completions(TabCompleteEvent event){
         if(closed||!settings.enabled()||!(event.getSender() instanceof Player p)||!event.getBuffer().startsWith("/"))return;
-        Viewer v=event.isAsynchronous()?viewers.get(p.getUniqueId()):refresh(p,false);String buffer=event.getBuffer();
-        var memo=new HashMap<String,Boolean>();var batch=event.isAsynchronous()?null:permissions.batch(p);
+        Viewer v=event.isAsynchronous()?viewers.get(p.getUniqueId()):refresh(p,true);String buffer=event.getBuffer();
+        var memo=new HashMap<String,Boolean>();var batch=event.isAsynchronous()?null:permissionBatch(p,v);
         event.setCompletions(event.getCompletions().stream().filter(value->{String path=HidePolicy.suggestionPath(buffer,value,-1);return event.isAsynchronous()?packetVisible(v,path):visible(p,v,path,memo,batch);}).toList());
     }
     @EventHandler public void joined(PlayerJoinEvent event){enqueuePoll(event.getPlayer());refresh(event.getPlayer(),true);}
@@ -291,11 +440,15 @@ public final class HideService implements Listener,AutoCloseable {
      */
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload()
             throws IOException, org.bukkit.configuration.InvalidConfigurationException {
+        return prepareReload(plugin.getConfig());
+    }
+    public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(ConfigurationSection rootConfig)
+            throws IOException, org.bukkit.configuration.InvalidConfigurationException {
         if (updating.get()) {
             throw new IllegalStateException("another hide reload or edit is currently in progress");
         }
         YamlConfiguration next = read();
-        HideSettings prepared = prepare(next);
+        HideSettings prepared = prepare(next,rootConfig);
         return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> {
             if (closed) return;
             config = next;
@@ -314,7 +467,7 @@ public final class HideService implements Listener,AutoCloseable {
             try{YamlConfiguration next=read();if(edit!=null)edit.accept(next);
                 plugin.getScheduler().runOnServer(()->{
                     if(closed){updating.set(false);return;}
-                    try{HideSettings prepared=prepare(next);
+                    try{HideSettings prepared=prepare(next,plugin.getConfig());
                         io.execute(()->{try{
                             if(edit!=null)save(next);
                             plugin.getScheduler().runOnServer(()->{
@@ -356,17 +509,40 @@ public final class HideService implements Listener,AutoCloseable {
             if(args.length==0||args[0].equals("status")){send(actor,Messages.HIDE_STATUS,"{enabled}",yesNo(settings.enabled()),"{groups}",settings.policy().groupNames().isEmpty()?plugin.getMessageManager().resolve(Messages.INFO_NONE):String.join(", ",settings.policy().groupNames()),"{filter}",yesNo(packets!=null));return;}
             if(args[0].equals("reload")&&args.length==1){update(actor,null);return;}
             if(args[0].equals("enabled")&&args.length==2&&Set.of("true","false").contains(args[1])){boolean on=Boolean.parseBoolean(args[1]);audit(actor,"enabled");update(actor,c->c.set("settings.enabled",on));return;}
-            if(args[0].equals("resolve")&&args.length>=3){Player target=plugin.getServer().getPlayerExact(args[1]);if(target==null||!codes.castled.allium.naming.PlayerNameVisibility.canSeeTarget(actor,target)){send(actor,Messages.CHAT_PLAYER_NOT_FOUND);return;}String line=String.join(" ",Arrays.copyOfRange(args,2,args.length));UtilitySupport.onTarget(plugin,actor,target,()->{var d=permissions.resolve(target,line,commands,settings.permissionOverrides());send(actor,Messages.HIDE_PERMISSION,"{player}",target.getName(),"{command}","/"+d.label(),"{source}",d.source().name().toLowerCase(java.util.Locale.ROOT).replace('_',' '),"{permission}",d.permission()==null?plugin.getMessageManager().resolve(Messages.INFO_NONE):d.permission(),"{allowed}",yesNo(d.allowed()));});return;}
+            if(args[0].equals("resolve")&&args.length>=3){Player target=plugin.getServer().getPlayerExact(args[1]);if(target==null||!codes.castled.allium.naming.PlayerNameVisibility.canSeeTarget(actor,target)){send(actor,Messages.CHAT_PLAYER_NOT_FOUND);return;}String line=String.join(" ",Arrays.copyOfRange(args,2,args.length));UtilitySupport.onTarget(plugin,actor,target,()->{
+                Viewer viewer=refresh(target,true);
+                var d=resolveCommand(target,viewer,HidePolicy.normalize(line));
+                send(actor,Messages.HIDE_PERMISSION,"{player}",target.getName(),"{command}","/"+d.label(),"{source}",d.source().name().toLowerCase(java.util.Locale.ROOT).replace('_',' '),"{permission}",d.permission()==null?plugin.getMessageManager().resolve(Messages.INFO_NONE):d.permission(),"{allowed}",yesNo(d.allowed()));});return;}
             if(args[0].equals("fix")&&args.length==3){String label=HidePolicy.root(args[1]),permission=args[2];audit(actor,"permission-map");update(actor,c->{var rows=new ArrayList<Map<?,?>>(c.getMapList("permission-overrides"));rows.removeIf(r->label.equals(r.get("command")));rows.add(Map.of("command",label,"permission",permission));c.set("permission-overrides",rows);});return;}
             if(args[0].equals("unfix")&&args.length==2){String label=HidePolicy.root(args[1]);audit(actor,"permission-unmap");update(actor,c->{var rows=new ArrayList<Map<?,?>>(c.getMapList("permission-overrides"));rows.removeIf(r->label.equals(r.get("command")));c.set("permission-overrides",rows);});return;}
+            if (args[0].equals("creategroup") && (args.length == 2 || args.length == 3 && GROUP_MODES.contains(args[2]))) {
+                createGroup(actor, args[1], args.length == 2 || args[2].equals("whitelist"));
+                return;
+            }
+            if (args[0].equals("removegroup") && args.length == 2) {
+                String name = args[1];
+                audit(actor, "group-delete");
+                update(actor, c -> BukkitHideGroupEdits.removeGroup(c, name));
+                return;
+            }
             if(args[0].equals("group")){groupAdmin(actor,Arrays.copyOfRange(args,1,args.length),usage);return;}
         }catch(IllegalArgumentException invalid){send(actor,Messages.HIDE_FAILED);return;}
-        if(!closed)usage.accept(args.length>0&&Set.of("enabled","resolve","fix","unfix").contains(args[0])?"/allium hide "+args[0]:"/allium hide");
+        if (!closed) {
+            boolean known = Set.of("enabled", "resolve", "fix", "unfix", "creategroup", "removegroup").contains(args[0]);
+            usage.accept(known ? "/allium hide " + args[0] : "/allium hide");
+        }
+    }
+    private void createGroup(CommandSender actor, String name, boolean whitelist) {
+        audit(actor, "group-create");
+        update(actor, c -> BukkitHideGroupEdits.createGroup(c, name, whitelist));
     }
     private void groupAdmin(CommandSender actor,String[] args,java.util.function.Consumer<String> usage){
         if(args.length<2){usage.accept("/allium hide group");return;}String name=args[0].toLowerCase(Locale.ROOT),action=args[1];
         if(!name.matches("[a-z0-9_-]{1,64}"))throw new IllegalArgumentException("group name");
-        if(action.equals("create")&&args.length==3&&Set.of("whitelist","blacklist").contains(args[2])){boolean white=args[2].equals("whitelist");audit(actor,"group-create");update(actor,c->{if(c.contains("groups."+name))throw new IllegalArgumentException("group exists");c.set("groups."+name+".whitelist",white);c.set("groups."+name+".commands",List.of());c.set("groups."+name+".tabcompletes",List.of("^"));});return;}
+        if (action.equals("create") && args.length == 3 && GROUP_MODES.contains(args[2])) {
+            createGroup(actor, name, args[2].equals("whitelist"));
+            return;
+        }
         if(!settings.policy().groupNames().contains(name))throw new IllegalArgumentException("unknown group");
         if(action.equals("whitelist")&&args.length==3&&Set.of("true","false").contains(args[2])){audit(actor,"group-mode");update(actor,c->c.set(groupPath(c,name)+".whitelist",Boolean.parseBoolean(args[2])));return;}
         if(action.equals("inherit")&&args.length==4&&Set.of("commands","tabcompletes").contains(args[2])){audit(actor,"group-inherit");update(actor,c->c.set(groupPath(c,name)+".inherits."+args[2],Arrays.stream(args[3].split(",")).filter(v->!v.isBlank()).toList()));return;}
@@ -378,12 +554,17 @@ public final class HideService implements Listener,AutoCloseable {
         List<String> yamlRules=rules.stream().map(r->r.startsWith("/")?"/"+r:r).toList();
         audit(actor,"group-"+action);update(actor,c->{for(String scope:scopes){String path=groupPath(c,name)+"."+scope;var values=new LinkedHashSet<>(c.getStringList(path));if(action.equals("add"))values.addAll(yamlRules);else{values.removeAll(yamlRules);values.removeAll(rules);}c.set(path,List.copyOf(values));}});
     }
-    private static String groupPath(YamlConfiguration c,String name){var g=c.getConfigurationSection("groups");if(g==null)throw new IllegalArgumentException("missing groups");return "groups."+g.getKeys(false).stream().filter(v->v.equalsIgnoreCase(name)).findFirst().orElseThrow(()->new IllegalArgumentException("missing group"));}
     private void audit(CommandSender actor,String action){plugin.logger().info("Hide settings action="+action+" actor="+(actor instanceof Player p?p.getUniqueId():"CONSOLE"));}
     public List<String> complete(CommandSender actor,String[] args){
         if(!actor.hasPermission(ADMIN))return List.of();String prefix=args.length==0?"":args[args.length-1].toLowerCase(Locale.ROOT);Collection<String> values=List.of();
-        if(args.length<=1)values=List.of("status","reload","enabled","group","resolve","fix","unfix");
-        else if(args[0].equals("group")){if(args.length==2)values=settings.policy().groupNames();else if(args.length==3)values=List.of("create","add","remove","check","whitelist","inherit");else if(args.length==4)values=List.of("-c","-t","-tc");}
+        if(args.length<=1)values=List.of("status","reload","enabled","group","resolve","fix","unfix","creategroup","removegroup");
+        else if (args[0].equals("creategroup") && args.length == 3) values = GROUP_MODES;
+        else if (args[0].equals("removegroup") && args.length == 2) values = settings.policy().groupNames();
+        else if (args[0].equals("group")) {
+            if (args.length == 2) values = settings.policy().groupNames();
+            else if (args.length == 3) values = List.of("create", "add", "remove", "check", "whitelist", "inherit");
+            else if (args.length == 4) values = args[2].equals("create") ? GROUP_MODES : List.of("-c", "-t", "-tc");
+        }
         else if(args[0].equals("enabled"))values=List.of("true","false");
         else if(args[0].equals("resolve")&&args.length==2)values=plugin.getServer().getOnlinePlayers().stream().filter(p->codes.castled.allium.naming.PlayerNameVisibility.canSeeTarget(actor,p)).map(Player::getName).toList();
         else if(Set.of("fix","unfix").contains(args[0])&&args.length==2)values=commands.keySet();

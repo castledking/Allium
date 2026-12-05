@@ -62,7 +62,7 @@ final class LegacyConfigMigration {
     /** Legacy sections this Allium reads at the same paths. */
     static final List<String> SAME = List.of("enable-chat-formatting", "chat", "chat-format", "chat-hover",
             "join-and-quit-messages", "creative-manager", "allow-unsafe-enchants", "redeem-settings", "end-gateway",
-            "economy.currency-symbol", "economy.starting-balance", "nickname.updates-per-tick", "restore.enabled");
+            "economy.currency-symbol", "economy.starting-balance", "nickname.updates-per-tick", "player-colors", "restore.enabled");
 
     /** Legacy path -> path in this Allium's config.yml. */
     static final Map<String, List<String>> RENAMED = ordered(
@@ -104,7 +104,6 @@ final class LegacyConfigMigration {
             "anti-bot", "the command-probe ban is not part of Allium",
             "dialog", "join dialogs are not part of Allium",
             "block-unicode", "chat does not block Unicode",
-            "player-colors", "per-player name colours come from nicknames",
             "commands", "visible commands are set in hide.yml",
             "heal.cooldown", "/heal has no cooldown",
             "feed.cooldown", "/feed has no cooldown",

@@ -14,10 +14,8 @@ import java.util.zip.ZipInputStream;
 
 /**
  * Which pack Allium delivers: the bundled core pack, or {@code resource-pack.pack-file}, a local
- * build with other art (for example SF's, from {@code pack/tools/sf_export.py}, which is never
- * committed). The local file must keep the bundled pack's structure (every model, item
- * definition and {@code pack.mcmeta}); only textures may differ. Otherwise Allium warns and
- * delivers the bundled pack.
+ * build with other art. The local file must include the bundled pack's models, item definitions,
+ * and pack metadata. The configured command hint is applied during export.
  *
  * @param source a human-readable origin for logs
  */
@@ -53,8 +51,8 @@ public record PackSource(byte[] bytes, String sha1, String source, boolean overr
             return bundled(bundled);
         }
         if (!missing.isEmpty()) {
-            warn.accept("resource-pack.pack-file " + file + " lacks the core pack's " + missing + "; it must be built from Allium's "
-                    + "manifest (pack/tools/sf_export.py does that). Delivering the bundled core pack");
+            warn.accept("resource-pack.pack-file " + file + " lacks the core pack's " + missing
+                    + "; rebuild it from Allium's manifest. Delivering the bundled core pack");
             return bundled(bundled);
         }
         return new PackSource(candidate, PackExport.sha1(candidate), file.toString(), true);
@@ -64,7 +62,7 @@ public record PackSource(byte[] bytes, String sha1, String source, boolean overr
     static List<String> missingStructure(byte[] bundled, byte[] candidate) throws IOException {
         Set<String> required = new TreeSet<>();
         for (String entry : entries(bundled)) {
-            if (entry.endsWith(".json") || entry.equals("pack.mcmeta")) {
+            if (entry.equals("pack.mcmeta") || (entry.endsWith(".json") && !entry.startsWith("assets/minecraft/lang/"))) {
                 required.add(entry);
             }
         }

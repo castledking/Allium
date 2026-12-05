@@ -419,13 +419,20 @@ public final class NativeHide {
                         .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.word()).suggests(overridden)
                                 .executes(ctx -> edit(platform, ctx.getSource(), "permission-unmap",
                                         lines -> NativeHideConfig.removeOverride(lines, StringArgumentType.getString(ctx, "command"))))))
+                .then(LiteralArgumentBuilder.<S>literal("creategroup")
+                        .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
+                                .executes(ctx -> createGroup(platform, ctx, true))
+                                .then(LiteralArgumentBuilder.<S>literal("whitelist").executes(ctx -> createGroup(platform, ctx, true)))
+                                .then(LiteralArgumentBuilder.<S>literal("blacklist").executes(ctx -> createGroup(platform, ctx, false)))))
+                .then(LiteralArgumentBuilder.<S>literal("removegroup")
+                        .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word()).suggests(groups)
+                                .executes(ctx -> edit(platform, ctx.getSource(), "group-delete",
+                                        lines -> NativeHideConfig.removeGroup(lines, group(ctx))))))
                 .then(LiteralArgumentBuilder.<S>literal("group")
                         .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word()).suggests(groups)
                                 .then(LiteralArgumentBuilder.<S>literal("create")
-                                        .then(LiteralArgumentBuilder.<S>literal("whitelist").executes(ctx -> edit(platform, ctx.getSource(),
-                                                "group-create", lines -> NativeHideConfig.createGroup(lines, group(ctx), true))))
-                                        .then(LiteralArgumentBuilder.<S>literal("blacklist").executes(ctx -> edit(platform, ctx.getSource(),
-                                                "group-create", lines -> NativeHideConfig.createGroup(lines, group(ctx), false)))))
+                                        .then(LiteralArgumentBuilder.<S>literal("whitelist").executes(ctx -> createGroup(platform, ctx, true)))
+                                        .then(LiteralArgumentBuilder.<S>literal("blacklist").executes(ctx -> createGroup(platform, ctx, false))))
                                 .then(LiteralArgumentBuilder.<S>literal("whitelist")
                                         .then(LiteralArgumentBuilder.<S>literal("true").executes(ctx -> edit(platform, ctx.getSource(),
                                                 "group-mode", lines -> NativeHideConfig.setWhitelist(lines, group(ctx), true))))
@@ -453,6 +460,11 @@ public final class NativeHide {
 
     private static <S> String group(CommandContext<S> ctx) {
         return StringArgumentType.getString(ctx, "name").toLowerCase(Locale.ROOT);
+    }
+
+    private <S, P> int createGroup(NativePlatform<S, P> platform, CommandContext<S> ctx, boolean whitelist) {
+        return edit(platform, ctx.getSource(), "group-create",
+                lines -> NativeHideConfig.createGroup(lines, group(ctx), whitelist));
     }
 
     private <S, P> int status(NativePlatform<S, P> platform, S source) {

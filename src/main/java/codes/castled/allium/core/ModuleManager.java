@@ -1,6 +1,7 @@
 package codes.castled.allium.core;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.module.CrowBarModule;
 import codes.castled.allium.module.EconomyModule;
 import codes.castled.allium.module.EssentialsModule;
 import codes.castled.allium.module.ItemsModule;
@@ -9,6 +10,7 @@ import codes.castled.allium.module.MessagingModule;
 import codes.castled.allium.module.ModerationModule;
 import codes.castled.allium.module.PreferencesModule;
 import codes.castled.allium.module.ToolsModule;
+import codes.castled.allium.module.XrayModule;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
@@ -32,6 +34,8 @@ public final class ModuleManager {
         registerModule(new PreferencesModule(plugin));
         registerModule(new MessagingModule(plugin));
         registerModule(new ModerationModule(plugin));
+        registerModule(new XrayModule(plugin));
+        registerModule(new CrowBarModule(plugin));
         registerModule(new codes.castled.allium.module.PlayerInfoModule(plugin));
         registerModule(new codes.castled.allium.module.MailModule(plugin));
         registerModule(new codes.castled.allium.module.TeleportModule(plugin));

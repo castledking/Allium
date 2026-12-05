@@ -27,6 +27,7 @@ dependencies {
     "packToolImplementation"("org.spigotmc:spigot-api:$spigotApiVersion")
     testImplementation(project(":allium-api"))
     testImplementation("org.spigotmc:spigot-api:$spigotApiVersion")
+    testImplementation("net.kyori:adventure-api:4.17.0")
     testImplementation("org.junit.jupiter:junit-jupiter:5.12.1")
     testImplementation("org.mockito:mockito-junit-jupiter:5.16.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.12.1")
@@ -59,6 +60,12 @@ val resourcePack = tasks.register<JavaExec>("resourcePack") {
         packOutput.get().asFile.absolutePath,
         "--panel-layout", generatedResources.get().file("card-panels.json").asFile.absolutePath
     )
+}
+
+tasks.test {
+    dependsOn(resourcePack)
+    inputs.file(packOutput)
+    systemProperty("curios.resourcePack", packOutput.get().asFile.absolutePath)
 }
 
 sourceSets.main { resources.srcDir(generatedResources) }

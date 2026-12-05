@@ -1,5 +1,6 @@
 package codes.castled.allium.tool.powertool;
 
+import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -10,13 +11,17 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.util.Objects;
 
@@ -44,9 +49,7 @@ public final class PowerToolListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        ItemStack item = slot == EquipmentSlot.HAND
-                ? player.getInventory().getItemInMainHand()
-                : player.getInventory().getItemInOffHand();
+        ItemStack item = heldItem(player, slot);
         if (item == null || item.getType().isAir()) {
             return;
         }
@@ -72,9 +75,7 @@ public final class PowerToolListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        ItemStack item = slot == EquipmentSlot.HAND
-                ? player.getInventory().getItemInMainHand()
-                : player.getInventory().getItemInOffHand();
+        ItemStack item = heldItem(player, slot);
         if (item == null || item.getType().isAir()) {
             return;
         }
@@ -86,7 +87,7 @@ public final class PowerToolListener implements Listener {
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
-        ItemStack item = player.getInventory().getItemInMainHand();
+        ItemStack item = heldItem(player, EquipmentSlot.HAND);
         if (item == null || item.getType().isAir()) {
             return;
         }
@@ -100,7 +101,7 @@ public final class PowerToolListener implements Listener {
         if (!(damager instanceof Player player)) {
             return;
         }
-        ItemStack item = player.getInventory().getItemInMainHand();
+        ItemStack item = heldItem(player, EquipmentSlot.HAND);
         if (item == null || item.getType().isAir()) {
             return;
         }
@@ -112,16 +113,31 @@ public final class PowerToolListener implements Listener {
     public void onSwap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
         ItemStack main = event.getMainHandItem();
+        if (behavior.refreshToolItem(main)) event.setMainHandItem(main);
         if (main != null && !main.getType().isAir()
                 && behavior.handleTrigger(player, main, PowerToolBinding.HAND_MAIN, PowerToolTrigger.SWAP,
                 null, null, event, event)) {
             return;
         }
         ItemStack off = event.getOffHandItem();
+        if (behavior.refreshToolItem(off)) event.setOffHandItem(off);
         if (off != null && !off.getType().isAir()) {
             behavior.handleTrigger(player, off, PowerToolBinding.HAND_OFF, PowerToolTrigger.SWAP,
                     null, null, event, event);
         }
+    }
+
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        PlayerInventory inventory = event.getPlayer().getInventory();
+        ItemStack item = inventory.getItem(event.getNewSlot());
+        if (behavior.refreshToolItem(item)) inventory.setItem(event.getNewSlot(), item);
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        heldItem(event.getPlayer(), EquipmentSlot.HAND);
+        heldItem(event.getPlayer(), EquipmentSlot.OFF_HAND);
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
@@ -130,6 +146,7 @@ public final class PowerToolListener implements Listener {
         if (item == null || item.getType().isAir()) {
             return;
         }
+        if (behavior.refreshToolItem(item)) event.getItemDrop().setItemStack(item);
         behavior.handleTrigger(event.getPlayer(), item, PowerToolBinding.HAND_MAIN, PowerToolTrigger.DROP,
                 null, null, event, event);
     }
@@ -147,21 +164,34 @@ public final class PowerToolListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
-    public void onFish(org.bukkit.event.player.PlayerFishEvent event) {
+    public void onFish(PlayerFishEvent event) {
         Player player = event.getPlayer();
-        // Vanilla uses the rod in the main hand first.
-        ItemStack main = player.getInventory().getItemInMainHand();
-        boolean mainRod = main != null && main.getType() == org.bukkit.Material.FISHING_ROD;
-        ItemStack item = mainRod ? main : player.getInventory().getItemInOffHand();
+        EquipmentSlot slot = event.getHand();
+        // Some reel-in events report no hand. Vanilla prefers a rod in the main hand.
+        if (slot != EquipmentSlot.HAND && slot != EquipmentSlot.OFF_HAND) {
+            ItemStack main = player.getInventory().getItemInMainHand();
+            slot = main != null && main.getType() == Material.FISHING_ROD ? EquipmentSlot.HAND : EquipmentSlot.OFF_HAND;
+        }
+        ItemStack item = heldItem(player, slot);
         if (item == null || item.getType().isAir()) {
             return;
         }
-        behavior.handleTrigger(player, item, mainRod ? PowerToolBinding.HAND_MAIN : PowerToolBinding.HAND_OFF,
+        behavior.handleTrigger(player, item, slot == EquipmentSlot.HAND ? PowerToolBinding.HAND_MAIN : PowerToolBinding.HAND_OFF,
                 PowerToolTrigger.ON_FISH, null, event.getCaught(), event, event);
         // A cancelled reel-in leaves the line out; take it in, as reeling in would have.
         if (event.isCancelled() && event.getHook() != null) {
             event.getHook().remove();
         }
+    }
+
+    private ItemStack heldItem(Player player, EquipmentSlot slot) {
+        PlayerInventory inventory = player.getInventory();
+        ItemStack item = slot == EquipmentSlot.HAND ? inventory.getItemInMainHand() : inventory.getItemInOffHand();
+        if (behavior.refreshToolItem(item)) {
+            if (slot == EquipmentSlot.HAND) inventory.setItemInMainHand(item);
+            else inventory.setItemInOffHand(item);
+        }
+        return item;
     }
 
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)

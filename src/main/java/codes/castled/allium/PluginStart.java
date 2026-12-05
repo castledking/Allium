@@ -153,6 +153,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         try {
             packManifest = CoreItems.loadManifest(getClassLoader());
             CoreItems.definitions(packManifest).forEach(itemService::registerAlliumItem);
+            itemService.setCoreToolModels(packManifest);
             codes.castled.allium.gui.GuiIcons.init(this, packManifest);
         } catch (IOException | IllegalArgumentException e) {
             logger.severe("Failed to load the core item manifest: " + e.getMessage());
@@ -334,7 +335,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
     /**
      * Assembles one immutable {@link codes.castled.allium.pack.delivery.PackGeneration} from the
-     * validated addon inventory, bundled core/standalone pack, and configured command hint.
+     * validated addon inventory, core pack, and configured command hint.
      */
     private codes.castled.allium.pack.delivery.PackGeneration assemblePackGeneration(
             ResourcePackSettings settings,
@@ -343,9 +344,6 @@ public class PluginStart implements Plugin, AlliumRuntime {
         Path dataFolder = getDataFolder().toPath();
         Path pluginsFolder = dataFolder.getParent();
         byte[] core = bundledPackResource(CoreItems.PACK_RESOURCE);
-        byte[] standalone = settings.owner() == ResourcePackSettings.Owner.STANDALONE
-                ? bundledPackResource(CoreItems.STANDALONE_PACK_RESOURCE)
-                : null;
         String hint = "";
         try {
             hint = codes.castled.allium.hide.CommandHintPack.configured(this);
@@ -353,7 +351,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
             logs.warning().accept("Could not read the configured command hint: " + failure.getMessage());
         }
         return codes.castled.allium.pack.delivery.PackGeneration.assemble(
-                dataFolder, pluginsFolder, getConfig(), settings, core, standalone, hint, logs);
+                dataFolder, pluginsFolder, getConfig(), settings, core, hint, logs);
     }
 
     private codes.castled.allium.pack.delivery.PackGeneration.PublishOutcome exportPack(
@@ -398,11 +396,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     private void reportCorePack() {
         ResourcePackSettings settings = ResourcePackSettings.parse(getConfig().getConfigurationSection("resource-pack"));
         settings.warnings().forEach(logger::warning);
-        String infoResource = settings.owner() == ResourcePackSettings.Owner.STANDALONE
-                && getClassLoader().getResource(CoreItems.STANDALONE_PACK_INFO_RESOURCE) != null
-                ? CoreItems.STANDALONE_PACK_INFO_RESOURCE
-                : CoreItems.PACK_INFO_RESOURCE;
-        try (java.io.InputStream in = getClassLoader().getResourceAsStream(infoResource)) {
+        try (java.io.InputStream in = getClassLoader().getResourceAsStream(CoreItems.PACK_INFO_RESOURCE)) {
             if (in == null) {
                 logger.warning("The core resource pack is missing from the plugin jar.");
                 return;

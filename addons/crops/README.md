@@ -12,8 +12,9 @@ and interaction entities above the soil. Jade clients read the display item meta
 
 The jar is collected at `build/libs/addons/Crops.jar`. The pack is bundled in the jar and
 also built at `addons/crops/build/Crops-resource-pack.zip`. In `plugins/Crops/config.yml`, set
-`resource-pack.delivery` to `allium` to merge into Allium's pack, or `rspm` to export
-`Crops_resource_pack.zip` to ResourcePackManager's mixer. `crop-model-in-jade` defaults to `false`
+`resource-pack.delivery` to `allium` for Allium's standalone download or a separate mixer ZIP
+when Allium uses `rpm-export`. Set `rspm` to export `Crops_resource_pack.zip` to
+ResourcePackManager's mixer independently of Allium's pack owner. `crop-model-in-jade` defaults to `false`
 so Jade shows each planted crop's seed icon (matching vanilla crops); set it to `true` to show the
 planted crop's stage model icon instead.
 

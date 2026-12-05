@@ -96,7 +96,7 @@ public final class PackValidator {
             errors.add("pack.mcmeta is missing");
         }
         reachability(files, parsed, manifest, errors);
-        dispatchValues(files, parsed, manifest, errors);
+        dispatchValues(parsed, manifest, errors);
         return errors;
     }
 
@@ -107,13 +107,10 @@ public final class PackValidator {
 
     public static List<String> manifest(AssetManifest manifest, boolean localExport) {
         List<String> errors = new ArrayList<>();
-        AssetManifest.Range block = manifest.customModelData();
-        if (block.first() < 1 || block.last() >= FLOAT_EXACT_LIMIT) {
-            errors.add("customModelData block " + block + " must lie in 1.." + (FLOAT_EXACT_LIMIT - 1) + " so floats hold every value");
-        }
         Set<String> ids = new HashSet<>();
         Set<String> behaviors = new HashSet<>();
         Set<String> textureIds = new HashSet<>();
+        Set<String> itemModels = new HashSet<>();
         for (AssetManifest.Texture texture : manifest.textures()) {
             if (!textureIds.add(texture.id())) {
                 errors.add("texture " + texture.id() + " is listed twice");
@@ -134,8 +131,8 @@ public final class PackValidator {
             if (!behaviors.add(tool.behavior())) {
                 errors.add("behavior " + tool.behavior() + " is listed twice");
             }
-            if (block.first() > tool.allocation().first() || block.last() < tool.allocation().last()) {
-                errors.add(tool.id() + " allocation " + tool.allocation() + " is outside the block " + block);
+            if (tool.allocation().first() < 1 || tool.allocation().last() >= FLOAT_EXACT_LIMIT) {
+                errors.add(tool.id() + " allocation " + tool.allocation() + " cannot use values outside 1.." + (FLOAT_EXACT_LIMIT - 1));
             }
             for (int j = i + 1; j < tools.size(); j++) {
                 AssetManifest.Tool other = tools.get(j);
@@ -155,10 +152,19 @@ public final class PackValidator {
                 if (!tool.allocation().contains(state.customModelData())) {
                     errors.add(tool.id() + " state " + state.key() + " value " + state.customModelData() + " is outside its allocation " + tool.allocation());
                 }
+                if ((state.itemModel() != null) != tool.usesItemModel() || (state.itemModel() == null && !state.modelAliases().isEmpty())) {
+                    errors.add(tool.id() + " must use the same model selection method for each state");
+                }
+                if (state.itemModel() != null && !itemModels.add(state.itemModel())) {
+                    errors.add("item_model " + state.itemModel() + " is listed twice");
+                }
+                for (String alias : state.modelAliases()) {
+                    if (!itemModels.add(alias)) errors.add("item_model " + alias + " is listed twice");
+                }
                 if (tool.ready()) {
                     if (state.texture() == null) {
                         errors.add(tool.id() + " state " + state.key() + " has no texture");
-                    } else if (manifest.texture(state.texture()).isEmpty()) {
+                    } else if (!state.texture().startsWith("minecraft:") && manifest.texture(state.texture()).isEmpty()) {
                         errors.add(tool.id() + " state " + state.key() + " texture " + state.texture() + " has no provenance entry");
                     }
                 }
@@ -176,19 +182,33 @@ public final class PackValidator {
     }
 
     private static void reachability(SortedMap<String, byte[]> files, Map<String, Object> parsed, AssetManifest manifest, List<String> errors) {
-        String ns = manifest.namespace();
         String overlay = manifest.pack().overlayDirectory() + "/";
+        List<String> overlays = PackMerger.overlayDirectories(files.get("pack.mcmeta"));
         Deque<String> pending = new ArrayDeque<>();
         Set<String> reached = new HashSet<>();
         pending.add("pack.mcmeta");
+        pending.addAll(CommandHintAssets.PATHS);
+        for (String path : CommandHintAssets.PATHS) {
+            if (!(parsed.get(path) instanceof Map<?, ?> translations) || translations.size() != 1
+                    || !(translations.get(CommandHintAssets.KEY) instanceof String)) {
+                errors.add(path + " must contain only the unknown-command hint");
+            }
+        }
         if (files.containsKey("pack.png")) {
             pending.add("pack.png");
         }
         for (AssetManifest.Tool tool : manifest.readyTools()) {
             pending.add("assets/minecraft/models/item/" + tool.carrier() + ".json");
-            pending.add(overlay + "assets/minecraft/items/" + tool.carrier() + ".json");
-            pending.add(CorePackBuilder.modelPath(tool.legacyItemModelTarget(ns)));
-            pending.add(overlay + CorePackBuilder.itemDefinitionPath(tool.itemModelId(ns)));
+            if (!tool.usesItemModel()) pending.add(overlay + "assets/minecraft/items/" + tool.carrier() + ".json");
+            for (AssetManifest.State state : tool.states()) {
+                if (state.itemModel() != null) {
+                    pending.add(CorePackBuilder.itemDefinitionPath(state.itemModel()));
+                    for (String alias : state.modelAliases()) {
+                        pending.add(CorePackBuilder.itemDefinitionPath(alias));
+                        pending.add(CorePackBuilder.modelPath(CorePackBuilder.itemModelTarget(alias)));
+                    }
+                }
+            }
         }
         while (!pending.isEmpty()) {
             String path = pending.poll();
@@ -198,6 +218,12 @@ public final class PackValidator {
             if (!files.containsKey(path)) {
                 errors.add("entry point or reference " + path + " is missing from the pack");
                 continue;
+            }
+            if (path.startsWith("assets/")) {
+                for (String directory : overlays) {
+                    String shadow = directory + "/" + path;
+                    if (files.containsKey(shadow)) pending.add(shadow);
+                }
             }
             Object json = parsed.get(path);
             if (json == null) {
@@ -220,36 +246,32 @@ public final class PackValidator {
     }
 
     /** Dispatch tables may hold only manifest values and, after each run, one closing value. */
-    private static void dispatchValues(SortedMap<String, byte[]> files, Map<String, Object> parsed, AssetManifest manifest, List<String> errors) {
+    private static void dispatchValues(Map<String, Object> parsed, AssetManifest manifest, List<String> errors) {
         Map<String, Set<Integer>> used = new HashMap<>();
+        String overlay = manifest.pack().overlayDirectory() + "/";
         for (AssetManifest.Tool tool : manifest.readyTools()) {
+            String carrierModel = "assets/minecraft/models/item/" + tool.carrier() + ".json";
+            String carrierItem = overlay + "assets/minecraft/items/" + tool.carrier() + ".json";
             for (AssetManifest.State state : tool.states()) {
-                used.computeIfAbsent(tool.carrier(), c -> new HashSet<>()).add(state.customModelData());
+                used.computeIfAbsent(carrierModel, path -> new HashSet<>()).add(state.customModelData());
+                if (state.itemModel() == null) used.computeIfAbsent(carrierItem, path -> new HashSet<>()).add(state.customModelData());
             }
         }
-        String overlay = manifest.pack().overlayDirectory() + "/";
         for (Map.Entry<String, Set<Integer>> e : used.entrySet()) {
+            String path = e.getKey();
+            Object json = parsed.get(path);
+            if (json == null) continue;
             Set<Integer> values = e.getValue();
-            for (String path : List.of("assets/minecraft/models/item/" + e.getKey() + ".json", overlay + "assets/minecraft/items/" + e.getKey() + ".json")) {
-                Object json = parsed.get(path);
-                if (json == null) {
-                    continue;
+            Set<Integer> seen = new HashSet<>();
+            for (int value : dispatchedValues(json)) {
+                if (!seen.add(value)) errors.add(path + " dispatches " + value + " twice");
+                if (!values.contains(value) && !values.contains(value - 1)) {
+                    errors.add(path + " dispatches " + value + ", which no manifest state owns");
                 }
-                List<Integer> found = dispatchedValues(json);
-                Set<Integer> seen = new HashSet<>();
-                for (int value : found) {
-                    if (!seen.add(value)) {
-                        errors.add(path + " dispatches " + value + " twice");
-                    }
-                    boolean closer = !values.contains(value) && values.contains(value - 1);
-                    if (!values.contains(value) && !closer) {
-                        errors.add(path + " dispatches " + value + ", which no manifest state owns");
-                    }
-                }
-                for (int value : values) {
-                    if (!seen.contains(value)) errors.add(path + " does not dispatch manifest value " + value);
-                    if (!values.contains(value + 1) && !seen.contains(value + 1)) errors.add(path + " has no closing value after " + value);
-                }
+            }
+            for (int value : values) {
+                if (!seen.contains(value)) errors.add(path + " does not dispatch manifest value " + value);
+                if (!values.contains(value + 1) && !seen.contains(value + 1)) errors.add(path + " has no closing value after " + value);
             }
         }
     }
@@ -289,37 +311,51 @@ public final class PackValidator {
         }
 
         String ns = manifest.namespace();
+        Map<String, Set<Integer>> carrierValues = new LinkedHashMap<>();
         for (AssetManifest.Tool tool : manifest.readyTools()) {
             String carrier = tool.carrier();
-            parity(carrier, manifest, view, vanilla, client, errors);
-            String vanillaModel = "minecraft:item/" + carrier;
+            boolean readsCarrier = client.major() < 46 || !tool.usesItemModel();
             for (AssetManifest.State state : tool.states()) {
                 String expected = CorePackBuilder.stateModel(ns, tool, state);
-                String viaCarrier = view.renderCarrier(carrier, state.customModelData());
-                renders.put(carrier + " cmd=" + state.customModelData(), viaCarrier);
-                if (!expected.equals(viaCarrier)) {
-                    errors.add(carrier + " with custom_model_data " + state.customModelData() + " renders " + viaCarrier + ", expected " + expected);
+                if (readsCarrier) {
+                    String viaCarrier = view.renderCarrier(carrier, state.customModelData());
+                    checkRender(carrier + " cmd=" + state.customModelData(), expected, viaCarrier, renders, errors);
+                    carrierValues.computeIfAbsent(carrier, k -> new HashSet<>()).add(state.customModelData());
                 }
-                if (client.major() >= 42) {
-                    String viaItemModel = view.renderItemModel(tool.itemModelId(ns), state.customModelData());
-                    renders.put("item_model " + tool.itemModelId(ns) + " cmd=" + state.customModelData(), viaItemModel);
-                    if (!expected.equals(viaItemModel)) {
-                        errors.add("item_model " + tool.itemModelId(ns) + " with custom_model_data " + state.customModelData()
-                                + " renders " + viaItemModel + ", expected " + expected);
+                if (client.major() >= 42 && state.itemModel() != null) {
+                    checkRender("item_model " + state.itemModel(), expected,
+                            view.renderItemModel(state.itemModel(), state.customModelData()), renders, errors);
+                    for (String alias : state.modelAliases()) {
+                        String expectedAlias = client.major() >= 46 ? expected : CorePackBuilder.itemModelTarget(alias);
+                        checkRender("item_model " + alias, expectedAlias,
+                                view.renderItemModel(alias, state.customModelData()), renders, errors);
                     }
                 }
             }
-            int first = tool.states().stream().mapToInt(AssetManifest.State::customModelData).min().orElseThrow();
-            int last = tool.states().stream().mapToInt(AssetManifest.State::customModelData).max().orElseThrow();
-            for (Integer probe : Arrays.asList(null, 1, first - 1, last + 1, manifest.customModelData().last() + 1, FLOAT_EXACT_LIMIT - 1)) {
+        }
+        for (var e : carrierValues.entrySet()) {
+            String carrier = e.getKey();
+            Set<Integer> values = e.getValue();
+            parity(carrier, manifest, view, vanilla, client, errors);
+            Set<Integer> probes = new java.util.LinkedHashSet<>(Arrays.asList(null, 1, FLOAT_EXACT_LIMIT - 1));
+            for (int value : values) {
+                if (!values.contains(value - 1)) probes.add(value - 1);
+                if (!values.contains(value + 1)) probes.add(value + 1);
+            }
+            for (Integer probe : probes) {
                 String rendered = view.renderCarrier(carrier, probe);
                 renders.put(carrier + " cmd=" + (probe == null ? "none" : probe), rendered);
                 if (!view.vanillaEquivalent(carrier, rendered)) {
-                    errors.add(carrier + " with custom_model_data " + probe + " renders " + rendered + " instead of vanilla " + vanillaModel);
+                    errors.add(carrier + " with custom_model_data " + probe + " renders " + rendered + " instead of vanilla " + carrier);
                 }
             }
         }
         return new Report(lane, format, errors, notes, renders);
+    }
+
+    private static void checkRender(String path, String expected, String actual, Map<String, String> renders, List<String> errors) {
+        renders.put(path, actual);
+        if (!expected.equals(actual)) errors.add(path + " renders " + actual + ", expected " + expected);
     }
 
     private static void checkModel(String path, View view, List<String> errors, List<String> notes) {

@@ -22,7 +22,6 @@ import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -141,7 +140,7 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
         String frame = null;
         var content = new ArrayList<Component>();
         for (Component line : lore) {
-            String marker = ItemFrameMarker.style(plain(line));
+            String marker = ItemFrameMarker.style(TextWidth.plain(line));
             if (marker == null) content.add(line);
             else if (frame == null) frame = marker;
         }
@@ -152,7 +151,7 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
                     : Component.translatable(material.getTranslationKey());
         }
         content.add(0, name.colorIfAbsent(NamedTextColor.WHITE).decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE));
-        int width = content.stream().mapToInt(line -> TextWidth.of(plain(line))).max().orElse(0);
+        int width = content.stream().mapToInt(line -> TextWidth.of(TextWidth.plain(line))).max().orElse(0);
         var panel = plugin.framePanels().panel(frame, plugin.automaticFrame(viewer), content.size(), width, 0);
         if (panel == null) return null;
         var shown = new ArrayList<Component>();
@@ -163,10 +162,6 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
         shown.add(glyph(panel.last(), panel.font()));
         if (panel.blankAfter()) shown.add(Component.empty());
         return shown;
-    }
-
-    private static String plain(Component line) {
-        return ChatColor.stripColor(AdventureSerializer.toLegacyFormat(line));
     }
 
     private static Component glyph(String value, String font) {

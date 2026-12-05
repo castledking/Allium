@@ -67,7 +67,7 @@ public final class ObliterateBehavior {
     public static final String PHANTOM_OBLITERATOR_ID = "allium:phantom_obliterator";
 
     static final NamespacedKey LEGACY_ITEM_ID = new NamespacedKey("allium", "custom_item_id");
-    static final NamespacedKey LEGACY_NEXO_ID = new NamespacedKey("nexo", "id");
+    static final NamespacedKey LEGACY_NEXO_ID = ItemService.KEY_LEGACY_NEXO_ID;
     static final NamespacedKey LEGACY_CHARGES = new NamespacedKey("allium", "phantom_obliterator_charges");
     static final NamespacedKey LEGACY_RECHARGE_AT = new NamespacedKey("allium", "phantom_obliterator_recharge_at");
     static final NamespacedKey LEGACY_BROKEN = new NamespacedKey("allium", "phantom_obliterator_broken");
@@ -345,15 +345,11 @@ public final class ObliterateBehavior {
                 Boolean.TRUE.equals(read(pdc, LEGACY_BROKEN, PersistentDataType.BOOLEAN)),
                 read(pdc, LEGACY_USES, PersistentDataType.LONG),
                 target.parameters().rules().maxCharges());
-        // A provider that recognizes the stack (Nexo, by its nexo:id) stays its appearance, so the
-        // signature is made for what identify() will report.
-        ProviderKey nativeAppearance = items.identify(stack).map(ItemRef::appearance).filter(key -> !key.isVanilla()).orElse(null);
-        ProviderKey appearance = nativeAppearance != null ? nativeAppearance : target.definition().appearance();
-        if (!items.adopt(stack, appearance, PHANTOM_OBLITERATOR_ID, imported.toState())) {
+        if (!items.adoptLegacy(stack, ProviderKey.allium(target.definition().localId()), PHANTOM_OBLITERATOR_ID, imported.toState())) {
             return null;
         }
         player.getInventory().setItemInMainHand(stack);
-        diagnostics.accept("Imported legacy Phantom Obliterator for " + player.getName() + " as " + appearance
+        diagnostics.accept("Imported legacy Phantom Obliterator for " + player.getName()
                 + " with " + imported.charges() + " charge(s)" + (imported.broken() ? " (broken)" : "")
                 + (imported.rechargeAt() > 0L ? ", recharging until " + imported.rechargeAt() : "") + ", uses " + imported.uses() + ".");
         return player.getInventory().getItemInMainHand();

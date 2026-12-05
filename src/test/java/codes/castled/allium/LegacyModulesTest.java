@@ -11,6 +11,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.Sign;
 import org.bukkit.command.Command;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -1472,6 +1473,12 @@ class LegacyModulesTest {
         clearInvocations(op);
         assertTrue(h.run(op, "allium", "hide", "status"));
         verify(op).sendMessage(argThat((String msg) -> msg.contains("Command hiding enabled: §ayes") && msg.contains("default")));
+
+        var hideFile = tempDir.resolve("hide.yml").toFile();
+        assertTrue(h.runAs(op, "allium", "core", "hide", "creategroup", "Builders"));
+        assertTrue(YamlConfiguration.loadConfiguration(hideFile).getBoolean("groups.builders.whitelist"));
+        assertTrue(h.runAs(op, "allium", "core", "hide", "removegroup", "BUILDERS"));
+        assertFalse(YamlConfiguration.loadConfiguration(hideFile).contains("groups.builders"));
 
         clearInvocations(op);
         assertTrue(h.run(op, "allium", "hide", "group", "default", "add", "//set"));

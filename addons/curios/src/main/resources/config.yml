@@ -1,14 +1,13 @@
 # How the Curios resource pack reaches players. Allium reads this when the server starts (restart to change).
 resource-pack:
-  # allium: merged into Allium's core pack, so Allium's standalone self-hosting or its rpm-export
-  #         to ResourcePackManager delivers it together with Allium's items.
+  # allium: included in Allium's standalone download or exported separately when Allium uses rpm-export.
   # rspm:   written as its own Curios_resource_pack.zip into ResourcePackManager's mixer
   #         (the directory from Allium's resource-pack.rpm-export.mixer-directory).
   # none:   not delivered; host Curios-resource-pack.zip yourself.
   delivery: allium
 
 # The layout of this file. Curios upgrades an older file on startup (keeping a copy beside it).
-config-version: 3
+config-version: 4
 # Chances are per kill or loot event (0..1). Set a chance to 0 to disable its roll.
 kill-xp: 5
 # true: frames, tier labels and menu backgrounds come from the Curios resource pack. Turn it off
@@ -2456,6 +2455,29 @@ items:
     effects:
       duration-ticks: 100
       cooldown-ticks: 600
+  heart_of_village:
+    name: Heart Of Village
+    slot: chest
+    texture: minecraft:item/heart_of_the_sea
+    model: 2680189
+    max-level: 100
+    xp-per-level: 100
+    legacy-relic: antiquities:heart_of_village
+    drop-mob: RAVAGER
+    drop-chance: 0.05
+    drop-condition: raid
+    abilities:
+    - golem_knockback_immunity
+    attributes:
+    - attribute: max_health
+      amount: 4.0
+      operation: ADD_NUMBER
+    - attribute: knockback_resistance
+      amount: 0.4
+      operation: ADD_NUMBER
+    - attribute: movement_speed
+      amount: -0.02
+      operation: ADD_NUMBER
 card-pools:
   allay:
     mob: ALLAY

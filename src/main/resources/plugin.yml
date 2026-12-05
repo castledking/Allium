@@ -428,6 +428,10 @@ commands:
     usage: /<command> <read|send|gift|claim|delete|clear>
     permission: allium.mail
     aliases: [memo]
+  xray:
+    description: Inspect ore discoveries and mining activity
+    usage: /<command> <alerts|blocks|log|stats|top|reload>
+    permission: 'allium.xray.alerts;allium.xray.blocks;allium.xray.log;allium.xray.stats;allium.xray.top;allium.xray.reload'
   socialspy:
     description: See private messages between other players
     usage: /<command> [on|off]
@@ -1021,6 +1025,7 @@ permissions:
       allium.mail.send: true
       allium.mail.gift: true
       allium.mail.bypass.limits: true
+      allium.xray: true
       allium.kit: true
       allium.kits: true
       allium.kit.others: true
@@ -1234,6 +1239,37 @@ permissions:
   allium.mail.bypass.limits:
     description: Sends past the mailbox size and rate limit
     default: op
+  allium.xray:
+    description: Grants all Xray staff commands
+    default: op
+    children:
+      allium.xray.alerts: true
+      allium.xray.blocks: true
+      allium.xray.log: true
+      allium.xray.stats: true
+      allium.xray.top: true
+      allium.xray.reload: true
+  allium.xray.alerts:
+    description: Receive ore alerts and toggle them with /xray alerts
+    default: op
+  allium.xray.blocks:
+    description: See tracked ore groups with /xray blocks
+    default: op
+  allium.xray.log:
+    description: Read ore discoveries with /xray log
+    default: op
+  allium.xray.stats:
+    description: Read mining totals with /xray stats
+    default: op
+  allium.xray.top:
+    description: Read the mining leaderboard with /xray top
+    default: op
+  allium.xray.reload:
+    description: Reload the ore rules and Discord route with /xray reload
+    default: op
+  allium.xray.bypass:
+    description: Exclude your mining from Xray tracking
+    default: false
   allium.socialspy:
     description: Allows opting into social spy; only delivered messages between others are shown
     default: op
@@ -2543,6 +2579,7 @@ permissions:
   allium.signs.create.warp.public:
     default: op
   allium.signs.create.color:
+    description: Allows color and formatting codes when placing or editing signs with color enabled
     default: op
   allium.signs.create.warp:
     default: op
@@ -2750,6 +2787,9 @@ permissions:
     default: true
   allium.gradientname:
     default: op
+  allium.crowbar:
+    description: Receives exact same-world player positions on the CrowBar client channel
+    default: false
   allium.chat.color:
     default: op
   allium.chat.hex:

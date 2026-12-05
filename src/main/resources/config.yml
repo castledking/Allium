@@ -3,7 +3,7 @@
 # ==========================================
 
 # Internal version tracker - do not modify
-config-version: 2
+config-version: 3
 
 # Commands disabled in Allium (canonical name or alias, e.g. [heal, gm]).
 # Disabling a command family blocks its canonical label, all aliases, and allium:<label>
@@ -59,6 +59,10 @@ modules:
   hide: true
   spawn: true
   moderation: true
+  # Ore discoveries, mining history, and staff alerts. Ore groups are in xray.yml.
+  xray: true
+  # Same-world player locations for subscribed CrowBar clients with allium.crowbar.
+  crowbar: true
   info: true
   tools: true
   # Creative manager: creative restrictions and separate creative/survival inventories.
@@ -193,15 +197,14 @@ items:
       # Remote profile lookups started per rolling minute; over the limit a head falls back as above.
       max-lookups-per-minute: 30
 
-# Core resource pack (Allium's custom item visuals). Allium generates the pack at build time and
-# bundles it in the jar. Players who decline it keep working, named vanilla items.
+# Core resource pack for the hide command hint, Invsee icons, and legacy tools.
 resource-pack:
   # Who delivers the pack to players. Changes need a restart.
   # none: Allium never sends or exports it (another plugin or server.properties can serve it).
   # standalone: Allium exports it to plugins/Allium/pack/allium-core-pack.zip and sends it with its
   #   SHA-1, either from an external standalone.url or via the built-in standalone.self-host server.
   # rpm-export: Allium writes it into ResourcePackManager's mixer (below) before RPM starts; RPM
-  #   merges and sends it. Allium never edits RPM's config or another pack.
+  #   merges the core and addon ZIPs and sends them. Allium never edits RPM's config or another pack.
   # Before 1.20.3 a player holds one server pack, so exactly one delivery owner is mandatory there.
   # From 1.20.3 Allium adds its pack beside others (server.properties, other plugins) by its own UUID.
   owner: none
@@ -231,10 +234,10 @@ resource-pack:
       # reverse proxy). When empty, Allium advertises http://<public-host>:<port>/allium-core-pack.zip.
       public-url: ""
   # Standalone only. true: players must load the pack; declining or a failed download kicks them
-  # with kick-message. false: players who decline keep the named vanilla items.
+  # with kick-message.
   required: false
   # The text shown with the offer (Allium formatting).
-  prompt: "&eThis pack shows Allium's custom tool models. Without it you see named vanilla items."
+  prompt: "&eThis pack shows Allium's tool models and inventory icons."
   kick-message: "&cThis server requires its resource pack. Reconnect and accept it to play."
   rpm-export:
     # ResourcePackManager's mixer directory, relative to plugins/ (or absolute).
@@ -471,6 +474,11 @@ discord:
       channel: ''
       webhook: ''
       mentions: []
+    # Xray ore discoveries and rapid-find alerts.
+    xray:
+      channel: ''
+      webhook: ''
+      mentions: []
 
 # Moderation, discipline, vanish, and mute settings.
 moderation:
@@ -607,6 +615,7 @@ broadcasts:
 # cartography, grindstone, loom, smithing, mail, info, gamemode, time, weather,
 # randomteleport (alias rtp), free, enchant, spawnmob, buy, sell, trade.
 # Legacy colour is accepted as color. One shared click limit across all types.
+# color lets players with allium.signs.create.color use & codes and &#RRGGBB on ordinary signs.
 enabledSigns:
   #- color
   #- warp
@@ -764,6 +773,9 @@ nickname:
   animate-tab: false
   updates-per-tick: 16
 
+# CrowBar marker colors by player name. Example: alice: '#55FFFF'
+player-colors: {}
+
 # Unsafe enchantments require this switch and allium.enchant.unsafe.
 allow-unsafe-enchants: false
 
@@ -829,8 +841,9 @@ creative-manager:
   glow:
     enabled: false
     color: light_purple
-  # Armour worn while in creative. It cannot be taken off and is removed on leaving creative; with one
-  # shared inventory the player's own armour comes back. allium.gamemode.creative.own-armor skips it.
+  # Issue locked armour in restricted creative. The own-armor and bypass permissions under
+  # allium.gamemode.creative exempt a player. With a shared inventory, exempt players and players
+  # leaving creative get their saved armour back.
   armor:
     enabled: true
     helmet: {material: LEATHER_HELMET, name: '&6Creative Helmet', lore: ['&7Worn while in creative mode'], color: '#FF55FF'}
@@ -844,6 +857,8 @@ alts:
   # Add the group below as a parent of each alt (through LuckPerms' command when LuckPerms is
   # installed, else Vault). /altexempt add removes it and keeps the account out.
   assign-group: true
+  # Matching group in hide.yml. Its rules apply alongside the player's regular rank rules.
+  # Explicit LuckPerms denials from this group take precedence for resolved command permissions.
   group: alt
   # Tell holders of allium.alerts when an alt joins.
   notify-staff: true

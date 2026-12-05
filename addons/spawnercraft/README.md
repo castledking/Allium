@@ -8,22 +8,9 @@ in the Curios build from the same checkout. Curios is optional for every other r
 
 ## Resource pack
 
-Set `SF=/path/to/sf/plugins` when building to include the Spawner Type Changer's
-Nexo model and texture. The pack uses the original geometry on 1.21.11 and newer.
-Older clients use a version rebased to their single-axis element rotation format.
-Builds without `SF` use the vanilla blaze rod appearance. The standalone pack is
-`addons/spawnercraft/build/SpawnerCraft-resource-pack.zip` and is also bundled in the jar.
-
-Set `resource-pack.delivery` in `plugins/SpawnerCraft/config.yml`.
-
-- `allium` (default) merges the addon into Allium's pack, preserving the Allium icon and description.
-- `rspm` exports `SpawnerCraft_resource_pack.zip` with SpawnerCraft's icon and description to
-  ResourcePackManager's mixer directory.
-- `none` lets you host the addon pack yourself.
-
-Run `/allium reload` after changing delivery and reload ResourcePackManager when using `rspm`.
-Changers issued before the addon added model data keep their existing appearance. Issue a new one
-with `/pt give <player> spawner_changer` to get the model.
+Allium's core pack provides the legacy `nexo:spawner_changer` model. A local SF build uses
+its archived artwork and preserves the original geometry on 1.21.11 and newer. Older clients
+use the rebased geometry. Equip an existing signed changer to refresh its appearance.
 
 ## Drops and recipes
 
@@ -36,8 +23,9 @@ Set `drops.mobs.<mob>` or `drops.heads.<head-id>` in `plugins/SpawnerCraft/confi
 Each supports `enabled`, `chance` without Looting, `looting-chance` at Looting I, and
 `looting-per-level` above Looting I. Variant settings take precedence for the numeric fields.
 Setting `enabled: false` disables the whole mob or the specific head. If the datapack is
-installed, its regular heads still drop and can be placed as decorations. SpawnerCraft
-requires its own signed heads for crafting and for opening the guide from an item.
+installed, its regular heads still drop and can be placed as decorations. Crafting and
+guide interactions accept signed SpawnerCraft heads, legacy Allium heads, and matching
+More Mob Heads drops. Legacy head recognition uses the skin and note sound or the original Allium profile ID.
 
 - Eight heads from one mob around its spawner core produce a spawner of that type.
 - Eight heads from one mob around paper produce a bound Curios card of that mob.
@@ -52,7 +40,7 @@ requires its own signed heads for crafting and for opening the guide from an ite
   gives a signed core and completes the supported mob names.
 
 Add shaped recipes under `recipes` in the config. Use three rows of three characters.
-`H` is a signed head of the matching mob, `C` is a matching core, and `.` is an empty
+`H` is a recognized head of the matching mob, `C` is a matching core, and `.` is an empty
 slot. Define other symbols under `ingredients` as vanilla materials, `#wool`, or Allium
 item references such as `nexo:example`. Set `mob` to apply the recipe to one mob. The
 result can be a provider `item`, `spawner: true`, `card: true`, or a console give command.

@@ -169,7 +169,7 @@ final class HeadRecipes {
 
     Match match(ItemStack[] matrix) {
         if (matrix.length != 9) return null;
-        // Decode each signed head once even when the recipe list contains many imported mobs.
+        // Resolve each head once even when the recipe list contains many imported mobs.
         String[] mobs = new String[9];
         String mob = null;
         for (int i = 0; i < matrix.length; i++) {

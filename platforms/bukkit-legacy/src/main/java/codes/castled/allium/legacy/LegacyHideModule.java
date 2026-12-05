@@ -1,5 +1,9 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.hide.BukkitHideGroupEdits;
+import codes.castled.allium.hide.BukkitAltCommandGroup;
+import codes.castled.allium.hide.BukkitCommandOwners;
+import codes.castled.allium.hide.BukkitCommandPermissions;
 import codes.castled.allium.hide.HidePolicyEngine;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -50,6 +54,9 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+import static codes.castled.allium.hide.BukkitHideGroupEdits.groupPath;
 
 /**
  * Java 8 / 1.12.2-1.19.4 command-hider module ({@code hide.yml}, {@code /allium hide}):
@@ -61,8 +68,10 @@ final class LegacyHideModule implements Listener {
 
     static final String BYPASS = "allium.hide.bypass";
     static final String ADMIN = "allium.hide.admin";
+    private static final List<String> GROUP_MODES = Arrays.asList("whitelist", "blacklist");
     private static final long MAX_HIDE_FILE_BYTES = 1_048_576L;
     private static final Method PLAYER_UPDATE_COMMANDS = findMethod(Player.class, "updateCommands");
+    private enum GroupDecision { ALLOWED, HIDDEN, ALT_DENIED }
 
     enum PermissionSource {
         BUKKIT,
@@ -70,6 +79,8 @@ final class LegacyHideModule implements Listener {
         REGISTERED,
         EFFECTIVE,
         OVERRIDE,
+        HIDE_GROUP,
+        ALT_GROUP,
         UNKNOWN
     }
 
@@ -100,13 +111,14 @@ final class LegacyHideModule implements Listener {
         final List<String> suggestionPrefixes;
         final HidePolicyEngine policy;
         final Map<String, String> permissionOverrides;
+        final Set<String> altFeedbackRoots;
 
         Settings(
                 boolean enabled, boolean useResolver, boolean blockNamespacedForBypass,
                 boolean hideNamespacedForBypass, boolean removeUnsafe, Set<String> unsafe,
                 boolean filterSuggestions, boolean cancelBareSlash, Set<String> namespacedAllow,
                 List<String> suggestionPrefixes, HidePolicyEngine policy,
-                Map<String, String> permissionOverrides
+                Map<String, String> permissionOverrides, Set<String> altFeedbackRoots
         ) {
             this.enabled = enabled;
             this.useResolver = useResolver;
@@ -120,6 +132,7 @@ final class LegacyHideModule implements Listener {
             this.suggestionPrefixes = Collections.unmodifiableList(suggestionPrefixes);
             this.policy = policy;
             this.permissionOverrides = Collections.unmodifiableMap(permissionOverrides);
+            this.altFeedbackRoots = altFeedbackRoots;
         }
 
         boolean namespacedVisible(String label, boolean bypass) {
@@ -140,11 +153,20 @@ final class LegacyHideModule implements Listener {
         final Settings settings;
         final List<HidePolicyEngine.Group> groups;
         final boolean bypass;
+        final HidePolicyEngine.Group altGroup;
+        final Predicate<String> altDenials;
 
-        Viewer(Settings settings, List<HidePolicyEngine.Group> groups, boolean bypass) {
+        Viewer(Settings settings, List<HidePolicyEngine.Group> groups, boolean bypass,
+               HidePolicyEngine.Group altGroup, Predicate<String> altDenials) {
             this.settings = settings;
             this.groups = groups;
             this.bypass = bypass;
+            this.altGroup = altGroup;
+            this.altDenials = altDenials;
+        }
+
+        boolean bypassesCompletionFilters() {
+            return bypass && altGroup == null;
         }
     }
 
@@ -214,29 +236,33 @@ final class LegacyHideModule implements Listener {
         Player player = event.getPlayer();
         String line = HidePolicyEngine.normalize(event.getMessage());
         if (line.isEmpty()) return;
-        String root = HidePolicyEngine.rootOfPath(line);
         Viewer viewer = viewerFor(player);
-
-        if ((viewer.bypass && viewer.settings.blockNamespacedForBypass && root.contains(":"))
-                || !groupAllows(viewer, line, false)) {
+        GroupDecision rules = executionRules(viewer, line);
+        if (rules != GroupDecision.ALLOWED) {
             event.setCancelled(true);
-            sendUnknown(player, line);
+            if (rules == GroupDecision.ALT_DENIED) refuse(player, line, currentCommands());
+            else sendUnknown(player, line);
             return;
         }
-        if (viewer.bypass || !viewer.settings.useResolver) {
+        if (viewer.bypassesCompletionFilters() || !viewer.settings.useResolver) {
             return;
         }
         Map<String, Command> known = currentCommands();
         if (known.isEmpty()) return;
-        PermissionDecision decision = resolvePermission(player, line, known, viewer.settings.permissionOverrides);
+        PermissionDecision decision = resolvePermission(player, line, known, viewer);
         if (!decision.allowed) {
             event.setCancelled(true);
-            if (!known.containsKey(root)) {
-                sendUnknown(player, line);
-            } else {
-                messages.send(player, "no-permission",
-                        "{prefix} &cYou don't have permission to use &f/{cmd}&c.", "{cmd}", root);
-            }
+            refuse(player, line, known);
+        }
+    }
+
+    private void refuse(Player player, String line, Map<String, Command> known) {
+        String root = HidePolicyEngine.rootOfPath(line);
+        if (known.containsKey(root)) {
+            messages.send(player, "no-permission",
+                    "{prefix} &cYou don't have permission to use &f/{cmd}&c.", "{cmd}", root);
+        } else {
+            sendUnknown(player, line);
         }
     }
 
@@ -249,7 +275,7 @@ final class LegacyHideModule implements Listener {
 
         Player player = (Player) event.getSender();
         Viewer viewer = viewerFor(player);
-        if (!viewer.bypass && viewer.settings.filterSuggestions && viewer.settings.cancelBareSlash
+        if (!viewer.bypassesCompletionFilters() && viewer.settings.filterSuggestions && viewer.settings.cancelBareSlash
                 && "/".equals(buffer.trim())) {
             event.setCompletions(Collections.<String>emptyList());
             event.setCancelled(true);
@@ -261,7 +287,7 @@ final class LegacyHideModule implements Listener {
         List<String> kept = new ArrayList<String>(original.size());
         for (String value : original) {
             String path = HidePolicyEngine.suggestionPath(buffer, value, -1);
-            if (isVisible(player, viewer, path)) {
+            if (isVisible(player, viewer, path) || isAltFeedbackRoot(viewer, path)) {
                 kept.add(value);
             }
         }
@@ -307,8 +333,8 @@ final class LegacyHideModule implements Listener {
                                 java.util.Iterator<String> it = rootLabels.iterator();
                                 while (it.hasNext()) {
                                     String label = it.next();
-                                    if (!isVisible(player, viewer, label)
-                                            || scoped.contains(HidePolicyEngine.plainOfPath(label))) {
+                                    if (!isAltFeedbackRoot(viewer, label) && (!isVisible(player, viewer, label)
+                                            || scoped.contains(HidePolicyEngine.plainOfPath(label)))) {
                                         it.remove();
                                     }
                                 }
@@ -339,10 +365,10 @@ final class LegacyHideModule implements Listener {
         if (!isVisible(player, viewer, normalized)) return false;
         if (!groupAllows(viewer, normalized, false)) return false;
         if (!viewer.settings.useResolver) return true;
-        if (viewer.bypass) return command == null || command.testPermissionSilent(player);
+        if (viewer.bypassesCompletionFilters()) return command == null || command.testPermissionSilent(player);
         Map<String, Command> known = currentCommands();
         if (known.isEmpty()) return command == null || command.testPermissionSilent(player);
-        return resolvePermission(player, normalized, known, viewer.settings.permissionOverrides).allowed;
+        return resolvePermission(player, normalized, known, viewer).allowed;
     }
 
     // ==================== /allium hide Admin Command ====================
@@ -389,7 +415,13 @@ final class LegacyHideModule implements Listener {
                     return true;
                 }
                 String line = joinArgs(args, 2);
-                PermissionDecision d = resolvePermission(target, line, currentCommands(), settings.permissionOverrides);
+                Viewer viewer = viewerFor(target);
+                String normalized = HidePolicyEngine.normalize(line);
+                GroupDecision rules = executionRules(viewer, normalized);
+                PermissionDecision d = rules == GroupDecision.ALLOWED
+                        ? resolvePermission(target, normalized, currentCommands(), viewer)
+                        : new PermissionDecision(false, rules == GroupDecision.ALT_DENIED ? PermissionSource.ALT_GROUP
+                                : PermissionSource.HIDE_GROUP, null, HidePolicyEngine.rootOfPath(normalized));
                 messages.send(actor, "hide.permission",
                         "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)",
                         "{player}", target.getName(),
@@ -438,6 +470,14 @@ final class LegacyHideModule implements Listener {
                 }
                 return true;
             }
+            if ("creategroup".equalsIgnoreCase(args[0]) && (args.length == 2
+                    || args.length == 3 && GROUP_MODES.contains(args[2].toLowerCase(Locale.ROOT)))) {
+                boolean whitelist = args.length == 2 || "whitelist".equalsIgnoreCase(args[2]);
+                return editGroup(actor, c -> BukkitHideGroupEdits.createGroup(c, args[1], whitelist));
+            }
+            if ("removegroup".equalsIgnoreCase(args[0]) && args.length == 2) {
+                return editGroup(actor, c -> BukkitHideGroupEdits.removeGroup(c, args[1]));
+            }
             if ("group".equalsIgnoreCase(args[0])) {
                 return handleGroupAdmin(actor, Arrays.copyOfRange(args, 1, args.length));
             }
@@ -446,8 +486,16 @@ final class LegacyHideModule implements Listener {
             return true;
         }
         // The narrowest form that was wrong, as the modern platform shows it.
-        boolean known = args.length > 0 && Arrays.asList("enabled", "resolve", "fix", "unfix").contains(args[0].toLowerCase(Locale.ROOT));
+        boolean known = args.length > 0 && Arrays.asList("enabled", "resolve", "fix", "unfix", "creategroup", "removegroup")
+                .contains(args[0].toLowerCase(Locale.ROOT));
         LegacyUsageCards.invalid(actor, known ? "/allium hide " + args[0].toLowerCase(Locale.ROOT) : "/allium hide");
+        return true;
+    }
+
+    private boolean editGroup(CommandSender actor, Consumer<YamlConfiguration> edit) {
+        if (applyConfigUpdate(actor, edit)) {
+            messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
+        }
         return true;
     }
 
@@ -462,20 +510,9 @@ final class LegacyHideModule implements Listener {
             throw new IllegalArgumentException("group name");
         }
         if ("create".equals(action) && args.length == 3
-                && ("whitelist".equalsIgnoreCase(args[2]) || "blacklist".equalsIgnoreCase(args[2]))) {
-            final boolean white = "whitelist".equalsIgnoreCase(args[2]);
-            if (applyConfigUpdate(actor, new Consumer<YamlConfiguration>() {
-                @Override
-                public void accept(YamlConfiguration c) {
-                    if (c.contains("groups." + name)) throw new IllegalArgumentException("group exists");
-                    c.set("groups." + name + ".whitelist", Boolean.valueOf(white));
-                    c.set("groups." + name + ".commands", Collections.<String>emptyList());
-                    c.set("groups." + name + ".tabcompletes", Collections.singletonList("^"));
-                }
-            })) {
-                messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
-            }
-            return true;
+                && GROUP_MODES.contains(args[2].toLowerCase(Locale.ROOT))) {
+            boolean whitelist = "whitelist".equalsIgnoreCase(args[2]);
+            return editGroup(actor, c -> BukkitHideGroupEdits.createGroup(c, name, whitelist));
         }
         if (!settings.policy.groupNames().contains(name)) {
             throw new IllegalArgumentException("unknown group");
@@ -577,11 +614,15 @@ final class LegacyHideModule implements Listener {
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         Collection<String> values = Collections.emptyList();
         if (args.length <= 1) {
-            values = Arrays.asList("status", "reload", "enabled", "group", "resolve", "fix", "unfix");
+            values = Arrays.asList("status", "reload", "enabled", "group", "resolve", "fix", "unfix", "creategroup", "removegroup");
+        } else if ("creategroup".equalsIgnoreCase(args[0]) && args.length == 3) {
+            values = GROUP_MODES;
+        } else if ("removegroup".equalsIgnoreCase(args[0]) && args.length == 2) {
+            values = settings.policy.groupNames();
         } else if ("group".equalsIgnoreCase(args[0])) {
             if (args.length == 2) values = settings.policy.groupNames();
             else if (args.length == 3) values = Arrays.asList("create", "add", "remove", "check", "whitelist", "inherit");
-            else if (args.length == 4) values = Arrays.asList("-c", "-t", "-tc");
+            else if (args.length == 4) values = "create".equalsIgnoreCase(args[2]) ? GROUP_MODES : Arrays.asList("-c", "-t", "-tc");
         } else if ("enabled".equalsIgnoreCase(args[0]) && args.length == 2) {
             values = Arrays.asList("true", "false");
         } else if ("resolve".equalsIgnoreCase(args[0]) && args.length == 2) {
@@ -608,7 +649,13 @@ final class LegacyHideModule implements Listener {
     private Viewer viewerFor(Player player) {
         Settings s = settings;
         Set<String> memberships = resolveMemberships(player, s.policy.groupNames());
+        String altName = BukkitAltCommandGroup.enabledName(configManager.raw());
+        boolean isAlt = altName != null && s.policy.groupNames().contains(altName)
+                && BukkitAltCommandGroup.isMember(player, altName, memberships.contains(altName));
+        if (altName != null) memberships.remove(altName);
         List<HidePolicyEngine.Group> selected = new ArrayList<HidePolicyEngine.Group>(s.policy.select(memberships));
+        HidePolicyEngine.Group altGroup = isAlt ? s.policy.select(Collections.singletonList(altName)).get(0) : null;
+        if (altGroup != null && !selected.contains(altGroup)) selected.add(altGroup);
         boolean bypass = player.hasPermission(BYPASS);
         if (bypass) {
             selected.add(new HidePolicyEngine.Group("bypass", true,
@@ -616,7 +663,8 @@ final class LegacyHideModule implements Listener {
                     Collections.<String>emptyList(),
                     Collections.singletonList("*")));
         }
-        return new Viewer(s, Collections.unmodifiableList(selected), bypass);
+        return new Viewer(s, Collections.unmodifiableList(selected), bypass, altGroup,
+                BukkitAltCommandGroup.permissionDenials(player, isAlt && s.useResolver ? altName : null));
     }
 
     private List<String> variants(String normalizedPath) {
@@ -635,49 +683,81 @@ final class LegacyHideModule implements Listener {
     }
 
     private boolean groupAllows(Viewer v, String normalizedPath, boolean completion) {
-        List<String> paths = variants(normalizedPath);
-        boolean anyWhitelist = false;
-        for (HidePolicyEngine.Group g : v.groups) {
-            if (!g.whitelist()) {
-                for (String candidate : paths) {
-                    if (!g.allowsNormalized(candidate, completion)) return false;
-                }
-            } else {
-                anyWhitelist = true;
-            }
+        return groupDecision(v, variants(normalizedPath), completion) == GroupDecision.ALLOWED;
+    }
+
+    private GroupDecision executionRules(Viewer v, String path) {
+        if (!isActive()) return GroupDecision.ALLOWED;
+        if (v.bypass && v.settings.blockNamespacedForBypass && HidePolicyEngine.rootOfPath(path).contains(":")) {
+            return GroupDecision.HIDDEN;
         }
-        if (!anyWhitelist) return true;
-        for (String candidate : paths) {
-            for (HidePolicyEngine.Group g : v.groups) {
-                if (g.whitelist() && g.allowsNormalized(candidate, completion)) return true;
+        return groupDecision(v, variants(path), false);
+    }
+
+    private static boolean rankBlacklistDenies(Viewer v, List<String> paths, boolean completion) {
+        for (HidePolicyEngine.Group g : v.groups) {
+            if (g != v.altGroup && !g.whitelist()) {
+                for (String candidate : paths) {
+                    if (!g.allowsNormalized(candidate, completion)) return true;
+                }
             }
         }
         return false;
+    }
+
+    private static GroupDecision groupDecision(Viewer v, List<String> paths, boolean completion) {
+        HidePolicyEngine.Group alt = v.altGroup;
+        if (alt != null && !alt.whitelist()) {
+            List<String> rules = completion ? alt.completions() : alt.commands();
+            for (String path : paths) {
+                if (HidePolicyEngine.matchesNormalized(rules, path, false)) return GroupDecision.ALT_DENIED;
+            }
+        }
+        if (rankBlacklistDenies(v, paths, completion)) return GroupDecision.HIDDEN;
+        boolean hasRankWhitelist = false;
+        for (HidePolicyEngine.Group group : v.groups) {
+            if (!group.whitelist()) continue;
+            if (group != alt) hasRankWhitelist = true;
+            for (String path : paths) {
+                if (group.allowsNormalized(path, completion)) return GroupDecision.ALLOWED;
+            }
+        }
+        return hasRankWhitelist ? GroupDecision.HIDDEN : GroupDecision.ALLOWED;
+    }
+
+    private boolean isAltFeedbackRoot(Viewer v, String path) {
+        String label = HidePolicyEngine.normalizePath(path);
+        return v.altGroup != null && v.settings.altFeedbackRoots.contains(label) && currentCommands().containsKey(label)
+                && passesCompletionFilters(v, label) && !rankBlacklistDenies(v, variants(label), true);
+    }
+
+    private boolean passesCompletionFilters(Viewer v, String root) {
+        if (!v.settings.namespacedVisible(root, v.bypass)) return false;
+        if (v.bypassesCompletionFilters()) return true;
+        if (v.settings.removeUnsafe && v.settings.unsafe.contains(root)) return false;
+        if (v.settings.filterSuggestions) {
+            for (String prefix : v.settings.suggestionPrefixes) {
+                if (root.startsWith(prefix)) return false;
+            }
+        }
+        return true;
     }
 
     private boolean isVisible(Player player, Viewer v, String path) {
         if (!v.settings.enabled) return true;
         String normalized = HidePolicyEngine.normalizePath(path);
         String root = HidePolicyEngine.rootOfPath(normalized);
-        if (!v.settings.namespacedVisible(root, v.bypass)) return false;
-        if (!v.bypass) {
-            if (v.settings.removeUnsafe && v.settings.unsafe.contains(root)) return false;
-            if (v.settings.filterSuggestions) {
-                for (String prefix : v.settings.suggestionPrefixes) {
-                    if (root.startsWith(prefix)) return false;
-                }
-            }
-            if (!groupAllows(v, normalized, true)) return false;
-        }
+        if (!passesCompletionFilters(v, root)) return false;
+        if (!v.bypassesCompletionFilters() && !groupAllows(v, normalized, true)) return false;
         if (!v.settings.useResolver) return true;
         Map<String, Command> known = currentCommands();
         if (known.isEmpty()) return true;
         if (v.bypass && !known.containsKey(root)) return true;
-        return resolvePermission(player, normalized, known, v.settings.permissionOverrides).allowed;
+        return resolvePermission(player, normalized, known, v).allowed;
     }
 
     private Set<String> scopedRoots(Viewer v) {
-        if (v == null || v.bypass || !v.settings.enabled) return Collections.emptySet();
+        if (v == null || v.bypassesCompletionFilters() || !v.settings.enabled) return Collections.emptySet();
         Set<String> out = new LinkedHashSet<String>();
         for (HidePolicyEngine.Group group : v.groups) {
             for (String path : group.completions()) {
@@ -715,6 +795,14 @@ final class LegacyHideModule implements Listener {
 
     // ==================== Permission Resolver ====================
 
+    private PermissionDecision resolvePermission(Player player, String line, Map<String, Command> known, Viewer viewer) {
+        PermissionDecision resolved = resolvePermission(player, line, known, viewer.settings.permissionOverrides);
+        if (resolved.allowed && BukkitAltCommandGroup.blocksPermission(player, resolved.permission, viewer.altDenials)) {
+            return new PermissionDecision(false, PermissionSource.ALT_GROUP, resolved.permission, resolved.label);
+        }
+        return resolved;
+    }
+
     PermissionDecision resolvePermission(Player player, String line, Map<String, Command> known,
                                          Map<String, String> overrides) {
         String rawPath = HidePolicyEngine.normalizePath(line);
@@ -737,14 +825,15 @@ final class LegacyHideModule implements Listener {
             return new PermissionDecision(command.testPermissionSilent(player),
                     PermissionSource.BUKKIT, explicitPerm, label);
         }
+        if (BukkitCommandPermissions.nativeTestDenies(command, player)) {
+            return new PermissionDecision(false, PermissionSource.BUKKIT, null, label);
+        }
 
         String[] tokens = path.split(" ", 256);
         List<String> args = tokens.length > 1
                 ? Arrays.asList(tokens).subList(1, tokens.length)
                 : Collections.<String>emptyList();
-        String owner = command instanceof PluginIdentifiableCommand
-                ? ((PluginIdentifiableCommand) command).getPlugin().getName().toLowerCase(Locale.ROOT)
-                : null;
+        String owner = BukkitCommandOwners.ownerOf(command, label, known);
 
         Set<String> registered = registeredPermissions();
         Set<String> effective = new HashSet<String>();
@@ -1087,6 +1176,8 @@ final class LegacyHideModule implements Listener {
         }
         Map<String, Set<String>> implicitParents = resolveImplicitParents(groupKeysLower);
         List<HidePolicyEngine.Definition> definitions = new ArrayList<HidePolicyEngine.Definition>();
+        String altName = BukkitAltCommandGroup.enabledName(configManager.raw());
+        Set<String> feedbackRoots = Collections.emptySet();
         if (groupsSec != null) {
             for (String name : groupsSec.getKeys(false)) {
                 ConfigurationSection g = groupsSec.getConfigurationSection(name);
@@ -1094,6 +1185,10 @@ final class LegacyHideModule implements Listener {
                 if (g.contains("whitelist") && !(g.get("whitelist") instanceof Boolean)) {
                     throw new IllegalArgumentException("hide whitelist must be boolean");
                 }
+                boolean isAlt = name.equalsIgnoreCase(altName);
+                boolean whitelist = g.getBoolean("whitelist", true);
+                if (isAlt) feedbackRoots = BukkitAltCommandGroup.feedbackRoots(g);
+                boolean inheritRankCompletions = !isAlt || whitelist || !BukkitAltCommandGroup.hasEmptyCompletions(g);
                 Set<String> cmdParents = new LinkedHashSet<String>(readStringList(g, "inherits.commands"));
                 Set<String> tabParents = new LinkedHashSet<String>(readStringList(g, "inherits.tabcompletes"));
                 Set<String> implicit = implicitParents.get(name.toLowerCase(Locale.ROOT));
@@ -1101,13 +1196,13 @@ final class LegacyHideModule implements Listener {
                     for (String parent : implicit) {
                         if (groupKeysLower.contains(parent.toLowerCase(Locale.ROOT))) {
                             cmdParents.add(parent);
-                            tabParents.add(parent);
+                            if (inheritRankCompletions) tabParents.add(parent);
                         }
                     }
                 }
                 definitions.add(new HidePolicyEngine.Definition(
                         name,
-                        g.getBoolean("whitelist", true),
+                        whitelist,
                         readStringList(g, "commands"),
                         readStringList(g, "tabcompletes"),
                         new ArrayList<String>(cmdParents),
@@ -1149,14 +1244,14 @@ final class LegacyHideModule implements Listener {
                 readNormalizedSet(c, "settings.allow-namespaced-suggestions"),
                 new ArrayList<String>(readNormalizedSet(c, "settings.command-suggestion-filters")),
                 new HidePolicyEngine(definitions),
-                overrides);
+                overrides, feedbackRoots);
     }
 
     private static Settings defaultDisabledSettings() {
         return new Settings(false, true, false, false, true, Collections.<String>emptySet(),
                 true, true, Collections.<String>emptySet(), Collections.<String>emptyList(),
                 new HidePolicyEngine(Collections.<HidePolicyEngine.Definition>emptyList()),
-                Collections.<String, String>emptyMap());
+                Collections.<String, String>emptyMap(), Collections.<String>emptySet());
     }
 
     private boolean ownsLabel(String label) {
@@ -1225,15 +1320,6 @@ final class LegacyHideModule implements Listener {
         }
         if (out.size() > 4096) throw new IllegalArgumentException("too many hide filters");
         return out;
-    }
-
-    private static String groupPath(YamlConfiguration c, String name) {
-        ConfigurationSection g = c.getConfigurationSection("groups");
-        if (g == null) throw new IllegalArgumentException("missing groups");
-        for (String key : g.getKeys(false)) {
-            if (key.equalsIgnoreCase(name)) return "groups." + key;
-        }
-        throw new IllegalArgumentException("missing group");
     }
 
     private static String stripLeadingSlash(String value) {

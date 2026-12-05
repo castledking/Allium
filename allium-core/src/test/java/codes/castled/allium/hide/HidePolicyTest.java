@@ -17,6 +17,12 @@ class HidePolicyTest {
     @Test void scopedInheritanceRemainsIndependent(){var p=new HidePolicy(List.of(new HidePolicy.Definition("base",true,List.of("spawn"),List.of("mail"),List.of(),List.of()),new HidePolicy.Definition("staff",true,List.of("ban"),List.of("kick"),List.of("base"),List.of())));assertTrue(HidePolicy.allows(p.select(List.of("staff")),"spawn",false));assertFalse(HidePolicy.allows(p.select(List.of("staff")),"mail",true));}
     @Test void inheritanceCyclesAndUnknownParentsAreRejected(){assertThrows(IllegalArgumentException.class,()->new HidePolicy(List.of(new HidePolicy.Definition("a",true,List.of(),List.of(),List.of("b"),List.of()),new HidePolicy.Definition("b",true,List.of(),List.of(),List.of("a"),List.of()))));assertThrows(IllegalArgumentException.class,()->new HidePolicy(List.of(new HidePolicy.Definition("a",true,List.of(),List.of(),List.of("missing"),List.of()))));}
     @Test void requestReplacementOffsetReconstructsFullPaths(){assertEquals("party invite steve",HidePolicy.suggestionPath("/party invite St","Steve",14));assertEquals("party invite",HidePolicy.suggestionPath("/party i","invite",7));}
+
+    @Test void rootPacketRangePreservesWorldEditLiteralAfterTheChatSlash() {
+        assertEquals("/pos1", HidePolicy.suggestionPath("/", "/pos1", 1));
+        assertEquals("/pos2", HidePolicy.suggestionPath("/", "/pos2", 1));
+        assertEquals("pos1", HidePolicy.suggestionPath("/", "/pos1", 0));
+    }
     @Test void blacklistInheritedWhitelistConstrainsUnlistedBranches(){var p=new HidePolicy(List.of(new HidePolicy.Definition("base",true,List.of("party invite","party leave"),List.of(),List.of(),List.of()),new HidePolicy.Definition("alt",false,List.of("party invite"),List.of(),List.of("base"),List.of())));assertFalse(HidePolicy.allows(p.select(List.of("alt")),"party invite Steve",false));assertTrue(HidePolicy.allows(p.select(List.of("alt")),"party leave",false));assertFalse(HidePolicy.allows(p.select(List.of("alt")),"party kick",false));}
     @Test void doubleSlashCommandsLikeWorldEditPreserveLeadingSlash() {
         assertEquals("/wand", HidePolicy.normalize("//wand"));

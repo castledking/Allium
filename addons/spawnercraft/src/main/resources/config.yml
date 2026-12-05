@@ -1,7 +1,3 @@
-resource-pack:
-  # allium merges into Allium's pack. rspm exports a separate pack for ResourcePackManager.
-  delivery: allium
-
 # Defaults come from Vanilla Tweaks. Values are probabilities from 0 to 1.
 # Set a mob override, or use a head ID from /spawnercraft give <player> head
 # for a specific variant. A head override takes precedence over the mob.
@@ -15,7 +11,7 @@ drops:
   #   looting-chance: 0.0051
   #   looting-per-level: 0.0001
 
-# Every H slot must contain a SpawnerCraft head of the same mob family.
+# Every H slot must contain a recognized head of the same mob family.
 # C selects that mob's signed spawner core. Exact vanilla materials and #wool
 # can be specified in ingredients. An item reference uses Allium's item providers.
 #

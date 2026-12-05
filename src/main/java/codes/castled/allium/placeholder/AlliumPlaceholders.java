@@ -39,6 +39,7 @@ import java.util.function.Function;
  * formats. A request on the server thread is answered live; one from another thread (a tab or
  * scoreboard plugin refreshing asynchronously, async chat) gets the value the server thread
  * computed within the last second, because most of the state is owned by the server thread.
+ * The animated gradient name renders the current frame from ChatService's published state.
  * Balances, the top accounts and mail counts come from snapshots their own workers refresh every
  * {@value #STORAGE_REFRESH_MILLIS} ms, so no placeholder ever reads storage.
  */
@@ -46,10 +47,11 @@ public final class AlliumPlaceholders {
 
     static final long SNAPSHOT_MILLIS = 1_000;
     static final long STORAGE_REFRESH_MILLIS = 10_000;
+    private static final String GRADIENT_DISPLAY_NAME = "gradientdisplayname";
 
-    /** The per-player placeholders, kept in each second's snapshot. */
+    /** The supported per-player placeholders. */
     public static final List<String> PLAYER_KEYS = List.of(
-            "nickname", "nickname_raw", "gradientdisplayname", "displayname", "ping",
+            "nickname", "nickname_raw", GRADIENT_DISPLAY_NAME, "displayname", "ping",
             "fly", "fly_time", "fly_time_short", "gamemode", "playtime", "playtime_short", "firstjoindate",
             "god", "vanished", "afk", "muted", "jailed", "frozen",
             "reply", "spy", "mail_unread", "mail_gifts",
@@ -129,6 +131,11 @@ public final class AlliumPlaceholders {
         if (player == null) {
             return "";
         }
+        if (key.equals(GRADIENT_DISPLAY_NAME) && !extra.containsKey(key)) {
+            // ChatService renders from a safely published name and palette. Sampling it once a
+            // second would sample the same phase of its one-second cycle on every TAB request.
+            return safe(() -> nickname(player, true));
+        }
         boolean ownsPlayer = BukkitServerThread.isFolia()
                 ? BukkitServerThread.entity(plugin, player).isServerThread()
                 : plugin.getScheduler().isServerThread();
@@ -164,6 +171,7 @@ public final class AlliumPlaceholders {
     private Map<String, String> snapshotPlayer(Player player) {
         Map<String, String> values = new HashMap<>();
         for (String key : PLAYER_KEYS) {
+            if (key.equals(GRADIENT_DISPLAY_NAME)) continue;
             String value = compute(player, key);
             values.put(key, value == null ? "" : value);
         }
@@ -195,7 +203,7 @@ public final class AlliumPlaceholders {
         return safe(() -> switch (key) {
             case "nickname" -> nickname(p, false);
             case "nickname_raw" -> TextFormatter.parse(nickname(p, false)).toPlainText();
-            case "gradientdisplayname" -> nickname(p, true);
+            case GRADIENT_DISPLAY_NAME -> nickname(p, true);
             case "displayname" -> p.getDisplayName();
             case "ping" -> Integer.toString(p.getPing());
             case "fly" -> fly(p);

@@ -53,9 +53,9 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
             if (core.powerTools().available()) {
                 saveResourceIfMissing("spawner_changer.yml");
                 var tool = PlushieImport.load(getDataFolder().toPath().resolve("spawner_changer.yml"));
-                if (!tool.contains("item.custom-model-data")
+                if ((!tool.contains("item.custom-model-data") || tool.getInt("item.custom-model-data") == 2690000)
                         && Material.matchMaterial(tool.getString("item.material", "AIR")) == Material.BLAZE_ROD) {
-                    // Configurations saved before the pack shipped still inherit the bundled model.
+                    // Earlier definitions used the SpawnerCraft pack's model data.
                     try (var bundled = new InputStreamReader(Objects.requireNonNull(getResource("spawner_changer.yml")),
                             StandardCharsets.UTF_8)) {
                         int model = YamlConfiguration.loadConfiguration(bundled).getInt("item.custom-model-data");

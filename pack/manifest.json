@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "namespace": "allium",
-  "licenseNote": "Textures here are original work made for Allium. The repository has no LICENSE yet; the owner must assign one (UNASSIGNED below) before public distribution. Server-only art (for example SF's Nexo textures) is never committed: see pack/tools/sf_export.py.",
+  "licenseNote": "Shipped textures are original work for Allium. The local SF build reads private legacy art from the SF archive.",
   "pack": {
     "description": "§dAllium Resources §7v1.0",
     "baseFormat": 15,
@@ -10,10 +10,6 @@
       "directory": "allium_item_definitions",
       "minFormat": 46
     }
-  },
-  "customModelData": {
-    "first": 2577000,
-    "last": 2577999
   },
   "carriers": {
     "diamond_sword": {
@@ -101,6 +97,20 @@
           "model": "minecraft:item/light_gray_stained_glass_pane"
         }
       }
+    },
+    "blaze_rod": {
+      "vanillaModel": {
+        "parent": "minecraft:item/handheld",
+        "textures": {
+          "layer0": "minecraft:item/blaze_rod"
+        }
+      },
+      "vanillaItem": {
+        "model": {
+          "type": "minecraft:model",
+          "model": "minecraft:item/blaze_rod"
+        }
+      }
     }
   },
   "tools": [
@@ -111,22 +121,32 @@
       "name": "§6Handcuffs",
       "status": "ready",
       "allocation": {
-        "first": 2577010,
-        "last": 2577019
+        "first": 1012,
+        "last": 1013
       },
       "modelParent": "minecraft:item/handheld",
       "states": [
         {
           "key": "default",
-          "cmd": 2577010,
+          "cmd": 1012,
           "texture": "allium:item/handcuffs/default",
-          "meaning": "restraining no one"
+          "meaning": "restraining no one",
+          "itemModel": "nexo:handcuffs",
+          "modelAliases": [
+            "template:fishing_rod_handcuffs"
+          ]
         },
         {
           "key": "restrained",
-          "cmd": 2577011,
+          "cmd": 1013,
           "texture": "allium:item/handcuffs/restrained",
-          "meaning": "restraining someone (pre-recode Allium's \"Restraining Player\" state)"
+          "meaning": "restraining someone (pre-recode Allium's \"Restraining Player\" state)",
+          "itemModel": "nexo:handcuffs_restrained",
+          "modelAliases": [
+            "template:fishing_rod_locked",
+            "template:fishing_rod_unlock",
+            "template:fishing_rod_max"
+          ]
         }
       ]
     },
@@ -137,40 +157,38 @@
       "name": "§6Mob Disarmer",
       "status": "ready",
       "allocation": {
-        "first": 2577020,
-        "last": 2577029
+        "first": 1004,
+        "last": 1007
       },
       "modelParent": "minecraft:item/handheld",
       "states": [
         {
           "key": "full",
-          "cmd": 2577020,
+          "cmd": 1004,
           "texture": "allium:item/mob_disarmer/full",
-          "meaning": "every charge available"
+          "meaning": "every charge available",
+          "itemModel": "nexo:mob_disarmer"
         },
         {
           "key": "two_thirds",
-          "cmd": 2577021,
+          "cmd": 1005,
           "texture": "allium:item/mob_disarmer/two_thirds",
-          "meaning": "some charges spent; about two thirds left"
+          "meaning": "some charges spent; about two thirds left",
+          "itemModel": "nexo:mob_disarmer_2-3"
         },
         {
           "key": "one_third",
-          "cmd": 2577022,
+          "cmd": 1006,
           "texture": "allium:item/mob_disarmer/one_third",
-          "meaning": "one third or less of the charges left"
+          "meaning": "one third or less of the charges left",
+          "itemModel": "nexo:mob_disarmer_1-3"
         },
         {
           "key": "empty",
-          "cmd": 2577023,
+          "cmd": 1007,
           "texture": "allium:item/mob_disarmer/empty",
-          "meaning": "no charges; recharging"
-        },
-        {
-          "key": "broken",
-          "cmd": 2577024,
-          "texture": "allium:item/mob_disarmer/broken",
-          "meaning": "the tool broke"
+          "meaning": "no charges; recharging",
+          "itemModel": "nexo:mob_disarmer_0-3"
         }
       ]
     },
@@ -181,40 +199,38 @@
       "name": "§bPhantom Obliterator",
       "status": "ready",
       "allocation": {
-        "first": 2577030,
-        "last": 2577039
+        "first": 1008,
+        "last": 1011
       },
       "modelParent": "minecraft:item/handheld",
       "states": [
         {
           "key": "full",
-          "cmd": 2577030,
+          "cmd": 1008,
           "texture": "allium:item/phantom_obliterator/full",
-          "meaning": "every charge available"
+          "meaning": "every charge available",
+          "itemModel": "nexo:phantom_obliterator"
         },
         {
           "key": "two_thirds",
-          "cmd": 2577031,
+          "cmd": 1009,
           "texture": "allium:item/phantom_obliterator/two_thirds",
-          "meaning": "some charges spent; about two thirds left"
+          "meaning": "some charges spent; about two thirds left",
+          "itemModel": "nexo:phantom_obliterator_2-3"
         },
         {
           "key": "one_third",
-          "cmd": 2577032,
+          "cmd": 1010,
           "texture": "allium:item/phantom_obliterator/one_third",
-          "meaning": "one third or less of the charges left"
+          "meaning": "one third or less of the charges left",
+          "itemModel": "nexo:phantom_obliterator_1-3"
         },
         {
           "key": "empty",
-          "cmd": 2577033,
+          "cmd": 1011,
           "texture": "allium:item/phantom_obliterator/empty",
-          "meaning": "no charges; recharging"
-        },
-        {
-          "key": "broken",
-          "cmd": 2577034,
-          "texture": "allium:item/phantom_obliterator/broken",
-          "meaning": "the tool broke"
+          "meaning": "no charges; recharging",
+          "itemModel": "nexo:phantom_obliterator_0-3"
         }
       ]
     },
@@ -225,13 +241,13 @@
       "name": "§eItem Renamer",
       "status": "planned",
       "allocation": {
-        "first": 2577040,
-        "last": 2577049
+        "first": 1003,
+        "last": 1003
       },
       "states": [
         {
           "key": "default",
-          "cmd": 2577040
+          "cmd": 1003
         }
       ]
     },
@@ -240,16 +256,19 @@
       "behavior": "allium:lazy_axe",
       "carrier": "netherite_axe",
       "name": "§aLazy Axe",
-      "status": "planned",
+      "status": "ready",
       "allocation": {
-        "first": 2577050,
-        "last": 2577059
+        "first": 1001,
+        "last": 1001
       },
       "modelParent": "minecraft:item/handheld",
       "states": [
         {
           "key": "default",
-          "cmd": 2577050
+          "cmd": 1001,
+          "itemModel": "nexo:tree_axe",
+          "texture": "minecraft:item/netherite_axe",
+          "meaning": "Normal appearance of the axe"
         }
       ]
     },
@@ -260,22 +279,44 @@
       "name": "§6Claim Handcuffs",
       "status": "ready",
       "allocation": {
-        "first": 2577060,
-        "last": 2577069
+        "first": 1014,
+        "last": 1015
       },
       "modelParent": "minecraft:item/handheld",
       "states": [
         {
           "key": "default",
-          "cmd": 2577060,
+          "cmd": 1014,
           "texture": "allium:item/claim_handcuffs/default",
-          "meaning": "restraining no one"
+          "meaning": "restraining no one",
+          "itemModel": "nexo:claim_handcuffs"
         },
         {
           "key": "restrained",
-          "cmd": 2577061,
+          "cmd": 1015,
           "texture": "allium:item/claim_handcuffs/restrained",
-          "meaning": "restraining someone, a claim ban pending"
+          "meaning": "restraining someone, a claim ban pending",
+          "itemModel": "nexo:claim_handcuffs_restrained"
+        }
+      ]
+    },
+    {
+      "id": "spawner_changer",
+      "behavior": "allium:spawner_changer",
+      "carrier": "blaze_rod",
+      "name": "§6§lSpawner Type Changer",
+      "status": "ready",
+      "allocation": {
+        "first": 1002,
+        "last": 1002
+      },
+      "modelParent": "minecraft:item/handheld",
+      "states": [
+        {
+          "key": "default",
+          "cmd": 1002,
+          "itemModel": "nexo:spawner_changer",
+          "texture": "minecraft:item/blaze_rod"
         }
       ]
     },
@@ -410,15 +451,6 @@
       "distributable": true
     },
     {
-      "id": "allium:item/mob_disarmer/broken",
-      "file": "assets/allium/textures/item/mob_disarmer/broken.png",
-      "sha256": "047ea6e4fd0f8507bff7bb6c4283f5564d8a9a52f6ddd5880b5431065f17b1ae",
-      "author": "Allium project",
-      "origin": "16x16 Mob Disarmer (broken / 0/3) texture promoted from SF resources for Allium core release",
-      "license": "Allium project",
-      "distributable": true
-    },
-    {
       "id": "allium:item/phantom_obliterator/full",
       "file": "assets/allium/textures/item/phantom_obliterator/full.png",
       "sha256": "8ca83193236fb37c13c5bcde7880429af4cfc87d06d427bdccc2951d7fe41c78",
@@ -451,15 +483,6 @@
       "sha256": "6cec77d3a8a76fdd0076076386adb03df8110c59fa2a42e1a751090c6af43845",
       "author": "Allium project",
       "origin": "16x16 Phantom Obliterator (0/3) texture promoted from SF resources for Allium core release",
-      "license": "Allium project",
-      "distributable": true
-    },
-    {
-      "id": "allium:item/phantom_obliterator/broken",
-      "file": "assets/allium/textures/item/phantom_obliterator/broken.png",
-      "sha256": "6cec77d3a8a76fdd0076076386adb03df8110c59fa2a42e1a751090c6af43845",
-      "author": "Allium project",
-      "origin": "16x16 Phantom Obliterator (broken / 0/3) texture promoted from SF resources for Allium core release",
       "license": "Allium project",
       "distributable": true
     },

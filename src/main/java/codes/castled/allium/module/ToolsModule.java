@@ -396,8 +396,10 @@ public final class ToolsModule extends AbstractModule {
         }
         Map<String, Integer> byState = new HashMap<>();
         tool.get().states().forEach(state -> byState.put(state.key(), state.customModelData()));
-        items.setModelSelector(definition.localId(),
-                state -> byState.get(DisarmerVisualState.of(DisarmerCharges.fromState(state, max), max).key()));
+        items.setModelSelector(definition.localId(), state -> {
+            DisarmerVisualState visual = DisarmerVisualState.of(DisarmerCharges.fromState(state, max), max);
+            return byState.get((visual == DisarmerVisualState.BROKEN ? DisarmerVisualState.EMPTY : visual).key());
+        });
         modelSelectors.add(definition.localId());
     }
 

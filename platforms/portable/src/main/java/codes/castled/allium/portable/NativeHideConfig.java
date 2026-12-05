@@ -175,6 +175,24 @@ public final class NativeHideConfig {
         return writeGroups(lines, groups);
     }
 
+    public static List<String> removeGroup(List<String> lines, String name) {
+        String key = groupName(name);
+        Map<String, Object> groups = groups(lines);
+        if (!groups.keySet().removeIf(key::equalsIgnoreCase)) throw new IllegalArgumentException("unknown group");
+        for (Object group : groups.values()) {
+            if (!(group instanceof Map)) continue;
+            Object inherits = ((Map<?, ?>) group).get("inherits");
+            if (!(inherits instanceof Map)) continue;
+            for (String scope : Arrays.asList("commands", "tabcompletes")) {
+                Object parents = ((Map<?, ?>) inherits).get(scope);
+                if (parents instanceof List) {
+                    ((List<?>) parents).removeIf(parent -> parent instanceof String && key.equalsIgnoreCase((String) parent));
+                }
+            }
+        }
+        return writeGroups(lines, groups);
+    }
+
     public static List<String> setWhitelist(List<String> lines, String name, boolean whitelist) {
         Map<String, Object> groups = groups(lines);
         group(groups, name).put("whitelist", whitelist);

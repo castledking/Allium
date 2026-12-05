@@ -299,7 +299,7 @@ final class LegacyCreativeManager implements Listener {
     }
 
     void enable() {
-        reload();
+        settings = readSettings(configManager.raw());
         loadPlayerStates();
         loadPlacedBlocks();
         hookDynamicEvents();
@@ -312,6 +312,9 @@ final class LegacyCreativeManager implements Listener {
 
     void reload() {
         settings = readSettings(configManager.raw());
+        if (isActive()) {
+            for (Player player : plugin.getServer().getOnlinePlayers()) clearExemptArmor(player);
+        }
     }
 
     void disable() {
@@ -402,8 +405,16 @@ final class LegacyCreativeManager implements Listener {
                 player.removePotionEffect(effect.getType());
             }
         }
-        if (leaving) takeOffCreativeArmor(player);
-        if (entering && settings.armorEnabled && !can(player, "own-armor")) putOnCreativeArmor(player);
+        if (entering && requiresCreativeArmor(player)) putOnCreativeArmor(player);
+        else takeOffCreativeArmor(player);
+    }
+
+    private boolean requiresCreativeArmor(Player player) {
+        return settings.armorEnabled && !can(player, "own-armor") && !can(player, "bypass");
+    }
+
+    private void clearExemptArmor(Player player) {
+        if (isActive() && isCreative(player) && !requiresCreativeArmor(player)) takeOffCreativeArmor(player);
     }
 
     private void putOnCreativeArmor(Player player) {
@@ -411,14 +422,17 @@ final class LegacyCreativeManager implements Listener {
         if (!separates(player)) {
             ItemStack[] own = inventory.getArmorContents();
             boolean any = false;
-            for (ItemStack piece : own) {
-                if (!isAir(piece) && !isCreativeArmor(piece)) {
-                    any = true;
-                    break;
-                }
+            for (int i = 0; i < own.length; i++) {
+                if (isCreativeArmor(own[i])) own[i] = null;
+                any |= !isAir(own[i]);
             }
             if (any) {
-                stateOf(player.getUniqueId()).savedArmor = cloneContents(own);
+                PlayerState state = stateOf(player.getUniqueId());
+                if (state.savedArmor != null) {
+                    plugin.getLogger().warning("Kept " + player.getName() + "'s own armour in creative because earlier armour is still stored.");
+                    return;
+                }
+                state.savedArmor = cloneContents(own);
                 savePlayerStates();
             }
         }
@@ -443,24 +457,45 @@ final class LegacyCreativeManager implements Listener {
             }
         }
         if (changed) inventory.setContents(contents);
+        if (isCreativeArmor(player.getItemOnCursor())) {
+            player.setItemOnCursor(null);
+            changed = true;
+        }
 
         PlayerState state = playerStates.get(player.getUniqueId());
         if (state != null && state.savedArmor != null) {
+            ItemStack[] own = state.savedArmor.clone();
             ItemStack[] worn = inventory.getArmorContents();
-            for (int i = 0; i < worn.length && i < state.savedArmor.length; i++) {
-                if (isAir(worn[i]) && state.savedArmor[i] != null) {
-                    worn[i] = state.savedArmor[i].clone();
+            boolean restored = false;
+            boolean deferred = false;
+            for (int i = 0; i < worn.length && i < own.length; i++) {
+                if (isAir(own[i]) || isCreativeArmor(own[i])) continue;
+                if (!isAir(worn[i])) {
+                    deferred = true;
+                    continue;
                 }
+                worn[i] = own[i].clone();
+                own[i] = null;
+                restored = true;
             }
-            inventory.setArmorContents(worn);
-            state.savedArmor = null;
-            savePlayerStates();
-            changed = true;
+            if (restored) {
+                inventory.setArmorContents(worn);
+                changed = true;
+            }
+            if (restored || !deferred) {
+                state.savedArmor = deferred ? own : null;
+                savePlayerStates();
+            }
         }
         if (changed) player.updateInventory();
     }
 
     private void reconcile(Player player) {
+        reconcileInventory(player);
+        clearExemptArmor(player);
+    }
+
+    private void reconcileInventory(Player player) {
         InventoryGroup current = InventoryGroup.of(player.getGameMode());
         if (current == null) return;
         PlayerState state = stateOf(player.getUniqueId());
@@ -809,14 +844,8 @@ final class LegacyCreativeManager implements Listener {
         Player player = (Player) event.getWhoClicked();
         if (!isCreative(player)) return;
         ItemStack taken = event.getCursor();
+        if (guardCreativeArmor(event, player, taken)) return;
         if (can(player, "use")) {
-            boolean armorSlot = event.getSlotType() == InventoryType.SlotType.ARMOR;
-            if ((armorSlot && isCreativeArmor(event.getCurrentItem()) && !isCreativeArmor(taken))
-                    || (!armorSlot && isCreativeArmor(taken))) {
-                refuseCreative(event, player);
-                deny(player, "take off the creative armour", null);
-                return;
-            }
             if (isAir(taken)) return;
             if (settings.blockedItems.contains(taken.getType()) && !can(player, "blacklist")) {
                 refuseCreative(event, player);
@@ -851,6 +880,31 @@ final class LegacyCreativeManager implements Listener {
         deny(player, "take items from the creative menu", null);
     }
 
+    private boolean guardCreativeArmor(InventoryClickEvent event, final Player player, ItemStack cursor) {
+        boolean armorSlot = event.getSlotType() == InventoryType.SlotType.ARMOR;
+        boolean issued = isCreativeArmor(cursor);
+        if (!issued && (!armorSlot || !isCreativeArmor(event.getCurrentItem()))) return false;
+
+        boolean required = requiresCreativeArmor(player);
+        if (required && event instanceof InventoryCreativeEvent) {
+            if (armorSlot && issued) return false;
+            refuseCreative((InventoryCreativeEvent) event, player);
+        } else {
+            event.setCancelled(true);
+        }
+        if (required) {
+            deny(player, "take off the creative armour", null);
+        } else {
+            plugin.getServer().getScheduler().runTask(plugin, new Runnable() {
+                @Override
+                public void run() {
+                    if (player.isOnline()) clearExemptArmor(player);
+                }
+            });
+        }
+        return true;
+    }
+
     private void refuseCreative(InventoryCreativeEvent event, final Player player) {
         event.setCancelled(true);
         try {
@@ -875,10 +929,13 @@ final class LegacyCreativeManager implements Listener {
         if (!(event.getWhoClicked() instanceof Player)) return;
         Player player = (Player) event.getWhoClicked();
         if (!isCreative(player)) return;
-        if (!can(player, "interact") && event.getSlotType() == InventoryType.SlotType.ARMOR) {
-            event.setCancelled(true);
-            deny(player, "equip armor", null);
-            return;
+        if (event.getSlotType() == InventoryType.SlotType.ARMOR) {
+            if (guardCreativeArmor(event, player, event.getCursor())) return;
+            if (!can(player, "interact")) {
+                event.setCancelled(true);
+                deny(player, "equip armor", null);
+                return;
+            }
         }
         if (!can(player, "container") && event.getClickedInventory() != null
                 && event.getClickedInventory() != player.getInventory()

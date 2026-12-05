@@ -65,4 +65,42 @@ class HidePermissionResolverTest {
   assertTrue(f.resolver.resolve(f.player, "//wand", commands, Map.of()).allowed());
   assertEquals("/wand", f.resolver.decisionKey(wand, "/wand"));
  }
+
+ @Test void nativeBukkitPermissionOverrideIsHonoredWithoutAPermissionString() {
+  var f = fixture();
+  var position = new Command("/pos1") {
+   @Override public boolean testPermissionSilent(CommandSender sender) {
+    return sender.hasPermission("worldedit.selection.pos");
+   }
+   @Override public boolean execute(CommandSender sender, String label, String[] args) {
+    throw new AssertionError("resolver must not execute");
+   }
+  };
+  var commands = Map.<String, Command>of("/pos1", position);
+  assertNull(position.getPermission());
+  var denied = f.resolver.resolve(f.player, "//pos1", commands, Map.of());
+  assertFalse(denied.allowed());
+  assertEquals(HidePermissionResolver.Source.BUKKIT, denied.source());
+  when(f.player.hasPermission("worldedit.selection.pos")).thenReturn(true);
+  assertTrue(f.resolver.resolve(f.player, "//pos1", commands, Map.of()).allowed());
+ }
+
+ @Test void dynamicallyRegisteredRankMenuResolvesItsNamespacedPermission() {
+  var f = fixture();
+  var ranks = mock(Command.class);
+  when(ranks.getName()).thenReturn("ranks");
+  when(ranks.getAliases()).thenReturn(List.of("rankmenu"));
+  var commands = Map.of("ranks", ranks, "rankmenu", ranks, "zmrankup:ranks", ranks);
+  String permission = "zmrankup.command.ranks";
+  when(f.player.getEffectivePermissions()).thenReturn(Set.of(
+          new org.bukkit.permissions.PermissionAttachmentInfo(f.player, permission, null, false)));
+
+  for (String label : List.of("ranks", "rankmenu", "zmrankup:ranks")) {
+   var result = f.resolver.resolve(f.player, label, commands, Map.of());
+   assertFalse(result.allowed(), label);
+   assertEquals(permission, result.permission());
+  }
+  when(f.player.hasPermission(permission)).thenReturn(true);
+  assertTrue(f.resolver.resolve(f.player, "ranks", commands, Map.of()).allowed());
+ }
 }

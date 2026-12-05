@@ -16,8 +16,8 @@ import java.util.Objects;
 /**
  * One immutable, validated resource-pack generation built from a single {@link AddonInventory}.
  *
- * <p>Holds the branded core artifact (base pack + validated {@code allium}-mode addon packs +
- * configured command hint), its SHA-1, every validated addon pack contribution, and the exact
+ * <p>Holds the core pack with its configured command hint and any standalone addon contributions,
+ * its SHA-1, every validated addon pack contribution, and the exact
  * inventory of owned disk outputs. Both standalone hosting ({@link PackDelivery} /
  * {@link PackHttpServer}) and mixer export ({@link PackExport} / {@link AddonPacks}) consume this
  * same generation without re-scanning jars or re-assembling ZIPs.
@@ -85,12 +85,11 @@ public final class PackGeneration {
             @Nullable FileConfiguration config,
             ResourcePackSettings settings,
             @Nullable byte[] bundledCore,
-            @Nullable byte[] bundledStandalone,
             @Nullable String commandHint,
             PackExport.Logs logs
     ) {
         AddonInventory inventory = AddonInventory.scan(dataFolder == null ? null : dataFolder.resolve("addons"), config);
-        return assemble(dataFolder, pluginsFolder, inventory, settings, bundledCore, bundledStandalone, commandHint, logs);
+        return assemble(dataFolder, pluginsFolder, inventory, settings, bundledCore, commandHint, logs);
     }
 
     /**
@@ -102,7 +101,6 @@ public final class PackGeneration {
             AddonInventory inventory,
             ResourcePackSettings settings,
             @Nullable byte[] bundledCore,
-            @Nullable byte[] bundledStandalone,
             @Nullable String commandHint,
             PackExport.Logs logs
     ) {
@@ -114,6 +112,7 @@ public final class PackGeneration {
 
         List<AddonPacks.Discovered> addonPacks = AddonPacks.discover(dataFolder, inventory, logs);
         String effectiveHint = commandHint == null ? "" : commandHint;
+        boolean standalone = settings.owner() == ResourcePackSettings.Owner.STANDALONE;
         List<String> alliumAddons = addonPacks.stream()
                 .filter(d -> d.mode() == AddonPacks.Mode.ALLIUM)
                 .map(AddonPacks.Discovered::addonName)
@@ -128,28 +127,16 @@ public final class PackGeneration {
         } else if (bundledCore == null) {
             logs.warning().accept("The core resource pack is missing from the plugin jar; nothing was exported or sent.");
         } else {
-            PackSource base;
-            if (settings.packFile() != null && !settings.packFile().isBlank()) {
-                base = PackSource.choose(dataFolder, settings.packFile(), bundledCore, logs.warning());
-            } else if (settings.owner() == ResourcePackSettings.Owner.STANDALONE && bundledStandalone != null) {
-                base = PackSource.bundled(bundledStandalone);
-            } else {
-                base = PackSource.bundled(bundledCore);
-            }
-            PackSource merged = AddonPacks.mergeIntoBase(base, addonPacks, logs);
-            if (!effectiveHint.isEmpty()) {
-                try {
-                    byte[] withHint = CommandHintPack.merge(merged.bytes(), effectiveHint);
-                    coreArtifact = withHint == merged.bytes()
-                            ? merged
-                            : new PackSource(withHint, PackExport.sha1(withHint), merged.source(), merged.override());
-                } catch (IOException | IllegalArgumentException failure) {
-                    logs.warning().accept("Could not merge the configured command hint: " + failure.getMessage());
-                    coreArtifact = merged;
+            PackSource base = PackSource.choose(dataFolder, settings.packFile(), bundledCore, logs.warning());
+            try {
+                byte[] withHint = CommandHintPack.merge(base.bytes(), effectiveHint);
+                if (withHint != base.bytes()) {
+                    base = new PackSource(withHint, PackExport.sha1(withHint), base.source(), base.override());
                 }
-            } else {
-                coreArtifact = merged;
+            } catch (IOException | IllegalArgumentException failure) {
+                logs.warning().accept("Could not apply the configured command hint: " + failure.getMessage());
             }
+            coreArtifact = standalone ? AddonPacks.mergeIntoBase(base, addonPacks, logs) : base;
         }
 
         List<OwnedOutput> outputs = computeOwnedOutputs(dataFolder, pluginsFolder, settings, addonPacks, coreArtifact);
@@ -158,7 +145,7 @@ public final class PackGeneration {
                 inventory,
                 addonPacks,
                 coreArtifact,
-                coreArtifact == null ? List.of() : alliumAddons,
+                coreArtifact == null || !standalone ? List.of() : alliumAddons,
                 effectiveHint,
                 outputs
         );
@@ -188,7 +175,7 @@ public final class PackGeneration {
         }
 
         for (AddonPacks.Discovered discovered : addonPacks) {
-            if (discovered.mode() == AddonPacks.Mode.RSPM) {
+            if (discovered.exportsToMixer(settings.owner())) {
                 String safeName = discovered.addonName().replaceAll("[^A-Za-z0-9._-]", "_");
                 Path addonZip = mixerDir.resolve(safeName + "_resource_pack.zip");
                 outputs.add(new OwnedOutput(OutputKind.MIXER_ADDON, addonZip, PackExport.sha1(discovered.zipBytes()), discovered.addonName()));

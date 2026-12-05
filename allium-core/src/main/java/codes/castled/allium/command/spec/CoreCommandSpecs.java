@@ -318,7 +318,8 @@ public final class CoreCommandSpecs {
                                     List.of(CommandArgSpec.required("addon", "allium.addon", SuggestionSpec.none())), List.of()),
                             new CommandNodeSpec("disable", List.of(), "allium.addon", "/allium addon disable <addon>",
                                     List.of(CommandArgSpec.required("addon", "allium.addon", SuggestionSpec.none())), List.of()))),
-                    new CommandNodeSpec("hide", List.of(), "allium.hide.admin", "/allium hide <status|reload|enabled|group|resolve|fix|unfix>", List.of(), List.of()),
+                    new CommandNodeSpec("hide", List.of(), "allium.hide.admin",
+                            "/allium hide <status|reload|enabled|group|creategroup|removegroup|resolve|fix|unfix>", List.of(), List.of()),
                     new CommandNodeSpec("modguard", List.of(), null, "/allium modguard <reload|alerts [on|off]>", List.of(), List.of(
                             new CommandNodeSpec("reload", List.of(), "allium.reload", "/allium modguard reload", List.of(), List.of()),
                             new CommandNodeSpec("alerts", List.of(), "modguard.notify", "/allium modguard alerts [on|off]",
@@ -805,6 +806,22 @@ public final class CoreCommandSpecs {
             List.of(),
             List.of(),
             CommandMessageKeys.ofOutcomes(Map.of()));
+
+    public static final CommandSpec XRAY = new CommandSpec("xray", CommandSpec.DEFAULT_NAMESPACE, "xray", List.of(),
+            "Inspect ore discoveries and mining activity", "/xray <alerts|blocks|log|stats|top|reload>",
+            "/xray <blocks|log|stats|top|reload>", null, null, List.of(), List.of(
+                    xrayNode("alerts", "[on|off]", List.of(CommandArgSpec.optional("state", null,
+                            SuggestionSpec.literals(List.of("on", "off"), null)))),
+                    xrayNode("blocks", "[ore]", List.of()),
+                    xrayNode("log", "[block|player <player>] [ore] [page]", List.of()),
+                    xrayNode("stats", "[player]", List.of(CommandArgSpec.optional("player", null, SuggestionSpec.knownPlayers(null)))),
+                    xrayNode("top", "[mined|found] [ore] [page]", List.of()),
+                    xrayNode("reload", "", List.of())), CommandMessageKeys.ofOutcomes(Map.of()));
+
+    private static CommandNodeSpec xrayNode(String name, String syntax, List<CommandArgSpec> arguments) {
+        String usage = "/xray " + name + (syntax.isEmpty() ? "" : " " + syntax);
+        return new CommandNodeSpec(name, List.of(), "allium.xray." + name, usage, arguments, List.of());
+    }
 
     public static final List<CommandSpec> MODERATION_SPECS = java.util.stream.Stream.concat(
             java.util.stream.Stream.of(VANISH, MUTE, UNMUTE, MUTES, INVSEE, ENDERCHEST, COMMANDSPY, SPY, SPECTATE, REPORT, ESCALATE, HELPOP),

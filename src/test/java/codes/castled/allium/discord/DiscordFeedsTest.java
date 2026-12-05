@@ -56,6 +56,8 @@ class DiscordFeedsTest {
                       webhook: http://example.com/hook
                     escalations:
                       webhook: http://127.0.0.1:8080/hook
+                    xray:
+                      channel: ore-alerts
                 """, warnings);
         assertEquals("Survival", feeds.serverName());
         assertEquals("staff-log", feeds.route(Feed.MODERATION).channel());
@@ -64,6 +66,9 @@ class DiscordFeedsTest {
         assertEquals(List.of("123456789012345678", "223456789012345678"), feeds.route(Feed.REPORTS).mentions());
         assertFalse(feeds.route(Feed.NOTES).enabled(), "plain http to another host is refused");
         assertEquals("http://127.0.0.1:8080/hook", feeds.route(Feed.ESCALATIONS).webhook(), "a local relay may use http");
+        assertEquals("ore-alerts", feeds.route(Feed.XRAY).channel());
+        assertEquals("", feeds.route(Feed.XRAY).webhook());
+        assertTrue(feeds.route(Feed.XRAY).enabled());
         String all = String.join("\n", warnings);
         assertEquals(3, warnings.size(), all);
         assertTrue(all.contains("'explode' is not one of"), all);

@@ -5,7 +5,7 @@ behavior: allium:powertool
 enabled: true
 item:
   material: BLAZE_ROD
-  custom-model-data: 2690000
+  custom-model-data: 1002
   name: '&6&lSpawner Type Changer'
   lore:
     - '&7Right-click a spawner and insert a spawn egg.'

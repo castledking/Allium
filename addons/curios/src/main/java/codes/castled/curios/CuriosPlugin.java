@@ -173,7 +173,7 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
         }
         saveConfig();
         getLogger().info("Upgraded config.yml to version " + ConfigUpgrade.VERSION + " (the old file is "
-                + backup.getFileName() + "): added missing sections and turned textured-menu on.");
+                + backup.getFileName() + ").");
     }
 
     @FunctionalInterface

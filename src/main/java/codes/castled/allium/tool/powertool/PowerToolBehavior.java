@@ -323,6 +323,21 @@ public final class PowerToolBehavior {
         return Collections.unmodifiableCollection(registryTools.values());
     }
 
+    /** Converts a known legacy carrier in place using the normal privileged adoption policy. */
+    boolean adoptLegacyItem(@Nullable ItemStack stack) {
+        String localId = LegacyPowerToolItems.identify(stack);
+        if (localId == null) return false;
+        ToolDefinition definition = registryTools.get("allium:" + localId);
+        if (definition == null) return false;
+        if (!items.adoptLegacy(stack, ProviderKey.allium(localId), definition.id(), Map.of())) return false;
+        if (stack.getType() == Material.FISHING_ROD) LegacyPowerToolItems.normalizeCuffs(stack);
+        return true;
+    }
+
+    boolean refreshToolItem(@Nullable ItemStack stack) {
+        return stack != null && stack.hasItemMeta() && (adoptLegacyItem(stack) || items.refreshModelSelection(stack));
+    }
+
     public List<String> registryLocalIds() {
         return registryTools.values().stream().map(ToolDefinition::localId).sorted().toList();
     }

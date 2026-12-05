@@ -167,6 +167,8 @@ class CoreLabelClaimTest {
         config.set("force-register-core-command", true);
         config.set("force-register-god-command", false);
         config.set("force-register-commands", List.of("core", "god", "heal", "pt", "restore")); // added by the sync
+        config.set("resource-pack.owner", "rpm-export");
+        config.set("resource-pack.legacy-tool-models", true);
         when(plugin.getConfig()).thenReturn(config);
         when(plugin.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
         var manager = new codes.castled.allium.config.ConfigVersionManager(plugin, mock(codes.castled.allium.config.BackupManager.class));
@@ -174,6 +176,8 @@ class CoreLabelClaimTest {
         assertEquals(List.of("core", "heal", "pt", "restore"), config.getStringList("force-register-commands"));
         assertFalse(config.contains("force-register-core-command"));
         assertFalse(config.contains("force-register-god-command"));
-        assertEquals(2, config.getInt("config-version"));
+        assertEquals("rpm-export", config.getString("resource-pack.owner"));
+        assertFalse(config.contains("resource-pack.legacy-tool-models"));
+        assertEquals(3, config.getInt("config-version"));
     }
 }

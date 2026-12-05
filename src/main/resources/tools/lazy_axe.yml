@@ -11,7 +11,7 @@ schema: 1
 id: allium:lazy_axe
 name: Lazy Axe
 behavior: allium:fell_tree
-enabled: false
+enabled: true
 
 appearance:
   default: allium:lazy_axe

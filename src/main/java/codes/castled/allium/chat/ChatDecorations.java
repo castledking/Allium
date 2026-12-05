@@ -17,6 +17,10 @@ public final class ChatDecorations {
     public record Value(String prefix,String suffix,String group,List<Integer> colors){public static final Value EMPTY=new Value("","","default",List.of());}
     private final PluginStart plugin;
     private static final Pattern UNRESOLVED = Pattern.compile("%[a-zA-Z][a-zA-Z0-9]*_[^%\\r\\n]+%");
+    private static final List<ChatColor> SOLID_COLOR_STOPS = List.of(
+            ChatColor.YELLOW, ChatColor.GREEN, ChatColor.BLUE, ChatColor.AQUA, ChatColor.RED, ChatColor.GOLD,
+            ChatColor.LIGHT_PURPLE, ChatColor.WHITE, ChatColor.GRAY, ChatColor.DARK_RED, ChatColor.DARK_PURPLE,
+            ChatColor.DARK_BLUE, ChatColor.DARK_GREEN, ChatColor.DARK_AQUA);
     private final ThreadLocal<Boolean> resolving = ThreadLocal.withInitial(() -> Boolean.FALSE);
     public ChatDecorations(PluginStart plugin){this.plugin=plugin;}
     public Value query(Player player){
@@ -42,7 +46,26 @@ public final class ChatDecorations {
             if(rgb!=-1&&(out.isEmpty()||out.get(out.size()-1)!=rgb))out.add(rgb);
         }
         if(out.isEmpty()||out.stream().allMatch(v->v==0xffffff))return List.of();
+        // Legacy lets a solid custom name color animate toward its closest named color.
+        if (out.size() == 1) return List.of(out.get(0), nearestNamedColor(out.get(0)));
         return List.of(out.get(0),out.get(out.size()-1));
+    }
+
+    private static int nearestNamedColor(int rgb) {
+        int nearest = rgb;
+        int minDistance = Integer.MAX_VALUE;
+        for (ChatColor color : SOLID_COLOR_STOPS) {
+            int stop = color.getColor().getRGB() & 0xffffff;
+            int red = (rgb >> 16) - (stop >> 16);
+            int green = ((rgb >> 8) & 255) - ((stop >> 8) & 255);
+            int blue = (rgb & 255) - (stop & 255);
+            int distance = red * red + green * green + blue * blue;
+            if (distance < minDistance) {
+                nearest = stop;
+                minDistance = distance;
+            }
+        }
+        return nearest;
     }
     ChatOutput.Hooks hooks(Player subject) {
         var manager = plugin.getServer().getPluginManager();

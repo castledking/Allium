@@ -11,6 +11,7 @@ import codes.castled.allium.scheduler.TaskScheduler;
 import codes.castled.allium.tool.definition.ToolEnvironment;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,6 +122,56 @@ class PowerToolBehaviorTest {
         when(player.hasPermission(anyString())).thenAnswer(invoc -> perms.contains(invoc.getArgument(0)));
         when(player.performCommand(anyString())).thenReturn(true);
         return player;
+    }
+
+    @Test
+    void legacyCuffsAreSignedInPlaceOnlyDuringTheAdoptionWindow() throws Exception {
+        Path tools = java.nio.file.Files.createDirectories(tempDir.resolve("tools"));
+        for (String id : List.of("handcuffs", "claim_handcuffs")) {
+            java.nio.file.Files.writeString(tools.resolve(id + ".yml"), """
+                    schema: 1
+                    id: allium:%s
+                    name: Handcuffs
+                    behavior: allium:powertool
+                    enabled: true
+                    item:
+                      material: FISHING_ROD
+                    bindings:
+                      drop:
+                        actions:
+                          - type: release
+                    """.formatted(id));
+        }
+        assertEquals(2, behavior.reloadPowerTools());
+
+        Map<NamespacedKey, Object> legacy = new HashMap<>();
+        legacy.put(ItemService.KEY_LEGACY_CUSTOM_ITEM_ID, "claim_handcuffs_restrained");
+        legacy.put(ItemService.KEY_LEGACY_NEXO_ID, "claim_handcuffs_restrained");
+        ItemStack cuffs = MockItemStacks.create(Material.FISHING_ROD, 1, legacy,
+                new AtomicReference<>("My cuffs"), new AtomicReference<>(1015));
+        assertFalse(behavior.adoptLegacyItem(cuffs));
+        assertNull(behavior.resolve(cuffs));
+
+        items.enablePrivilegedAdoptionWindow(60_000L);
+        ItemStack lookalike = MockItemStacks.create(Material.FISHING_ROD, 1, new HashMap<>(),
+                new AtomicReference<>("Claim Handcuffs"), new AtomicReference<>(1015));
+        assertFalse(behavior.adoptLegacyItem(lookalike));
+        legacy.put(ItemService.KEY_LEGACY_NEXO_ID, "handcuffs_restrained");
+        assertFalse(behavior.adoptLegacyItem(cuffs));
+        legacy.put(ItemService.KEY_LEGACY_NEXO_ID, "claim_handcuffs_restrained");
+        assertTrue(behavior.adoptLegacyItem(cuffs));
+        assertEquals("allium:claim_handcuffs", behavior.resolve(cuffs).id());
+        assertEquals("My cuffs", cuffs.getItemMeta().getDisplayName());
+
+        ItemStack oldStaffCuffs = MockItemStacks.create(Material.FISHING_ROD);
+        oldStaffCuffs.getItemMeta().getPersistentDataContainer().set(new NamespacedKey("allium", "handcuffs_item"),
+                PersistentDataType.BYTE, (byte) 1);
+        assertTrue(behavior.adoptLegacyItem(oldStaffCuffs));
+        assertEquals("allium:handcuffs", behavior.resolve(oldStaffCuffs).id());
+
+        items.disablePrivilegedAdoptionWindow();
+        assertFalse(behavior.adoptLegacyItem(cuffs));
+        assertEquals("allium:claim_handcuffs", behavior.resolve(cuffs).id());
     }
 
     @Test

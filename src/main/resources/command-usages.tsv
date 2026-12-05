@@ -23,6 +23,9 @@ U	hide enabled <true|false>	Turns command hiding on or off	allium.hide.admin
 U	hide resolve <player> <command>	Shows which permission decides a player's access to a command	allium.hide.admin
 U	hide fix <command> <permission>	Overrides the permission used for a command	allium.hide.admin
 U	hide unfix <command>	Removes a permission override	allium.hide.admin
+U	hide creategroup <name>	Creates a whitelist hide group	allium.hide.admin
+U	hide creategroup <name> <whitelist|blacklist>	Creates a hide group with the chosen mode	allium.hide.admin
+U	hide removegroup <name>	Removes a hide group and references to it in inheritance lists	allium.hide.admin
 U	hide group <name> create <whitelist|blacklist>	Creates a hide group	allium.hide.admin
 U	hide group <name> whitelist <true|false>	Switches a group between whitelist and blacklist	allium.hide.admin
 U	hide group <name> inherit <commands|tabcompletes> <groups>	Inherits rules from other groups	allium.hide.admin
@@ -654,3 +657,11 @@ U	set <player> <amount>[L]	Sets experience points, or levels with L	allium.xp.se
 U	reset <player>	Removes all of a player's experience	allium.xp.set
 C	xpbottle	bottle,expbottle	Convert experience into a redeemable XP bottle
 U	<amount|amountL|all> [player]		
+C	xray		Inspect ore discoveries and mining activity
+U	alerts [on|off]	Toggles your ore alerts	allium.xray.alerts
+U	blocks [ore]	Lists the configured ore groups and thresholds	allium.xray.blocks
+U	log [block] [ore] [page]	Shows recent ore discoveries	allium.xray.log
+U	log player <player> [ore] [page]	Shows a player's ore discoveries	allium.xray.log
+U	stats [player]	Shows mined and newly found ore totals	allium.xray.stats
+U	top [mined|found] [ore] [page]	Ranks players by mining or discoveries	allium.xray.top
+U	reload	Reloads Xray settings and Discord routing	allium.xray.reload

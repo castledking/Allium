@@ -292,10 +292,12 @@ public final class HidePolicyEngine {
     public static String suggestionPath(String buffer, String candidate, int offset) {
         String buf = buffer == null ? "" : buffer;
         String cand = candidate == null ? "" : candidate;
-        if (offset < 0 || offset > buf.length()) {
-            offset = buf.lastIndexOf(' ') + 1;
-            if (offset == 0 && buf.startsWith("/")) offset = 1;
+        if (offset >= 0 && offset <= buf.length()) {
+            // The wire gives the exact replacement range, including a slash in a literal such as /pos1.
+            return normalize(buf.substring(0, offset) + cand);
         }
+        offset = buf.lastIndexOf(' ') + 1;
+        if (offset == 0 && buf.startsWith("/")) offset = 1;
         boolean doubleSlashRoot = offset == 1 && buf.startsWith("//");
         String replacement = (offset <= 1 && !doubleSlashRoot && cand.startsWith("/"))
                 ? cand.substring(1)

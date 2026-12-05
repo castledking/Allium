@@ -1,6 +1,8 @@
 package codes.castled.curios;
 
 import com.google.gson.JsonParser;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.flattener.ComponentFlattener;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,16 +41,31 @@ final class TextWidth {
         }
     }
 
+    static String plain(Component component) {
+        var text = new StringBuilder();
+        ComponentFlattener.basic().flatten(component, text::append);
+        return text.toString();
+    }
+
     /** The width of {@code text} in pixels, at normal weight. */
     static int of(String text) {
+        return of(text, false);
+    }
+
+    static int of(String text, boolean bold) {
         if (text == null) return 0;
         int width = 0;
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);
-            Integer known = Holder.WIDTHS.get(cp);
-            width += known != null ? known : cp > 0xFFFF ? UNKNOWN_WIDE : UNKNOWN_BMP;
+            width += advance(cp, bold);
             i += Character.charCount(cp);
         }
         return width;
+    }
+
+    static int advance(int codePoint, boolean bold) {
+        Integer known = Holder.WIDTHS.get(codePoint);
+        int width = known != null ? known : codePoint > 0xFFFF ? UNKNOWN_WIDE : UNKNOWN_BMP;
+        return width + (bold ? 1 : 0);
     }
 }

@@ -29,3 +29,11 @@ groups:
     whitelist: true
     commands: ["*"]
     tabcompletes: ["^"]
+  # With modules.alts enabled, use the name in config.yml's alts.group (default: alt).
+  # A whitelist adds commands alongside rank rules. A blacklist blocks its listed commands.
+  # An explicit empty tab list keeps blocked roots from commands visible to alts.
+  # PacketEvents can also display these roots when the server omits them for permission reasons.
+  # alt:
+  #   whitelist: true
+  #   commands: [pay, jobs]
+  #   tabcompletes: []

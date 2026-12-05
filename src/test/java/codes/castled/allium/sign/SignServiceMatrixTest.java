@@ -27,6 +27,39 @@ import static org.mockito.Mockito.*;
 
 /** Exercises the actual listener, delayed protection fence and command/service routing. */
 class SignServiceMatrixTest {
+    @ParameterizedTest @EnumSource(Side.class)
+    void regularSignUsesEnabledColorFormattingWithoutCreatingAServiceSign(Side side) {
+        var f = new Fixture(SignIdentity.Type.COLOR, false);
+        f.data.clear();
+        f.config.set("enabledSigns", List.of("color"));
+        var event = new SignChangeEvent(f.block, f.player,
+                new String[]{"&aGreen", "&#12ABEFBlue", "&lBold", "Show #123456"}, side);
+
+        new SignService(f.plugin).changing(event);
+        f.drain();
+
+        assertFalse(event.isCancelled());
+        assertArrayEquals(new String[]{"§aGreen", "§x§1§2§a§b§e§fBlue", "§lBold", "Show #123456"}, event.getLines());
+        assertTrue(f.data.isEmpty());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"false,true", "true,false"})
+    void regularSignLeavesCodesLiteralWhenColorIsDisabledOrDenied(boolean enabled, boolean permitted) {
+        var f = new Fixture(SignIdentity.Type.COLOR, false);
+        f.data.clear();
+        f.config.set("enabledSigns", enabled ? List.of("color") : List.of());
+        when(f.player.hasPermission("allium.signs.create.color")).thenReturn(permitted);
+        var event = new SignChangeEvent(f.block, f.player, new String[]{"&aGreen", "", "", ""}, Side.FRONT);
+
+        new SignService(f.plugin).changing(event);
+        f.drain();
+
+        assertFalse(event.isCancelled());
+        assertEquals("&aGreen", event.getLine(0));
+        assertTrue(f.data.isEmpty());
+    }
+
     @org.junit.jupiter.api.Test void disabledSignCreationKeepsVanillaTextAndNotifies(){var f=new Fixture(SignIdentity.Type.BALANCE,false);f.config.set("enabledSigns",List.of());when(f.plugin.getMessageManager()).thenReturn(mock(codes.castled.allium.message.MessageManager.class));var event=f.edit();String[] before=event.getLines().clone();new SignService(f.plugin).changing(event);f.drain();assertFalse(event.isCancelled());assertArrayEquals(before,event.getLines());assertTrue(f.data.isEmpty());verify(f.plugin.getMessageManager()).send(eq(f.player),eq(codes.castled.allium.message.Messages.SIGN_DISABLED),any(String[].class));}
     @org.junit.jupiter.api.Test void activeUnwaxedFaceBlocksOnlyInteractionEditor(){var f=new Fixture(SignIdentity.Type.REPAIR,false);assertTrue(f.service.blocksEditor(f.sign,Side.FRONT,"INTERACT"));assertFalse(f.service.blocksEditor(f.sign,Side.FRONT,"PLUGIN"));assertFalse(f.service.blocksEditor(f.sign,Side.FRONT,"PLACE"));assertFalse(f.service.blocksEditor(f.sign,Side.BACK,"INTERACT"));f.config.set("enabledSigns",List.of());assertFalse(new SignService(f.plugin).blocksEditor(f.sign,Side.FRONT,"INTERACT"));}
     @org.junit.jupiter.api.Test void disabledHeaderCannotEraseAnExistingSignWithoutBreakPermission(){var f=new Fixture(SignIdentity.Type.REPAIR,false);f.config.set("enabledSigns",List.of());var event=f.edit();f.data.put(new NamespacedKey("allium","sign_front"),new SignIdentity(UUID.randomUUID(),SignIdentity.Type.REPAIR,"",false).encode());when(f.player.hasPermission("allium.signs.break.repair")).thenReturn(false);event.setLine(0,"[balance]");new SignService(f.plugin).changing(event);f.drain();assertTrue(event.isCancelled());assertFalse(f.data.isEmpty());}

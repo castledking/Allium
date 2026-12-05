@@ -1,6 +1,7 @@
 package codes.castled.allium.item;
 
 import codes.castled.allium.core.FaultInjection;
+import codes.castled.allium.pack.AssetManifest;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
@@ -46,6 +47,7 @@ public final class ItemService {
     public static final NamespacedKey KEY_INSTANCE_UUID = new NamespacedKey(NAMESPACE, "instance_uuid");
     public static final NamespacedKey KEY_SIGNATURE = new NamespacedKey(NAMESPACE, "signature");
     public static final NamespacedKey KEY_LEGACY_CUSTOM_ITEM_ID = new NamespacedKey(NAMESPACE, "custom_item_id");
+    public static final NamespacedKey KEY_LEGACY_NEXO_ID = new NamespacedKey(ProviderKey.NEXO, "id");
     public static final String STATE_KEY_PREFIX = "state_";
 
     private final Map<String, ItemProviderAdapter> providers = new ConcurrentHashMap<>();
@@ -63,6 +65,7 @@ public final class ItemService {
     private final Set<String> privilegedBehaviors = ConcurrentHashMap.newKeySet();
     private final Set<String> signedBehaviors = ConcurrentHashMap.newKeySet();
     private final Map<String, ModelSelector> modelSelectors = new ConcurrentHashMap<>();
+    private volatile Map<String, AssetManifest.Tool> coreToolModels = Map.of();
     private final Set<String> warnedDiagnostics = ConcurrentHashMap.newKeySet();
     private volatile long privilegedAdoptionWindowUntilEpochMillis = 0L;
 
@@ -345,6 +348,16 @@ public final class ItemService {
         }
     }
 
+    public void setCoreToolModels(AssetManifest manifest) {
+        Map<String, AssetManifest.Tool> tools = new LinkedHashMap<>();
+        for (AssetManifest.Tool tool : manifest.tools()) {
+            if (tool.usesItemModel()) {
+                tools.put(tool.id(), tool);
+            }
+        }
+        coreToolModels = Map.copyOf(tools);
+    }
+
     /**
      * Re-applies the installed model selector to a built-in item's current state, for stacks whose
      * model went stale without a state write. Returns whether the stack changed. Model data is a
@@ -358,28 +371,55 @@ public final class ItemService {
             return false;
         }
         ProviderKey appearance = storedAppearanceForStateEdit(pdc);
-        if (appearance == null || !ProviderKey.ALLIUM.equals(appearance.provider())) {
+        String behavior = pdc.get(KEY_BEHAVIOR_ID, PersistentDataType.STRING);
+        if (!applyModelSelection(stack.getType(), meta, appearance, behavior, extractStateMap(pdc))) {
             return false;
         }
-        ModelSelector selector = modelSelectors.get(appearance.id());
-        Integer value = selector == null ? null : selector.select(Collections.unmodifiableMap(extractStateMap(pdc)));
-        if (value == null || (meta.hasCustomModelData() && meta.getCustomModelData() == value)) {
-            return false;
+        return stack.setItemMeta(meta);
+    }
+
+    private boolean applyModelSelection(Material material, ItemMeta meta, @Nullable ProviderKey appearance, @Nullable String behavior,
+                                        Map<String, String> state) {
+        if (appearance == null) return false;
+        String id = appearance.isAllium() ? appearance.id()
+                : behavior != null && behavior.startsWith("allium:") ? behavior.substring("allium:".length()) : "";
+        AssetManifest.Tool core = coreToolModels.get(id);
+        if (core != null && !material.getKey().getKey().equals(core.carrier())) core = null;
+        NamespacedKey current = core == null ? null : ItemModelComponent.get(meta);
+        boolean legacy = core != null && usesCoreModel(core, appearance, current);
+        if (core != null ? !legacy : !appearance.isAllium()) return false;
+
+        ModelSelector selector = modelSelectors.get(id);
+        Integer value = selector == null ? null : selector.select(Collections.unmodifiableMap(state));
+        if (selector == null && core != null) {
+            value = core.defaultState().customModelData();
         }
+        if (value == null) return false;
+
+        boolean changed = false;
+        if (core != null && ItemModelComponent.supported()) {
+            for (AssetManifest.State candidate : core.states()) {
+                if (candidate.customModelData() != value) continue;
+                NamespacedKey next = NamespacedKey.fromString(candidate.itemModel());
+                if (!Objects.equals(current, next)) {
+                    ItemModelComponent.set(meta, next);
+                    changed = true;
+                }
+                break;
+            }
+        }
+        if (meta.hasCustomModelData() && meta.getCustomModelData() == value) return changed;
         meta.setCustomModelData(value);
-        stack.setItemMeta(meta);
         return true;
     }
 
-    private void applyModelSelection(ItemMeta meta, @Nullable ProviderKey appearance, Map<String, String> state) {
-        if (appearance == null || !ProviderKey.ALLIUM.equals(appearance.provider())) {
-            return;
+    private static boolean usesCoreModel(AssetManifest.Tool tool, ProviderKey appearance, @Nullable NamespacedKey model) {
+        String key = model == null ? appearance.asString() : model.toString();
+        if (appearance.isAllium() && (model == null || key.equals(appearance.asString()))) return true;
+        for (AssetManifest.State state : tool.states()) {
+            if (state.matchesItemModel(key)) return true;
         }
-        ModelSelector selector = modelSelectors.get(appearance.id());
-        Integer value = selector == null ? null : selector.select(Collections.unmodifiableMap(state));
-        if (value != null) {
-            meta.setCustomModelData(value);
-        }
+        return false;
     }
 
     public void registerSignedBehavior(String behaviorId) {
@@ -634,6 +674,28 @@ public final class ItemService {
         return adopt(stack, appearance, behaviorId, state, false);
     }
 
+    /** Adopts a stack whose legacy identity has already been checked by the caller. */
+    public boolean adoptLegacy(ItemStack stack, ProviderKey fallback, String behaviorId, Map<String, String> state) {
+        ItemRef before = identify(stack).orElse(null);
+        ItemMeta meta = stack.getItemMeta();
+        if (before == null || meta == null) return false;
+        ProviderKey appearance = before.appearance();
+        if (appearance.isVanilla()) {
+            appearance = fallback;
+            ItemProviderAdapter nexo = providers.get(ProviderKey.NEXO);
+            String legacyId = meta.getPersistentDataContainer().get(KEY_LEGACY_NEXO_ID, PersistentDataType.STRING);
+            if (legacyId != null && (nexo == null || nexo.status() != ProviderStatus.READY)) {
+                // Keep the same signed appearance after Nexo starts recognizing its old ID.
+                try {
+                    appearance = ProviderKey.of(ProviderKey.NEXO, legacyId);
+                } catch (IllegalArgumentException ignored) {
+                    // A malformed vendor tag is not an appearance ID.
+                }
+            }
+        }
+        return adopt(stack, appearance, behaviorId, state);
+    }
+
     public boolean adopt(ItemStack stack, ProviderKey appearance, String behaviorId, Map<String, String> state, boolean offlineImport) {
         Objects.requireNonNull(stack, "stack");
         Objects.requireNonNull(appearance, "appearance");
@@ -642,7 +704,11 @@ public final class ItemService {
             throw new IllegalArgumentException("behaviorId must not be null or blank");
         }
         ItemMeta meta = stack.getItemMeta();
-        if (meta == null || meta.getPersistentDataContainer().has(KEY_BEHAVIOR_ID, PersistentDataType.STRING)) {
+        if (meta == null) {
+            return false;
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        if (pdc.has(KEY_BEHAVIOR_ID, PersistentDataType.STRING) || pdc.has(KEY_SIGNATURE, PersistentDataType.STRING)) {
             return false;
         }
         boolean privileged = isPrivilegedBehavior(normalized);
@@ -657,7 +723,9 @@ public final class ItemService {
             merged.putAll(definition.defaultState());
         }
         merged.putAll(state);
-        stampMetadata(stack, ItemRef.CURRENT_SCHEMA_VERSION, appearance, normalized, merged, null, false);
+        if (!stampMetadata(stack, ItemRef.CURRENT_SCHEMA_VERSION, appearance, normalized, merged, null, false)) {
+            return false;
+        }
         if (privileged) {
             diagnosticLogger.accept("ADOPTED PRIVILEGED ITEM: behavior='" + normalized + "', appearance=" + appearance
                     + (offlineImport ? " (offline importer)" : " (active adoption window)")
@@ -1063,7 +1131,7 @@ public final class ItemService {
         if (newSig != null) {
             pdc.set(KEY_SIGNATURE, PersistentDataType.STRING, newSig);
         }
-        applyModelSelection(meta, storedAppearance, extractStateMap(pdc));
+        applyModelSelection(stack.getType(), meta, storedAppearance, storedBehavior, extractStateMap(pdc));
         stack.setItemMeta(meta);
         return true;
     }
@@ -1282,7 +1350,7 @@ public final class ItemService {
         return null;
     }
 
-    private void stampMetadata(
+    private boolean stampMetadata(
             ItemStack stack,
             int schemaVersion,
             ProviderKey appearance,
@@ -1292,11 +1360,11 @@ public final class ItemService {
             boolean preserveSignature
     ) {
         if (appearance.isVanilla() && behaviorId == null && stateData.isEmpty()) {
-            return;
+            return true;
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
-            return;
+            return false;
         }
         PersistentDataContainer pdc = meta.getPersistentDataContainer();
         if (pdc != null) {
@@ -1331,8 +1399,8 @@ public final class ItemService {
                 }
             }
         }
-        applyModelSelection(meta, appearance, stateData);
-        stack.setItemMeta(meta);
+        applyModelSelection(stack.getType(), meta, appearance, behaviorId, stateData);
+        return stack.setItemMeta(meta);
     }
 
     private void warnDiagnosticOnce(String message) {

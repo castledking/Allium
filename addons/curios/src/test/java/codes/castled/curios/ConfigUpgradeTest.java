@@ -88,6 +88,25 @@ class ConfigUpgradeTest {
     }
 
     @Test
+    void versionThreeRestoresTheLegacyHeartWithItsRaidDropAndOriginalStats() throws Exception {
+        var v3 = bundled();
+        v3.set("config-version", 3);
+        v3.set("items.heart_of_village", null);
+        v3.setDefaults(bundled());
+        assertTrue(ConfigUpgrade.apply(v3));
+
+        var saved = YamlConfiguration.loadConfiguration(new java.io.StringReader(v3.saveToString()));
+        var heart = new Catalog(saved).entries.get("heart_of_village");
+        assertEquals("antiquities:heart_of_village", heart.legacyRelic());
+        assertEquals("RAVAGER", heart.dropMob());
+        assertEquals(Catalog.DropCondition.RAID, heart.dropCondition());
+        assertEquals(java.util.Set.of(Catalog.Ability.GOLEM_KNOCKBACK_IMMUNITY), heart.abilities());
+        assertEquals(java.util.List.of(4.0, 0.4, -0.02),
+                heart.attributes().stream().map(Catalog.AttributeBonus::amount).toList());
+        assertFalse(ConfigUpgrade.apply(saved));
+    }
+
+    @Test
     void cardTitlesKeepLegacyColoursEvenWithoutAConfiguredSection() {
         CardRules rules = new CardRules(new YamlConfiguration());
         assertEquals("gold", rules.mobColour("fox"));

@@ -127,7 +127,7 @@ class PackGenerationPipelineTest {
         ResourcePackSettings settings = ResourcePackSettings.parse(rpCfg);
         List<String> warns = new ArrayList<>();
         PackGeneration generation = PackGeneration.assemble(
-                dataFolder, plugins, inventory, settings, basePack, null, "", new PackExport.Logs(m -> { }, warns::add));
+                dataFolder, plugins, inventory, settings, basePack, "", new PackExport.Logs(m -> { }, warns::add));
 
         assertNotNull(generation.coreArtifact());
         assertEquals(List.of("Curios"), generation.mergedAddonNames());
@@ -167,7 +167,7 @@ class PackGenerationPipelineTest {
 
         // Gen 1: standalone + Curios merged + hint A
         PackGeneration gen1 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), settings,
-                basePack, null, "&cUnknown command A", logs);
+                basePack, "&cUnknown command A", logs);
         assertNotNull(gen1.coreArtifact());
         gen1.publishExports(dataFolder, plugins, List.of(), logs);
         assertTrue(Files.isRegularFile(dataFolder.resolve("pack/allium-core-pack.zip")));
@@ -185,7 +185,7 @@ class PackGenerationPipelineTest {
 
             // Gen 2: command hint changes -> new SHA-1, old immutable URL returns 404 no-store, new URL serves 200
             PackGeneration gen2 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), settings,
-                    basePack, null, "&eUnknown command B", logs);
+                    basePack, "&eUnknown command B", logs);
             assertNotEquals(gen1.sha1(), gen2.sha1());
             http.update(gen2.coreArtifact());
 
@@ -201,22 +201,23 @@ class PackGenerationPipelineTest {
             assertEquals(200, resp2.statusCode());
             assertEquals(gen2.sha1(), PackExport.sha1(resp2.body()));
 
-            // Gen 3: Curios switches delivery mode to rspm -> removed from core artifact, exported to mixer
-            Files.createDirectories(plugins.resolve("Curios"));
-            Files.writeString(plugins.resolve("Curios/config.yml"), "resource-pack:\n  delivery: rspm\n");
-            PackGeneration gen3 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), settings,
-                    basePack, null, "&eUnknown command B", logs);
+            rpCfg.set("owner", "rpm-export");
+            ResourcePackSettings mixerSettings = ResourcePackSettings.parse(rpCfg);
+            PackGeneration gen3 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), mixerSettings,
+                    basePack, "&eUnknown command B", logs);
             assertTrue(gen3.mergedAddonNames().isEmpty());
             assertNotEquals(gen2.sha1(), gen3.sha1());
             assertTrue(gen3.ownedOutputs().stream().anyMatch(o -> o.kind() == PackGeneration.OutputKind.MIXER_ADDON));
             gen3.publishExports(dataFolder, plugins, List.of(), logs);
             Path curiosMixer = mixer.resolve("Curios_resource_pack.zip");
             assertTrue(Files.isRegularFile(curiosMixer));
+            assertFalse(PackMerger.readZip(gen3.coreArtifact().bytes()).containsKey("assets/curios/models/item/curio.json"));
+            assertTrue(PackMerger.readZip(Files.readAllBytes(curiosMixer)).containsKey("assets/curios/models/item/curio.json"));
 
             // Gen 4: Curios jar disappears -> stale mixer export removed, foreign pack untouched, core SHA matches gen3
             Files.delete(curiosJar);
-            PackGeneration gen4 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), settings,
-                    basePack, null, "&eUnknown command B", logs);
+            PackGeneration gen4 = PackGeneration.assemble(dataFolder, plugins, new YamlConfiguration(), mixerSettings,
+                    basePack, "&eUnknown command B", logs);
             assertEquals(gen3.sha1(), gen4.sha1());
             assertTrue(gen4.ownedOutputs().stream().noneMatch(o -> o.kind() == PackGeneration.OutputKind.MIXER_ADDON));
             PackGeneration.PublishOutcome outcome4 = gen4.publishExports(dataFolder, plugins, List.of(), logs);

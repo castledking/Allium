@@ -3167,3 +3167,50 @@ helpop:
   staff:
     - "&e[HelpOp] &f{player}&7: &f{message} &8{where}"
     - "[sound] block.note_block.bell 1.35"
+xray:
+  alerts-on:
+    - "{prefix} &aOre alerts enabled."
+  alerts-off:
+    - "{prefix} &eOre alerts muted."
+  discovery:
+    - "&6[Xray] &f{player} &7found &f{count} {ore} &7in &f{world} &8({coordinates})"
+  tnt:
+    - "&6[Xray] &f{player} &7blasted &f{count} {ore} &7in &f{world} &8({coordinates})"
+  rapid:
+    - "&c[Xray] &f{player} &7found &c{count} {ore} &7in &f{seconds}s &7in &f{world} &8({coordinates})"
+  blocks:
+    - "&6Tracked ore groups"
+  block-row:
+    - "&f{id} &8· &7{ore} &8· &7Enabled {state} &8· &7{materials}"
+  block-threshold:
+    - "  &7Rapid-find alert at &f{count} &7blocks within &f{seconds}s&7."
+  unknown-ore:
+    - "{prefix} &cUnknown ore group &f{ore}&c."
+  log:
+    - "&6Ore discoveries &7(page {page})"
+  log-row:
+    - "&8{time} &f{player} &7found &f{count} {ore} &7in &f{world} &8({coordinates})"
+  log-tnt-row:
+    - "&8{time} &f{player} &7blasted &f{count} {ore} &7in &f{world} &8({coordinates})"
+  stats:
+    - "&6Ore totals for &f{player}"
+  stats-row:
+    - "&f{ore} &8· &f{mined} &7mined &8· &f{found} &7found"
+  top:
+    - "&6Most {metric} &f{ore} &7(page {page})"
+  top-row:
+    - "&6#{rank} &f{player} &8· &f{count}"
+  mined:
+    - "&6mined"
+  found:
+    - "&6discovered"
+  all-ores:
+    - "&fores"
+  empty:
+    - "&7No matching mining records."
+  previous:
+    - "&7Previous page &f{command}"
+  next:
+    - "&7Next page &f{command}"
+  storage-failed:
+    - "{prefix} &cMining history is temporarily unavailable."

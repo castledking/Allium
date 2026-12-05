@@ -70,13 +70,15 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   - Persistent discipline commands (`/ban`, `/tempban`, `/ipban`, `/mute`, `/jail`, `/freeze`, `/warn`, `/notes`, `/vanish`, `/invsee`, `/enderchest`) with `/report` and `/escalate` Discord webhook/DiscordSRV feeds.
   - Interactive `/restore` inventory & ender chest snapshot editor with retention pruning.
   - **ModGuard** (`modguard.yml`): client brand, plugin channel, Forge/Lunar mod list, and PacketEvents sign translation probe detection with `/allium modguard <reload|alerts [on|off]>`.
+  - **Xray** (`xray.yml`, Bukkit 1.20–26.3) records mined blocks and newly discovered veins in Allium's database. `/xray alerts [on|off]` controls your alerts, `/xray blocks [ore]` shows tracked groups, `/xray log [ore] [page]` and `/xray log player <player> [ore] [page]` show discoveries with coordinates, `/xray stats [player]` shows totals, and `/xray top [mined|found] [ore] [page]` shows rankings. Each subcommand has an `allium.xray.<subcommand>` permission. `/xray reload` applies ore rules and Discord settings.
+    `discord.channels.xray.channel` takes a DiscordSRV channel name or ID. Set `.webhook` for webhook delivery when the bot route is unavailable. `allium.xray.bypass` exempts a player from ore tracking. The bundled rules group normal and deepslate variants and track player-attributed TNT mining for ancient debris.
   - Command hiding (`hide.yml`) and alt-account detection (`/altexempt`).
 ####
 - **Signed Privileged Tools & Regenerating Explosions**
   HMAC-signed `Mob Disarmer`, `Phantom Obliterator`, `Lazy Axe`, `Handcuffs`, `Claim Handcuffs`, and configurable `/powertool` definitions under `plugins/Allium/tools/*.yml`, plus bottom-up crash-safe regenerating explosions (`explosions.yml`).
 ####
 - **Built-in Resource Pack Delivery**
-  Bundles Allium's deterministic core pack, automatically merges enabled official addon packs, and delivers via built-in standalone HTTP self-hosting (`resource-pack.owner: standalone`) or ResourcePackManager (`resource-pack.owner: rpm-export`).
+  Bundles the hide hint, Invsee icons, and legacy tool models. Standalone delivery can include enabled addon packs in the download. ResourcePackManager receives the core and addon ZIPs separately.
 
 ---
 

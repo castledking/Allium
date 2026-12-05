@@ -1,4 +1,5 @@
 # Supplemental heads from legacy Allium and vanilla skull carriers.
+cow	cow_head	Cow Head	63d621100fea5883922e78bb448056448c983e3f97841948a2da747d6b08b8ab	minecraft:entity.cow.ambient	0.0065	0.0066	0.0001
 creeper	creeper_head	Creeper Head	f4254838c33ea227ffca223dddaabfe0b0215f70da649e944477f44370ca6952	minecraft:entity.creeper.hurt	0.0045	0.0046	0.0001
 skeleton	skeleton_head	Skeleton Head	301268e9c492da1f0d88271cb492a4b302395f515a7bbf77f4a20b95fc02eb2	minecraft:entity.skeleton.ambient	0.0055	0.0056	0.0001
 zombie	zombie_head	Zombie Head	56fc854bb84cf4b7697297973e02b79bc10698460b51a639c60e5e417734e11	minecraft:entity.zombie.ambient	0.006	0.0061	0.0001

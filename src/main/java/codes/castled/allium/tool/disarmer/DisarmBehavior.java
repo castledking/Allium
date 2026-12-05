@@ -435,9 +435,18 @@ public final class DisarmBehavior {
         }
         ItemMeta meta = stack.getItemMeta();
         PersistentDataContainer pdc = meta == null ? null : meta.getPersistentDataContainer();
-        if (pdc == null || pdc.has(ItemService.KEY_BEHAVIOR_ID, PersistentDataType.STRING)
-                || !LegacyDisarmerImport.isLegacyVariant(read(pdc, LEGACY_ITEM_ID, PersistentDataType.STRING))) {
+        if (pdc == null || pdc.has(ItemService.KEY_BEHAVIOR_ID, PersistentDataType.STRING)) {
             return stack;
+        }
+        String legacyId = read(pdc, LEGACY_ITEM_ID, PersistentDataType.STRING);
+        String nexoId = read(pdc, ItemService.KEY_LEGACY_NEXO_ID, PersistentDataType.STRING);
+        if (!LegacyDisarmerImport.isLegacyVariant(legacyId == null ? nexoId : legacyId)
+                || (nexoId != null && !LegacyDisarmerImport.isLegacyVariant(nexoId))) {
+            return stack;
+        }
+        if (stack.getType() != Material.DIAMOND_SWORD || stack.getAmount() != 1) {
+            warnOnce("legacy:carrier", "A legacy Mob Disarmer must be a single diamond sword to import in place.");
+            return null;
         }
         DisarmTool target = tools.get(MOB_DISARMER_ID);
         if (target == null) {
@@ -452,21 +461,11 @@ public final class DisarmBehavior {
                 Boolean.TRUE.equals(read(pdc, LEGACY_BROKEN, PersistentDataType.BOOLEAN)),
                 read(pdc, LEGACY_USES, PersistentDataType.LONG),
                 config.rules().maxCharges());
-        ProviderKey nativeAppearance = items.identify(stack).map(ItemRef::appearance).orElse(null);
-        ProviderKey appearance = target.definition().appearance();
-        if (nativeAppearance != null && !nativeAppearance.isVanilla()) {
-            appearance = config.variantFor(nativeAppearance, imported).orElse(nativeAppearance);
-        }
-        ResolutionResult created = items.create(new ItemRef(appearance, MOB_DISARMER_ID, 1, imported.toState()));
-        if (!created.isResolved() || stack.getAmount() != 1) {
-            warnOnce("legacy:" + appearance, "Legacy Mob Disarmer held by " + player.getName()
-                    + " was left unchanged: " + (stack.getAmount() != 1 ? "stacked legacy tools are not split"
-                    : created.diagnosticMessage()));
+        if (!items.adoptLegacy(stack, ProviderKey.allium(target.definition().localId()), MOB_DISARMER_ID, imported.toState())) {
             return null;
         }
-        ItemStack converted = created.itemStack().orElseThrow();
-        player.getInventory().setItemInMainHand(converted);
-        diagnostics.accept("Imported legacy Mob Disarmer for " + player.getName() + " as " + appearance
+        player.getInventory().setItemInMainHand(stack);
+        diagnostics.accept("Imported legacy Mob Disarmer for " + player.getName()
                 + " with " + imported.charges() + " charge(s)" + (imported.broken() ? " (broken)" : "")
                 + (imported.rechargeAt() > 0L ? ", recharging until " + imported.rechargeAt() : "") + ".");
         return player.getInventory().getItemInMainHand();

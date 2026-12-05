@@ -62,7 +62,7 @@ public final class MixerAudit {
                 while (entries.hasMoreElements()) {
                     String entry = entries.nextElement().getName();
                     for (AssetManifest.Tool tool : tools) {
-                        if (definesCarrier(entry, tool.carrier())) {
+                        if (definesCarrier(entry, tool.carrier()) && (!tool.usesItemModel() || !entry.contains("assets/minecraft/items/"))) {
                             findings.add(new Finding(tool.carrier(), tool.id(), tool.ready(), name, entry));
                         }
                     }

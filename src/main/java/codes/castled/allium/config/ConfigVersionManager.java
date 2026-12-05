@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 public final class ConfigVersionManager {
 
-    public static final int CURRENT_VERSION = 2;
+    public static final int CURRENT_VERSION = 3;
 
     private final PluginStart plugin;
     private final BackupManager backupManager;
@@ -36,6 +36,7 @@ public final class ConfigVersionManager {
             config.set(option, codes.castled.allium.command.ForcedLabels.labels(
                     config.isList(option) ? config.getStringList(option) : null, switches));
         });
+        register(2, 3, config -> config.set("resource-pack.legacy-tool-models", null));
     }
 
     public void register(int fromVersion, int toVersion, Consumer<FileConfiguration> action) {

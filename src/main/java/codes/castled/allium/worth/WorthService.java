@@ -48,7 +48,8 @@ public final class WorthService {
     private final List<String> multiplierNodes = new ArrayList<>();
     private volatile WorthSettings settings;
     private LiteFishWorth liteFish;
-    private final java.util.Map<String, BigDecimal> addonPrices = new java.util.HashMap<>();
+    // Read off the main thread by WorthPrices callers (chest auto-sell).
+    private final java.util.Map<String, BigDecimal> addonPrices = new java.util.concurrent.ConcurrentHashMap<>();
 
     public WorthService(PluginStart plugin) {
         this.plugin = plugin;

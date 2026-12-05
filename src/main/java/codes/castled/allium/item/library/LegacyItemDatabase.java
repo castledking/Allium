@@ -51,13 +51,7 @@ public final class LegacyItemDatabase {
 
     public static LegacyItemDatabase load(PluginStart plugin) throws IOException, InvalidConfigurationException {
         Path file = plugin.getDataFolder().toPath().resolve("itemdb.yml");
-        String bundled;
-        try (var resource = plugin.getResource("itemdb.yml.gz")) {
-            if (resource == null) throw new IOException("Missing itemdb.yml.gz");
-            try (var gzip = new GZIPInputStream(resource)) {
-                bundled = new String(bounded(gzip), StandardCharsets.UTF_8);
-            }
-        }
+        String bundled = readCompressedResource(plugin, "itemdb.yml.gz");
         if (!Files.exists(file)) {
             Files.createDirectories(file.getParent());
             replace(file, bundled);
@@ -69,21 +63,14 @@ public final class LegacyItemDatabase {
         var defaults = new YamlConfiguration();
         defaults.loadFromString(bundled);
         var previous = new YamlConfiguration();
-        try (var resource = plugin.getResource("itemdb-legacy-ids-v1.yml")) {
-            if (resource == null) throw new IOException("Missing original numeric defaults");
-            previous.loadFromString(new String(bounded(resource), StandardCharsets.UTF_8));
-        }
+        previous.loadFromString(readCompressedResource(plugin, "itemdb-migrations.yml.gz"));
         if (upgradeNumericDefaults(yaml, defaults, previous)) {
             Path backup = file.resolveSibling("itemdb.yml.before-legacy-id-fix");
             if (!Files.exists(backup)) Files.copy(file, backup, StandardCopyOption.COPY_ATTRIBUTES);
             replace(file, yaml.saveToString());
             plugin.getLogger().info("Updated Essentials legacy item IDs; custom mappings retained, original saved as " + backup.getFileName());
         }
-        var earlier = new YamlConfiguration();
-        try (var resource = plugin.getResource("itemdb-previous-aliases.yml")) {
-            if (resource != null) earlier.loadFromString(new String(bounded(resource), StandardCharsets.UTF_8));
-        }
-        int upgraded = upgradeAliasDefaults(yaml, defaults, earlier);
+        int upgraded = upgradeAliasDefaults(yaml, defaults, previous);
         if (upgraded > 0) {
             Path backup = file.resolveSibling("itemdb.yml.before-alias-sync");
             // The file as it was at startup, before any upgrade above rewrote it.
@@ -98,6 +85,15 @@ public final class LegacyItemDatabase {
         for (String group : List.of("aliases", "legacy-ids")) aliases.putAll(section(yaml, group));
         if (aliases.size() > 100000) throw new IOException("Too many item aliases");
         return new LegacyItemDatabase(aliases);
+    }
+
+    private static String readCompressedResource(PluginStart plugin, String name) throws IOException {
+        try (var resource = plugin.getResource(name)) {
+            if (resource == null) throw new IOException("Missing " + name);
+            try (var gzip = new GZIPInputStream(resource)) {
+                return new String(bounded(gzip), StandardCharsets.UTF_8);
+            }
+        }
     }
 
     static boolean upgradeNumericDefaults(YamlConfiguration yaml, YamlConfiguration defaults,

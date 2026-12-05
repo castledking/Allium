@@ -31,6 +31,12 @@ import static org.mockito.Mockito.*;
 
 /** Real pinned lifecycle event types, with a focused fixture at the static API boundary. */
 class NexoProviderAdapterTest {
+    // Nexo's published jar is a compile-only stub: its event classes throw from their static
+    // initializer, so a test can never create one. The handlers ignore the event object, and
+    // passing null never initializes the class.
+    private static final NexoPreItemsLoadEvent NO_EVENT_PRE = null;
+    private static final NexoItemsLoadedEvent NO_EVENT_LOADED = null;
+
     private final NativeFixture api = new NativeFixture();
     private final Plugin host = mock(Plugin.class);
     private final PluginManager manager = mock(PluginManager.class);
@@ -57,7 +63,7 @@ class NexoProviderAdapterTest {
         nextTick.get(0).run();
         assertEquals(ProviderStatus.LOADING, adapter.status());
         api.loading = false;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         assertEquals(ProviderStatus.READY, adapter.status());
         assertEquals(ResolutionStatus.UNKNOWN_ID, adapter.createItem("Anything").status());
     }
@@ -78,7 +84,7 @@ class NexoProviderAdapterTest {
         assertEquals(ProviderStatus.LOADING, adapter.status());
         assertEquals(ResolutionStatus.PROVIDER_LOADING, adapter.createItem("PublishedEarly").status());
         api.loading = false;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         assertEquals(ResolutionStatus.RESOLVED, adapter.createItem("PublishedEarly").status());
     }
 
@@ -98,12 +104,12 @@ class NexoProviderAdapterTest {
         assertEquals(List.of("Staff", "staff", "Staff"), api.buildCalls);
 
         api.loading = true;
-        adapter.onNexoPreItemsLoad(new NexoPreItemsLoadEvent());
+        adapter.onNexoPreItemsLoad(NO_EVENT_PRE);
         assertEquals(ProviderStatus.LOADING, adapter.status());
         assertEquals(ResolutionStatus.PROVIDER_LOADING, adapter.createItem("Staff").status());
         api.items.put("Staff", stack(Material.DIAMOND, 2, "Staff", "v2"));
         api.loading = false;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         ItemStack reloaded = adapter.createItem("Staff").itemStack().orElseThrow();
         assertEquals(Material.DIAMOND, reloaded.getType());
         assertEquals(List.of("Staff", "staff", "Staff", "Staff"), api.buildCalls);
@@ -119,7 +125,7 @@ class NexoProviderAdapterTest {
         assertEquals(1, invalidations.get());
         assertEquals(ResolutionStatus.PROVIDER_LOADING, adapter.createItem("x").status());
         api.loading = false;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         assertEquals(ProviderStatus.READY, adapter.status());
     }
 
@@ -139,10 +145,10 @@ class NexoProviderAdapterTest {
         assertEquals("instance-original", data(created, "allium", "instance_uuid"));
 
         api.loading = true;
-        adapter.onNexoPreItemsLoad(new NexoPreItemsLoadEvent());
+        adapter.onNexoPreItemsLoad(NO_EVENT_PRE);
         assertEquals(Optional.empty(), adapter.identifyItemId(inventoryItem));
         api.loading = false;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         Plugin provider = mock(Plugin.class);
         when(provider.getName()).thenReturn("Nexo");
         adapter.onPluginDisable(new PluginDisableEvent(provider));
@@ -157,7 +163,7 @@ class NexoProviderAdapterTest {
         verify(inventoryItem.getItemMeta().getPersistentDataContainer(), never()).set(any(), any(), any());
         // A queued initial check or stray post event must not resurrect a disabled provider.
         nextTick.get(0).run();
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         assertEquals(ProviderStatus.ABSENT, adapter.status());
     }
 
@@ -171,7 +177,7 @@ class NexoProviderAdapterTest {
         assertTrue(warnings.get(0).contains("pinned 1.29.1 readiness"));
         assertTrue(warnings.get(0).contains("NoSuchFieldException"));
         api.probeFailure = null;
-        adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+        adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         assertEquals(ProviderStatus.READY, adapter.status());
     }
 
@@ -191,10 +197,10 @@ class NexoProviderAdapterTest {
         nextTick.get(0).run();
         api.onBuild = () -> {
             api.loading = true;
-            adapter.onNexoPreItemsLoad(new NexoPreItemsLoadEvent());
+            adapter.onNexoPreItemsLoad(NO_EVENT_PRE);
             api.items.put("Staff", stack(Material.DIAMOND, 1, "Staff", "new"));
             api.loading = false;
-            adapter.onNexoItemsLoaded(new NexoItemsLoadedEvent());
+            adapter.onNexoItemsLoaded(NO_EVENT_LOADED);
         };
         assertEquals(ResolutionStatus.PROVIDER_LOADING, adapter.createItem("Staff").status());
         api.onBuild = () -> {};

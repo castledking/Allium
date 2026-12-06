@@ -43,7 +43,8 @@ class ChatServiceTest {
         relay=mock(ChatRelay.class);service=new ChatService(plugin,repository,jobs::add,relay);service.enable();flush();
     }
     Player player(String name){
-        var p=mock(Player.class);when(p.getName()).thenReturn(name);when(p.getUniqueId()).thenReturn(UUID.randomUUID());when(p.isOnline()).thenReturn(true);when(p.getWorld()).thenReturn(world);when(p.getLocation()).thenReturn(new Location(world,0,64,0));when(p.getDisplayName()).thenReturn(name);
+        // An Audience as on Paper, so a signed line can be deleted in place.
+        var p=mock(Player.class,withSettings().extraInterfaces(net.kyori.adventure.audience.Audience.class));when(p.getName()).thenReturn(name);when(p.getUniqueId()).thenReturn(UUID.randomUUID());when(p.isOnline()).thenReturn(true);when(p.getWorld()).thenReturn(world);when(p.getLocation()).thenReturn(new Location(world,0,64,0));when(p.getDisplayName()).thenReturn(name);
         var permissions=new HashSet<>(Set.of("allium.channel.join.default.read","allium.channel.join.default.write","allium.channel.join.local.write",
                 ChatService.RECEIVE_LOCAL,ChatService.RECEIVE_SHOUT,ChatService.RECEIVE_QUESTION,ChatService.RECEIVE_MENTION));grants.put(p,permissions);when(p.hasPermission(anyString())).thenAnswer(call->permissions.contains(call.getArgument(0)));when(p.canSee(any(Player.class))).thenReturn(true);
         List<String> packets=new ArrayList<>();received.put(p,packets);var spigot=mock(Player.Spigot.class);when(p.spigot()).thenReturn(spigot);
@@ -147,6 +148,71 @@ class ChatServiceTest {
         var gson=net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson();var component=gson.deserialize(ChatIdentity.tag("{\"text\":\"delayed\"}",ChatIdentity.ID+id)).compact();
         var event=new com.loohp.interactivechat.api.events.PreChatPacketSendEvent(component);executor.getValue().execute(service,event);
         assertEquals(deleted,event.isCancelled());assertEquals(!deleted,event.sendOriginalIfCancelled());
+    }
+    /** Routes {@code body} as Paper's signed path does and records who received the signed copy. */
+    String deliverSigned(Player p,String body,Object signedMessage){
+        var route=new ChatService.SignedRoute();service.routeSigned(p,body,null,route);
+        Set<UUID> viewers=ConcurrentHashMap.newKeySet();viewers.addAll(route.render.keySet());
+        service.recordSigned(route.message.id(),signedMessage,viewers);return route.message.id();
+    }
+    net.kyori.adventure.chat.SignedMessage signedMessage(){
+        var message=mock(net.kyori.adventure.chat.SignedMessage.class);when(message.canDelete()).thenReturn(true);return message;
+    }
+    void drainReplays(){for(int i=0;i<40;i++)tick.getAsBoolean();}
+    String plain(String json){return net.md_5.bungee.api.chat.BaseComponent.toPlainText(net.md_5.bungee.chat.ComponentSerializer.parse(json));}
+    @Test void aSignedLineIsRoutedAndRecordedButLeftForPaperToDeliver(){
+        var route=new ChatService.SignedRoute();
+        service.routeSigned(alice,"signed hello",null,route);
+        assertNotNull(route.message);
+        assertEquals(Set.of(alice.getUniqueId(),bob.getUniqueId()),route.render.keySet());
+        assertTrue(plain(route.render.get(bob.getUniqueId())).contains("signed hello"));
+        assertTrue(received.get(alice).isEmpty());assertTrue(received.get(bob).isEmpty(),"nothing sent as a server message");
+        assertEquals(1,history(bob).size());verify(relay).send(eq(route.message),any(),eq("Alice"),eq("signed hello"));
+    }
+    @Test void aRefusedSignedLineRoutesNothing(){
+        when(moderation.isMuted(alice.getUniqueId())).thenReturn(true);
+        var route=new ChatService.SignedRoute();service.routeSigned(alice,"muted",null,route);
+        assertNull(route.message);assertTrue(route.render.isEmpty());assertTrue(history(bob).isEmpty());
+    }
+    @Test void deletingASignedLineRemovesJustThatLineWithNoResync(){
+        var signedMessage=signedMessage();
+        String id=deliverSigned(alice,"signed hello",signedMessage);
+        grants.get(alice).add("allium.delmsg");command(alice,"delmsg","delmsg",id);drainReplays();
+        verify((net.kyori.adventure.audience.Audience)bob).deleteMessage(signedMessage);
+        verify((net.kyori.adventure.audience.Audience)alice).deleteMessage(signedMessage);
+        assertTrue(received.get(bob).isEmpty(),"no clear lines and nothing sent again");
+        assertTrue(received.get(alice).isEmpty());
+        assertTrue(service.history().find(id).orElseThrow().deleted().get());verify(relay).delete(id);
+    }
+    @Test void aSignedLineSentAgainByAResyncIsDeletedByAnotherResync(){
+        var signedMessage=signedMessage();
+        String signedId=deliverSigned(alice,"signed hello",signedMessage);
+        say(bob,"plain line");String plainId=history(alice).get(1).id();
+        grants.get(alice).add("allium.delmsg");command(alice,"delmsg","delmsg",plainId);drainReplays();
+        assertTrue(received.get(bob).stream().anyMatch(json->plain(json).contains("signed hello")),"the re-sync sent a plain copy");
+        received.get(bob).clear();
+        command(alice,"delmsg","delmsg",signedId);drainReplays();
+        verify((net.kyori.adventure.audience.Audience)bob,never()).deleteMessage(any(net.kyori.adventure.chat.SignedMessage.class));
+        assertFalse(received.get(bob).isEmpty(),"bob's plain copy needed a re-sync");
+        assertTrue(received.get(bob).stream().noneMatch(json->plain(json).contains("signed hello")));
+    }
+    @Test void aViewerMidResyncGetsTheLineFromTheResyncNotAsASignedCopy(){
+        say(alice,"first");String first=history(bob).get(0).id();
+        grants.get(alice).add("allium.delmsg");command(alice,"delmsg","delmsg",first);
+        var route=new ChatService.SignedRoute();service.routeSigned(alice,"during",null,route);
+        assertNotNull(route.message);assertFalse(route.render.containsKey(bob.getUniqueId()));
+        drainReplays();
+        assertTrue(plain(received.get(bob).get(received.get(bob).size()-1)).contains("during"));
+    }
+    /** Shaped like Paper's ChatRenderer. */
+    interface Renderer{net.kyori.adventure.text.Component render(Player source,net.kyori.adventure.text.Component displayName,net.kyori.adventure.text.Component message,net.kyori.adventure.audience.Audience viewer);}
+    @Test void theRendererGivesEachViewerTheirOwnLine(){
+        String forBob=net.md_5.bungee.chat.ComponentSerializer.toString(new net.md_5.bungee.api.chat.TextComponent("for bob"));
+        var renderer=(Renderer)ChatService.PaperSigned.renderer(Renderer.class,Map.of(bob.getUniqueId(),forBob));
+        var message=net.kyori.adventure.text.Component.text("raw");
+        var line=renderer.render(alice,net.kyori.adventure.text.Component.text("Alice"),message,(net.kyori.adventure.audience.Audience)bob);
+        assertEquals("for bob",((net.kyori.adventure.text.TextComponent)line).content());
+        assertSame(message,renderer.render(alice,net.kyori.adventure.text.Component.text("Alice"),message,(net.kyori.adventure.audience.Audience)alice));
     }
     @AfterEach void close(){service.close();}
 }

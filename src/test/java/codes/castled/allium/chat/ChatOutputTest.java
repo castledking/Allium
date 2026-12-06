@@ -17,6 +17,27 @@ class ChatOutputTest {
     private static void collect(net.md_5.bungee.api.chat.BaseComponent node,List<net.md_5.bungee.api.chat.BaseComponent> out){out.add(node);if(node.getExtra()!=null)for(var child:node.getExtra())collect(child,out);}
     @Test void bodyCannotInjectTemplatePlaceholdersOrInteractiveTags(){var viewer=mock(Player.class);var body=UntrustedText.parse("{name} <click:run_command:'/op me'>https://x.test</click>",UntrustedText.Allow.NONE);String json=ChatOutput.render("&a{name}&f: {message}",Map.of("name",UntrustedText.parse("Alice",UntrustedText.Allow.NONE),"message",body),viewer,"id","Alice","default",new YamlConfiguration());assertTrue(json.contains("{name}"));assertFalse(json.contains("clickEvent"));assertFalse(json.contains("hoverEvent"));assertTrue(json.contains("run_command"));}
     @Test void onlyStaffNameGetsDeletionControls(){var viewer=mock(Player.class);when(viewer.hasPermission("allium.delmsg")).thenReturn(true);var c=new YamlConfiguration();c.set("chat-hover.delete-hover-mode","name");String json=ChatOutput.render("{name}: {message}",Map.of("name",UntrustedText.parse("Alice",UntrustedText.Allow.NONE),"message",UntrustedText.parse("BODY",UntrustedText.Allow.NONE)),viewer,"session:4","Alice","default",c);assertTrue(json.contains("/delmsg session:4"));var nodes=net.md_5.bungee.chat.ComponentSerializer.parse(json);var all=new ArrayList<net.md_5.bungee.api.chat.BaseComponent>();for(var node:nodes)collect(node,all);var body=all.stream().filter(n->n.toPlainText().equals("BODY")).findFirst().orElseThrow();assertNull(body.getClickEvent());assertNull(body.getHoverEvent());}
+    @Test void staffLinesStartWithADeleteButtonThatDeletesAtOnce(){
+        var staff=mock(Player.class);when(staff.hasPermission("allium.delmsg")).thenReturn(true);var regular=mock(Player.class);
+        var values=Map.of("name",UntrustedText.parse("Alice",UntrustedText.Allow.NONE),"message",UntrustedText.parse("hi",UntrustedText.Allow.NONE));
+        var config=new YamlConfiguration();
+        String staffJson=ChatOutput.render("{name}: {message}",values,staff,"session:9","Alice","default",config);
+        String regularJson=ChatOutput.render("{name}: {message}",values,regular,"session:9","Alice","default",config);
+        var nodes=net.md_5.bungee.chat.ComponentSerializer.parse(staffJson);
+        assertEquals("[X] Alice: hi",BaseComponent.toPlainText(nodes));
+        var all=new ArrayList<BaseComponent>();for(var node:nodes)collect(node,all);
+        var button=all.stream().filter(n->n instanceof TextComponent t&&t.getText().equals("[X] ")).findFirst().orElseThrow();
+        assertEquals(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND,button.getClickEvent().getAction());
+        assertEquals("/delmsg session:9",button.getClickEvent().getValue());
+        assertTrue(staffJson.contains("Click to delete this message"));
+        assertEquals("Alice: hi",BaseComponent.toPlainText(net.md_5.bungee.chat.ComponentSerializer.parse(regularJson)));
+        assertFalse(regularJson.contains("run_command"));
+        config.set("chat-hover.delete-button.text","");
+        assertEquals("Alice: hi",BaseComponent.toPlainText(net.md_5.bungee.chat.ComponentSerializer.parse(ChatOutput.render("{name}: {message}",values,staff,"session:9","Alice","default",config))));
+        config.set("chat-hover.delete-button.text","&4\u2716 ");config.set("chat-hover.delete-button.hover","&7Remove");
+        String custom=ChatOutput.render("{name}: {message}",values,staff,"session:9","Alice","default",config);
+        assertTrue(BaseComponent.toPlainText(net.md_5.bungee.chat.ComponentSerializer.parse(custom)).startsWith("\u2716 "));assertTrue(custom.contains("Remove"));
+    }
     @Test void blankEntriesAreDistinctPacketsNotNewlineBatches(){var out=new HashSet<String>();for(int i=0;i<500;i++){String json=ChatOutput.blank(i);assertFalse(json.contains("\\n"));assertTrue(out.add(json));}assertEquals(500,out.size());}
     @Test void staffPrefixRetainsConfiguredHoverAboveDeletionFooter() {
         var staff = mock(Player.class);
@@ -30,7 +51,8 @@ class ChatOutputTest {
         String staffJson = ChatOutput.render("{prefix}{name}", values, staff, "session:4", "Alice", "owner", config);
         String regularJson = ChatOutput.render("{prefix}{name}", values, regular, "session:4", "Alice", "owner", config);
         assertTrue(staffJson.contains("First Joined"), staffJson);
-        assertTrue(staffJson.indexOf("First Joined") < staffJson.indexOf("Click to delete this message"), staffJson);
+        // The last match is the footer; the first is the delete button in front of the line.
+        assertTrue(staffJson.indexOf("First Joined") < staffJson.lastIndexOf("Click to delete this message"), staffJson);
         assertTrue(staffJson.contains("/delmsg session:4"));
         assertTrue(regularJson.contains("First Joined"));
         assertTrue(regularJson.contains("/help"));
@@ -40,6 +62,7 @@ class ChatOutputTest {
     @Test void hoverTextDoesNotInheritTheFrameOrIconFont() {
         var config = new YamlConfiguration();
         config.set("chat-hover.groups.default.name.hover", List.of("[frame:red]", "<glyph:coin>&6Balance"));
+        config.set("chat-hover.delete-button.text", ""); // hoverFonts reads the first node's hover: the name
         var hooks = new ChatOutput.Hooks(text -> text, id -> glyph("\ue001", "nexo:default"), (frame, lines) -> {
             assertEquals("red", frame);
             var rendered = new ArrayList<BaseComponent>();

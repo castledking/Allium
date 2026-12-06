@@ -664,6 +664,11 @@ chat-format:
 chat-hover:
   # Staff see the deletion hint and ID at the bottom of the selected hover.
   delete-hover-mode: prefix
+  # A button in front of every chat line, shown only to staff who may delete (allium.delmsg).
+  # Clicking it deletes that message at once. Set text to '' to hide it.
+  delete-button:
+    text: '&c[X] '
+    hover: '&cClick to delete this message'
   groups: {}
 join-and-quit-messages:
   join:
@@ -679,6 +684,13 @@ join-and-quit-messages:
   broadcast-scope: server
 chat:
   max-message-length: 512
+  # On Paper, deliver a player's chat as their own signed message (as vanilla does) with Allium's
+  # formatting, so deleting it removes just that line for everyone, with no clear and re-send.
+  # Signed chat can be reported to Mojang through the game's chat reports, and players see a small
+  # (?) on hover when the formatting changes what they typed. Lines that are not signed (offline
+  # mode, Bedrock, clients that do not sign, /me, Discord) and Folia still clear and re-send.
+  # false sends all chat as server messages, which cannot be reported or deleted in place.
+  signed-chat: true
   replay-packets-per-tick: 64
   deletion_resend:
     clear_lines: 500

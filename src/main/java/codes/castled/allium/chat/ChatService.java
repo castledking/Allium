@@ -36,6 +36,17 @@ public final class ChatService implements Listener,AutoCloseable {
     private final Set<Session> refreshInFlight=ConcurrentHashMap.newKeySet();
     private final Map<UUID,Replay> replays=new ConcurrentHashMap<>();
     private final ChatHistory history=new ChatHistory(4096,200,15*60_000);
+    /**
+     * A chat line Paper delivered as the player's own signed message: that message, and the viewers whose
+     * copy is still the signed one (a re-sync replaces it with a plain copy). Those copies can be deleted
+     * in place; every other copy needs the clear and re-send.
+     */
+    private record SignedRecord(Object message,Set<UUID> viewers){}
+    private final Map<String,SignedRecord> signed=Collections.synchronizedMap(new LinkedHashMap<String,SignedRecord>(){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,SignedRecord> eldest){return size()>4096;}
+    });
+    /** One chat line routed for signed delivery: its history entry and the line each viewer gets. */
+    static final class SignedRoute{ChatHistory.Message message;Map<UUID,String> render=Map.of();}
     private final Object discordLock=new Object();
     private final LinkedHashMap<String,Boolean> discordSeen=new LinkedHashMap<>();
     private final Map<String,String> discordLinks=new HashMap<>();
@@ -294,13 +305,15 @@ public final class ChatService implements Listener,AutoCloseable {
         try{
             Class<? extends Event> event=(Class<? extends Event>)Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
             var player=event.getMethod("getPlayer");var message=event.getMethod("message");var viewers=event.getMethod("viewers");
+            var signedAccess=PaperSigned.Access.find(event);
             plugin.getServer().getPluginManager().registerEvent(event,this,EventPriority.MONITOR,(listener,raw)->{
                 if(!ownsChat()||((Cancellable)raw).isCancelled())return;
                 try{
                     Player source=(Player)player.invoke(raw);String body=PaperText.plain(message.invoke(raw));
                     Set<UUID> audience=new HashSet<>();for(Object viewer:(Set<?>)viewers.invoke(raw))if(viewer instanceof Player p)audience.add(p.getUniqueId());
-                    ((Cancellable)raw).setCancelled(true);
                     Set<UUID> frozenAudience=Set.copyOf(audience);
+                    if(signedAccess!=null&&signedChat()&&deliverSigned(signedAccess,raw,source,body,frozenAudience))return;
+                    ((Cancellable)raw).setCancelled(true);
                     BukkitServerThread.runFor(plugin,plugin.getScheduler(),source,()->send(source,null,body,frozenAudience),()->{},0L);
                 }catch(ReflectiveOperationException error){((Cancellable)raw).setCancelled(true);plugin.logger().warning("Paper chat input refused: "+error.getMessage());}
             },PluginStart.bukkitPlugin(plugin),true);return true;
@@ -309,6 +322,87 @@ public final class ChatService implements Listener,AutoCloseable {
     }
     private static final class PaperText {
         static String plain(Object component){return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize((net.kyori.adventure.text.Component)component);}
+    }
+    /**
+     * {@code chat.signed-chat}: keep a player's signed chat signed so staff can delete one line in place.
+     * Folia routes local chat across regions after the event has returned, so it keeps the re-send.
+     */
+    private boolean signedChat(){return !BukkitServerThread.isFolia()&&plugin.getConfig().getBoolean("chat.signed-chat",true);}
+    /**
+     * Routes a signed line on the server thread as usual, then lets Paper deliver the player's own signed
+     * message to the chosen viewers with Allium's rendering. False means the line takes the ordinary path
+     * (cancelled here, sent as server messages): it is unsigned, or the server thread never got to it.
+     */
+    @SuppressWarnings("unchecked")
+    private boolean deliverSigned(PaperSigned.Access access,Object event,Player source,String body,Set<UUID> audience)throws ReflectiveOperationException{
+        Object signedMessage=access.signedMessage().invoke(event);
+        if(!PaperSigned.deletable(signedMessage))return false;
+        var route=new SignedRoute();
+        if(!onServerAndWait(()->routeSigned(source,body,audience,route)))return false;
+        if(route.message==null||route.render.isEmpty()){((Cancellable)event).setCancelled(true);return true;}
+        Object renderer;
+        try{renderer=PaperSigned.renderer(access.rendererType(),route.render);}
+        catch(LinkageError|RuntimeException unavailable){
+            // This Paper cannot read the line back: deliver it the ordinary way, it is already routed.
+            ((Cancellable)event).setCancelled(true);
+            plugin.getScheduler().runOnServer(()->route.render.forEach((viewer,line)->{
+                Session s=sessions.get(viewer);if(s!=null&&same(s)&&!route.message.deleted().get())ChatOutput.send(s.player,line);}));
+            return true;
+        }
+        var viewers=(Set<Object>)access.viewers().invoke(event);viewers.clear();
+        Set<UUID> delivered=ConcurrentHashMap.newKeySet();
+        for(UUID viewer:route.render.keySet()){Session s=sessions.get(viewer);if(s!=null){viewers.add(s.player);delivered.add(viewer);}}
+        recordSigned(route.message.id(),signedMessage,delivered);
+        access.renderer().invoke(event,renderer);
+        return true;
+    }
+    /** Routes one signed line without sending it: {@code route} receives the history entry and each viewer's line. */
+    void routeSigned(Player source,String body,Set<UUID> audience,SignedRoute route){sendOnOwner(source,null,body,audience,route);}
+    void recordSigned(String id,Object message,Set<UUID> viewers){signed.put(id,new SignedRecord(message,viewers));}
+    /** Runs {@code work} on the server thread, waiting up to three seconds for it to start; false if it never did. */
+    private boolean onServerAndWait(Runnable work){
+        if(plugin.getServer().isPrimaryThread()){work.run();return true;}
+        var claimed=new AtomicBoolean();var done=new CountDownLatch(1);
+        plugin.getScheduler().runOnServer(()->{if(!claimed.compareAndSet(false,true))return;try{work.run();}finally{done.countDown();}});
+        boolean interrupted=false;
+        try{if(done.await(3,TimeUnit.SECONDS))return true;}catch(InterruptedException e){interrupted=true;}
+        try{
+            if(claimed.compareAndSet(false,true))return false;
+            while(true){try{done.await();return true;}catch(InterruptedException e){interrupted=true;}}
+        }finally{if(interrupted)Thread.currentThread().interrupt();}
+    }
+    /** Paper's adventure types, reached only on Paper so Spigot never loads them. */
+    static final class PaperSigned {
+        private PaperSigned(){}
+        record Access(java.lang.reflect.Method signedMessage,java.lang.reflect.Method viewers,java.lang.reflect.Method renderer,Class<?> rendererType){
+            /** The event's signed message, viewers and renderer; null on a Paper without them. */
+            static Access find(Class<?> event){
+                try{
+                    Class<?> type=Class.forName("io.papermc.paper.chat.ChatRenderer",false,event.getClassLoader());
+                    return new Access(event.getMethod("signedMessage"),event.getMethod("viewers"),event.getMethod("renderer",type),type);
+                }catch(ReflectiveOperationException|LinkageError unavailable){return null;}
+            }
+        }
+        static boolean deletable(Object message){return message instanceof net.kyori.adventure.chat.SignedMessage signedMessage&&signedMessage.canDelete();}
+        static void delete(Player viewer,Object message){
+            if(viewer instanceof net.kyori.adventure.audience.Audience audience&&message instanceof net.kyori.adventure.chat.SignedMessage signedMessage)audience.deleteMessage(signedMessage);
+        }
+        /** A ChatRenderer giving each viewer the line Allium rendered for them. */
+        static Object renderer(Class<?> type,Map<UUID,String> render){
+            var json=net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json();
+            var parsed=new HashMap<String,net.kyori.adventure.text.Component>();var lines=new HashMap<UUID,net.kyori.adventure.text.Component>();
+            render.forEach((viewer,line)->lines.put(viewer,parsed.computeIfAbsent(line,json::deserialize)));
+            return java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,method,args)->switch(method.getName()){
+                case "render"->{Object line=args[3] instanceof Player viewer?lines.get(viewer.getUniqueId()):null;yield line!=null?line:args[2];}
+                case "equals"->proxy==args[0];
+                case "hashCode"->System.identityHashCode(proxy);
+                case "toString"->"Allium signed chat renderer";
+                default->{
+                    if(method.isDefault())yield java.lang.reflect.InvocationHandler.invokeDefault(proxy,method,args);
+                    throw new UnsupportedOperationException(method.getName());
+                }
+            });
+        }
     }
     private boolean allowed(Player p){
         var s=sessions.get(p.getUniqueId());if(s==null||!s.ready){tell(p,Messages.CHAT_PROFILE_NOT_READY);return false;}
@@ -340,7 +434,9 @@ public final class ChatService implements Listener,AutoCloseable {
         }
         sendOnOwner(p,explicit,raw,originalAudience);
     }
-    private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience){
+    private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience){sendOnOwner(p,explicit,raw,originalAudience,null);}
+    /** With a {@code route} (never on Folia) the line is routed and recorded but left for Paper to deliver. */
+    private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience,SignedRoute route){
         if(!ownsChat()||!p.isOnline()||!allowed(p))return;
         Session s=sessions.get(p.getUniqueId());
         if(s==null||!same(s))return;
@@ -436,9 +532,12 @@ public final class ChatService implements Listener,AutoCloseable {
             if(!own&&!senderIgnoreExempt&&messaging!=null&&messaging.ignores().ignores(recipient.getUniqueId(),p.getUniqueId())==MessagePolicy.Ignore.YES)continue;
             recipients.add(viewer);
         }
-        finishSend(p,s,c,raw,allow,question,recipients);
+        finishSend(p,s,c,raw,allow,question,recipients,route);
     }
     private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,List<Session> recipients){
+        finishSend(p,s,c,raw,allow,question,recipients,null);
+    }
+    private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,List<Session> recipients,SignedRoute route){
         Set<Player> mentioned=new LinkedHashSet<>();
         FormattedText body=parseWithMentions(p,raw,allow,recipients,mentioned);
         String id=history.nextId();var render=new LinkedHashMap<UUID,String>();
@@ -450,7 +549,12 @@ public final class ChatService implements Listener,AutoCloseable {
             render.put(viewer.player.getUniqueId(),rendered.forViewer(viewer.player));
         }
         var message=history.add(id,p.getUniqueId(),p.getName(),c.id(),System.currentTimeMillis(),render);
-        for(var entry:render.entrySet()){Session viewer=sessions.get(entry.getKey());if(viewer!=null&&!replays.containsKey(entry.getKey())&&!message.deleted().get())ChatOutput.send(viewer.player,entry.getValue());}
+        if(route!=null){
+            // Paper delivers the signed copy. A viewer mid re-sync gets this line from the re-sync instead.
+            var delivered=new HashMap<UUID,String>();
+            for(var entry:render.entrySet())if(sessions.containsKey(entry.getKey())&&!replays.containsKey(entry.getKey()))delivered.put(entry.getKey(),entry.getValue());
+            route.message=message;route.render=Map.copyOf(delivered);
+        }else for(var entry:render.entrySet()){Session viewer=sessions.get(entry.getKey());if(viewer!=null&&!replays.containsKey(entry.getKey())&&!message.deleted().get())ChatOutput.send(viewer.player,entry.getValue());}
         if(!mentioned.isEmpty()&&!settings.mentionSound().isBlank()&&plugin.getMessageManager()!=null){
             MessageSoundSpec spec=new MessageSoundSpec(settings.mentionSound(),settings.mentionVolume(),settings.mentionPitch());
             for(Player targetPlayer:mentioned){
@@ -620,11 +724,21 @@ public final class ChatService implements Listener,AutoCloseable {
     public void discordDeleted(String id){plugin.getScheduler().runOnServer(()->{String linked;synchronized(discordLock){linked=discordLinks.get(id);}if(linked!=null)deleteIds(List.of(linked));});}
     private void deleteIds(List<String> ids){
         Set<UUID> affected=new HashSet<>();
+        var inPlace=new ArrayList<Map.Entry<UUID,Object>>();
         for (String id : ids) {
             if (!history.delete(id)) continue;
+            SignedRecord record=signed.remove(id);
+            // A viewer still holding the signed copy loses just that line; anyone else needs the re-sync.
             history.find(id).ifPresent(message -> message.rendered().keySet().stream()
-                    .filter(viewer -> history.retained(viewer, id)).forEach(affected::add));
+                    .filter(viewer -> history.retained(viewer, id)).forEach(viewer -> {
+                        if (record != null && record.viewers().contains(viewer)) inPlace.add(Map.entry(viewer, record.message()));
+                        else affected.add(viewer);
+                    }));
             relay.delete(id);
+        }
+        for(var entry:inPlace){
+            Session s=sessions.get(entry.getKey());if(s==null||!same(s))continue;
+            UtilitySupport.onOwner(plugin,s.player,()->PaperSigned.delete(s.player,entry.getValue()));
         }
         for(UUID viewer:affected){
             Session s=sessions.get(viewer);if(s==null||!same(s))continue;
@@ -661,6 +775,8 @@ public final class ChatService implements Listener,AutoCloseable {
                     if (job.clearing && message.channel().equals("external")) continue;
                     if(budget<=0){exhausted=false;break;}
                     ChatOutput.replay(job.player,message.rendered().get(viewerId));job.sent.add(message.id());budget--;
+                    // The signed copy was cleared away; this viewer now holds a plain one.
+                    SignedRecord record=signed.get(message.id());if(record!=null)record.viewers().remove(viewerId);
                 }
             }
             if(exhausted){
@@ -922,7 +1038,7 @@ public final class ChatService implements Listener,AutoCloseable {
         closed=true;tick.cancel();HandlerList.unregisterAll(this);relay.close();
         if(packetMirror!=null)try{packetMirror.close();}catch(Exception ignored){}
         List<Session> snapshot=List.copyOf(sessions.values());
-        sessions.clear();refresh.clear();refreshInFlight.clear();history.clear();replays.clear();filterPolicy.clear();
+        sessions.clear();refresh.clear();refreshInFlight.clear();history.clear();replays.clear();filterPolicy.clear();signed.clear();
         for(Session s:snapshot){
             if(!s.player.isOnline())continue;
             boolean resetTab=s.lastTab!=null;

@@ -146,6 +146,8 @@ dependencies {
     compileOnly("net.luckperms:api:5.4")
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("net.kyori:adventure-text-serializer-plain:4.17.0")
+    // Paper supplies it: reads Allium's rendered line back for signed chat (ChatService.PaperSigned).
+    compileOnly("net.kyori:adventure-text-serializer-json:4.17.0")
     compileOnly("com.discordsrv:discordsrv:1.30.3") { isTransitive = false }
     compileOnly("com.github.retrooper:packetevents-api:2.12.1") { isTransitive = false }
 

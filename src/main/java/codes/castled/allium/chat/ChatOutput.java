@@ -90,7 +90,27 @@ public final class ChatOutput {
             ordinary.addAll(Arrays.asList(nodes));
             staff.addAll(Arrays.asList(nodes));
         }
+        staff.addAll(0, Arrays.asList(deleteButton(config, id)));
         return new Audience(tag(ordinary, id), tag(staff, id));
+    }
+
+    /**
+     * {@code chat-hover.delete-button}: a clickable mark in front of the line, for staff only, that
+     * deletes the message at once. Empty text turns it off.
+     */
+    static BaseComponent[] deleteButton(ConfigurationSection config, String id) {
+        String text = config.getString("chat-hover.delete-button.text", "&c[X] ");
+        if (text == null || text.isEmpty()) return new BaseComponent[0];
+        String hoverText = config.getString("chat-hover.delete-button.hover", "&cClick to delete this message");
+        var hover = hoverText == null || hoverText.isEmpty() ? null : new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                new BaseComponent[]{new TextComponent(SpigotComponents.of(TextFormatter.parse(hoverText)))});
+        var click = new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/delmsg " + id);
+        BaseComponent[] nodes = SpigotComponents.of(TextFormatter.parse(text));
+        for (var node : nodes) {
+            node.setHoverEvent(hover);
+            node.setClickEvent(click);
+        }
+        return nodes;
     }
 
     private static String tag(List<BaseComponent> nodes, String id) {

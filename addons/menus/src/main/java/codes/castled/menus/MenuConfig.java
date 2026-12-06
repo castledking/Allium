@@ -1,5 +1,6 @@
 package codes.castled.menus;
 
+import codes.castled.allium.api.AddonConditions;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -29,7 +30,7 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
     private static final Set<String> ACTIONS = Set.of("homes", "home", "warps", "rules", "close", "back",
             "toggle:tpa", "toggle:msg", "toggle:pay");
 
-    static MenuConfig load(Path directory) throws IOException, InvalidConfigurationException {
+    static MenuConfig load(Path directory, AddonConditions conditions) throws IOException, InvalidConfigurationException {
         var config = loadYaml(directory.resolve("config.yml"));
         int delay = config.getInt("join-delay-ticks", 20);
         if (delay < 1 || delay > 1200) throw new IllegalArgumentException("config.yml: join-delay-ticks must be 1..1200");
@@ -37,7 +38,7 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
         try (var files = Files.walk(directory.resolve("dialogs"))) {
             for (Path file : files.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".yml")).sorted().toList()) {
                 Path layout = directory.resolve("guis").resolve(directory.resolve("dialogs").relativize(file));
-                Menu menu = read(file, layout);
+                Menu menu = read(file, layout, conditions);
                 if (menus.putIfAbsent(menu.id(), menu) != null) throw error(file, "duplicate id " + menu.id());
             }
         }
@@ -59,7 +60,7 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
         return value;
     }
 
-    private static Menu read(Path file, Path layout) throws IOException, InvalidConfigurationException {
+    private static Menu read(Path file, Path layout, AddonConditions conditions) throws IOException, InvalidConfigurationException {
         YamlConfiguration source = loadYaml(file);
         var inventory = Files.isRegularFile(layout) ? loadYaml(layout) : new YamlConfiguration();
         String id = source.getString("id", "");
@@ -85,7 +86,7 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
         if (!panelSource.isEmpty()) {
             if (!SOURCES.contains(panelSource)) throw error(file, "unknown source " + panelSource);
             return new Menu(id, title, permission, presentation.equals("inventory"), Set.copyOf(triggers), panelSource,
-                    rows * 9, List.of(), MenuVariables.conditions(source));
+                    rows * 9, List.of(), when(file, source, conditions));
         }
         ConfigurationSection entries = source.getConfigurationSection("buttons");
         if (entries == null || entries.getKeys(false).isEmpty()) throw error(file, "buttons are required");
@@ -121,11 +122,19 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
             if (icon.isBlank() || icon.length() > 128) throw error(layout, "invalid icon for " + key);
             boolean conditional = entry.contains("when") || entry.contains("when-any");
             buttons.add(new Button(label, permission(entry, "permission", file), action, slot, icon,
-                    conditional, MenuVariables.conditions(entry)));
+                    conditional, when(file, entry, conditions)));
 
         }
         return new Menu(id, title, permission, presentation.equals("inventory"), Set.copyOf(triggers),
-                "", rows * 9, List.copyOf(buttons), MenuVariables.conditions(source));
+                "", rows * 9, List.copyOf(buttons), when(file, source, conditions));
+    }
+
+    private static Predicate<org.bukkit.entity.Player> when(Path file, ConfigurationSection section, AddonConditions conditions) {
+        try {
+            return MenuVariables.conditions(section, conditions);
+        } catch (IllegalArgumentException mistake) {
+            throw error(file, mistake.getMessage());
+        }
     }
 
     private static String permission(ConfigurationSection source, String key, Path file) {

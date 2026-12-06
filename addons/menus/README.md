@@ -1,6 +1,6 @@
 # Menus
 
-Install `Menus.jar` in `plugins/Allium/addons/` with Allium API 1.9 or newer. Configuration lives in `plugins/Menus/`. On startup, Menus moves data from `plugins/Allium/Menus/` if `plugins/Menus/` has yet to be created. If both directories exist, Menus uses `plugins/Menus/`.
+Install `Menus.jar` in `plugins/Allium/addons/` with Allium API 1.11 or newer. Configuration lives in `plugins/Menus/`. On startup, Menus moves data from `plugins/Allium/Menus/` if `plugins/Menus/` has yet to be created. If both directories exist, Menus uses `plugins/Menus/`.
 
 - `/settings` opens the hub. **Toggles** contains the TPA, message and payment preferences. **Request Teleport** lists visible online players and lets players pin favorites using **Add Player to List**. Requests still go through `/tpa` and `/tpahere`. `/toggles` is available in chat.
 - **Allium** is the native Escape entry when Menus supplies the only entry. It opens public shortcuts directly and links to the personalized Settings hub through **Player Settings**. Minecraft groups entries when several packs register pause-screen buttons. Menus writes the pack to the primary world's `datapacks/allium-menus.zip`. Restart to load the pack and reconnect after installing it or changing Escape entries.
@@ -17,7 +17,7 @@ Install `Menus.jar` in `plugins/Allium/addons/` with Allium API 1.9 or newer. Co
 
 Files in `dialogs/` define namespaced menu IDs, permissions and actions. A matching file in `guis/` can set inventory rows, slots and icons. A panel can instead declare a dynamic `source`, such as `homes`, `warps`, `teleport`, `staff`, `powertools`, `shop` or `sell`. Use `action: 'view:<source>'` to link to one of those views from a statically configured panel.
 
-Use `when` to require all listed conditions and `when-any` to require at least one. Conditions accept `permission:<node>`, `world:<name>`, `data:<key>` and `data:<key>=<value>`. Prefix a condition with `!` to invert it. `set-data:<key>=<value>` and `clear-data:<key>` update persistent player data. Use `%data:<key>%` in button text or icon references. Use `action: back` to follow the current menu's navigation history.
+Use `when` to require all listed conditions and `when-any` to require at least one. Each condition uses Allium's syntax: `permission:<node>`, `world:<a>,<b>`, `gamemode:<mode>`, `region:<WorldGuard id>`, `afk`, `vanished`, and placeholder comparisons such as `%vault_eco_balance% >= 1000`, `%player_name% == Steve` or `%player_name% =~ "^S"`. Menus adds `data:<key>` and `data:<key>=<value>`; quote a value with spaces, as in `data:greeting="hi there"`. Combine checks with `!`, `&&`, `||` and parentheses. A mistake fails `/menus validate` and names its column. `set-data:<key>=<value>` and `clear-data:<key>` update persistent player data. Use `%data:<key>%` in button text or icon references. Use `action: back` to follow the current menu's navigation history.
 
 Players with `allium.setwarp` can save the held item's appearance for a warp with `/menus warp-icon <warp>` or **Set Icon from Hand** in its detail view. Append an item ID to use it as the icon or `clear` to restore the default. Shared icons are stored in `warp-icons.yml`, which also accepts `when` and `when-any` conditions.
 

@@ -40,6 +40,7 @@ import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -188,6 +189,29 @@ class BroadcastServiceTest {
         assertEquals("Second one", sent(steve));
         assertTrue(service.send("first"));
         assertFalse(service.send("missing"));
+    }
+
+    @Test
+    void aBroadcastsConditionPicksItsRecipientsAndAMistakeKeepsItFromEveryone() {
+        config.set("broadcasts.conditions.first", "permission:group.vip || %allium_unknown% == x");
+        config.set("broadcasts.conditions.Second", "gamemode:hardcore");
+        BroadcastService service = new BroadcastService(plugin);
+        service.start();
+        verify(logger).warning(contains("broadcasts.conditions.Second: Unknown game mode 'hardcore'"));
+        Player vip = player("Vip", true);
+        when(vip.hasPermission("group.vip")).thenReturn(true);
+        Player regular = player("Regular", true);
+
+        assertTrue(service.send("first"));
+        assertEquals("Hello Vip", sent(vip));
+        verify(regular.spigot(), never()).sendMessage(any(BaseComponent[].class));
+        verify(plugin.getServer().getConsoleSender()).sendMessage("Hello Console");
+
+        assertTrue(service.send("two"), "an alias finds its broadcast's condition");
+        verify(vip.spigot()).sendMessage(any(BaseComponent[].class));
+        verify(regular.spigot(), never()).sendMessage(any(BaseComponent[].class));
+        assertEquals("permission:group.vip || %allium_unknown% == x", service.settings().condition("FIRST").source());
+        assertSame(codes.castled.allium.condition.Condition.ALWAYS, service.settings().condition("other"));
     }
 
     @Test

@@ -67,6 +67,11 @@ public interface AddonConnection {
     /** Allium's text formatting and delivery. */
     AddonText text();
 
+    /** Allium's conditions, for {@code when} settings that read like Allium's own. Added in API 1.11. */
+    default AddonConditions conditions() {
+        throw new UnsupportedOperationException("Allium's conditions need Allium API 1.11");
+    }
+
     /** Allium's economy, for charging and paying players; unavailable when its economy module is off. */
     default AddonEconomy economy() {
         return AddonEconomy.UNAVAILABLE;

@@ -1,6 +1,8 @@
 package codes.castled.allium.broadcast;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.condition.BukkitConditionContext;
+import codes.castled.allium.condition.Condition;
 import codes.castled.allium.customtext.CustomTextDocument;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.naming.PlayerNameVisibility;
@@ -11,10 +13,14 @@ import codes.castled.allium.text.TextFile;
 import codes.castled.allium.text.TextSender;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -25,7 +31,8 @@ import java.util.function.Consumer;
  * {@code broadcasts.txt} ({@link BroadcastRotation}) is sent to every online player with
  * {@code allium.broadcasts.receive} (default true) and to the console, placeholders filled per
  * recipient. Idle unless {@code broadcasts.enabled}; a turn is skipped while fewer than
- * {@code broadcasts.minimum-players} unvanished players are online. Also sends staff's
+ * {@code broadcasts.minimum-players} unvanished players are online. A broadcast with a condition in
+ * {@code broadcasts.conditions} goes only to the players it matches. Also sends staff's
  * {@code /broadcast} messages.
  */
 public final class BroadcastService {
@@ -35,8 +42,18 @@ public final class BroadcastService {
     public static final long MIN_INTERVAL_SECONDS = 10;
     public static final long MAX_INTERVAL_SECONDS = 86_400;
 
-    /** The {@code broadcasts} section of config.yml, bounded and with defaults. */
-    public record Settings(boolean enabled, long intervalSeconds, BroadcastRotation.Order order, int minimumPlayers) {
+    /**
+     * The {@code broadcasts} section of config.yml, bounded and with defaults. {@code conditions}
+     * holds each broadcast's condition by lower-case name.
+     */
+    public record Settings(boolean enabled, long intervalSeconds, BroadcastRotation.Order order, int minimumPlayers,
+                           Map<String, Condition> conditions) {
+
+        /** Who may receive the broadcast named {@code name}: everyone when it has no condition. */
+        public Condition condition(String name) {
+            return conditions.getOrDefault(name.toLowerCase(Locale.ROOT), Condition.ALWAYS);
+        }
+
         static Settings read(FileConfiguration config, java.util.function.Consumer<String> warn) {
             long interval = config.getLong("broadcasts.interval-seconds", 300);
             if (interval < MIN_INTERVAL_SECONDS || interval > MAX_INTERVAL_SECONDS) {
@@ -50,9 +67,30 @@ public final class BroadcastService {
                 return BroadcastRotation.Order.SEQUENTIAL;
             });
             int minimum = Math.max(0, config.getInt("broadcasts.minimum-players", 1));
-            return new Settings(config.getBoolean("broadcasts.enabled", false), interval, order, minimum);
+            return new Settings(config.getBoolean("broadcasts.enabled", false), interval, order, minimum,
+                    conditions(config.getConfigurationSection("broadcasts.conditions"), warn));
+        }
+
+        /** A condition that cannot be read keeps its broadcast from everyone until it is fixed. */
+        private static Map<String, Condition> conditions(ConfigurationSection section, Consumer<String> warn) {
+            if (section == null) return Map.of();
+            Map<String, Condition> conditions = new HashMap<>();
+            for (String name : section.getKeys(false)) {
+                String source = section.getString(name);
+                try {
+                    if (source == null) throw new IllegalArgumentException("Expected the condition as text");
+                    conditions.put(name.toLowerCase(Locale.ROOT), Condition.parse(source));
+                } catch (IllegalArgumentException mistake) {
+                    warn.accept("broadcasts.conditions." + name + ": " + mistake.getMessage()
+                            + "; nobody receives that broadcast until it is fixed");
+                    conditions.put(name.toLowerCase(Locale.ROOT), NOBODY);
+                }
+            }
+            return Map.copyOf(conditions);
         }
     }
+
+    private static final Condition NOBODY = Condition.parse("false");
 
     private final PluginStart plugin;
     private final TextFile file;
@@ -176,10 +214,13 @@ public final class BroadcastService {
             return false;
         }
         var delivery = file.delivery(lines);
+        Condition condition = (scheduled == null ? schedule : scheduled).settings()
+                .condition(text.primaryName(name).orElse(name));
         for (Player player : List.copyOf(plugin.getServer().getOnlinePlayers())) {
             onPlayer(player, recipient ->
                     delivery.send(recipient, () -> canSend(scheduled) && recipient.hasPermission(PERMISSION_RECEIVE)
-                            && (scheduled == null || receivesTimed(recipient))));
+                            && (scheduled == null || receivesTimed(recipient))
+                            && BukkitConditionContext.test(condition, plugin, recipient, null)));
         }
         var console = plugin.getServer().getConsoleSender();
         BukkitServerThread.onOwner(plugin, plugin.getScheduler(), console, () -> delivery.send(console, () -> canSend(scheduled)));

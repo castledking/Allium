@@ -79,7 +79,7 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
             paper = paperRenderer();
             views = new MenuViews(this);
             forms = new MenuForms(this, paper);
-            warpIcons = new WarpIcons(directory.resolve("warp-icons.yml"));
+            warpIcons = new WarpIcons(directory.resolve("warp-icons.yml"), connection.conditions());
             reload(true);
         } catch (Exception failure) {
             getLogger().log(Level.SEVERE, "Could not load Menus", failure);
@@ -142,7 +142,7 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
     }
 
     private void reload(boolean publish) throws Exception {
-        MenuConfig candidate = MenuConfig.load(directory);
+        MenuConfig candidate = MenuConfig.load(directory, allium().conditions());
         ShopCatalog shop = ShopCatalog.load(directory.resolve("shop.yml"));
         var messages = MessagePacks.load(directory.resolve("message-packs.yml"));
         synchronized (warpIcons) {

@@ -1,11 +1,13 @@
 package codes.castled.menus;
 
+import codes.castled.allium.api.AddonConditions;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -33,41 +35,53 @@ final class MenuVariables {
         else data.set(namespaced, PersistentDataType.STRING, value);
     }
 
-    static Predicate<Player> conditions(ConfigurationSection section) {
-        List<Predicate<Player>> all = parse(section, "when");
-        List<Predicate<Player>> any = parse(section, "when-any");
+    /**
+     * {@code when} (all must match) and {@code when-any} (one must) in Allium's condition syntax, plus
+     * {@code data:<key>} and {@code data:<key>=<value>}.
+     */
+    static Predicate<Player> conditions(ConfigurationSection section, AddonConditions conditions) {
+        List<AddonConditions.PlayerCondition> all = parse(section, "when", conditions);
+        List<AddonConditions.PlayerCondition> any = parse(section, "when-any", conditions);
+        if (all.isEmpty() && any.isEmpty()) return player -> true;
         return player -> all.stream().allMatch(check -> check.test(player))
                 && (any.isEmpty() || any.stream().anyMatch(check -> check.test(player)));
     }
 
-    private static List<Predicate<Player>> parse(ConfigurationSection section, String key) {
+    private static List<AddonConditions.PlayerCondition> parse(ConfigurationSection section, String key, AddonConditions conditions) {
         if (!section.contains(key)) return List.of();
         var scalar = section.get(key);
-        if (scalar instanceof String text) return List.of(condition(text));
+        String path = section.getCurrentPath().isEmpty() ? key : section.getCurrentPath() + "." + key;
+        if (scalar instanceof String text) return List.of(condition(text, path, conditions));
         if (scalar instanceof List<?> list && list.stream().allMatch(String.class::isInstance)) {
-            return list.stream().map(String.class::cast).map(MenuVariables::condition).toList();
+            return list.stream().map(String.class::cast).map(text -> condition(text, path, conditions)).toList();
         }
-        throw new IllegalArgumentException(section.getCurrentPath() + "." + key + " must contain condition strings");
+        throw new IllegalArgumentException(path + " must contain condition strings");
     }
 
-    private static Predicate<Player> condition(String raw) {
-        String text = raw.strip();
-        if (text.startsWith("!")) return condition(text.substring(1)).negate();
-        if (text.startsWith("permission:") && text.substring(11).matches("[a-z0-9_.-]+")) {
-            return player -> player.hasPermission(text.substring(11));
+    private static AddonConditions.PlayerCondition condition(String raw, String path, AddonConditions conditions) {
+        try {
+            return conditions.parse(raw, Map.of("data", DATA));
+        } catch (IllegalArgumentException mistake) {
+            throw new IllegalArgumentException(path + ": " + mistake.getMessage() + " in '" + raw + "'", mistake);
         }
-        if (text.startsWith("world:") && !text.substring(6).isBlank()) {
-            return player -> text.substring(6).equals(player.getWorld().getName());
-        }
-        if (text.startsWith("data:")) {
-            String[] parts = text.substring(5).split("=", 2);
-            if (parts[0].matches(KEY)) return player -> {
-                String actual = get(player, parts[0]);
-                return parts.length == 1 ? actual != null : parts[1].equals(actual);
-            };
-        }
-        throw new IllegalArgumentException("Invalid menu condition: " + raw);
     }
+
+    /** {@code data:<key>} is set, or {@code data:<key>=<value>} has that value. */
+    static final AddonConditions.Check DATA = new AddonConditions.Check() {
+        @Override
+        public boolean test(Player player, String argument) {
+            String[] parts = argument.split("=", 2);
+            String actual = get(player, parts[0]);
+            return parts.length == 1 ? actual != null : parts[1].equals(actual);
+        }
+
+        @Override
+        public void validate(String argument) {
+            if (!argument.split("=", 2)[0].matches(KEY)) {
+                throw new IllegalArgumentException("keys are 1-64 of a-z, 0-9, _ . and -");
+            }
+        }
+    };
 
     static boolean isAction(String action) {
         if (action.startsWith("clear-data:")) return action.substring(11).matches(KEY);

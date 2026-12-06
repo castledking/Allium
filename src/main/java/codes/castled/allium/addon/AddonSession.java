@@ -63,6 +63,7 @@ final class AddonSession implements AddonConnection {
     private final List<Runnable> powerToolCleanup = new ArrayList<>();
     private volatile boolean closed;
     private final codes.castled.allium.api.AddonEconomy economy;
+    private final codes.castled.allium.api.AddonConditions conditions;
 
     private record RegisteredAddonCommand(CommandSpec spec, PluginCommand command) {}
 
@@ -71,6 +72,7 @@ final class AddonSession implements AddonConnection {
         this.addon = addon;
         this.namespace = addon.getName().toLowerCase(Locale.ROOT);
         this.economy = codes.castled.allium.economy.AddonMoney.of(allium, addon.getName());
+        this.conditions = new codes.castled.allium.condition.AlliumConditions(allium);
         this.scheduler = new AlliumScheduler(BukkitServerThread.global(addon), message -> addon.getLogger().severe(message));
     }
 
@@ -97,6 +99,11 @@ final class AddonSession implements AddonConnection {
     @Override
     public AddonText text() {
         return text;
+    }
+
+    @Override
+    public codes.castled.allium.api.AddonConditions conditions() {
+        return conditions;
     }
 
     @Override

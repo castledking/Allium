@@ -637,6 +637,14 @@ broadcasts:
   order: sequential
   # Skip a turn while fewer unvanished players than this are online.
   minimum-players: 1
+  # A broadcast with a condition goes only to the players who match it, by broadcast name.
+  # Checks: permission:<node>, world:<a>,<b>, gamemode:<mode>, region:<WorldGuard id>, afk,
+  # vanished, and placeholders compared with == != > >= < <= or =~ "<regex>". Join them with
+  # !, && and || and group them with parentheses. A mistake is logged and keeps that
+  # broadcast from everyone until it is fixed.
+  conditions:
+    # vote: '!permission:group.voted'
+    # shop: '%vault_eco_balance% >= 1000 && !afk && world:world,world_nether'
 
 # Opt-in sign types: color, warp, kit, balance, heal, repair, disposal, workbench, anvil,
 # cartography, grindstone, loom, smithing, mail, info, gamemode, time, weather,

@@ -1,6 +1,8 @@
 package codes.castled.menus;
 
+import codes.castled.allium.api.AddonConditions;
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -17,9 +19,13 @@ import java.util.function.Predicate;
 final class WarpIcons {
     record Icon(ItemStack stack, String item, String texture, Predicate<Player> when) {}
     private final Path file;
+    private final AddonConditions conditions;
     private volatile Map<String, Icon> icons = Map.of();
 
-    WarpIcons(Path file) { this.file = file; }
+    WarpIcons(Path file, AddonConditions conditions) {
+        this.file = file;
+        this.conditions = conditions;
+    }
 
     synchronized Map<String, Icon> read() throws IOException, InvalidConfigurationException {
         var yaml = new YamlConfiguration();
@@ -66,7 +72,7 @@ final class WarpIcons {
         }
     }
 
-    private static Map<String, Icon> parse(YamlConfiguration yaml) {
+    private Map<String, Icon> parse(YamlConfiguration yaml) {
         var result = new LinkedHashMap<String, Icon>();
         var rows = yaml.getConfigurationSection("warps");
         if (rows != null) for (String warp : rows.getKeys(false)) {
@@ -78,9 +84,17 @@ final class WarpIcons {
             int definitions = (stack == null ? 0 : 1) + (ref.isEmpty() ? 0 : 1) + (texture.isEmpty() ? 0 : 1);
             if (definitions != 1 || stack != null && stack.getType().isAir()
                     || !texture.isEmpty() && !texture.matches("[0-9a-f]{32,64}")) throw invalid(warp);
-            result.put(warp, new Icon(stack == null ? null : stack.clone(), ref, texture, MenuVariables.conditions(icon)));
+            result.put(warp, new Icon(stack == null ? null : stack.clone(), ref, texture, when(icon)));
         }
         return Map.copyOf(result);
+    }
+
+    private Predicate<Player> when(ConfigurationSection icon) {
+        try {
+            return MenuVariables.conditions(icon, conditions);
+        } catch (IllegalArgumentException mistake) {
+            throw new IllegalArgumentException("warp-icons.yml: " + mistake.getMessage(), mistake);
+        }
     }
 
     private static IllegalArgumentException invalid(String warp) {

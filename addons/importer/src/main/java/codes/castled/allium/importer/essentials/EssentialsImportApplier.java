@@ -162,7 +162,7 @@ public final class EssentialsImportApplier {
             out.addAll(applyWorthRecords(worthWork, runId, ledger, targets.worthFile(), beforeLedger));
         }
 
-        // File-backed Essentials text files (info.txt, rules.txt, motd.txt, custom.txt, variants).
+        // File-backed Essentials text files (info.txt, rules.txt, motd.txt, custom.txt, variants) go into customtext/.
         for (Record r : work) {
             if (r.domain() == Domain.TEXT_FILE) {
                 out.add(new Outcome(r, applyTextFileRecord(r, runId, ledger, targets.dataFolder(), beforeLedger)));
@@ -569,8 +569,9 @@ public final class EssentialsImportApplier {
         if (r.status() == Status.PRESENT) {
             result = Result.ADOPTED;
         } else {
-            Path target = dataFolder.resolve(r.name()).normalize();
-            if (!target.startsWith(dataFolder.normalize())) {
+            Path folder = codes.castled.allium.portable.CustomTextFolder.dir(dataFolder).normalize();
+            Path target = folder.resolve(r.name()).normalize();
+            if (!target.startsWith(folder)) {
                 return Result.SKIPPED;
             }
             try {

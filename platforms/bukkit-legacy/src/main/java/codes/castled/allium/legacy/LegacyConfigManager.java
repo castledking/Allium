@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.CustomTextFolder;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -19,18 +20,13 @@ import java.util.Set;
 
 /**
  * Java 8 / 1.12.2-1.19.4 configuration manager reading and syncing Allium's real {@code config.yml}
- * and bundled default text/data resources ({@code rules.txt}, {@code motd.txt}, {@code info.txt},
- * {@code worth.yml}).
+ * and bundled default data resources ({@code worth.yml}, {@code rtp.yml}) and text pages
+ * ({@code customtext/rules.txt} and the rest, {@link CustomTextFolder}).
  */
 final class LegacyConfigManager {
 
     private static final String[] DEFAULT_RESOURCES = {
             "config.yml",
-            "rules.txt",
-            "motd.txt",
-            "info.txt",
-            "custom.txt",
-            "broadcasts.txt",
             "worth.yml",
             "rtp.yml"
     };
@@ -49,6 +45,13 @@ final class LegacyConfigManager {
         }
         for (String res : DEFAULT_RESOURCES) {
             ensureResource(res);
+        }
+        // Text pages live in customtext/ since 1.1; move the old ones, then write any that are missing.
+        java.nio.file.Path data = dataFolder.toPath();
+        CustomTextFolder.migrate(data, plugin.getLogger()::info, plugin.getLogger()::warning);
+        for (String page : CustomTextFolder.DEFAULTS) {
+            if ("custom.txt".equals(page) && CustomTextFolder.file(data, "customtext.txt").toFile().isFile()) continue;
+            CustomTextFolder.installDefault(data, page, plugin::getResource);
         }
         File configFile = new File(dataFolder, "config.yml");
         YamlConfiguration loaded = configFile.isFile()
@@ -160,7 +163,6 @@ final class LegacyConfigManager {
     private void ensureResource(String resourcePath) {
         File target = new File(plugin.getDataFolder(), resourcePath);
         if (target.exists()) return;
-        if ("custom.txt".equals(resourcePath) && new File(plugin.getDataFolder(), "customtext.txt").isFile()) return;
         if (plugin.getResource(resourcePath) != null) {
             try {
                 plugin.saveResource(resourcePath, false);

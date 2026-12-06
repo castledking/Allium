@@ -608,9 +608,10 @@ info:
 playtime:
   date-format: 'MMM d, yyyy'
 
-# The message of the day: plugins/Allium/motd.txt, shown by /motd and on join to holders of
-# allium.motd (default true). /rules shows rules.txt and /info info.txt. All use custom.txt's layout
-# and formatting tags.
+# The message of the day: plugins/Allium/customtext/motd.txt, shown by /motd and on join to holders
+# of allium.motd (default true). /rules shows rules.txt and /info info.txt from the same folder. All
+# use custom.txt's layout and formatting tags. Allium 1.0 kept these pages in plugins/Allium/; they
+# move into customtext/ on the first start.
 motd:
   show-on-join: true
   # Ticks to wait after joining (0-200), so the MOTD follows the join messages.
@@ -623,9 +624,10 @@ motd:
 timed-flight:
   count-only-while-flying: false
 
-# Timed broadcasts: every interval-seconds, the next #section of plugins/Allium/broadcasts.txt goes
-# to everyone online with allium.broadcasts.receive (default true) and to the console. Off by
-# default. /broadcasts lists them; /broadcasts send <name> and /broadcasts next send one now.
+# Timed broadcasts: every interval-seconds, the next #section of
+# plugins/Allium/customtext/broadcasts.txt goes to everyone online with allium.broadcasts.receive
+# (default true) and to the console. Off by default. /broadcasts lists them; /broadcasts send <name>
+# and /broadcasts next send one now.
 broadcasts:
   enabled: false
   # 10-86400

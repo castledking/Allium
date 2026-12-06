@@ -18,7 +18,7 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
 ## Key Features
 
 - **Complete Essentials & Travel Suite**
-  Homes, warps, default & per-group spawns, `/tpa`/`/tpahere`/`/back`/`/rtp`, `/fly` (with persistent timed flight), `/heal`, `/feed`, `/repair`, `/enchant`, `/spawnmob`, `/give` with a full custom item library, `/worth` & `/sell`, kits, custom text pages (`/motd`, `/rules`, `/info`, `/customtext`), scheduled broadcasts, and `/autorestart`.
+  Homes, warps, default & per-group spawns, `/tpa`/`/tpahere`/`/back`/`/rtp`, `/fly` (with persistent timed flight), `/heal`, `/feed`, `/repair`, `/enchant`, `/spawnmob`, `/give` with a full custom item library, `/worth` & `/sell`, kits, custom text pages (`/motd`, `/rules`, `/info`, `/customtext`, kept in `plugins/Allium/customtext/`), scheduled broadcasts, and `/autorestart`.
 ####
 - **Journaled Economy & Vault Provider**
   Single-server ledger on SQLite, MySQL, or MariaDB with optional Vault integration, `/bal`, `/pay`, `/baltop`, `/eco`, `/paytoggle`, `/payconfirm`, transaction taxes with refund audit trails, signed physical bank cheques (`/cheque`), and safe cross-module reservations for paid signs, kits, and mail gifts. Full support for Geyser/Floodgate `.`-prefixed Bedrock usernames.

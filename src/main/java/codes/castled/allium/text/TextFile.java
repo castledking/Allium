@@ -5,6 +5,7 @@ import codes.castled.allium.command.essentials.GcCommand;
 import codes.castled.allium.customtext.CustomTextDocument;
 import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.placeholder.AlliumPlaceholders;
+import codes.castled.allium.portable.CustomTextFolder;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -34,7 +35,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * One operator-written text file in {@code plugins/Allium} ({@code info.txt}, {@code custom.txt},
+ * One operator-written text file in {@code plugins/Allium/customtext/} ({@code info.txt}, {@code custom.txt},
  * {@code motd.txt}, {@code rules.txt}, {@code broadcasts.txt}): parsed as a
  * {@link CustomTextDocument}, read again whenever it changes on disk, and sent line by line with
  * click and hover events ({@link InteractiveText}), backslash escapes ({@link InteractiveText#escape})
@@ -102,10 +103,8 @@ public final class TextFile {
             }
             return;
         }
-        try {
-            plugin.saveResource(fileName, false);
-        } catch (IllegalArgumentException missingResource) {
-            plugin.logger().warning("The bundled " + fileName + " is missing from the jar.");
+        if (!CustomTextFolder.installDefault(plugin.getDataFolder().toPath(), fileName, plugin::getResource)) {
+            plugin.logger().warning("Could not write the bundled " + fileName + " into " + CustomTextFolder.NAME + "/.");
         }
     }
 
@@ -181,7 +180,7 @@ public final class TextFile {
     }
 
     private File file(String name) {
-        return new File(plugin.getDataFolder(), name);
+        return CustomTextFolder.file(plugin.getDataFolder().toPath(), name).toFile();
     }
 
     /** Sends {@code lines} to one recipient, with placeholders filled for them when {@code placeholders}. */

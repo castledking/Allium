@@ -701,7 +701,8 @@ class EssentialsImportTest {
         Path ess = dir.resolve("Essentials");
         Path alliumDir = dir.resolve("Allium");
         Files.createDirectories(ess);
-        Files.createDirectories(alliumDir);
+        Path pages = alliumDir.resolve("customtext");
+        Files.createDirectories(pages);
         long now = 1_800_000_000_000L;
 
         // Essentials source files
@@ -716,15 +717,15 @@ class EssentialsImportTest {
         // - rules.txt: already identical -> should be PRESENT / ADOPTED
         // - motd.txt: customized by admin -> should be CONFLICT and NOT overwritten
         // - custom.txt (from customtext.txt) and info_vip.txt: missing -> IMPORT
-        Files.writeString(alliumDir.resolve("info.txt"), "Allium default info\n");
-        Files.writeString(alliumDir.resolve("rules.txt"), "1. Be nice\n");
-        Files.writeString(alliumDir.resolve("motd.txt"), "Custom Allium MOTD\n");
+        Files.writeString(pages.resolve("info.txt"), "Allium default info\n");
+        Files.writeString(pages.resolve("rules.txt"), "1. Be nice\n");
+        Files.writeString(pages.resolve("motd.txt"), "Custom Allium MOTD\n");
 
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
         Map<String, String> destHashes = new java.util.HashMap<>();
         for (String name : List.of("info.txt", "rules.txt", "motd.txt")) {
             md.reset();
-            destHashes.put(name, java.util.HexFormat.of().formatHex(md.digest(Files.readAllBytes(alliumDir.resolve(name)))));
+            destHashes.put(name, java.util.HexFormat.of().formatHex(md.digest(Files.readAllBytes(pages.resolve(name)))));
         }
 
         ConnectionSource cs = () -> DriverManager.getConnection("jdbc:sqlite:" + dir.resolve("allium.db"));
@@ -752,11 +753,11 @@ class EssentialsImportTest {
         assertEquals(3L, counts.get(EssentialsImportApplier.Result.APPLIED));
         assertEquals(1L, counts.get(EssentialsImportApplier.Result.ADOPTED));
 
-        assertEquals("Imported info\n#help\nHelp page\n", Files.readString(alliumDir.resolve("info.txt")));
-        assertEquals("Allium default info\n", Files.readString(alliumDir.resolve("info.txt.before-import")));
-        assertEquals("!#vote\nVote here!\n", Files.readString(alliumDir.resolve("custom.txt")));
-        assertEquals("VIP info\n", Files.readString(alliumDir.resolve("info_vip.txt")));
-        assertEquals("Custom Allium MOTD\n", Files.readString(alliumDir.resolve("motd.txt")));
+        assertEquals("Imported info\n#help\nHelp page\n", Files.readString(pages.resolve("info.txt")));
+        assertEquals("Allium default info\n", Files.readString(pages.resolve("info.txt.before-import")));
+        assertEquals("!#vote\nVote here!\n", Files.readString(pages.resolve("custom.txt")));
+        assertEquals("VIP info\n", Files.readString(pages.resolve("info_vip.txt")));
+        assertEquals("Custom Allium MOTD\n", Files.readString(pages.resolve("motd.txt")));
 
         var replay = EssentialsImportApplier.apply(plan, "essentials-20261129-010001", ledger, targets);
         assertEquals(0L, EssentialsImportApplier.counts(replay).get(EssentialsImportApplier.Result.APPLIED));

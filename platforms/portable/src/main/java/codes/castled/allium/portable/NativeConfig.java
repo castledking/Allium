@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -13,7 +14,8 @@ import java.util.Locale;
 /**
  * Loads {@code plugins/Allium/config.yml} and {@code plugins/Allium/lang/<locale>.yml} on native
  * Fabric (1.14–26.3) and NeoForge (1.20.2–26.3) servers, extracting bundled default files on first
- * start without overwriting user edits.
+ * start without overwriting user edits. The text pages go into {@code customtext/}
+ * ({@link CustomTextFolder}).
  */
 public final class NativeConfig {
     private static final String RESOURCE_PREFIX = "allium-defaults/";
@@ -21,11 +23,6 @@ public final class NativeConfig {
             "config.yml",
             "lang/en_US.yml",
             "lang/es_ES.yml",
-            "info.txt",
-            "rules.txt",
-            "motd.txt",
-            "custom.txt",
-            "broadcasts.txt",
             "worth.yml",
             "rtp.yml",
             "hide.yml",
@@ -206,9 +203,17 @@ public final class NativeConfig {
         } catch (IOException ignored) {
             return;
         }
+        // Text pages live in customtext/ since 1.1; the bundled copies stay at the resource root.
+        CustomTextFolder.migrate(dataDirectory,
+                line -> System.out.println("[Allium] " + line), line -> System.err.println("[Allium] " + line));
+        List<String> files = new ArrayList<String>(DEFAULT_FILES);
+        boolean oldCustom = Files.isRegularFile(CustomTextFolder.file(dataDirectory, "customtext.txt"));
+        for (String page : CustomTextFolder.DEFAULTS) {
+            if (!(oldCustom && "custom.txt".equals(page))) files.add(page);
+        }
         ClassLoader cl = NativeConfig.class.getClassLoader();
-        for (String rel : DEFAULT_FILES) {
-            Path target = dataDirectory.resolve(rel);
+        for (String rel : files) {
+            Path target = CustomTextFolder.isPage(rel) ? CustomTextFolder.file(dataDirectory, rel) : dataDirectory.resolve(rel);
             // A placeholder this class wrote when its JAR had no defaults is replaced; anything else is the admin's.
             if (Files.exists(target) && !isPlaceholder(target)) continue;
             InputStream in = cl == null ? null : cl.getResourceAsStream(RESOURCE_PREFIX + rel);

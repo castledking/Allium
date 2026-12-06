@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.CustomTextFolder;
 import codes.castled.allium.broadcast.BroadcastRotation;
 import codes.castled.allium.customtext.CustomTextDocument;
 import org.bukkit.command.Command;
@@ -338,7 +339,7 @@ final class LegacyTextModule implements Listener {
     }
 
     private CustomTextDocument read(String filename, CommandSender viewer) {
-        File file = new File(plugin.getDataFolder(), filename);
+        File file = CustomTextFolder.file(plugin.getDataFolder().toPath(), filename).toFile();
         if ("custom.txt".equals(filename) && !file.exists()) {
             File old = new File(file.getParentFile(), "customtext.txt");
             if (old.isFile()) file = old;

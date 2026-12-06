@@ -81,7 +81,8 @@ class BroadcastServiceTest {
             repeating.add(inv.getArgument(0));
             return handle;
         });
-        Files.writeString(dir.resolve("broadcasts.txt"), "## header\nnot sent\n#first\nHello {player}\n#second,two\nSecond one\n");
+        Files.createDirectories(dir.resolve("customtext"));
+        Files.writeString(dir.resolve("customtext").resolve("broadcasts.txt"), "## header\nnot sent\n#first\nHello {player}\n#second,two\nSecond one\n");
     }
 
     private Player player(String name, boolean receives) {

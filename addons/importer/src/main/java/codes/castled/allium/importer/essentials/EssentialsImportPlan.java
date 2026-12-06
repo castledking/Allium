@@ -587,7 +587,7 @@ public record EssentialsImportPlan(
             if (existingHash != null) {
                 if (existingHash.equals(raw.contentSha256())) {
                     records.add(new Record(Domain.TEXT_FILE, key, Status.PRESENT,
-                            "same text file already present in plugins/Allium",
+                            "same text file already present in plugins/Allium/customtext",
                             payloadHash, null, key, null, null, null, raw.content(), null, null, null, null, null, null, null, null));
                 } else if (dest.defaultTextFiles().contains(key)) {
                     records.add(new Record(Domain.TEXT_FILE, key, Status.IMPORT,
@@ -595,13 +595,13 @@ public record EssentialsImportPlan(
                             payloadHash, null, key, null, null, null, raw.content(), null, null, null, null, null, null, null, null));
                 } else {
                     records.add(new Record(Domain.TEXT_FILE, key, Status.CONFLICT,
-                            "existing plugins/Allium/" + key + " has been customized; refusing to overwrite",
+                            "existing plugins/Allium/customtext/" + key + " has been customized; refusing to overwrite",
                             payloadHash, null, key, null, null, null, raw.content(), null, null, null, null, null, null, null, null));
                 }
                 continue;
             }
             records.add(new Record(Domain.TEXT_FILE, key, Status.IMPORT,
-                    "import " + key + " into plugins/Allium",
+                    "import " + key + " into plugins/Allium/customtext",
                     payloadHash, null, key, null, null, null, raw.content(), null, null, null, null, null, null, null, null));
         }
     }

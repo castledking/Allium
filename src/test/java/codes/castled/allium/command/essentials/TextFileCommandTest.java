@@ -87,8 +87,14 @@ class TextFileCommandTest {
         doAnswer(inv -> lines.add(ChatColor.stripColor(inv.<String>getArgument(0)))).when(console).sendMessage(anyString());
     }
 
+    /** Where the text pages live: {@code plugins/Allium/customtext/}. */
+    private Path pages() {
+        return dir.resolve("customtext");
+    }
+
     private void write(String name, String text) throws Exception {
-        Files.writeString(dir.resolve(name), text, StandardCharsets.UTF_8);
+        Files.createDirectories(pages());
+        Files.writeString(pages().resolve(name), text, StandardCharsets.UTF_8);
     }
 
     private void run(TextFileCommand command, String... args) {
@@ -132,7 +138,7 @@ class TextFileCommandTest {
 
         lines.clear();
         write("motd.txt", "fresh\n");
-        dir.resolve("motd.txt").toFile().setLastModified(System.currentTimeMillis() + 5_000);
+        pages().resolve("motd.txt").toFile().setLastModified(System.currentTimeMillis() + 5_000);
         run(motd);
         assertEquals(List.of("fresh"), lines);
     }
@@ -197,8 +203,9 @@ class TextFileCommandTest {
     }
 
     private void bundled(String name) throws Exception {
+        Files.createDirectories(pages());
         try (InputStream in = getClass().getClassLoader().getResourceAsStream(name)) {
-            Files.write(dir.resolve(name), in.readAllBytes());
+            Files.write(pages().resolve(name), in.readAllBytes());
         }
     }
 
@@ -309,15 +316,15 @@ class TextFileCommandTest {
         write("customtext.txt", "old text\n");
         TextFileCommand custom = TextFileCommand.customText(plugin);
         custom.installDefault();
-        assertFalse(Files.exists(dir.resolve("customtext.txt")));
-        assertEquals("old text\n", Files.readString(dir.resolve("custom.txt")));
+        assertFalse(Files.exists(pages().resolve("customtext.txt")));
+        assertEquals("old text\n", Files.readString(pages().resolve("custom.txt")));
         run(custom);
         assertEquals(List.of("old text"), lines);
 
         write("customtext.txt", "stale copy\n");
         TextFileCommand.customText(plugin).installDefault();
-        assertEquals("old text\n", Files.readString(dir.resolve("custom.txt")));
-        assertTrue(Files.exists(dir.resolve("customtext.txt")), "a second file is left for the admin");
+        assertEquals("old text\n", Files.readString(pages().resolve("custom.txt")));
+        assertTrue(Files.exists(pages().resolve("customtext.txt")), "a second file is left for the admin");
     }
 
     @Test

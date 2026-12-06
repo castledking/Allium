@@ -321,7 +321,7 @@ tasks {
         // The 1.12.2-1.19.4 compatibility runtime ships in Allium-Legacy-<version>.jar. The runtime
         // here uses two of the shared Java 8 helpers; the bootstrap names the right JAR on old servers.
         exclude("codes/castled/allium/legacy/**")
-        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch", "SilentActions", "update/")
+        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch", "SilentActions", "CustomTextFolder", "update/")
         exclude { element ->
             val path = element.path
             path.startsWith("codes/castled/allium/portable/") && path.endsWith(".class")

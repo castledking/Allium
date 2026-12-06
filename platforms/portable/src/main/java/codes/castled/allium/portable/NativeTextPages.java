@@ -173,7 +173,7 @@ public final class NativeTextPages {
     public Document read(String filename, String viewerName) {
         Path file = resolveFile(filename, viewerName);
         if (!Files.isRegularFile(file)) {
-            ensureDefaultFile(filename, dataDirectory.resolve(filename));
+            ensureDefaultFile(filename, CustomTextFolder.file(dataDirectory, filename));
             file = resolveFile(filename, viewerName);
         }
         if (!Files.isRegularFile(file)) return null;
@@ -185,15 +185,16 @@ public final class NativeTextPages {
     }
 
     private Path resolveFile(String filename, String viewerName) {
-        Path file = dataDirectory.resolve(filename);
+        Path folder = CustomTextFolder.dir(dataDirectory);
+        Path file = folder.resolve(filename);
         if ("custom.txt".equals(filename) && !Files.isRegularFile(file)) {
-            Path legacy = dataDirectory.resolve("customtext.txt");
+            Path legacy = folder.resolve("customtext.txt");
             if (Files.isRegularFile(legacy)) file = legacy;
         }
         if (viewerName != null) {
             String lower = viewerName.toLowerCase(Locale.ROOT);
             if (lower.matches("[a-z0-9_.-]{1,32}")) {
-                Path personal = dataDirectory.resolve(filename.replace(".txt", "_" + lower + ".txt"));
+                Path personal = folder.resolve(filename.replace(".txt", "_" + lower + ".txt"));
                 if (Files.isRegularFile(personal)) return personal;
             }
         }

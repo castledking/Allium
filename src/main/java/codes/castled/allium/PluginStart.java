@@ -329,6 +329,8 @@ public class PluginStart implements Plugin, AlliumRuntime {
     public void onLoad() {
         // Addons downloaded with the last update go into addons/ before anything scans that folder.
         codes.castled.allium.update.UpdateManager.installStagedAddons(getDataFolder(), getDescription().getVersion(), getLogger()::info);
+        // Text pages moved from plugins/Allium/ into customtext/ in 1.1.
+        codes.castled.allium.portable.CustomTextFolder.migrate(getDataFolder().toPath(), getLogger()::info, getLogger()::warning);
         codes.castled.allium.addon.AddonManager.ensureAutoDownloaded(
                 getDataFolder().toPath(),
                 getConfig(),

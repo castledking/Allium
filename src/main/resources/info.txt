@@ -15,7 +15,7 @@
 ## shows a code as written instead of using it: \&a, \&#ff7a00, \#ff7a00, \<rainbow>, \{player},
 ## \%player_name%, and \\ for a backslash.
 &f{server} &7— &f{online} &7player(s) online.
-&7Welcome, &f{displayname}&7! Edit &fplugins/Allium/info.txt &7to change this page.
+&7Welcome, &f{displayname}&7! Edit &fplugins/Allium/customtext/info.txt &7to change this page.
 &7Chapters: <click:run_command:/info colors><hover:show_text:'&7Colour and style codes'>&e&ncolors</hover></click>&7, <click:run_command:/info formatting><hover:show_text:'&7Hex colours, gradients and rainbows'>&e&nformatting</hover></click>&7, <click:run_command:/info clicks><hover:show_text:'&7Click and hover events'>&e&nclicks</hover></click>&7, <click:run_command:/info tags><hover:show_text:'&7Placeholders that fill in for each reader'>&e&ntags</hover></click>&7, <click:run_command:/info files><hover:show_text:'&7Pages for one player or group'>&e&nfiles</hover></click>
 
 #colors,colours,color,colour

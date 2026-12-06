@@ -399,8 +399,10 @@ class NativePlatformPortableTest {
             sb.append("&aLine ").append(i).append("\n");
         }
         sb.append("\n");
-        java.nio.file.Files.writeString(tempDir.resolve("info.txt"), sb.toString());
-        java.nio.file.Files.writeString(tempDir.resolve("info_steve.txt"), "Personal page for {displayname} on {server} ({online}/{max})\n");
+        assertTrue(java.nio.file.Files.isRegularFile(tempDir.resolve("customtext").resolve("rules.txt")),
+                "starter pages go into customtext/");
+        java.nio.file.Files.writeString(tempDir.resolve("customtext").resolve("info.txt"), sb.toString());
+        java.nio.file.Files.writeString(tempDir.resolve("customtext").resolve("info_steve.txt"), "Personal page for {displayname} on {server} ({online}/{max})\n");
 
         NativeTextPages.Document genericDoc = pages.read("info.txt", "Alex");
         assertNotNull(genericDoc);
@@ -470,6 +472,25 @@ class NativePlatformPortableTest {
         Path worldDir = tempDir.resolve("world");
         java.nio.file.Files.createDirectories(worldDir);
         assertEquals(pluginDir.toAbsolutePath().normalize(), AlliumEconomyApi.resolveDataDirectory(worldDir));
+    }
+
+    @Test
+    void nativeConfigMovesOldTextPagesIntoCustomtextAndExtractsTheRestThere() throws Exception {
+        Path pluginDir = tempDir.resolve("plugins").resolve("Allium");
+        java.nio.file.Files.createDirectories(pluginDir);
+        java.nio.file.Files.writeString(pluginDir.resolve("motd.txt"), "Our own MOTD\n");
+        java.nio.file.Files.writeString(pluginDir.resolve("customtext.txt"), "pre-1.0 custom\n");
+
+        new NativeConfig(pluginDir);
+
+        Path pages = pluginDir.resolve("customtext");
+        assertEquals("Our own MOTD\n", java.nio.file.Files.readString(pages.resolve("motd.txt")));
+        assertFalse(java.nio.file.Files.exists(pluginDir.resolve("motd.txt")));
+        assertTrue(java.nio.file.Files.isRegularFile(pages.resolve("rules.txt")), "missing pages are extracted into customtext/");
+        assertFalse(java.nio.file.Files.exists(pages.resolve("custom.txt")), "the old customtext.txt is kept as the custom page");
+        assertFalse(java.nio.file.Files.exists(pluginDir.resolve("rules.txt")));
+        NativeTextPages.Document custom = new NativeTextPages(pluginDir).read("custom.txt", null);
+        assertEquals(List.of("pre-1.0 custom"), custom.index());
     }
 
     @Test

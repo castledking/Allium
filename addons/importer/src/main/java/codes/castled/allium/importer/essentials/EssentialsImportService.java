@@ -410,7 +410,7 @@ public final class EssentialsImportService {
     }
 
     private void readTextFileState(Map<String, String> hashesOut, Set<String> defaultsOut) throws IOException {
-        Path data = plugin.getDataFolder().toPath();
+        Path data = codes.castled.allium.portable.CustomTextFolder.dir(plugin.getDataFolder().toPath());
         if (!Files.isDirectory(data)) return;
         java.security.MessageDigest digest;
         try {
@@ -440,7 +440,9 @@ public final class EssentialsImportService {
             if (java.util.Arrays.equals(diskBytes, bundled)) return true;
             String diskNorm = new String(diskBytes, StandardCharsets.UTF_8).replace("\r\n", "\n");
             String bundledNorm = new String(bundled, StandardCharsets.UTF_8).replace("\r\n", "\n");
-            return diskNorm.equals(bundledNorm);
+            return diskNorm.equals(bundledNorm)
+                    || ("info.txt".equals(fileName)
+                    && diskNorm.equals(bundledNorm.replace("plugins/Allium/customtext/info.txt", "plugins/Allium/info.txt")));
         } catch (IOException ignored) {
             return false;
         }

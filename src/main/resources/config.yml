@@ -716,6 +716,9 @@ chat:
   # Signed chat can be reported to Mojang through the game's chat reports, and players see a small
   # (?) on hover when the formatting changes what they typed. Lines that are not signed (offline
   # mode, Bedrock, clients that do not sign, /me, Discord) and Folia still clear and re-send.
+  # Leaf's network.chat-message-signature: false and plugins such as FreedomChat or AntiPopup remove
+  # every signature, so all chat clears and re-sends; the console names them at startup, and names
+  # the likely cause the first time a player's chat arrives unsigned.
   # false sends all chat as server messages, which cannot be reported or deleted in place.
   signed-chat: true
   replay-packets-per-tick: 64

@@ -36,6 +36,9 @@ public final class ChatService implements Listener,AutoCloseable {
     private final Set<Session> refreshInFlight=ConcurrentHashMap.newKeySet();
     private final Map<UUID,Replay> replays=new ConcurrentHashMap<>();
     private final ChatHistory history=new ChatHistory(4096,200,15*60_000);
+    /** Says in the console why lines cannot be deleted in place, once per cause. */
+    private final SignedChatDiagnostics signedDiagnostics=new SignedChatDiagnostics(this::logInfo,this::logWarning);
+    private volatile boolean signedApi;
     /**
      * A chat line Paper delivered as the player's own signed message: that message, and the viewers whose
      * copy is still the signed one (a re-sync replaces it with a plain copy). Those copies can be deleted
@@ -137,6 +140,7 @@ public final class ChatService implements Listener,AutoCloseable {
     public void enable(){
         plugin.getServer().getPluginManager().registerEvents(this,codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         paperChat=installPaperInput();installInteractiveGuard();
+        if(paperChat)signedDiagnostics.server(signedApi,BukkitServerThread.isFolia(),plugin.getConfig().getBoolean("chat.signed-chat",true),plugin.getServer());
         try{if(plugin.getServer().getPluginManager().isPluginEnabled("packetevents")||plugin.getServer().getPluginManager().isPluginEnabled("PacketEvents"))packetMirror=new ChatPacketMirror(this);}
         catch(LinkageError|RuntimeException error){plugin.logger().warning("Optional chat packet mirror unavailable; replay covers Allium-rendered history only.");}
         for(Player p:plugin.getServer().getOnlinePlayers())join(p);
@@ -305,7 +309,7 @@ public final class ChatService implements Listener,AutoCloseable {
         try{
             Class<? extends Event> event=(Class<? extends Event>)Class.forName("io.papermc.paper.event.player.AsyncChatEvent");
             var player=event.getMethod("getPlayer");var message=event.getMethod("message");var viewers=event.getMethod("viewers");
-            var signedAccess=PaperSigned.Access.find(event);
+            var signedAccess=PaperSigned.Access.find(event);signedApi=signedAccess!=null;
             plugin.getServer().getPluginManager().registerEvent(event,this,EventPriority.MONITOR,(listener,raw)->{
                 if(!ownsChat()||((Cancellable)raw).isCancelled())return;
                 try{
@@ -336,7 +340,7 @@ public final class ChatService implements Listener,AutoCloseable {
     @SuppressWarnings("unchecked")
     private boolean deliverSigned(PaperSigned.Access access,Object event,Player source,String body,Set<UUID> audience)throws ReflectiveOperationException{
         Object signedMessage=access.signedMessage().invoke(event);
-        if(!PaperSigned.deletable(signedMessage))return false;
+        if(!PaperSigned.deletable(signedMessage)){signedDiagnostics.unsigned(source);return false;}
         var route=new SignedRoute();
         if(!onServerAndWait(()->routeSigned(source,body,audience,route)))return false;
         if(route.message==null||route.render.isEmpty()){((Cancellable)event).setCancelled(true);return true;}
@@ -1010,6 +1014,8 @@ public final class ChatService implements Listener,AutoCloseable {
             },PluginStart.bukkitPlugin(plugin),false);
         }catch(ReflectiveOperationException error){plugin.logger().warning("InteractiveChat delayed-deletion guard unavailable.");}
     }
+    private void logInfo(String line){plugin.logger().info(line);}
+    private void logWarning(String line){plugin.logger().warning(line);}
     private void auditDeletion(CommandSender sender,List<String> ids){plugin.logger().info("Chat deletion actor="+(sender instanceof Player p?p.getUniqueId():"CONSOLE")+" messages="+String.join(",",ids));}
     private void tell(CommandSender sender,Messages message,String... args){
         if(closed||sender instanceof Player p&&!p.isOnline())return;

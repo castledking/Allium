@@ -56,6 +56,21 @@ class AddonVerdictTest {
     }
 
     @Test
+    void aPluginWhoseJarIsClosedCountsAsNotShaded() {
+        // Paper closes the JAR of a plugin that failed to enable; its classloader then throws
+        // IllegalStateException("zip file closed"). Allium's startup scan must not fail on it.
+        ClassLoader closed = new ClassLoader(null) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) {
+                throw new IllegalStateException("The plugin classloader for InteractiveChat has thrown a zip file error.",
+                        new IllegalStateException("zip file closed"));
+            }
+        };
+        assertEquals(List.of(), AlliumApiService.shadedApiClasses(closed));
+        assertEquals(List.of(), AlliumApiService.shadedApiClasses(AddonVerdictTest.class.getClassLoader()), "resolves Allium's own classes");
+    }
+
+    @Test
     void theProvidedApiVersionMatchesTheBuildsApiVersion() throws Exception {
         Properties gradle = new Properties();
         try (var in = Files.newInputStream(Path.of("gradle.properties"))) {

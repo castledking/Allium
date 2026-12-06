@@ -28,6 +28,12 @@ final class SignedChatDiagnostics {
     /** Leaf (from Mirai): {@code network.chat-message-signature: false} drops every signature. */
     static final String LEAF_SETTING = "org.dreeam.leaf.config.modules.network.ChatMessageSignature";
 
+    /**
+     * InteractiveChat's {@code Settings.ForceUnsignedChatPackets}: when true it cancels each signed chat
+     * packet and re-sends the text unsigned, so every line reaches Allium without a signature.
+     */
+    static final String INTERACTIVE_CHAT = "com.loohp.interactivechat.InteractiveChat";
+
     private static final int MAX_PLAYERS_TOLD = 256;
 
     private final Consumer<String> info;
@@ -43,7 +49,8 @@ final class SignedChatDiagnostics {
 
     /** What stops in-place deletion on the whole server; empty when nothing does. */
     static List<String> serverCauses(boolean signedApi, boolean folia, boolean configured,
-                                     Boolean leafSignatures, Collection<String> strippers) {
+                                     Boolean leafSignatures, boolean interactiveChatUnsigned,
+                                     Collection<String> strippers) {
         var causes = new ArrayList<String>();
         if (!configured) {
             causes.add("chat.signed-chat is false in Allium's config.yml, so /delmsg clears and re-sends chat. "
@@ -63,6 +70,11 @@ final class SignedChatDiagnostics {
             causes.add("Leaf's network.chat-message-signature is false (config/leaf-global.yml), so every chat "
                     + "line arrives unsigned and /delmsg clears and re-sends chat. Set it to true and restart "
                     + "to delete just the line.");
+        }
+        if (interactiveChatUnsigned) {
+            causes.add("InteractiveChat's Settings.ForceUnsignedChatPackets is true (plugins/InteractiveChat/config.yml), "
+                    + "so it re-sends every chat line unsigned and /delmsg clears and re-sends chat. Set it and "
+                    + "HideServerUnsignedStatus to false and restart to delete just the line.");
         }
         for (String plugin : strippers) {
             causes.add(plugin + " removes chat signatures, so /delmsg clears and re-sends chat. "
@@ -91,7 +103,8 @@ final class SignedChatDiagnostics {
 
     /** Logs every server-wide cause. */
     void server(boolean signedApi, boolean folia, boolean configured, Server server) {
-        List<String> causes = serverCauses(signedApi, folia, configured, leafSignatures(server), strippers(server));
+        List<String> causes = serverCauses(signedApi, folia, configured, leafSignatures(server),
+                interactiveChatUnsigned(server), strippers(server));
         explained = !causes.isEmpty();
         causes.forEach(warning);
     }
@@ -110,6 +123,18 @@ final class SignedChatDiagnostics {
             return type.getField("enabled").getBoolean(null);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException absent) {
             return null;
+        }
+    }
+
+    /** Whether an enabled InteractiveChat re-sends chat unsigned; false without it or when it cannot tell. */
+    static boolean interactiveChatUnsigned(Server server) {
+        Plugin plugin = server.getPluginManager().getPlugin("InteractiveChat");
+        if (plugin == null || !plugin.isEnabled()) return false;
+        try {
+            Class<?> type = Class.forName(INTERACTIVE_CHAT, false, plugin.getClass().getClassLoader());
+            return type.getField("forceUnsignedChatPackets").getBoolean(null);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unknown) {
+            return false;
         }
     }
 

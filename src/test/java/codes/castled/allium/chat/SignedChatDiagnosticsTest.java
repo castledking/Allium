@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -19,13 +20,13 @@ class SignedChatDiagnosticsTest {
 
     @Test
     void aSignedReadyServerHasNothingToSay() {
-        assertTrue(SignedChatDiagnostics.serverCauses(true, false, true, null, List.of()).isEmpty());
-        assertTrue(SignedChatDiagnostics.serverCauses(true, false, true, true, List.of()).isEmpty(), "Leaf with signatures on");
+        assertTrue(SignedChatDiagnostics.serverCauses(true, false, true, null, false, List.of()).isEmpty());
+        assertTrue(SignedChatDiagnostics.serverCauses(true, false, true, true, false, List.of()).isEmpty(), "Leaf with signatures on");
     }
 
     @Test
     void namesLeafsSettingWhenItStripsSignatures() {
-        List<String> causes = SignedChatDiagnostics.serverCauses(true, false, true, false, List.of());
+        List<String> causes = SignedChatDiagnostics.serverCauses(true, false, true, false, false, List.of());
         assertEquals(1, causes.size());
         assertTrue(causes.get(0).contains("network.chat-message-signature is false"), causes.get(0));
         assertTrue(causes.get(0).contains("config/leaf-global.yml"), causes.get(0));
@@ -33,18 +34,54 @@ class SignedChatDiagnosticsTest {
 
     @Test
     void namesEachPluginThatStripsSignatures() {
-        List<String> causes = SignedChatDiagnostics.serverCauses(true, false, true, false, List.of("FreedomChat", "AntiPopup"));
+        List<String> causes = SignedChatDiagnostics.serverCauses(true, false, true, false, false, List.of("FreedomChat", "AntiPopup"));
         assertEquals(3, causes.size());
         assertTrue(causes.get(1).startsWith("FreedomChat removes chat signatures"), causes.get(1));
         assertTrue(causes.get(2).startsWith("AntiPopup removes chat signatures"), causes.get(2));
     }
 
     @Test
+    void namesInteractiveChatWhenItForcesUnsignedChat() {
+        List<String> causes = SignedChatDiagnostics.serverCauses(true, false, true, null, true, List.of());
+        assertEquals(1, causes.size());
+        assertTrue(causes.get(0).startsWith("InteractiveChat's Settings.ForceUnsignedChatPackets is true"), causes.get(0));
+        assertTrue(causes.get(0).contains("HideServerUnsignedStatus to false"), causes.get(0));
+    }
+
+    @Test
+    void readsInteractiveChatsSettingOnlyWhileItIsEnabled() {
+        Server server = mock(Server.class);
+        PluginManager plugins = mock(PluginManager.class);
+        when(server.getPluginManager()).thenReturn(plugins);
+        assertFalse(SignedChatDiagnostics.interactiveChatUnsigned(server), "not installed");
+
+        Plugin chat = mock(Plugin.class);
+        when(plugins.getPlugin("InteractiveChat")).thenReturn(chat);
+        when(chat.isEnabled()).thenReturn(true);
+        try {
+            com.loohp.interactivechat.InteractiveChat.forceUnsignedChatPackets = true;
+            assertTrue(SignedChatDiagnostics.interactiveChatUnsigned(server));
+            var warnings = new ArrayList<String>();
+            new SignedChatDiagnostics(line -> { }, warnings::add).server(true, false, true, server);
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).startsWith("InteractiveChat's"), warnings.get(0));
+
+            when(chat.isEnabled()).thenReturn(false);
+            assertFalse(SignedChatDiagnostics.interactiveChatUnsigned(server), "disabled");
+            when(chat.isEnabled()).thenReturn(true);
+            com.loohp.interactivechat.InteractiveChat.forceUnsignedChatPackets = false;
+            assertFalse(SignedChatDiagnostics.interactiveChatUnsigned(server), "signed chat left alone");
+        } finally {
+            com.loohp.interactivechat.InteractiveChat.forceUnsignedChatPackets = false;
+        }
+    }
+
+    @Test
     void theSettingFoliaAndOldServersEachExplainThemselves() {
-        assertTrue(SignedChatDiagnostics.serverCauses(true, false, false, false, List.of("FreedomChat")).get(0)
+        assertTrue(SignedChatDiagnostics.serverCauses(true, false, false, false, false, List.of("FreedomChat")).get(0)
                 .startsWith("chat.signed-chat is false"));
-        assertTrue(SignedChatDiagnostics.serverCauses(true, true, true, null, List.of()).get(0).startsWith("On Folia"));
-        assertTrue(SignedChatDiagnostics.serverCauses(false, false, true, null, List.of()).get(0)
+        assertTrue(SignedChatDiagnostics.serverCauses(true, true, true, null, false, List.of()).get(0).startsWith("On Folia"));
+        assertTrue(SignedChatDiagnostics.serverCauses(false, false, true, null, false, List.of()).get(0)
                 .contains("needs Paper 1.19.3 or newer"));
     }
 

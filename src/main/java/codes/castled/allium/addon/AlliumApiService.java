@@ -152,7 +152,7 @@ public final class AlliumApiService implements AlliumApi, Listener {
         allium.getServer().getPluginManager().registerEvents(this, hostPlugin);
         List<String> accepted = new ArrayList<>();
         for (Plugin plugin : allium.getServer().getPluginManager().getPlugins()) {
-            if (plugin == allium) {
+            if (plugin == hostPlugin) {
                 continue;
             }
             AddonVerdict verdict = check(plugin);
@@ -351,8 +351,11 @@ public final class AlliumApiService implements AlliumApi, Listener {
 
     /** API classes that the plugin's own classloader defines instead of resolving Allium's. */
     static List<String> shadedApiClasses(Plugin plugin) {
+        return shadedApiClasses(plugin.getClass().getClassLoader());
+    }
+
+    static List<String> shadedApiClasses(ClassLoader loader) {
         List<String> shaded = new ArrayList<>();
-        ClassLoader loader = plugin.getClass().getClassLoader();
         for (Class<?> ours : API_PROBES) {
             try {
                 Class<?> theirs = Class.forName(ours.getName(), false, loader);
@@ -361,6 +364,9 @@ public final class AlliumApiService implements AlliumApi, Listener {
                 }
             } catch (ClassNotFoundException | LinkageError e) {
                 // Not visible to that plugin at all: nothing shaded.
+            } catch (RuntimeException closed) {
+                // A plugin that failed to enable has a closed JAR ("zip file closed"); it runs no code to shade with.
+                return List.of();
             }
         }
         return shaded;

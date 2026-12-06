@@ -5,10 +5,12 @@ import codes.castled.allium.command.spec.CommandCompletionContext;
 import codes.castled.allium.command.spec.CommandFamilyPolicy;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
+import codes.castled.allium.message.Messages;
 import codes.castled.allium.module.KitsModule;
 import codes.castled.allium.module.MailModule;
 import codes.castled.allium.naming.PlayerNameService;
 import codes.castled.allium.naming.PlayerNameVisibility;
+import codes.castled.allium.portable.SilentActions;
 import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -80,7 +82,17 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
             return true;
         }
         String[] effectiveArgs = transform instanceof SpecCommandHandler.AliasTransform.Pass pass ? pass.args() : args;
-        handler.execute(new BukkitCommandContext(plugin, spec, sender, label, effectiveArgs));
+        boolean silent = false;
+        if (SilentActions.accepts(spec.canonicalName())) {
+            SilentActions.Parsed parsed = SilentActions.strip(effectiveArgs);
+            if (parsed.silent() && !sender.hasPermission(SilentActions.PERMISSION)) {
+                plugin.getMessageManager().send(sender, Messages.SILENT_NO_PERMISSION);
+                return true;
+            }
+            effectiveArgs = parsed.args();
+            silent = parsed.silent();
+        }
+        handler.execute(new BukkitCommandContext(plugin, spec, sender, label, effectiveArgs, silent));
         return true;
     }
 
@@ -90,6 +102,27 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
             @NotNull Command command,
             @NotNull String alias,
             @NotNull String[] args
+    ) {
+        CommandSpec spec = handler.spec();
+        if (!SilentActions.accepts(spec.canonicalName())) {
+            return completeArgs(sender, command, alias, args);
+        }
+        if (policy.admission(spec, alias, sender::hasPermission) != CommandFamilyPolicy.Admission.ALLOWED) {
+            return List.of();
+        }
+        String[] stripped = SilentActions.stripForCompletion(args);
+        String typed = stripped.length == 0 ? "" : stripped[stripped.length - 1];
+        if (SilentActions.suggest(typed, sender.hasPermission(SilentActions.PERMISSION))) {
+            return List.of(SilentActions.FLAG);
+        }
+        return completeArgs(sender, command, alias, stripped);
+    }
+
+    private @Nullable List<String> completeArgs(
+            CommandSender sender,
+            Command command,
+            String alias,
+            String[] args
     ) {
         CommandSpec spec = handler.spec();
         if (policy.admission(spec, alias, sender::hasPermission) != CommandFamilyPolicy.Admission.ALLOWED) {

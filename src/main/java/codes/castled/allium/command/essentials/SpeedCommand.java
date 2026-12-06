@@ -74,7 +74,7 @@ public final class SpeedCommand implements SpecCommandHandler {
                         "{player}", target.getName(),
                         "{type}", type.displayName(),
                         "{speed}", formattedSpeed);
-                UtilitySupport.send(plugin, target, Messages.SPEED_SET,
+                context.notifyTarget(target, Messages.SPEED_SET,
                         "{type}", type.displayName(),
                         "{speed}", formattedSpeed);
                 UtilitySupport.audit(plugin, context.sender(), "speed",

@@ -6,6 +6,7 @@ import codes.castled.allium.legacy.LegacyPlayerSettings.Setting;
 import codes.castled.allium.messaging.ReplyTargets;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.PlayerNameSearch;
+import codes.castled.allium.portable.SilentActions;
 import codes.castled.allium.portable.SpectateCommands;
 import codes.castled.allium.portable.UtilityMessages;
 import org.bukkit.Bukkit;
@@ -380,6 +381,20 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             send(sender, ChatColor.RED + "Module '" + mod + "' is disabled in config.yml.");
             return true;
         }
+        if (SilentActions.accepts(name)) {
+            SilentActions.Parsed parsed = SilentActions.strip(args);
+            if (parsed.silent() && !sender.hasPermission(SilentActions.PERMISSION)) {
+                messageManager.send(sender, "core.silent.no-permission",
+                        "{prefix} &cYou don't have permission to use &f-s&c.");
+                return true;
+            }
+            final String[] stripped = parsed.args();
+            return messageManager.silently(parsed.silent(), () -> run(sender, name, label, stripped));
+        }
+        return run(sender, name, label, args);
+    }
+
+    private boolean run(CommandSender sender, String name, String label, String[] args) {
         if ("help".equals(name)) {
             return helpCommand.execute(sender, args);
         }
@@ -550,6 +565,13 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         if ("redeem".equals(name)) return Collections.emptyList();
         if (commandManager.isDisabled(name) || commandManager.isDisabled(alias) || commandManager.isModuleDisabled(name)) {
             return Collections.emptyList();
+        }
+        if (SilentActions.accepts(name)) {
+            args = SilentActions.stripForCompletion(args);
+            String typed = args.length == 0 ? "" : args[args.length - 1];
+            if (SilentActions.suggest(typed, sender.hasPermission(SilentActions.PERMISSION))) {
+                return Collections.singletonList(SilentActions.FLAG);
+            }
         }
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         if ("autorestart".equals(name) || "voterestart".equals(name)) {
@@ -1364,7 +1386,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         target.setFoodLevel(20);
         target.setSaturation(20.0f);
         target.setFireTicks(0);
-        messageManager.send(target, "player.heal", "{prefix} &aYou have been healed.");
+        messageManager.notifyTarget(sender, target, "player.heal", "{prefix} &aYou have been healed.",
+                "{prefix} &aYou have been healed by &f{staff}&a.");
         if (!target.equals(sender)) {
             messageManager.send(sender, "player.heal-other", "{prefix} &aHealed &f{player}&a.",
                     "{player}", target.getName());
@@ -1377,7 +1400,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         if (target == null) return true;
         target.setFoodLevel(20);
         target.setSaturation(20.0f);
-        messageManager.send(target, "player.feed", "{prefix} &aYou have been fed.");
+        messageManager.notifyTarget(sender, target, "player.feed", "{prefix} &aYou have been fed.",
+                "{prefix} &aYou have been fed by &f{staff}&a.");
         if (!target.equals(sender)) {
             messageManager.send(sender, "player.feed-other", "{prefix} &aFed &f{player}&a.",
                     "{player}", target.getName());
@@ -1397,8 +1421,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             enable = true;
         }
         String state = enable ? "&aenabled" : "&cdisabled";
-        messageManager.send(target, "player.god-toggle", "{prefix} &fGod mode {state} &ffor &d{player}&f.",
-                "{state}", state, "{player}", target.getName());
+        messageManager.notifyTarget(sender, target, "player.god-toggle", "{prefix} &fGod mode {state} &ffor &d{player}&f.",
+                "{prefix} &fGod mode {state} &fby &d{staff}&f.", "{state}", state, "{player}", target.getName());
         if (!target.equals(sender)) {
             messageManager.send(sender, "player.god-toggle", "{prefix} &fGod mode {state} &ffor &d{player}&f.",
                     "{state}", state, "{player}", target.getName());
@@ -1429,8 +1453,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         if (target == null) return true;
         target.setGameMode(mode);
         String modeName = mode.name().toLowerCase(Locale.ROOT);
-        messageManager.send(target, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.",
-                "{mode}", modeName);
+        messageManager.notifyTarget(sender, target, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.",
+                "{prefix} &aGamemode set to &f{mode} &aby &f{staff}&a.", "{mode}", modeName);
         if (!target.equals(sender)) {
             messageManager.send(sender, "player.gamemode-other", "{prefix} &aSet &f{player}&a's gamemode to &f{mode}&a.",
                     "{player}", target.getName(), "{mode}", modeName);
@@ -1474,7 +1498,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         } else {
             messageManager.send(sender, "player.speed-set-other", "{prefix} &aSet &f{player}&a's &f{type} &aspeed to &f{speed}&a.",
                     "{player}", target.getName(), "{type}", type.toLowerCase(Locale.ROOT), "{speed}", formattedSpeed);
-            messageManager.send(target, "player.speed-set", "{prefix} &a{type} speed set to &f{speed}&a.",
+            messageManager.notifyTarget(sender, target, "player.speed-set", "{prefix} &a{type} speed set to &f{speed}&a.",
+                    "{prefix} &a{type} speed set to &f{speed} &aby &f{staff}&a.",
                     "{type}", type, "{speed}", formattedSpeed);
         }
         return true;

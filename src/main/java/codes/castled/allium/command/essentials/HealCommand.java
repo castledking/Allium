@@ -72,6 +72,6 @@ public final class HealCommand implements SpecCommandHandler.Immediate {
         if (target != context.sender()) {
             context.sendOutcome(context.sender(), "other", "{player}", target.getName());
         }
-        context.sendOutcome(target, "self");
+        context.notifyTarget(target, "self");
     }
 }

@@ -240,6 +240,9 @@ core:
     status:
       - "{prefix} &7La ventana de adopcion esta &f{state}&7."
       - "[sound] ui.button.click 1.1"
+  silent:
+    no-permission:
+      - "{prefix} &cNo tienes permiso para usar &f-s&c."
 error:
   no-permission:
     - "{prefix} &cNo tienes permiso para hacer eso."
@@ -1432,11 +1435,17 @@ player:
   gamemode-self:
     - "{prefix} &aModo de juego cambiado a &f{mode}&a."
     - "[sound] ui.button.click 1.35"
+  gamemode-self-by:
+    - "{prefix} &aModo de juego cambiado a &f{mode} &apor &f{staff}&a."
+    - "[sound] ui.button.click 1.35"
   gamemode-other:
     - "{prefix} &aCambiaste el modo de juego de &f{player} &aa &f{mode}&a."
     - "[sound] ui.button.click 1.25"
   fly-toggle:
     - "{prefix} &fModo vuelo {state} &fpara &d{player}&f."
+    - "[sound] entity.bat.takeoff 1.15"
+  fly-toggle-by:
+    - "{prefix} &fModo vuelo {state} &fpor &d{staff}&f."
     - "[sound] entity.bat.takeoff 1.15"
   tfly-on:
     - "{prefix} &aVuelo temporal activado: quedan &f{time}&a."
@@ -1474,14 +1483,23 @@ player:
   god-toggle:
     - "{prefix} &fModo dios {state} &fpara &d{player}&f."
     - "[sound] block.beacon.activate 1.35"
+  god-toggle-by:
+    - "{prefix} &fModo dios {state} &fpor &d{staff}&f."
+    - "[sound] block.beacon.activate 1.35"
   heal:
     - "{prefix} &aHas sido curado."
+    - "[sound] entity.player.levelup 1.35"
+  heal-by:
+    - "{prefix} &aTe ha curado &f{staff}&a."
     - "[sound] entity.player.levelup 1.35"
   heal-other:
     - "{prefix} &aCuraste a &f{player}&a."
     - "[sound] entity.player.levelup 1.25"
   feed:
     - "{prefix} &aHas sido alimentado."
+    - "[sound] entity.generic.eat 1.05"
+  feed-by:
+    - "{prefix} &aTe ha alimentado &f{staff}&a."
     - "[sound] entity.generic.eat 1.05"
   feed-other:
     - "{prefix} &aAlimentaste a &f{player}&a."
@@ -1494,6 +1512,9 @@ player:
     - "{prefix} &cEl atributo de escala no esta disponible para este objetivo o version del servidor."
   speed-set:
     - "{prefix} &aVelocidad de {type} establecida a &f{speed}&a."
+    - "[sound] block.note_block.bit 1.4"
+  speed-set-by:
+    - "{prefix} &aVelocidad de {type} establecida a &f{speed} &apor &f{staff}&a."
     - "[sound] block.note_block.bit 1.4"
   speed-set-other:
     - "{prefix} &aVelocidad de &f{type} &ade &f{player}&a establecida a &f{speed}&a."
@@ -1579,11 +1600,15 @@ utility:
       - "{prefix} &bSientes un escalofrío."
     "other":
       - "{prefix} &bAplicaste escarcha a &f{player}&b."
+    self-by:
+      - "{prefix} &bSientes un escalofrio, enviado por &f{staff}&b."
   rest:
     "self":
       - "{prefix} &aTe sientes descansado."
     "other":
       - "{prefix} &aReiniciaste el tiempo sin dormir de &f{player}&a."
+    self-by:
+      - "{prefix} &aTe sientes descansado gracias a &f{staff}&a."
   thunder:
     "on":
       - "{prefix} &aTormenta eléctrica activada en &f{world}&a."
@@ -1760,6 +1785,9 @@ utility:
   ext-self:
     - "{prefix} &aHas sido extinguido."
     - "[sound] entity.generic.extinguish_fire 1.1"
+  ext-self-by:
+    - "{prefix} &aTe ha extinguido &f{staff}&a."
+    - "[sound] entity.generic.extinguish_fire 1.1"
   ext-other:
     - "{prefix} &aExtinguiste a &f{player}&a."
     - "[sound] entity.generic.extinguish_fire 1.1"
@@ -1856,8 +1884,14 @@ utility:
   smited:
     - "{prefix} &cFuiste alcanzado por un rayo."
     - "[sound] entity.lightning_bolt.impact 1.0"
+  smited-by:
+    - "{prefix} &cTe alcanzo un rayo de &f{staff}&c."
+    - "[sound] entity.lightning_bolt.impact 1.0"
   nv-toggle:
     - "{prefix} &fVision nocturna {state} &fpara &d{player}&f."
+    - "[sound] entity.generic.drink 1.2"
+  nv-toggle-by:
+    - "{prefix} &fVision nocturna {state} &fpor &d{staff}&f."
     - "[sound] entity.generic.drink 1.2"
   clear-confirm:
     - "{prefix} &eRepite el mismo comando en 30 segundos para confirmar."
@@ -1871,6 +1905,9 @@ utility:
     - "{prefix} &cLa edición de datos de jugadores desconectados no está disponible en esta versión del servidor."
   clear-self:
     - "{prefix} &aSe limpiaron &f{count} &aobjeto(s) de tu inventario."
+    - "[sound] block.grindstone.use 1.15"
+  clear-self-by:
+    - "{prefix} &f{staff} &alimpio &f{count} &aobjeto(s) de tu inventario."
     - "[sound] block.grindstone.use 1.15"
   clear-other:
     - "{prefix} &aSe limpiaron &f{count} &aobjeto(s) del inventario de &f{player}&a."
@@ -3174,6 +3211,9 @@ glow:
   set:
     - "{prefix} &aBrillo puesto en {color}&a."
     - "[sound] block.amethyst_block.chime 1.3"
+  set-by:
+    - "{prefix} &aBrillo puesto en {color} &apor &f{staff}&a."
+    - "[sound] block.amethyst_block.chime 1.3"
   set-other:
     - "{prefix} &aBrillo de &f{player} &apuesto en {color}&a."
     - "[sound] block.amethyst_block.chime 1.3"
@@ -3192,8 +3232,14 @@ glow:
   spectator-on:
     - "{prefix} &aBrillo solo en espectador &eactivado&a: tu brillo solo se ve en modo espectador."
     - "[sound] block.note_block.pling 1.3"
+  spectator-on-by:
+    - "{prefix} &f{staff} &aha puesto el brillo solo en espectador &eactivado&a: tu brillo solo se ve en modo espectador."
+    - "[sound] block.note_block.pling 1.3"
   spectator-off:
     - "{prefix} &aBrillo solo en espectador &cdesactivado&a: tu brillo se ve en todos los modos."
+    - "[sound] block.note_block.bass 0.85"
+  spectator-off-by:
+    - "{prefix} &f{staff} &aha puesto el brillo solo en espectador &cdesactivado&a: tu brillo se ve en todos los modos."
     - "[sound] block.note_block.bass 0.85"
   spectator-on-other:
     - "{prefix} &aBrillo solo en espectador &eactivado &apara &f{player}&a."
@@ -3205,6 +3251,9 @@ glow:
     - "{prefix} &7Se ve mientras estés en modo espectador."
   overridden:
     - "{prefix} &7En creativo restringido muestras el brillo de creativo; el tuyo vuelve al salir."
+  off-by:
+    - "{prefix} &aBrillo quitado por &f{staff}&a."
+    - "[sound] block.amethyst_block.hit 0.9"
 sudo:
   run:
     - "{prefix} &6Obligando a &f{player} &6a ejecutar: &f/{command}"

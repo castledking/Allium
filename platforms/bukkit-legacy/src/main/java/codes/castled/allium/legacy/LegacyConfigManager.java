@@ -126,6 +126,11 @@ final class LegacyConfigManager {
         return Double.isFinite(v) ? Math.max(0.0, Math.min(1.0, v)) : 1.0;
     }
 
+    /** {@code verbose-receive-messages}: tell players which staff member acted on them. */
+    boolean verboseReceiveMessages() {
+        return config.getBoolean(codes.castled.allium.portable.SilentActions.CONFIG_KEY, false);
+    }
+
     boolean scaleSentSound() {
         return config.getBoolean("sounds.messages.scale-sent-sound", true);
     }

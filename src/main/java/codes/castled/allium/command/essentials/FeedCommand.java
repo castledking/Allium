@@ -53,6 +53,6 @@ public final class FeedCommand implements SpecCommandHandler {
         if (target != context.sender()) {
             context.sendOutcome(context.sender(), "other", "{player}", target.getName());
         }
-        context.sendOutcome(target, "self");
+        context.notifyTarget(target, "self");
     }
 }

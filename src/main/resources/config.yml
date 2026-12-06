@@ -18,6 +18,13 @@ disabled-commands: []
 # Bukkit-family servers only.
 force-register-commands: [core, god, heal, pt, restore]
 
+# When staff act on another player (/feed Steve, /gamemode creative Steve), that player is told.
+# true also names the staff member ("You have been fed by Alex"). Staff with allium.silent can add
+# -s to tell the player nothing; players with allium.silent.bypass are still told, with the name.
+# Applies to /feed, /heal, /fly, /god, /gamemode, /speed, /ext, /nv, /smite, /glow, /clearinventory,
+# /ice and /rest.
+verbose-receive-messages: false
+
 # Database settings
 database:
   # Type: MYSQL or SQLITE

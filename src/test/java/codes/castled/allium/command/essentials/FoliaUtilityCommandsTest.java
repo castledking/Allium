@@ -134,7 +134,8 @@ class FoliaUtilityCommandsTest {
 
             verify(h.target()).setFoodLevel(20);
             verify(h.target()).setSaturation(20f);
-            verify(h.messages()).sendByKey(eq(h.target()), anyString(), any(String[].class));
+            // The target's notice goes through TargetNotices (-s and verbose-receive-messages).
+            verify(h.messages()).send(eq(h.target()), eq(codes.castled.allium.message.Messages.FEED));
             verify(h.messages(), never()).sendByKey(eq(h.sender()), anyString(), any(String[].class));
             verify(h.scheduler()).runOn(eq(h.senderOwner()), senderTask.capture(), any(), eq(0L));
 

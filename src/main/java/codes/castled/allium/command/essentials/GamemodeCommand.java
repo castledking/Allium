@@ -102,7 +102,7 @@ public final class GamemodeCommand implements SpecCommandHandler.Immediate {
             if (target != context.sender()) {
                 context.sendOutcome(context.sender(), "other", "{player}", target.getName(), "{mode}", modeName);
             }
-            context.sendOutcome(target, "self", "{mode}", modeName);
+            context.notifyTarget(target, "self", "{mode}", modeName);
         });
         return applied[0];
     }

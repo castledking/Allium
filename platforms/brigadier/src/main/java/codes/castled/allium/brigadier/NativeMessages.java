@@ -1,8 +1,10 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.NativeConfig;
+import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeSay;
 import codes.castled.allium.portable.NativeText;
+import codes.castled.allium.portable.SilentActions;
 
 /**
  * Localized replies for the native commands. Keys are the Paper plugin's lang keys, so a server's
@@ -28,6 +30,32 @@ final class NativeMessages {
                             String... placeholders) {
         if (player == null) return;
         platform.tell(player, platform.config(source).message(key, fallback, placeholders));
+    }
+
+    /**
+     * Tells {@code target} what the sender did to them, following {@code -s} and
+     * {@code verbose-receive-messages} ({@link SilentActions}): nothing for a silent action, else
+     * {@code key}, or its {@code <key>-by} twin naming the staff member ({@code namedFallback} when
+     * the lang file lacks it).
+     */
+    static <S, P> void notifyTarget(NativePlatform<S, P> platform, S source, P target, boolean self, boolean silent,
+                                    String key, String fallback, String namedFallback, String... placeholders) {
+        if (target == null) return;
+        boolean bypass = !self && silent
+                && NativePermissions.has(platform.id(target), SilentActions.BYPASS, platform.isGamemasterPlayer(target));
+        boolean verbose = platform.config(source).raw().getBoolean(SilentActions.CONFIG_KEY, false);
+        switch (SilentActions.notice(self, silent, bypass, verbose)) {
+            case NONE:
+                return;
+            case PLAIN:
+                tell(platform, source, target, key, fallback, placeholders);
+                return;
+            default:
+                P actor = platform.playerOrNull(source);
+                String staff = actor == null ? "Console" : platform.name(actor);
+                tell(platform, source, target, SilentActions.namedKey(key), namedFallback,
+                        SilentActions.withStaff(staff, placeholders));
+        }
     }
 
     /** A {@link NativeSay} answering the sender; text the lang file lacks is shown after the prefix. */

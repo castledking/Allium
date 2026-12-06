@@ -10,6 +10,7 @@ import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeSettings;
 import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.PlayerNameSearch;
+import codes.castled.allium.portable.SilentActions;
 import codes.castled.allium.portable.Spawns;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.Warps;
@@ -28,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
+import static codes.castled.allium.brigadier.NativeMessages.notifyTarget;
 import static codes.castled.allium.brigadier.NativeMessages.say;
 import static codes.castled.allium.brigadier.NativeMessages.tell;
 
@@ -729,39 +731,42 @@ public final class NativeCommands {
                                                  NativeModeration.SessionState modState,
                                                  SuggestionProvider<S> onlinePlayers) {
         // /heal [player]
-        registerPlayerAction(dispatcher, platform, onlinePlayers, "heal", true, (source, target, self) -> {
+        registerPlayerAction(dispatcher, platform, onlinePlayers, "heal", true, (source, target, self, silent) -> {
             platform.heal(target);
             if (!self) say(platform, source, "player.heal-other", "{prefix} &aHealed &f{player}&a.", "{player}", platform.name(target));
-            tell(platform, source, target, "player.heal", "{prefix} &aYou have been healed.");
+            notifyTarget(platform, source, target, self, silent, "player.heal", "{prefix} &aYou have been healed.",
+                    "{prefix} &aYou have been healed by &f{staff}&a.");
         }, "heal");
 
         // /feed [player]
-        registerPlayerAction(dispatcher, platform, onlinePlayers, "feed", true, (source, target, self) -> {
+        registerPlayerAction(dispatcher, platform, onlinePlayers, "feed", true, (source, target, self, silent) -> {
             platform.feed(target);
             if (!self) say(platform, source, "player.feed-other", "{prefix} &aFed &f{player}&a.", "{player}", platform.name(target));
-            tell(platform, source, target, "player.feed", "{prefix} &aYou have been fed.");
+            notifyTarget(platform, source, target, self, silent, "player.feed", "{prefix} &aYou have been fed.",
+                    "{prefix} &aYou have been fed by &f{staff}&a.");
         }, "feed", "eat");
 
         // /fly [player]
-        registerPlayerAction(dispatcher, platform, onlinePlayers, "fly", true, (source, target, self) -> {
+        registerPlayerAction(dispatcher, platform, onlinePlayers, "fly", true, (source, target, self, silent) -> {
             boolean enabled = platform.toggleFly(target);
             String state = enabled ? "\u00a7aenabled" : "\u00a7cdisabled";
             if (!self) {
                 say(platform, source, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
                         "{state}", state, "{player}", platform.name(target));
             }
-            tell(platform, source, target, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
-                    "{state}", state, "{player}", platform.name(target));
+            notifyTarget(platform, source, target, self, silent, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
+                    "{prefix} &fFly mode {state} &fby &d{staff}&f.", "{state}", state, "{player}", platform.name(target));
         }, "fly");
 
         // /clearinventory [player]
-        registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self) -> {
+        registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self, silent) -> {
             platform.clearInventory(target);
             if (!self) {
                 say(platform, source, "utility.inventory-cleared-other", "{prefix} &aCleared &f{player}&a's inventory.",
                         "{player}", platform.name(target));
             }
-            tell(platform, source, target, "utility.inventory-cleared", "{prefix} &aYour inventory has been cleared.");
+            notifyTarget(platform, source, target, self, silent, "utility.inventory-cleared", "{prefix} &aYour inventory has been cleared.",
+                    "{prefix} &f{staff} &acleared your inventory.");
         }, "clearinventory", "ci");
 
         // Gamemode shortcuts: /gmc, /gms, /gma, /gmsp
@@ -836,7 +841,8 @@ public final class NativeCommands {
     }
 
     private interface PlayerAction<S, P> {
-        void run(S source, P target, boolean self);
+        /** {@code silent}: the command ended with {@code -s} ({@link SilentActions}). */
+        void run(S source, P target, boolean self, boolean silent);
     }
 
     private static <S, P> void registerPlayerAction(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
@@ -849,27 +855,34 @@ public final class NativeCommands {
             S source = ctx.getSource();
             P player = requirePlayer(platform, source);
             if (player == null) return 0;
-            action.run(source, player, true);
+            action.run(source, player, true, false);
             return 1;
         }).then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                 .requires(platform::isGamemaster)
                 .suggests(onlinePlayers)
-                .executes(ctx -> {
-                    S source = ctx.getSource();
-                    P target = resolvePlayer(platform, source, StringArgumentType.getString(ctx, "player"));
-                    if (target == null) return 0;
-                    P self = platform.playerOrNull(source);
-                    boolean isSelf = self != null && platform.id(self).equals(platform.id(target));
-                    action.run(source, target, isSelf);
-                    return 1;
-                }));
+                .executes(ctx -> runOnPlayer(platform, action, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
+                // /feed <player> -s: the player is not told (allium.silent).
+                .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
+                        .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                        .executes(ctx -> runOnPlayer(platform, action, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), true))));
         registerAliases(dispatcher, root, labels);
+    }
+
+    private static <S, P> int runOnPlayer(NativePlatform<S, P> platform, PlayerAction<S, P> action, S source,
+                                          String name, boolean silent) {
+        P target = resolvePlayer(platform, source, name);
+        if (target == null) return 0;
+        P self = platform.playerOrNull(source);
+        boolean isSelf = self != null && platform.id(self).equals(platform.id(target));
+        action.run(source, target, isSelf, silent);
+        return 1;
     }
 
     private static <S, P> void registerGamemodeShortcut(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                         SuggestionProvider<S> onlinePlayers, String name,
                                                         String mode, String... labels) {
-        registerPlayerAction(dispatcher, platform, onlinePlayers, name, true, (source, target, self) -> {
+        registerPlayerAction(dispatcher, platform, onlinePlayers, name, true, (source, target, self, silent) -> {
             if (!platform.setGameMode(target, mode)) {
                 say(platform, source, "player.gamemode-failed", "{prefix} &cCould not change the gamemode to &f{mode}&c.",
                         "{mode}", mode);
@@ -879,7 +892,8 @@ public final class NativeCommands {
                 say(platform, source, "player.gamemode-other", "{prefix} &aSet &f{player}&a's gamemode to &f{mode}&a.",
                         "{player}", platform.name(target), "{mode}", mode);
             }
-            tell(platform, source, target, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.", "{mode}", mode);
+            notifyTarget(platform, source, target, self, silent, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.",
+                    "{prefix} &aGamemode set to &f{mode} &aby &f{staff}&a.", "{mode}", mode);
         }, labels);
     }
 

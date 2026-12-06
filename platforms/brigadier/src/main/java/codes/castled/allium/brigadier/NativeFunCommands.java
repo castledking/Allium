@@ -1,6 +1,7 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.Homes;
+import codes.castled.allium.portable.SilentActions;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -20,6 +21,7 @@ import java.util.regex.Pattern;
 
 import static codes.castled.allium.brigadier.NativeCommands.requirePlayer;
 import static codes.castled.allium.brigadier.NativeCommands.resolvePlayer;
+import static codes.castled.allium.brigadier.NativeMessages.notifyTarget;
 import static codes.castled.allium.brigadier.NativeMessages.say;
 import static codes.castled.allium.brigadier.NativeMessages.tell;
 
@@ -68,10 +70,13 @@ public final class NativeFunCommands {
                                        SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> smite = LiteralArgumentBuilder.<S>literal("allium:smite")
                 .requires(platform::isGamemaster)
-                .executes(ctx -> smite(platform, ctx.getSource(), null))
+                .executes(ctx -> smite(platform, ctx.getSource(), null, false))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
-                        .executes(ctx -> smite(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"))));
+                        .executes(ctx -> smite(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
+                        .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
+                                .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                                .executes(ctx -> smite(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), true))));
         NativeCommandTree.register(dispatcher, smite, "smite", "lightning", "strike", "shock", "thor");
 
         LiteralArgumentBuilder<S> explode = LiteralArgumentBuilder.<S>literal("allium:explode")
@@ -129,13 +134,15 @@ public final class NativeFunCommands {
 
     // -- /smite -----------------------------------------------------------------------------------
 
-    private static <S, P> int smite(NativePlatform<S, P> platform, S source, String name) {
+    private static <S, P> int smite(NativePlatform<S, P> platform, S source, String name, boolean silent) {
         if (name != null) {
             P target = resolvePlayer(platform, source, name);
             if (target == null) return 0;
             Homes.Position at = platform.positionOf(target);
             if (!platform.lightning(source, at.world, at.x, at.y, at.z)) return unsupported(platform, source);
-            tell(platform, source, target, "utility.smited", "{prefix} &cYou were struck by lightning.");
+            notifyTarget(platform, source, target, platform.id(target).equals(senderId(platform, source)), silent,
+                    "utility.smited", "{prefix} &cYou were struck by lightning.",
+                    "{prefix} &cYou were struck by lightning from &f{staff}&c.");
             if (!platform.id(target).equals(senderId(platform, source))) {
                 say(platform, source, "utility.smite", "{prefix} &eStruck &f{player} &ewith lightning.",
                         "{player}", platform.name(target));

@@ -1209,6 +1209,8 @@ permissions:
       allium.update.notify: true
       allium.update.download: true
       allium.update.changelog: true
+      allium.silent: true
+      allium.silent.bypass: true
       modguard.notify: true
   modguard.notify:
     description: Receives ModGuard staff alerts and allows toggling them via /allium modguard alerts
@@ -1230,6 +1232,12 @@ permissions:
     default: op
   allium.update.changelog:
     description: Shows the changelog after an update, and allows /allium changelog
+    default: op
+  allium.silent:
+    description: Allows -s on /feed, /heal, /fly, /god, /gamemode, /speed, /ext, /nv, /smite, /glow, /clearinventory, /ice and /rest, so the player acted on is not told
+    default: op
+  allium.silent.bypass:
+    description: Still tells this player about a -s action on them, naming the staff member
     default: op
   allium.import:
     description: Allows /allium import (import legacy Allium, Essentials, or language data; dry run unless 'apply')

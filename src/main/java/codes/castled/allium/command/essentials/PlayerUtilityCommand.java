@@ -72,7 +72,7 @@ public final class PlayerUtilityCommand implements SpecCommandHandler {
             }
             case ICE -> UtilitySupport.onTarget(plugin, context.sender(), target, () -> {
                 target.setFreezeTicks(target.getMaxFreezeTicks());
-                UtilitySupport.send(plugin, target, Messages.ICE_SELF);
+                context.notifyTarget(target, Messages.ICE_SELF);
                 if (target != context.sender()) {
                     UtilitySupport.send(plugin, context.sender(), Messages.ICE_OTHER, "{player}", target.getName());
                     UtilitySupport.audit(plugin, context.sender(), "ice", "target=" + target.getName());
@@ -80,7 +80,7 @@ public final class PlayerUtilityCommand implements SpecCommandHandler {
             });
             case REST -> UtilitySupport.onTarget(plugin, context.sender(), target, () -> {
                 target.setStatistic(Statistic.TIME_SINCE_REST, 0);
-                UtilitySupport.send(plugin, target, Messages.REST_SELF);
+                context.notifyTarget(target, Messages.REST_SELF);
                 if (target != context.sender()) {
                     UtilitySupport.send(plugin, context.sender(), Messages.REST_OTHER, "{player}", target.getName());
                     UtilitySupport.audit(plugin, context.sender(), "rest", "target=" + target.getName());

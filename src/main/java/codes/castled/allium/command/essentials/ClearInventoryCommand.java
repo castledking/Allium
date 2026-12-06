@@ -138,10 +138,10 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
         if (!confirmed(sender, args, bulk ? first : target.getUniqueId())) return;
         if (bulk) {
             for (Player online : List.copyOf(plugin.getServer().getOnlinePlayers())) {
-                if (PlayerNameVisibility.canSeeTarget(sender, online)) clear(sender, online, matches, max, item);
+                if (PlayerNameVisibility.canSeeTarget(sender, online)) clear(context, online, matches, max, item);
             }
         } else {
-            clear(sender, target, matches, max, item);
+            clear(context, target, matches, max, item);
         }
     }
 
@@ -196,7 +196,8 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
         return List.copyOf(results);
     }
 
-    private void clear(CommandSender sender, Player target, Predicate<ItemStack> filter, int max, String item) {
+    private void clear(BukkitCommandContext context, Player target, Predicate<ItemStack> filter, int max, String item) {
+        CommandSender sender = context.sender();
         UtilitySupport.onTarget(plugin, sender, target, () -> {
             if (!UtilitySupport.guardInventoryNotBusy(plugin, sender, target)) return;
             if (plugin.getModuleManager().getModule("moderation") instanceof ModerationModule moderation
@@ -210,7 +211,7 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
             if (removed > 0) target.getInventory().setContents(contents);
             if (target != sender) send(sender, Messages.UTILITY_CLEAR_OTHER,
                     "{count}", Integer.toString(removed), "{player}", target.getName());
-            send(target, Messages.UTILITY_CLEAR_SELF, "{count}", Integer.toString(removed));
+            context.notifyTarget(target, Messages.UTILITY_CLEAR_SELF, "{count}", Integer.toString(removed));
             UtilitySupport.audit(plugin, sender, "clearinventory",
                     "target=" + target.getName() + " item=" + Objects.toString(item, "*") + " max=" + max + " removed=" + removed);
         });

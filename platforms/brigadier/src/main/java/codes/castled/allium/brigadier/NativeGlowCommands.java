@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.SilentActions;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -15,8 +16,8 @@ import java.util.Map;
 
 import static codes.castled.allium.brigadier.NativeCommands.requirePlayer;
 import static codes.castled.allium.brigadier.NativeCommands.resolvePlayer;
+import static codes.castled.allium.brigadier.NativeMessages.notifyTarget;
 import static codes.castled.allium.brigadier.NativeMessages.say;
-import static codes.castled.allium.brigadier.NativeMessages.tell;
 
 /**
  * {@code /glow <colour|rainbow|off|spectator> [player]} on native Fabric and NeoForge, for operators as
@@ -54,15 +55,19 @@ public final class NativeGlowCommands {
                 .requires(platform::isGamemaster)
                 .then(RequiredArgumentBuilder.<S, String>argument("choice", StringArgumentType.word())
                         .suggests(choices)
-                        .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"), null))
+                        .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"), null, false))
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"),
-                                        StringArgumentType.getString(ctx, "player")))));
+                                        StringArgumentType.getString(ctx, "player"), false))
+                                .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
+                                        .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                                        .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"),
+                                                StringArgumentType.getString(ctx, "player"), true)))));
         NativeCommandTree.register(dispatcher, glow, "glow");
     }
 
-    private static <S, P> int glow(NativePlatform<S, P> platform, S source, String raw, String name) {
+    private static <S, P> int glow(NativePlatform<S, P> platform, S source, String raw, String name, boolean silent) {
         P target = name == null ? requirePlayer(platform, source) : resolvePlayer(platform, source, name);
         if (target == null) return 0;
         P sender = platform.playerOrNull(source);
@@ -73,17 +78,20 @@ public final class NativeGlowCommands {
             if (self) say(platform, source, "glow.off", "{prefix} &aGlow removed.");
             else {
                 say(platform, source, "glow.off-other", "{prefix} &aRemoved &f{player}&a's glow.", "{player}", platform.name(target));
-                tell(platform, source, target, "glow.off", "{prefix} &aGlow removed.");
+                notifyTarget(platform, source, target, false, silent, "glow.off", "{prefix} &aGlow removed.",
+                        "{prefix} &aGlow removed by &f{staff}&a.");
             }
             return 1;
         }
         if (choice.equals("spectator")) {
             Boolean on = platform.toggleGlowSpectatorOnly(target);
             if (on == null) return unsupported(platform, source);
-            if (on) tell(platform, source, target, "glow.spectator-on",
-                    "{prefix} &aSpectator-only glow &eon&a: your glow shows only while you are in spectator.");
-            else tell(platform, source, target, "glow.spectator-off",
-                    "{prefix} &aSpectator-only glow &coff&a: your glow shows in every gamemode.");
+            if (on) notifyTarget(platform, source, target, self, silent, "glow.spectator-on",
+                    "{prefix} &aSpectator-only glow &eon&a: your glow shows only while you are in spectator.",
+                    "{prefix} &f{staff} &aturned spectator-only glow &eon&a: your glow shows only while you are in spectator.");
+            else notifyTarget(platform, source, target, self, silent, "glow.spectator-off",
+                    "{prefix} &aSpectator-only glow &coff&a: your glow shows in every gamemode.",
+                    "{prefix} &f{staff} &aturned spectator-only glow &coff&a: your glow shows in every gamemode.");
             if (!self) {
                 if (on) say(platform, source, "glow.spectator-on-other", "{prefix} &aSpectator-only glow &eon &afor &f{player}&a.",
                         "{player}", platform.name(target));
@@ -103,7 +111,8 @@ public final class NativeGlowCommands {
         else {
             say(platform, source, "glow.set-other", "{prefix} &aSet &f{player}&a's glow to {color}&a.",
                     "{player}", platform.name(target), "{color}", shown);
-            tell(platform, source, target, "glow.set", "{prefix} &aGlow set to {color}&a.", "{color}", shown);
+            notifyTarget(platform, source, target, false, silent, "glow.set", "{prefix} &aGlow set to {color}&a.",
+                    "{prefix} &aGlow set to {color} &aby &f{staff}&a.", "{color}", shown);
         }
         return 1;
     }

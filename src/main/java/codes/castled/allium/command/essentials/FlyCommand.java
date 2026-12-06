@@ -74,7 +74,7 @@ public final class FlyCommand implements SpecCommandHandler {
             String state = enabled ? "&aenabled" : "&cdisabled";
             String name = target.getName();
             onOwner(sender, () -> context.sendOutcome(sender, "toggle", "{state}", state, "{player}", name));
-            if (target != sender) context.sendOutcome(target, "toggle", "{state}", state, "{player}", name);
+            if (target != sender) context.notifyTarget(target, "toggle", "{state}", state, "{player}", name);
         });
     }
 

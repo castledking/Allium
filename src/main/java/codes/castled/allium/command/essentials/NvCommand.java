@@ -87,7 +87,7 @@ public final class NvCommand implements SpecCommandHandler {
                     "{state}", state,
                     "{player}", target.getName());
             if (target != context.sender()) {
-                UtilitySupport.send(plugin, target, Messages.UTILITY_NV_TOGGLE,
+                context.notifyTarget(target, Messages.UTILITY_NV_TOGGLE,
                         "{state}", state,
                         "{player}", target.getName());
                 UtilitySupport.audit(plugin, context.sender(), "nv",

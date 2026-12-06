@@ -209,8 +209,8 @@ final class LegacyInventoryClear {
             messages.send(sender, "utility.clear-other", "{prefix} &aCleared &f{count} &aitem(s) from &f{player}&a's inventory.",
                     "{count}", Integer.toString(count), "{player}", target.getName());
         }
-        messages.send(target, "utility.clear-self", "{prefix} &aCleared &f{count} &aitem(s) from your inventory.",
-                "{count}", Integer.toString(count));
+        messages.notifyTarget(sender, target, "utility.clear-self", "{prefix} &aCleared &f{count} &aitem(s) from your inventory.",
+                "{prefix} &f{staff} &acleared &f{count} &aitem(s) from your inventory.", "{count}", Integer.toString(count));
         plugin.getLogger().info("Inventory clear by " + sender.getName() + " for " + target.getName()
                 + " filter=" + item + " max=" + max + " removed=" + count);
     }

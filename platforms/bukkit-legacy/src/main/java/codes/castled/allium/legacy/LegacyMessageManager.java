@@ -1,6 +1,7 @@
 package codes.castled.allium.legacy;
 
 import codes.castled.allium.ServerVersion;
+import codes.castled.allium.portable.SilentActions;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -36,6 +37,8 @@ final class LegacyMessageManager {
     private final LegacyConfigManager config;
     private final LegacyLanguageManager lang;
     private final boolean pre113;
+    /** Whether the command being run carried {@code -s}; commands run on the main thread. */
+    private final ThreadLocal<Boolean> silent = new ThreadLocal<Boolean>();
     private final Map<UUID, SoundPref> soundPrefs = new HashMap<UUID, SoundPref>();
 
     LegacyMessageManager(JavaPlugin plugin, LegacyConfigManager config, LegacyLanguageManager lang, ServerVersion version) {
@@ -60,6 +63,54 @@ final class LegacyMessageManager {
     /** Sends a localized message (text + optional {@code [actionbar]} + optional {@code [sound]}). */
     void send(CommandSender sender, String key, String defaultText, String... replacements) {
         sendInternal(sender, key, defaultText, false, replacements);
+    }
+
+    /**
+     * Tells {@code target} what {@code actor} did to them ({@code key}), following {@code -s} and
+     * {@code verbose-receive-messages}: nothing for a silent action, else the message, or its
+     * {@code <key>-by} twin naming the staff member ({@code namedText} when the lang file lacks it).
+     */
+    void notifyTarget(CommandSender actor, CommandSender target, String key, String defaultText, String namedText,
+                      String... replacements) {
+        SilentActions.Notice notice = notice(actor, target);
+        if (notice == SilentActions.Notice.NONE) return;
+        if (notice == SilentActions.Notice.PLAIN) {
+            send(target, key, defaultText, replacements);
+        } else {
+            send(target, SilentActions.namedKey(key), namedText, SilentActions.withStaff(staffName(actor), replacements));
+        }
+    }
+
+    /** Whether {@code target} is told anything about an action by {@code actor}. */
+    boolean tells(CommandSender actor, CommandSender target) {
+        return notice(actor, target) != SilentActions.Notice.NONE;
+    }
+
+    /** Runs {@code command} with {@code -s} on or off for the notices it sends. */
+    boolean silently(boolean silentAction, java.util.concurrent.Callable<Boolean> command) {
+        Boolean previous = silent.get();
+        silent.set(silentAction);
+        try {
+            return command.call();
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        } finally {
+            if (previous == null) silent.remove(); else silent.set(previous);
+        }
+    }
+
+    private SilentActions.Notice notice(CommandSender actor, CommandSender target) {
+        boolean self = actor == target || actor instanceof Player && target instanceof Player
+                && ((Player) actor).getUniqueId() != null
+                && ((Player) actor).getUniqueId().equals(((Player) target).getUniqueId());
+        return SilentActions.notice(self, Boolean.TRUE.equals(silent.get()),
+                target != null && target.hasPermission(SilentActions.BYPASS), config.verboseReceiveMessages());
+    }
+
+    private static String staffName(CommandSender actor) {
+        return actor instanceof Player ? actor.getName() : "Console";
     }
 
     /** Returns the colored configured language prefix (e.g. {@code [Allium]}). */

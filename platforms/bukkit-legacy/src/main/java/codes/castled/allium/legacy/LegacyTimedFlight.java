@@ -102,7 +102,8 @@ final class LegacyTimedFlight {
             protection.protectLanding(target);
         }
         String state = enable ? "&aenabled" : "&cdisabled";
-        send(target, "fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.", "{state}", state, "{player}", target.getName());
+        messages.notifyTarget(sender, target, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
+                "{prefix} &fFly mode {state} &fby &d{staff}&f.", "{state}", state, "{player}", target.getName());
         if (!self) send(sender, "fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.", "{state}", state, "{player}", target.getName());
         return true;
     }

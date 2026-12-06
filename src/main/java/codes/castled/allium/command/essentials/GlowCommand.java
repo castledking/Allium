@@ -7,6 +7,7 @@ import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.glow.GlowService;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.portable.SilentActions;
 import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import org.bukkit.GameMode;
@@ -56,7 +57,7 @@ public final class GlowCommand implements SpecCommandHandler {
             case "off", "none", "remove" -> UtilitySupport.onTarget(plugin, sender, target, () -> {
                 service.choose(target, null);
                 send(sender, self ? Messages.GLOW_OFF : Messages.GLOW_OFF_OTHER, "{player}", target.getName());
-                if (!self) send(target, Messages.GLOW_OFF);
+                if (!self) context.notifyTarget(target, Messages.GLOW_OFF);
             });
             case "spectator" -> {
                 if (!sender.hasPermission("allium.gamemode.spectator")) {
@@ -65,7 +66,7 @@ public final class GlowCommand implements SpecCommandHandler {
                 }
                 UtilitySupport.onTarget(plugin, sender, target, () -> {
                     boolean on = service.toggleSpectatorOnly(target);
-                    send(target, on ? Messages.GLOW_SPECTATOR_ON : Messages.GLOW_SPECTATOR_OFF);
+                    context.notifyTarget(target, on ? Messages.GLOW_SPECTATOR_ON : Messages.GLOW_SPECTATOR_OFF);
                     if (!self) send(sender, on ? Messages.GLOW_SPECTATOR_ON_OTHER : Messages.GLOW_SPECTATOR_OFF_OTHER, "{player}", target.getName());
                 });
             }
@@ -82,9 +83,12 @@ public final class GlowCommand implements SpecCommandHandler {
                 UtilitySupport.onTarget(plugin, sender, target, () -> {
                     service.choose(target, choice);
                     send(sender, self ? Messages.GLOW_SET : Messages.GLOW_SET_OTHER, "{color}", shown, "{player}", target.getName());
-                    if (!self) send(target, Messages.GLOW_SET, "{color}", shown);
-                    if (service.overridden(target)) send(target, Messages.GLOW_OVERRIDDEN);
-                    else if (service.spectatorOnly(target) && target.getGameMode() != GameMode.SPECTATOR) send(target, Messages.GLOW_HELD);
+                    if (!self) context.notifyTarget(target, Messages.GLOW_SET, "{color}", shown);
+                    // Hints about the glow are part of the notice: a silent change sends neither.
+                    if (self || !context.silent() || target.hasPermission(SilentActions.BYPASS)) {
+                        if (service.overridden(target)) send(target, Messages.GLOW_OVERRIDDEN);
+                        else if (service.spectatorOnly(target) && target.getGameMode() != GameMode.SPECTATOR) send(target, Messages.GLOW_HELD);
+                    }
                 });
             }
         }

@@ -2,6 +2,7 @@ package codes.castled.allium.command;
 
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.spec.CommandSpec;
+import codes.castled.allium.message.Messages;
 import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import org.bukkit.command.CommandSender;
@@ -20,6 +21,7 @@ public final class BukkitCommandContext {
     private final CommandSender sender;
     private final String label;
     private final String[] args;
+    private final boolean silent;
 
     public BukkitCommandContext(
             PluginStart plugin,
@@ -28,11 +30,23 @@ public final class BukkitCommandContext {
             String label,
             String[] args
     ) {
+        this(plugin, spec, sender, label, args, false);
+    }
+
+    public BukkitCommandContext(
+            PluginStart plugin,
+            CommandSpec spec,
+            CommandSender sender,
+            String label,
+            String[] args,
+            boolean silent
+    ) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.spec = Objects.requireNonNull(spec, "spec");
         this.sender = Objects.requireNonNull(sender, "sender");
         this.label = Objects.requireNonNull(label, "label");
         this.args = Objects.requireNonNull(args, "args");
+        this.silent = silent;
     }
 
     public PluginStart plugin() {
@@ -53,6 +67,11 @@ public final class BukkitCommandContext {
 
     public String[] args() {
         return args;
+    }
+
+    /** The command carried {@code -s} (already removed from {@link #args()}). */
+    public boolean silent() {
+        return silent;
     }
 
     /**
@@ -105,14 +124,32 @@ public final class BukkitCommandContext {
     public void sendOutcome(CommandSender recipient, String outcomeName, String... replacements) {
         String key = spec.messageKeys().outcomeKey(outcomeName);
         if (key != null) {
-            Runnable deliver = () -> plugin.getMessageManager().sendByKey(recipient, key, replacements);
-            if (BukkitServerThread.isFolia() && plugin.getScheduler() != null) {
-                BukkitServerThread.onOwner(plugin, plugin.getScheduler(), recipient, () -> {
-                    if (!(recipient instanceof Player player) || player.isOnline()) deliver.run();
-                });
-            } else {
-                deliver.run();
-            }
+            deliver(recipient, () -> plugin.getMessageManager().sendByKey(recipient, key, replacements));
+        }
+    }
+
+    /**
+     * Tells {@code target} the outcome {@code outcomeName} of what the sender did to them, following
+     * {@code -s} and {@code verbose-receive-messages} ({@link TargetNotices}).
+     */
+    public void notifyTarget(CommandSender target, String outcomeName, String... replacements) {
+        String key = spec.messageKeys().outcomeKey(outcomeName);
+        Messages message = key == null ? null : Messages.fromKey(key);
+        if (message != null) notifyTarget(target, message, replacements);
+    }
+
+    /** {@link #notifyTarget(CommandSender, String, String...)} with the message itself. */
+    public void notifyTarget(CommandSender target, Messages message, String... replacements) {
+        deliver(target, () -> TargetNotices.send(plugin, sender, target, silent, message, replacements));
+    }
+
+    private void deliver(CommandSender recipient, Runnable send) {
+        if (BukkitServerThread.isFolia() && plugin.getScheduler() != null) {
+            BukkitServerThread.onOwner(plugin, plugin.getScheduler(), recipient, () -> {
+                if (!(recipient instanceof Player player) || player.isOnline()) send.run();
+            });
+        } else {
+            send.run();
         }
     }
 }

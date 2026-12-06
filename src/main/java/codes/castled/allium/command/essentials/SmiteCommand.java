@@ -74,7 +74,7 @@ public final class SmiteCommand implements SpecCommandHandler {
             target.getWorld().strikeLightningEffect(target.getLocation());
             UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SMITE, "{player}", target.getName());
             if (target != context.sender()) {
-                UtilitySupport.send(plugin, target, Messages.UTILITY_SMITED);
+                context.notifyTarget(target, Messages.UTILITY_SMITED);
             }
             UtilitySupport.audit(plugin, context.sender(), "smite", "target=" + target.getName());
         });

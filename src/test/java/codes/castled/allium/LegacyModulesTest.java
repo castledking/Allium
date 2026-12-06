@@ -898,6 +898,55 @@ class LegacyModulesTest {
     }
 
     @Test
+    void legacySilentFlagTellsTheTargetNothingAndNeedsItsPermission() {
+        Harness h = createHarness();
+        Player alice = h.addPlayer("Alice", UUID.randomUUID(), true);
+        Player bob = h.addPlayer("Bob", UUID.randomUUID(), false);
+        Player carol = h.addPlayer("Carol", UUID.randomUUID(), false);
+        when(carol.hasPermission("allium.feed")).thenReturn(true);
+        when(carol.hasPermission("allium.feed.others")).thenReturn(true);
+
+        assertTrue(h.run(alice, "feed", "Bob"));
+        verify(bob).sendMessage(contains("You have been fed."));
+
+        assertTrue(h.run(alice, "feed", "-s", "Bob"));
+        assertTrue(h.run(alice, "heal", "Bob", "-s"));
+        assertTrue(h.run(alice, "gamemode", "creative", "Bob", "-s"));
+        verify(bob, times(3)).setFoodLevel(20); // two feeds and a heal
+        verify(bob).setGameMode(GameMode.CREATIVE);
+        verify(bob, times(1)).sendMessage(contains("You have been fed."));
+        verify(bob, never()).sendMessage(contains("healed"));
+        verify(bob, never()).sendMessage(contains("Gamemode set"));
+
+        // Without allium.silent the flag refuses the command instead of running it loudly.
+        assertTrue(h.run(carol, "feed", "Bob", "-s"));
+        verify(carol).sendMessage(contains("-s"));
+        verify(bob, times(3)).setFoodLevel(20);
+
+        Command feed = mock(Command.class);
+        when(feed.getName()).thenReturn("feed");
+        assertEquals(Collections.singletonList("-s"), h.runtime().onTabComplete(alice, feed, "feed", new String[]{"Bob", "-"}));
+        assertFalse(String.valueOf(h.runtime().onTabComplete(carol, feed, "feed", new String[]{"Bob", "-"})).contains("-s"));
+    }
+
+    @Test
+    void legacyVerboseReceiveMessagesNamesTheStaffMemberAndBypassSeesSilentActions() throws Exception {
+        java.nio.file.Files.writeString(tempDir.resolve("config.yml"), "verbose-receive-messages: true\n");
+        Harness h = createHarness();
+        Player alice = h.addPlayer("Alice", UUID.randomUUID(), true);
+        Player bob = h.addPlayer("Bob", UUID.randomUUID(), false);
+
+        assertTrue(h.run(alice, "feed", "Bob"));
+        verify(bob).sendMessage(argThat((String m) -> m.contains("You have been fed by") && m.contains("Alice")));
+
+        assertTrue(h.run(alice, "heal", "Bob", "-s"));
+        verify(bob, never()).sendMessage(contains("healed"));
+        when(bob.hasPermission("allium.silent.bypass")).thenReturn(true);
+        assertTrue(h.run(alice, "heal", "Bob", "-s"));
+        verify(bob).sendMessage(argThat((String m) -> m.contains("You have been healed by") && m.contains("Alice")));
+    }
+
+    @Test
     void playerInfoAfkIgnoreMailNickAndUtilitiesWork() {
         Harness h = createHarness();
         Player alice = h.addPlayer("Alice", UUID.randomUUID(), true);

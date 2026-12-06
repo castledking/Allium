@@ -810,10 +810,10 @@ final class LegacyUtilitiesModule implements Listener {
         if (target == null) return true;
         if (target.hasPotionEffect(PotionEffectType.NIGHT_VISION)) {
             target.removePotionEffect(PotionEffectType.NIGHT_VISION);
-            send(target, ChatColor.GRAY + "Night vision disabled.");
+            nightVisionNotice(sender, target, false);
         } else {
             target.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION, 20 * 60 * 60 * 24, 0, false, false));
-            send(target, ChatColor.GREEN + "Night vision enabled.");
+            nightVisionNotice(sender, target, true);
         }
         if (!target.equals(sender)) {
             send(sender, ChatColor.GREEN + "Toggled night vision for " + target.getName() + ".");
@@ -830,7 +830,7 @@ final class LegacyUtilitiesModule implements Listener {
         if (target == null) return true;
         boolean next = !target.isGlowing();
         target.setGlowing(next);
-        send(target, ChatColor.GREEN + "Glow " + (next ? "enabled." : "disabled."));
+        if (runtime.messageManager().tells(sender, target)) send(target, ChatColor.GREEN + "Glow " + (next ? "enabled." : "disabled."));
         if (!target.equals(sender)) {
             send(sender, ChatColor.GREEN + "Glow " + (next ? "enabled" : "disabled") + " for " + target.getName() + ".");
         }
@@ -864,7 +864,8 @@ final class LegacyUtilitiesModule implements Listener {
         Player target = resolveSelfOrOther(sender, args, "allium.rest.others", "/rest <player>");
         if (target == null) return true;
         if (LegacyCompat.resetRestStatistic(target)) {
-            send(target, ChatColor.GREEN + "You feel rested.");
+            runtime.messageManager().notifyTarget(sender, target, "utility.rest.self", "{prefix} &aYou feel rested.",
+                    "{prefix} &aYou feel rested, thanks to &f{staff}&a.");
             if (!target.equals(sender)) send(sender, ChatColor.GREEN + "Reset rest timer for " + target.getName() + ".");
         } else {
             send(sender, ChatColor.YELLOW + "Phantom insomnia tracking was introduced in Minecraft 1.13.");
@@ -943,6 +944,12 @@ final class LegacyUtilitiesModule implements Listener {
         return true;
     }
 
+    private void nightVisionNotice(CommandSender sender, Player target, boolean on) {
+        runtime.messageManager().notifyTarget(sender, target, "utility.nv-toggle", "{prefix} &fNight vision {state} &ffor &d{player}&f.",
+                "{prefix} &fNight vision {state} &fby &d{staff}&f.", "{state}", on ? "&aenabled" : "&cdisabled",
+                "{player}", target.getName());
+    }
+
     /** {@code /ice [player]}: the powder-snow frost overlay, from Minecraft 1.17. */
     private boolean handleIce(CommandSender sender, String[] args) {
         if (!sender.hasPermission("allium.ice")) {
@@ -955,7 +962,8 @@ final class LegacyUtilitiesModule implements Listener {
             send(sender, ChatColor.YELLOW + "Freezing was introduced in Minecraft 1.17.");
             return true;
         }
-        runtime.messageManager().send(target, "utility.ice.self", "{prefix} &bYou feel a sudden chill.");
+        runtime.messageManager().notifyTarget(sender, target, "utility.ice.self", "{prefix} &bYou feel a sudden chill.",
+                "{prefix} &bYou feel a sudden chill, sent by &f{staff}&b.");
         if (!target.equals(sender)) {
             runtime.messageManager().send(sender, "utility.ice.other", "{prefix} &bApplied frost to &f{player}&b.", "{player}", target.getName());
         }

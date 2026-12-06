@@ -58,7 +58,7 @@ public final class ExtCommand implements SpecCommandHandler {
         } else {
             UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_EXT_OTHER,
                     "{player}", target.getName());
-            UtilitySupport.send(plugin, target, Messages.UTILITY_EXT_SELF);
+            context.notifyTarget(target, Messages.UTILITY_EXT_SELF);
             UtilitySupport.audit(plugin, context.sender(), "ext", "target=" + target.getName());
         }
     }

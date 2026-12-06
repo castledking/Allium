@@ -71,6 +71,9 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   ```
   Set `updates.check: false` in `config.yml` to turn the checks off, or `updates.channel: beta` to be offered pre-releases.
 ####
+- **Silent Staff Actions**
+  When staff act on another player, that player is told. Staff with `allium.silent` can add `-s` so the command does not tell them: `/feed Steve -s`. Side effects still show, such as the creative inventory swap. Set `verbose-receive-messages: true` in `config.yml` to name the staff member in those messages ("You have been fed by Alex"). Players with `allium.silent.bypass` are still told about silent actions, with the name. Works with `/feed`, `/heal`, `/fly`, `/god`, `/gamemode` (and `/gmc` and the other shortcuts), `/speed`, `/ext`, `/nv`, `/smite`, `/glow`, `/clearinventory`, `/ice` and `/rest` on every platform that has them. On Fabric and NeoForge, `-s` goes after the player's name.
+####
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).
 ####

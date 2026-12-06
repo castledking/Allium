@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Pure Java 8 immutable command-path hide policy engine shared between the modern 1.20+ runtime
@@ -22,6 +23,7 @@ import java.util.Set;
  * remaining slash on {@code /wand} is never stripped a second time.
  */
 public final class HidePolicyEngine {
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     public static final class Definition {
         private final String name;
@@ -218,7 +220,7 @@ public final class HidePolicyEngine {
         if (value.startsWith("/")) {
             value = value.substring(1);
         }
-        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return normalizePath(value);
     }
 
     /**
@@ -228,7 +230,7 @@ public final class HidePolicyEngine {
      */
     public static String normalizePath(String value) {
         if (value == null) return "";
-        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return WHITESPACE.matcher(value.trim()).replaceAll(" ").toLowerCase(Locale.ROOT);
     }
 
     /** Root token of a raw command line (strips at most one leading slash). */
@@ -251,40 +253,44 @@ public final class HidePolicyEngine {
     /** Plain (un-namespaced) form of an already-normalized command path (e.g. {@code worldedit:/wand -> /wand}). */
     public static String plainOfPath(String path) {
         String p = normalizePath(path);
-        int colon = rootOfPath(p).indexOf(':');
-        return colon < 0 ? p : p.substring(colon + 1);
+        return plainPath(p, rootEnd(p));
     }
 
     /** Matches raw (possibly slash-prefixed) rules against a raw command line. */
     public static boolean matches(Collection<String> rawRules, String rawValue, boolean ancestors) {
-        String p = normalize(rawValue);
-        if (p.isEmpty()) return false;
-        String plain = plainOfPath(p);
-        String root = rootOfPath(p);
-        for (String raw : rawRules) {
-            String r = normalize(raw);
-            if (ruleMatches(r, p, plain, root, ancestors)) return true;
-        }
-        return false;
+        return matchesRules(rawRules, normalize(rawValue), ancestors, true);
     }
 
     /** Matches already-normalized rules against an already-normalized command path. */
     public static boolean matchesNormalized(Collection<String> normalizedRules, String normalizedPath, boolean ancestors) {
-        String p = normalizePath(normalizedPath);
-        if (p.isEmpty()) return false;
-        String plain = plainOfPath(p);
-        String root = rootOfPath(p);
-        for (String raw : normalizedRules) {
-            String r = normalizePath(raw);
-            if (ruleMatches(r, p, plain, root, ancestors)) return true;
+        return matchesRules(normalizedRules, normalizedPath, ancestors, false);
+    }
+
+    private static boolean matchesRules(Collection<String> rules, String path, boolean ancestors, boolean raw) {
+        if (path == null || path.isEmpty() || rules.isEmpty()) return false;
+        int rootEnd = rootEnd(path);
+        String plain = plainPath(path, rootEnd);
+        for (String rule : rules) {
+            if (ruleMatches(raw ? normalize(rule) : rule, path, plain, rootEnd, ancestors)) return true;
         }
         return false;
     }
 
-    private static boolean ruleMatches(String r, String p, String plain, String root, boolean ancestors) {
-        if (r.isEmpty()) return false;
+    private static int rootEnd(String path) {
+        int space = path.indexOf(' ');
+        return space < 0 ? path.length() : space;
+    }
+
+    private static String plainPath(String path, int rootEnd) {
+        int colon = path.indexOf(':');
+        return colon >= 0 && colon < rootEnd ? path.substring(colon + 1) : path;
+    }
+
+    private static boolean ruleMatches(String r, String p, String plain, int rootEnd, boolean ancestors) {
+        if (r == null || r.isEmpty()) return false;
         if ("*".equals(r)) return true;
-        if (r.endsWith(":*") && root.startsWith(r.substring(0, r.length() - 1))) return true;
+        int prefixLength = r.length() - 1;
+        if (r.endsWith(":*") && prefixLength <= rootEnd && p.regionMatches(0, r, 0, prefixLength)) return true;
         return branch(p, r) || branch(plain, r) || (ancestors && (branch(r, p) || branch(r, plain)));
     }
 
@@ -336,7 +342,8 @@ public final class HidePolicyEngine {
     }
 
     private static boolean branch(String value, String parent) {
-        return value.equals(parent) || value.startsWith(parent + " ");
+        return value.equals(parent) || (value.length() > parent.length()
+                && value.charAt(parent.length()) == ' ' && value.startsWith(parent));
     }
 
     private static String validateGroupName(String name) {

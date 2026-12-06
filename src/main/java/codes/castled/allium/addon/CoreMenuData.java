@@ -2,11 +2,11 @@ package codes.castled.allium.addon;
 
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.api.MenuData;
-import codes.castled.allium.module.PreferencesModule;
 import codes.castled.allium.module.ToolsModule;
 import codes.castled.allium.module.TravelModule;
 import codes.castled.allium.module.WorthModule;
 import codes.castled.allium.naming.PlayerNameVisibility;
+import codes.castled.allium.preference.BukkitToggleRegistry;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
@@ -14,7 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-public record CoreMenuData(PluginStart plugin) implements MenuData {
+public record CoreMenuData(PluginStart plugin, BukkitToggleRegistry toggles) implements MenuData {
     @Override public Travel travel(Player player, boolean warps) {
         if (plugin.getModuleManager().getModule("travel") instanceof TravelModule module && module.isEnabled()) {
             return module.travel().menuEntries(player, warps);
@@ -71,21 +71,19 @@ public record CoreMenuData(PluginStart plugin) implements MenuData {
         }
     }
 
+    /** Any control /toggles shows the player: Allium's, flight, or an addon's. */
     @Override public Optional<Boolean> toggle(Player player, String id) {
-        if (plugin.getModuleManager().getModule("preferences") instanceof PreferencesModule module && module.isEnabled()) {
-            return module.effective(player.getUniqueId()).map(value -> switch (id) {
-                case "tpa" -> value.acceptTeleportRequests();
-                case "msg" -> value.acceptMessages();
-                case "pay" -> value.acceptPayments();
-                default -> null;
-            });
-        }
-        return Optional.empty();
+        return toggles.value(player, id);
+    }
+
+    @Override public boolean canToggle(Player player, String key) {
+        return toggles.acceptsKey(player, key) && canRun(player, "toggle");
     }
 
     @Override public boolean canRun(Player player, String name) {
         var command = plugin.getServer().getPluginCommand("allium:" + name);
-        return command != null && command.getPlugin() == plugin && command.testPermissionSilent(player)
+        // Bukkit owns Allium's commands through the host plugin that loads Allium.
+        return command != null && command.getPlugin() == PluginStart.bukkitPlugin(plugin) && command.testPermissionSilent(player)
                 && !plugin.getCommandManager().getFamilyPolicy().isDisabled(name);
     }
 }

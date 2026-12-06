@@ -243,7 +243,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         getServer().getServicesManager().register(codes.castled.allium.api.PlayerToggles.class, toggles, bukkitPlugin(),
                 org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.MenuData.class,
-                new codes.castled.allium.addon.CoreMenuData(this), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
+                new codes.castled.allium.addon.CoreMenuData(this, toggles), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.TradeItemCatalog.class,
                 new codes.castled.allium.addon.CoreTradeItemCatalog(itemService), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.WorthPrices.class,

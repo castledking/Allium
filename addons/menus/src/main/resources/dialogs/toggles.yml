@@ -8,4 +8,6 @@ buttons:
   tpa: {label: Teleport Requests, action: 'toggle:tpa'}
   messages: {label: Private Messages, action: 'toggle:msg'}
   payments: {label: Incoming Payments, action: 'toggle:pay'}
+  broadcasts: {label: Broadcasts, action: 'toggle:broadcast'}
+  flight: {label: Flight, action: 'toggle:flight'}
   back: {label: '<#faf0a0><b>Back</b></#faf0a0>', action: back}

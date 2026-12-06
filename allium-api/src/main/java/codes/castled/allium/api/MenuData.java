@@ -21,6 +21,9 @@ public interface MenuData {
     default Optional<Double> sellPrice(ItemStack stack) { return Optional.empty(); }
     void sell(Player player, ItemStack captured);
     void sellQuoted(Player player, ItemStack sample, double price);
+    /** The player's value of a {@code /toggles} control by its key or ID; empty when they cannot see it. */
     Optional<Boolean> toggle(Player player, String id);
+    /** Whether the player may change that control with {@code /toggle}. Added in API 1.11. */
+    default boolean canToggle(Player player, String key) { return toggle(player, key).isPresent(); }
     boolean canRun(Player player, String command);
 }

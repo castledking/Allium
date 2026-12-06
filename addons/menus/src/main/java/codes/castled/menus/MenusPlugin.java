@@ -425,17 +425,7 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
                     && (destination.source().isEmpty() || views.allowedView(player, destination.source()));
         }
         if (action.startsWith("view:")) return views.allowedView(player, action.substring(5));
-        if (action.startsWith("toggle:")) {
-            String key = action.substring(7);
-            String legacy = switch (key) {
-                case "tpa" -> "tptoggle";
-                case "msg" -> "msgtoggle";
-                case "pay" -> "paytoggle";
-                default -> throw new IllegalStateException("Unknown toggle " + key);
-            };
-            return player.hasPermission("allium.toggles") && player.hasPermission("allium.toggle." + key)
-                    && player.hasPermission("allium." + legacy);
-        }
+        if (action.startsWith("toggle:")) return data().canToggle(player, action.substring(7));
         return action.equals("close") || action.equals("back") || MenuVariables.isAction(action) || player.hasPermission("allium." + action);
     }
 
@@ -517,7 +507,8 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
                 "guis/settings.yml", java.util.Set.of("912f52ac772baae3365b70139b2de8f7710bc059a27844e88dbb768d6f8156df",
                         "bbefe621ff88b831386418db9010f2ffdba2e865c275b4b8fd83cffe3bf7a9ef"),
                 "dialogs/toggles.yml", java.util.Set.of("d738611f49faffee113c4c8d7c1a2253aa92f2124da5d3a812af14880d012b34",
-                        "5abe8772191056e0ba8459b073c09501baf1539df2b45aec690dec1bd08af59a"),
+                        "5abe8772191056e0ba8459b073c09501baf1539df2b45aec690dec1bd08af59a",
+                        "6ade9898a7bf7d89f58f51d8189cd64b98d3c7d868fd55528ed4d39417ee2175"),
                 "dialogs/homes.yml", java.util.Set.of("95e7875e6680cda2fc1974416a2ee2ba055bc3a477f3adcf2de72de6c9fe0993"),
                 "dialogs/warps.yml", java.util.Set.of("00569bd61aef996e3211468ff4a60d2d6573a18c8bb20d4f173702fef52db846"),
                 "shop.yml", java.util.Set.of("296203976fa9625568edc2d821cc23005b472ae40a29c5407f6e9cd62e9a294c",

@@ -27,8 +27,9 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
 
     static final Set<String> SOURCES = Set.of("homes", "warps", "teleport", "staff", "powertools", "shop", "sell", "messages");
 
-    private static final Set<String> ACTIONS = Set.of("homes", "home", "warps", "rules", "close", "back",
-            "toggle:tpa", "toggle:msg", "toggle:pay");
+    private static final Set<String> ACTIONS = Set.of("homes", "home", "warps", "rules", "close", "back");
+    /** {@code toggle:<key>} for any control /toggles shows: its key ({@code flight}) or its ID ({@code someaddon:pvp}). */
+    static final java.util.regex.Pattern TOGGLE = java.util.regex.Pattern.compile("toggle:[a-z0-9_-]{1,64}(?::[a-z0-9_.-]{1,64})?");
 
     static MenuConfig load(Path directory, AddonConditions conditions) throws IOException, InvalidConfigurationException {
         var config = loadYaml(directory.resolve("config.yml"));
@@ -108,7 +109,7 @@ record MenuConfig(Map<String, Menu> menus, boolean inventoryOnly, boolean escape
             if (entry == null) throw error(file, key + " must be a button section");
             String label = entry.getString("label", "").strip();
             String action = entry.getString("action", "");
-            if (label.isEmpty() || label.length() > 100 || !ACTIONS.contains(action) && !MenuVariables.isAction(action) && !action.startsWith("menu:")
+            if (label.isEmpty() || label.length() > 100 || !ACTIONS.contains(action) && !TOGGLE.matcher(action).matches() && !MenuVariables.isAction(action) && !action.startsWith("menu:")
                     && !(action.startsWith("view:") && SOURCES.contains(action.substring(5)))) {
                 throw error(file, "invalid label or action for " + key);
             }

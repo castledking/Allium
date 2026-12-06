@@ -2615,6 +2615,10 @@ preferences:
       - "&fAnuncios programados"
     broadcast-help:
       - "&7Recibe los anuncios programados del servidor."
+    flight:
+      - "&fVuelo"
+    flight-help:
+      - "&7Vuela en supervivencia. El vuelo temporal gasta tu tiempo acumulado."
     status-on:
       - "&a[Activado]"
     status-off:

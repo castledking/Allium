@@ -55,7 +55,7 @@ public final class AlliumPlaceholders {
             "fly", "fly_time", "fly_time_short", "gamemode", "playtime", "playtime_short", "firstjoindate",
             "god", "vanished", "afk", "muted", "jailed", "frozen",
             "reply", "spy", "mail_unread", "mail_gifts",
-            "toggle_tpa", "toggle_msg", "toggle_pay", "toggle_broadcast",
+            "toggle_tpa", "toggle_msg", "toggle_pay", "toggle_broadcast", "toggle_flight",
             "teleport_toggled", "teleport_requests", "teleport_cooldown",
             "homes_set", "homes_max", "home_set", "home_max",
             "world", "world_time", "world_time_24", "world_time_24h", "world_date",

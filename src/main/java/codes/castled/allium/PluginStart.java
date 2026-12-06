@@ -228,7 +228,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         for (String key : java.util.List.of("restart_time", "restart_seconds", "restart_scheduled")) {
             placeholders.register(key, ignored -> autoRestart.placeholder(key));
         }
-        for (String key : java.util.List.of("tpa", "msg", "pay", "broadcast")) {
+        for (String key : java.util.List.of("tpa", "msg", "pay", "broadcast", "flight")) {
             placeholders.register("toggle_" + key, player -> toggles.value(player, key).map(Object::toString).orElse(""));
         }
         placeholders.start();

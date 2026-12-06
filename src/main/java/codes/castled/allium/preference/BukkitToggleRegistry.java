@@ -4,8 +4,12 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.api.PlayerToggles;
 import codes.castled.allium.broadcast.BroadcastService;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.module.EssentialsModule;
 import codes.castled.allium.module.PreferencesModule;
 import codes.castled.allium.module.TeleportModule;
+import codes.castled.allium.player.TimedFlight;
+import codes.castled.allium.scheduler.BukkitServerThread;
+import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -20,16 +24,24 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 public final class BukkitToggleRegistry implements PlayerToggles, Listener {
     public static final String BROADCAST = "allium:broadcast";
+    public static final String FLIGHT = "allium:flight";
+    /** Managing flight from /toggles; it never grants flight itself. */
+    public static final String FLIGHT_PERMISSION = "allium.toggle.flight";
+
+    /** A control whose value is live game state rather than a stored preference. */
+    private record Live(Predicate<Player> value, BiFunction<Player, Boolean, CompletionStage<Result>> set) {}
 
     private record Control(String id, String key, String permission, @Nullable Plugin owner,
                            @Nullable PreferenceKey flag, Predicate<Player> available,
-                           Supplier<String> label, Supplier<String> help, BooleanSupplier fallback) {
+                           Supplier<String> label, Supplier<String> help, BooleanSupplier fallback,
+                           @Nullable Live live) {
         boolean matches(String input) {
             return id.equals(input) || key.equals(input);
         }
@@ -50,7 +62,10 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
         controls.add(new Control(BROADCAST, "broadcast", "allium.toggle.broadcast", null, null,
                 player -> player.hasPermission(BroadcastService.PERMISSION_RECEIVE),
                 () -> message(Messages.TOGGLE_BROADCAST), () -> message(Messages.TOGGLE_BROADCAST_HELP),
-                () -> preferences().map(PreferencesModule::broadcastDefault).orElse(true)));
+                () -> preferences().map(PreferencesModule::broadcastDefault).orElse(true), null));
+        controls.add(new Control(FLIGHT, "flight", FLIGHT_PERMISSION, null, null, this::flightAvailable,
+                () -> message(Messages.TOGGLE_FLIGHT), () -> message(Messages.TOGGLE_FLIGHT_HELP), () -> false,
+                new Live(this::flying, this::setFlight)));
     }
 
     private void builtin(String key, String command, PreferenceKey flag, Messages label, Messages help) {
@@ -58,7 +73,7 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
                 player -> player.hasPermission("allium." + command)
                         && !plugin.getCommandManager().getFamilyPolicy().isDisabled(command)
                         && plugin.getServer().getPluginCommand("allium:" + command) != null,
-                () -> message(label), () -> message(help), () -> true));
+                () -> message(label), () -> message(help), () -> true, null));
     }
 
     @Override
@@ -82,7 +97,8 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
             throw new IllegalArgumentException("Duplicate toggle ID or label: " + key);
         }
         var control = new Control(id, key, "allium.toggle." + (label == null ? id.replace(':', '.') : label), owner,
-                null, Objects.requireNonNull(definition.available()), definition::label, definition::help, definition::defaultValue);
+                null, Objects.requireNonNull(definition.available()), definition::label, definition::help, definition::defaultValue,
+                null);
         controls.add(control);
         return () -> controls.remove(control);
     }
@@ -127,8 +143,10 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
     }
 
     public Optional<Boolean> value(Player player, String key) {
-        return find(key).filter(control -> allowed(player, control)).flatMap(control -> preferences().flatMap(preferences ->
-                preferences.sessions().confirmed(player.getUniqueId()).map(stored -> value(preferences, stored, control))));
+        return find(key).filter(control -> allowed(player, control)).flatMap(control -> control.live() != null
+                ? Optional.of(control.live().value().test(player))
+                : preferences().flatMap(preferences -> preferences.sessions().confirmed(player.getUniqueId())
+                        .map(stored -> value(preferences, stored, control))));
     }
 
     @Override
@@ -139,7 +157,8 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
         if (stored == null) return List.of();
         return controls.stream().filter(control -> allowed(player, control))
                 .map(control -> new View(control.id(), control.key(), control.label().get(), control.help().get(),
-                        value(preferences, stored, control))).toList();
+                        control.live() != null ? control.live().value().test(player) : value(preferences, stored, control)))
+                .toList();
     }
 
     private static boolean value(PreferencesModule preferences, StoredPreferences stored, Control control) {
@@ -153,6 +172,7 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
         if (control == null || !allowed(player, control) || plugin.getCommandManager().getFamilyPolicy().isDisabled("toggle")) {
             return CompletableFuture.completedFuture(new Result(Outcome.DENIED, null));
         }
+        if (control.live() != null) return control.live().set().apply(player, requested);
         var preferences = preferences().orElse(null);
         if (preferences == null) return CompletableFuture.completedFuture(new Result(Outcome.UNAVAILABLE, null));
         var sessions = preferences.sessions();
@@ -175,5 +195,75 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
             return error == null ? new Result(saved.changed() ? Outcome.APPLIED : Outcome.UNCHANGED, saved.value())
                     : new Result(Outcome.FAILED, null);
         });
+    }
+
+    // -- Flight: Allium's own flight, unlimited (allium.fly) or timed (banked time) -------------------
+
+    private Optional<EssentialsModule> essentials() {
+        return plugin.getModuleManager() != null
+                && plugin.getModuleManager().getModule("essentials") instanceof EssentialsModule module && module.isEnabled()
+                ? Optional.of(module) : Optional.empty();
+    }
+
+    private @Nullable TimedFlight timedFlight() {
+        return essentials().map(EssentialsModule::timedFlight).orElse(null);
+    }
+
+    /**
+     * Shown to a player who can fly through Allium right now: with {@code allium.fly}, or with
+     * banked timed flight, in survival or adventure (creative and spectator fly anyway).
+     */
+    private boolean flightAvailable(Player player) {
+        if (plugin.getCommandManager().getFamilyPolicy().isDisabled("fly")
+                || plugin.getServer().getPluginCommand("allium:fly") == null || essentials().isEmpty()) {
+            return false;
+        }
+        GameMode mode = player.getGameMode();
+        if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) return false;
+        if (player.hasPermission("allium.fly")) return true;
+        TimedFlight timed = timedFlight();
+        return timed != null && (timed.active(player.getUniqueId()) || timed.seconds(player.getUniqueId()) > 0);
+    }
+
+    private boolean flying(Player player) {
+        if (player.hasPermission("allium.fly")) return player.getAllowFlight();
+        TimedFlight timed = timedFlight();
+        return timed != null && timed.active(player.getUniqueId());
+    }
+
+    /** As {@code /fly} does: unlimited flight for {@code allium.fly}, else timed flight. */
+    private CompletionStage<Result> setFlight(Player player, @Nullable Boolean requested) {
+        CompletableFuture<Result> result = new CompletableFuture<>();
+        BukkitServerThread.onOwner(plugin, plugin.getScheduler(), player, () -> {
+            try {
+                result.complete(applyFlight(player, requested));
+            } catch (RuntimeException failure) {
+                plugin.logger().warning("Could not change flight for " + player.getName() + ": " + failure.getMessage());
+                result.complete(new Result(Outcome.FAILED, null));
+            }
+        });
+        return result;
+    }
+
+    private Result applyFlight(Player player, @Nullable Boolean requested) {
+        if (!player.isOnline()) return new Result(Outcome.UNAVAILABLE, null);
+        if (!flightAvailable(player)) return new Result(Outcome.DENIED, null);
+        boolean current = flying(player);
+        boolean wanted = requested == null ? !current : requested;
+        if (wanted == current) return new Result(Outcome.UNCHANGED, current);
+        if (player.hasPermission("allium.fly")) {
+            player.setAllowFlight(wanted);
+            player.setFlying(wanted);
+            essentials().map(EssentialsModule::flights).ifPresent(flights -> flights.changed(player));
+            return new Result(Outcome.APPLIED, wanted);
+        }
+        TimedFlight timed = timedFlight();
+        if (timed == null) return new Result(Outcome.UNAVAILABLE, null);
+        return switch (timed.toggle(player)) {
+            case ON -> new Result(Outcome.APPLIED, true);
+            case OFF -> new Result(Outcome.APPLIED, false);
+            case NONE -> new Result(Outcome.DENIED, null);
+            case LOADING -> new Result(Outcome.UNAVAILABLE, null);
+        };
     }
 }

@@ -2618,6 +2618,10 @@ preferences:
       - "&fTimed broadcasts"
     broadcast-help:
       - "&7Receive scheduled server announcements."
+    flight:
+      - "&fFlight"
+    flight-help:
+      - "&7Fly in survival. Timed flight spends your banked time."
     status-on:
       - "&a[On]"
     status-off:

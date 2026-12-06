@@ -1217,6 +1217,8 @@ public enum Messages {
     TOGGLE_PAY_HELP("preferences.toggles.pay-help", "&7Receive payments from other players."),
     TOGGLE_BROADCAST("preferences.toggles.broadcast", "&fTimed broadcasts"),
     TOGGLE_BROADCAST_HELP("preferences.toggles.broadcast-help", "&7Receive scheduled server announcements."),
+    TOGGLE_FLIGHT("preferences.toggles.flight", "&fFlight"),
+    TOGGLE_FLIGHT_HELP("preferences.toggles.flight-help", "&7Fly in survival. Timed flight spends your banked time."),
     TOGGLE_STATUS_ON("preferences.toggles.status-on", "&a[On]"),
     TOGGLE_STATUS_OFF("preferences.toggles.status-off", "&c[Off]"),
     TOGGLE_STATUS_UNAVAILABLE("preferences.toggles.status-unavailable", "&7[Unavailable]"),

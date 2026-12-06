@@ -931,6 +931,7 @@ permissions:
       allium.feed: true
       allium.feed.others: true
       allium.fly: true
+      allium.toggle.flight: true
       allium.tfly: true
       allium.tfly.add: true
       allium.tfly.take: true
@@ -2539,6 +2540,9 @@ permissions:
   allium.toggle.broadcast:
     description: Manage your timed broadcast preference
     default: true
+  allium.toggle.flight:
+    description: Turn your own flight on or off from /toggles (it does not grant flight)
+    default: false
   allium.itemflag:
     description: Edit tooltip flags on the held item
     default: op

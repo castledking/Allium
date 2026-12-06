@@ -10,10 +10,16 @@ import codes.castled.allium.scheduler.TaskScheduler;
 import codes.castled.allium.storage.ConnectionSource;
 import codes.castled.allium.storage.SqlDialect;
 import codes.castled.allium.util.AlliumLogger;
+import codes.castled.allium.command.BukkitCommandRenderer;
+import codes.castled.allium.command.spec.CoreCommandSpecs;
 import org.bukkit.Server;
+import org.bukkit.command.Command;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +31,7 @@ import java.sql.DriverManager;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -194,6 +201,197 @@ class PaidCommandServiceTest {
         YamlConfiguration badCost = new YamlConfiguration();
         badCost.set("command-policy.actions.repair.cost", "-5.00");
         assertThrows(IllegalArgumentException.class, () -> PaidCommandService.readPolicy(badCost));
+    }
+
+    /** Another plugin's command: Allium can read only whether its executor reported success. */
+    private PluginCommand foreign(String name, List<String> aliases, AtomicInteger runs, boolean[] succeeds) {
+        PluginCommand command = mock(PluginCommand.class);
+        when(command.getName()).thenReturn(name);
+        when(command.getAliases()).thenReturn(aliases);
+        when(command.getPlugin()).thenReturn(mock(Plugin.class));
+        when(command.testPermissionSilent(player)).thenAnswer(call -> !grants.contains("deny." + name));
+        when(command.execute(eq(player), anyString(), any(String[].class))).thenAnswer(call -> {
+            runs.incrementAndGet();
+            return succeeds[0];
+        });
+        return command;
+    }
+
+    private PlayerCommandPreprocessEvent type(String line) {
+        PlayerCommandPreprocessEvent event = new PlayerCommandPreprocessEvent(player, line, new HashSet<>(List.of(player)));
+        service.onCommand(event);
+        drain();
+        return event;
+    }
+
+    private static CommandCostRules rules(String key, long costMinor, long cooldownMillis) {
+        return CommandCostRules.of(Map.of(key, new CommandActionPolicy.Rule(new Money(costMinor), cooldownMillis)));
+    }
+
+    @Test
+    void anyCommandIsChargedAndCooledDownOnlyWhenItReportsSuccess() throws Exception {
+        AtomicInteger runs = new AtomicInteger();
+        boolean[] succeeds = {true};
+        PluginCommand kit = foreign("kit", List.of("kits"), runs, succeeds);
+        Map<String, Command> map = new HashMap<>(Map.of("kit", kit, "kits", kit, "essentials:kit", kit));
+        service.commandLookup(map::get);
+        Map<String, CommandActionPolicy.Rule> config = new LinkedHashMap<>();
+        config.put("kit starter", new CommandActionPolicy.Rule(new Money(500), 60_000L));
+        service.setCommandRules(CommandCostRules.of(config));
+
+        // No entry for /kit tools: the server runs it as usual and nothing is held.
+        PlayerCommandPreprocessEvent untouched = type("/kit tools");
+        assertFalse(untouched.isCancelled());
+        assertEquals(0, runs.get());
+
+        // A usage reply (the executor returned false) releases the hold and starts no cooldown.
+        succeeds[0] = false;
+        PlayerCommandPreprocessEvent refused = type("/kits Starter");
+        assertTrue(refused.isCancelled(), "Allium runs a priced command itself");
+        assertEquals(1, runs.get());
+        assertBalance(10_000L, 0L);
+        assertEquals(0L, service.remainingCooldownMillis(account, "/kit starter"));
+
+        // Success through a namespaced label: charged once, cooldown started and kept across a reconnect.
+        succeeds[0] = true;
+        type("/essentials:kit starter");
+        assertEquals(2, runs.get());
+        assertBalance(9_500L, 0L);
+        verify(messages).send(player, Messages.COMMAND_POLICY_CHARGED, "{command}", "/kit starter", "{price}", "$5");
+        verify(kit).execute(player, "essentials:kit", new String[]{"starter"});
+        service.onQuit(new PlayerQuitEvent(player, ""));
+        service.onJoin(new PlayerJoinEvent(player, ""));
+        drain();
+        assertEquals(60_000L, service.remainingCooldownMillis(account, "/kit starter"));
+
+        PlayerCommandPreprocessEvent cooling = type("/kit starter");
+        assertTrue(cooling.isCancelled());
+        assertEquals(2, runs.get());
+        verify(messages).send(player, Messages.COMMAND_POLICY_COOLDOWN, "{command}", "/kit starter", "{time}", "1m");
+
+        // A command the player may not use is left to the server's own refusal, free.
+        grants.add("deny.kit");
+        clock.addAndGet(61_000L);
+        assertFalse(type("/kit starter").isCancelled());
+        grants.remove("deny.kit");
+
+        // Bypassing the cost still applies the cooldown; bypassing both lets the server run it untouched.
+        grants.add("allium.command.bypass.cost.kit.starter");
+        type("/kit starter");
+        assertEquals(3, runs.get());
+        assertBalance(9_500L, 0L);
+        assertEquals(60_000L, service.remainingCooldownMillis(account, "/kit starter"));
+        grants.add("allium.command.bypass.cooldown.kit.starter");
+        assertFalse(type("/kit starter").isCancelled());
+
+        // Not enough money: the command never runs.
+        grants.clear();
+        clock.addAndGet(61_000L);
+        service.setCommandRules(rules("kit starter", 99_999, 0L));
+        assertTrue(type("/kit starter").isCancelled());
+        assertEquals(3, runs.get());
+        verify(messages).send(player, Messages.COMMAND_POLICY_INSUFFICIENT_FUNDS, "{command}", "/kit starter", "{price}", "$999.99");
+    }
+
+    @Test
+    void alliumCommandsArePricedOnlyWhenTheyCanReportTheirResult() {
+        AlliumLogger logger = plugin.logger();
+        Plugin host = mock(Plugin.class);
+        Map<String, Command> map = new HashMap<>();
+        service.commandLookup(map::get);
+
+        // /kit finishes later, so it is never priced here: the server runs it and the console says why.
+        BukkitCommandRenderer kitRenderer = mock(BukkitCommandRenderer.class);
+        when(kitRenderer.spec()).thenReturn(CoreCommandSpecs.KIT);
+        when(kitRenderer.confirmsOutcome()).thenReturn(false);
+        PluginCommand kit = mock(PluginCommand.class);
+        when(kit.getName()).thenReturn("kit");
+        when(kit.getExecutor()).thenReturn(kitRenderer);
+        when(kit.getPlugin()).thenReturn(host);
+        map.put("kit", kit);
+        service.setCommandRules(rules("kit", 100, 0L));
+        assertFalse(type("/kit").isCancelled());
+        assertFalse(type("/kit").isCancelled());
+        verify(logger, times(1)).warning(contains("command-policy.commands.kit: Allium's /kit does not report whether it worked"));
+
+        // /heal has its own entry under actions; a commands entry would charge twice, so it is ignored.
+        BukkitCommandRenderer healRenderer = mock(BukkitCommandRenderer.class);
+        when(healRenderer.spec()).thenReturn(CoreCommandSpecs.HEAL);
+        when(healRenderer.confirmsOutcome()).thenReturn(true);
+        PluginCommand heal = mock(PluginCommand.class);
+        when(heal.getName()).thenReturn("heal");
+        when(heal.getExecutor()).thenReturn(healRenderer);
+        when(heal.getPlugin()).thenReturn(host);
+        map.put("heal", heal);
+        service.setCommandRules(rules("heal", 100, 0L));
+        assertFalse(type("/heal").isCancelled());
+        verify(logger).warning(contains("has its own entry under command-policy.actions"));
+
+        // /rules reports its result: charged when it shows the page, free when it does not.
+        BukkitCommandRenderer rulesRenderer = mock(BukkitCommandRenderer.class);
+        when(rulesRenderer.spec()).thenReturn(CoreCommandSpecs.RULES);
+        when(rulesRenderer.confirmsOutcome()).thenReturn(true);
+        boolean[] shown = {false};
+        doAnswer(call -> {
+            call.<Consumer<Boolean>>getArgument(3).accept(shown[0]);
+            return null;
+        }).when(rulesRenderer).runConfirmed(eq(player), eq("rules"), any(String[].class), any());
+        PluginCommand rulesCommand = mock(PluginCommand.class);
+        when(rulesCommand.getName()).thenReturn("rules");
+        when(rulesCommand.getExecutor()).thenReturn(rulesRenderer);
+        when(rulesCommand.getPlugin()).thenReturn(host);
+        when(rulesCommand.testPermissionSilent(player)).thenReturn(true);
+        map.put("rules", rulesCommand);
+        service.setCommandRules(rules("rules", 100, 0L));
+        assertTrue(type("/rules").isCancelled());
+        assertBalance(10_000L, 0L);
+        shown[0] = true;
+        type("/rules");
+        assertBalance(9_900L, 0L);
+        verify(rulesCommand, never()).execute(any(), anyString(), any(String[].class));
+    }
+
+    @Test
+    void anAliasPaperCopiedIsStillTheSameCommand() {
+        Object pluginsCode = new Object();
+        Command plugins = new codes.castled.allium.command.FakeBrigadier.Wrapper("plugins", pluginsCode);
+        Command pl = new codes.castled.allium.command.FakeBrigadier.Wrapper("pl", pluginsCode);
+        Command version = new codes.castled.allium.command.FakeBrigadier.Wrapper("version", new Object());
+        Map<String, Command> map = Map.of("plugins", plugins, "pl", pl, "version", version);
+        service.commandLookup(map::get);
+        when(player.performCommand(anyString())).thenReturn(true);
+        service.setCommandRules(rules("plugins", 0, 60_000L));
+
+        assertTrue(type("/plugins").isCancelled());
+        verify(player).performCommand("plugins");
+        assertEquals(60_000L, service.remainingCooldownMillis(account, "/plugins"));
+        assertTrue(type("/pl").isCancelled());
+        verify(player, never()).performCommand("pl");
+        verify(messages).send(player, Messages.COMMAND_POLICY_COOLDOWN, "{command}", "/plugins", "{time}", "1m");
+        assertFalse(type("/version").isCancelled(), "another command that is not the same code is untouched");
+    }
+
+    @Test
+    void commandEntriesAreReadStrictly() {
+        YamlConfiguration valid = new YamlConfiguration();
+        valid.set("command-policy.commands.kit starter.cost", "2.50");
+        valid.set("command-policy.commands.kit starter.cooldown-seconds", 30);
+        valid.set("command-policy.commands.suicide.cooldown-seconds", 300);
+        CommandCostRules parsed = PaidCommandService.readCommandRules(valid);
+        assertEquals(2, parsed.size());
+        assertEquals(250L, parsed.match(List.of("kit"), new String[]{"starter"}).orElseThrow().rule().cost().minor());
+
+        YamlConfiguration none = new YamlConfiguration();
+        none.createSection("command-policy.actions");
+        assertSame(CommandCostRules.EMPTY, PaidCommandService.readCommandRules(none));
+
+        YamlConfiguration bare = new YamlConfiguration();
+        bare.set("command-policy.commands.kit", 5);
+        assertThrows(IllegalArgumentException.class, () -> PaidCommandService.readCommandRules(bare));
+
+        YamlConfiguration badCooldown = new YamlConfiguration();
+        badCooldown.set("command-policy.commands.kit.cooldown-seconds", "soon");
+        assertThrows(IllegalArgumentException.class, () -> PaidCommandService.readCommandRules(badCooldown));
     }
 
     private void assertBalance(long book, long reserved) {

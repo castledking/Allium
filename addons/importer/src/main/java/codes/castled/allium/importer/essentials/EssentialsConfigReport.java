@@ -30,6 +30,9 @@ import java.util.regex.Pattern;
  */
 public final class EssentialsConfigReport {
 
+    /** A command and its first arguments as command-policy.commands names them; anything else is a pattern. */
+    private static final java.util.regex.Pattern PLAIN_COMMAND = java.util.regex.Pattern.compile("[a-z0-9_-]+(?: [a-z0-9_-]+)*");
+
     public enum Outcome {
         MAPPED,
         MANUAL,
@@ -308,42 +311,59 @@ public final class EssentialsConfigReport {
         }
         ConfigurationSection cmdCosts = ess.getConfigurationSection("command-costs");
         if (cmdCosts != null && !cmdCosts.getKeys(false).isEmpty()) {
-            List<String> unsupportedCosts = new ArrayList<>();
+            List<String> kitCosts = new ArrayList<>();
+            List<String> patternCosts = new ArrayList<>();
             for (String key : cmdCosts.getKeys(false)) {
                 String normalized = codes.castled.allium.economy.CommandActionPolicy.normalizeKey(key);
                 if (codes.castled.allium.economy.CommandActionPolicy.SUPPORTED_ACTIONS.contains(normalized)) {
                     compareMoney(ess, "command-costs." + key, allium, "command-policy.actions." + normalized + ".cost", "0.00",
                             "Outcomes-aware command cost for /" + normalized, out);
+                } else if (normalized.startsWith("kit-")) {
+                    kitCosts.add(key);
+                } else if (PLAIN_COMMAND.matcher(normalized).matches()) {
+                    compareMoney(ess, "command-costs." + key, allium, "command-policy.commands." + normalized + ".cost", "0.00",
+                            "Cost for /" + normalized + ", charged when the command reports success", out);
                 } else {
-                    unsupportedCosts.add(key);
+                    patternCosts.add(key);
                 }
             }
-            if (!unsupportedCosts.isEmpty()) {
-                out.add(new ConfigEntry("command-costs", unsupportedCosts.size() + " command(s): " + String.join(", ", unsupportedCosts),
+            if (!kitCosts.isEmpty()) {
+                out.add(new ConfigEntry("command-costs", kitCosts.size() + " kit cost(s): " + String.join(", ", kitCosts),
+                        null, null, null, Outcome.MANUAL,
+                        "Essentials prices kits as kit-<name>; set the price on the Allium kit instead"));
+            }
+            if (!patternCosts.isEmpty()) {
+                out.add(new ConfigEntry("command-costs", patternCosts.size() + " command(s): " + String.join(", ", patternCosts),
                         null, null, null, Outcome.UNSUPPORTED,
-                        "General per-command costs outside command-policy.actions.* are not auto-imported"));
+                        "Not a plain command name; add a command-policy.commands entry by hand"));
             }
         }
         ConfigurationSection cmdCooldowns = ess.getConfigurationSection("command-cooldowns");
         if (cmdCooldowns != null && !cmdCooldowns.getKeys(false).isEmpty()) {
-            List<String> unsupportedCooldowns = new ArrayList<>();
+            List<String> patternCooldowns = new ArrayList<>();
             for (String key : cmdCooldowns.getKeys(false)) {
                 String normalized = codes.castled.allium.economy.CommandActionPolicy.normalizeKey(key);
+                String target;
+                String detail;
                 if (codes.castled.allium.economy.CommandActionPolicy.SUPPORTED_ACTIONS.contains(normalized)) {
-                    double val = cmdCooldowns.getDouble(key, 0);
-                    double cur = allium.getDouble("command-policy.actions." + normalized + ".cooldown-seconds", 0);
-                    compareNumeric("command-cooldowns." + key, formatNumber(val),
-                            "command-policy.actions." + normalized + ".cooldown-seconds",
-                            formatNumber(cur), formatNumber(val), Double.compare(val, cur) == 0,
-                            "Outcomes-aware persistent cooldown in seconds for /" + normalized, out);
+                    target = "command-policy.actions." + normalized + ".cooldown-seconds";
+                    detail = "Outcomes-aware persistent cooldown in seconds for /" + normalized;
+                } else if (PLAIN_COMMAND.matcher(normalized).matches()) {
+                    target = "command-policy.commands." + normalized + ".cooldown-seconds";
+                    detail = "Persistent cooldown in seconds for /" + normalized + ", started when the command reports success";
                 } else {
-                    unsupportedCooldowns.add(key);
+                    patternCooldowns.add(key);
+                    continue;
                 }
+                double val = cmdCooldowns.getDouble(key, 0);
+                double cur = allium.getDouble(target, 0);
+                compareNumeric("command-cooldowns." + key, formatNumber(val), target,
+                        formatNumber(cur), formatNumber(val), Double.compare(val, cur) == 0, detail, out);
             }
-            if (!unsupportedCooldowns.isEmpty()) {
-                out.add(new ConfigEntry("command-cooldowns", unsupportedCooldowns.size() + " rule(s): " + String.join(", ", unsupportedCooldowns),
+            if (!patternCooldowns.isEmpty()) {
+                out.add(new ConfigEntry("command-cooldowns", patternCooldowns.size() + " rule(s): " + String.join(", ", patternCooldowns),
                         null, null, null, Outcome.UNSUPPORTED,
-                        "General per-command cooldowns outside command-policy.actions.* are not auto-imported"));
+                        "Essentials matches these as patterns; Allium names a command and its first arguments, so add command-policy.commands entries by hand"));
             }
         }
     }

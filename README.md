@@ -23,7 +23,7 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   `/toggles` shows your saved settings for teleport requests, private messages, incoming payments, and timed broadcasts. Use `/toggle broadcast off` to skip the scheduled rotation or `/toggle broadcast on` to rejoin it. `allium.toggle.broadcast` grants access to this setting. `preferences.defaults.receive-broadcasts` sets the default for players without a saved choice. A timed broadcast with a condition in `broadcasts.conditions` goes only to the players who match it, such as `'!permission:group.voted'` or `'%vault_eco_balance% >= 1000 && !afk'`. The Menus addon's `when` reads the same conditions.
 ####
 - **Journaled Economy & Vault Provider**
-  Single-server ledger on SQLite, MySQL, or MariaDB with optional Vault integration, `/bal`, `/pay`, `/baltop`, `/eco`, `/paytoggle`, `/payconfirm`, transaction taxes with refund audit trails, signed physical bank cheques (`/cheque`), and safe cross-module reservations for paid signs, kits, and mail gifts. Full support for Geyser/Floodgate `.`-prefixed Bedrock usernames.
+  Single-server ledger on SQLite, MySQL, or MariaDB with optional Vault integration, `/bal`, `/pay`, `/baltop`, `/eco`, `/paytoggle`, `/payconfirm`, transaction taxes with refund audit trails, signed physical bank cheques (`/cheque`), and safe cross-module reservations for paid signs, kits, and mail gifts. Any command, other plugins' included, can have a price and a cooldown under `command-policy.commands`. The money is held while the command runs and taken only if it reports success, and cooldowns survive restarts. Full support for Geyser/Floodgate `.`-prefixed Bedrock usernames.
   ```yaml
   economy:
     vault-provider-enabled: true

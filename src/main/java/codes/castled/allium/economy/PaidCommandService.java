@@ -1,21 +1,33 @@
 package codes.castled.allium.economy;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.BukkitCommandRenderer;
+import codes.castled.allium.command.CommandMapBridge;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.module.EconomyModule;
+import org.bukkit.ChatColor;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandMap;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -25,15 +37,23 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
- * Outcomes-aware cost and persistent cooldown coordinator for self-service convenience commands.
+ * Outcomes-aware cost and persistent cooldown coordinator for self-service convenience commands
+ * ({@code command-policy.actions}) and for any other command ({@code command-policy.commands}).
  *
  * <p>Uses {@link PaidActionService} with {@link EconomyReservations.Kind#COMMAND} so funds are
  * reserved before mutation and captured (with cooldown persisted) strictly when the command
  * delivers its effect; refusals, no-ops, and disconnects release the hold without charging or
  * recording a cooldown.
+ *
+ * <p>A priced command from {@code commands} is taken over once every other listener has ruled on
+ * it: Allium holds the price, runs the command itself and settles on its result. Allium's own
+ * commands report whether they took effect; one that finishes later (a teleport, a kit) cannot be
+ * priced here. Other plugins' commands report only whether they ran.
  */
 public final class PaidCommandService implements Listener {
 
@@ -47,6 +67,12 @@ public final class PaidCommandService implements Listener {
     private final Map<UUID, Map<String, Long>> cooldowns = new ConcurrentHashMap<>();
     private final Set<UUID> loaded = ConcurrentHashMap.newKeySet();
     private volatile CommandActionPolicy policy;
+    private volatile CommandCostRules commandRules = CommandCostRules.EMPTY;
+    private volatile Function<String, Command> commandLookup;
+    private volatile CommandMap commandMap;
+    private final Set<String> warned = ConcurrentHashMap.newKeySet();
+    /** Each command's canonical identity (see CommandMapBridge), so aliases Paper copies still match. */
+    private final Map<Command, Object> identities = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     public PaidCommandService(PluginStart plugin,
@@ -54,6 +80,7 @@ public final class PaidCommandService implements Listener {
                               @Nullable Executor io,
                               LongSupplier clock) {
         this(plugin, new PaidActionService(plugin, io), repository, io, clock, readPolicySafe(plugin));
+        this.commandRules = readCommandRulesSafe(plugin);
     }
 
     public PaidCommandService(PluginStart plugin,
@@ -95,13 +122,34 @@ public final class PaidCommandService implements Listener {
         return policy;
     }
 
+    public CommandCostRules commandRules() {
+        return commandRules;
+    }
+
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(ConfigurationSection candidateRoot) {
         CommandActionPolicy next = readPolicy(candidateRoot);
-        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> policy = next);
+        CommandCostRules nextCommands = readCommandRules(candidateRoot);
+        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> {
+            policy = next;
+            commandRules = nextCommands;
+            warned.clear();
+            identities.clear();
+        });
     }
 
     public void setPolicy(CommandActionPolicy next) {
         this.policy = Objects.requireNonNull(next, "next");
+    }
+
+    public void setCommandRules(CommandCostRules next) {
+        this.commandRules = Objects.requireNonNull(next, "next");
+        warned.clear();
+        identities.clear();
+    }
+
+    /** Tests: how a typed label finds its command. */
+    void commandLookup(Function<String, Command> lookup) {
+        this.commandLookup = lookup;
     }
 
     /**
@@ -123,15 +171,32 @@ public final class PaidCommandService implements Listener {
             deliver.getAsBoolean();
             return;
         }
+        perform(player, key, "/" + key, rule, charge, enforceCooldown, precheck, () -> true,
+                (stillValid, done) -> done.accept(deliver.getAsBoolean()));
+    }
+
+    /** Runs a delivery that reports its result once, possibly later. */
+    @FunctionalInterface
+    private interface Run {
+        void run(BooleanSupplier stillValid, Consumer<Boolean> done);
+    }
+
+    /**
+     * The shared flow: refuse during a cooldown, run the precheck, then either deliver (no price)
+     * or hold the price, deliver and settle. The cooldown starts only when delivery succeeds.
+     */
+    private void perform(Player player, String cooldownKey, String display, CommandActionPolicy.Rule rule,
+                         boolean charge, boolean enforceCooldown, BooleanSupplier precheck,
+                         BooleanSupplier stillApplies, Run deliver) {
         if (enforceCooldown) {
             if (repository != null && !loaded.contains(player.getUniqueId())) {
                 UtilitySupport.send(plugin, player, Messages.COMMAND_POLICY_LOADING);
                 return;
             }
-            long remaining = remainingCooldownMillis(player.getUniqueId(), key);
+            long remaining = remainingCooldownMillis(player.getUniqueId(), cooldownKey);
             if (remaining > 0L) {
                 UtilitySupport.send(plugin, player, Messages.COMMAND_POLICY_COOLDOWN,
-                        "{command}", "/" + key, "{time}", formatDuration(remaining));
+                        "{command}", display, "{time}", formatDuration(remaining));
                 return;
             }
         }
@@ -139,50 +204,185 @@ public final class PaidCommandService implements Listener {
             return;
         }
         if (!charge) {
-            if (deliver.getAsBoolean()) {
-                recordCooldown(player.getUniqueId(), key, rule.cooldownMillis());
-            }
+            deliver.run(() -> player.isOnline() && stillApplies.getAsBoolean(), ok -> {
+                if (Boolean.TRUE.equals(ok)) {
+                    recordCooldown(player.getUniqueId(), cooldownKey, rule.cooldownMillis());
+                }
+            });
             return;
         }
 
         UUID workflowId = UUID.randomUUID();
         String fingerprint = EconomyReservations.fingerprint(
-                "command", key, player.getUniqueId().toString(), Long.toString(rule.cost().minor()), workflowId.toString());
+                "command", cooldownKey, player.getUniqueId().toString(), Long.toString(rule.cost().minor()), workflowId.toString());
         actions.execute(new PaidActionService.LiveRequest(
                 EconomyReservations.Kind.COMMAND,
                 workflowId,
                 player,
                 rule.cost(),
                 fingerprint,
-                "Paid command /" + key,
-                () -> player.isOnline() && (!enforceCooldown || remainingCooldownMillis(player.getUniqueId(), key) == 0L),
+                "Paid command " + display,
+                () -> player.isOnline()
+                        && (!enforceCooldown || remainingCooldownMillis(player.getUniqueId(), cooldownKey) == 0L)
+                        && stillApplies.getAsBoolean(),
                 (stillValid, complete) -> {
                     if (!stillValid.getAsBoolean()) {
                         complete.accept(PaidActionOutcome.refused("precondition changed"));
                         return;
                     }
-                    boolean ok = deliver.getAsBoolean();
-                    if (ok) {
-                        if (enforceCooldown) {
-                            recordCooldown(player.getUniqueId(), key, rule.cooldownMillis());
+                    deliver.run(stillValid, ok -> {
+                        if (Boolean.TRUE.equals(ok)) {
+                            if (enforceCooldown) {
+                                recordCooldown(player.getUniqueId(), cooldownKey, rule.cooldownMillis());
+                            }
+                            complete.accept(PaidActionOutcome.delivered());
+                        } else {
+                            complete.accept(PaidActionOutcome.refused("command did not deliver"));
                         }
-                        complete.accept(PaidActionOutcome.delivered());
-                    } else {
-                        complete.accept(PaidActionOutcome.refused("command did not deliver"));
-                    }
+                    });
                 },
-                result -> reportResult(player, key, rule.cost(), result),
+                result -> reportResult(player, display, rule.cost(), result),
                 true
         ));
     }
 
-    private void reportResult(Player player, String action, Money price, PaidActionResult result) {
+    /**
+     * {@code command-policy.commands}: takes over a priced or cooled-down command once every other
+     * listener (Hide, other plugins' blockers) has let it through, then runs it through
+     * {@link #perform}. Commands without an entry, unknown commands and commands the player may
+     * not use pass untouched, so the server answers them as usual.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        CommandCostRules rules = commandRules;
+        if (closed || rules.isEmpty()) return;
+        String line = event.getMessage();
+        if (line == null || !line.startsWith("/")) return;
+        String body = line.substring(1);
+        String[] parts = body.split(" ");
+        if (parts.length == 0 || parts[0].isEmpty()) return;
+        String label = parts[0].toLowerCase(Locale.ROOT);
+        String[] args = Arrays.copyOfRange(parts, 1, parts.length);
+        Command command = lookup(label);
+        if (command == null) return;
+        Set<String> names = new LinkedHashSet<>();
+        names.add(CommandCostRules.withoutNamespace(label));
+        names.add(CommandCostRules.withoutNamespace(command.getName().toLowerCase(Locale.ROOT)));
+        for (String alias : command.getAliases()) {
+            names.add(CommandCostRules.withoutNamespace(alias.toLowerCase(Locale.ROOT)));
+        }
+        if (!rules.names(names) && !sameCommandAsAnEntry(rules, command, names)) return;
+        List<String> words = new ArrayList<>();
+        for (String arg : args) {
+            if (!arg.isEmpty()) words.add(arg);
+        }
+        var found = rules.match(names, words.toArray(String[]::new));
+        if (found.isEmpty()) return;
+        CommandCostRules.Match match = found.get();
+
+        Player player = event.getPlayer();
+        BukkitCommandRenderer renderer = command instanceof PluginCommand owned
+                && owned.getExecutor() instanceof BukkitCommandRenderer allium ? allium : null;
+        boolean alliums = renderer != null || (command instanceof PluginIdentifiableCommand identified
+                && identified.getPlugin() == PluginStart.bukkitPlugin(plugin));
+        if (alliums) {
+            String canonical = renderer == null ? command.getName() : renderer.spec().canonicalName();
+            if (CommandActionPolicy.SUPPORTED_ACTIONS.contains(CommandActionPolicy.normalizeKey(canonical))) {
+                warnOnce(match.key(), "command-policy.commands." + match.key() + ": /" + canonical
+                        + " has its own entry under command-policy.actions; this one is ignored");
+                return;
+            }
+            if (renderer == null || !renderer.confirmsOutcome()) {
+                warnOnce(match.key(), "command-policy.commands." + match.key() + ": Allium's /" + canonical
+                        + " does not report whether it worked (teleports, kits and menus finish later), so it"
+                        + " cannot be priced here; this entry is ignored");
+                return;
+            }
+        }
+        if (!command.testPermissionSilent(player)) return;
+
+        String permission = match.permissionSuffix();
+        CommandActionPolicy.Rule rule = match.rule();
+        boolean charge = rule.cost().minor() > 0 && !bypassesCost(player, permission);
+        boolean enforceCooldown = rule.cooldownMillis() > 0 && !bypassesCooldown(player, permission);
+        if (!charge && !enforceCooldown) return;
+
+        event.setCancelled(true);
+        BukkitCommandRenderer confirmed = renderer;
+        perform(player, match.cooldownKey(), match.display(), rule, charge, enforceCooldown,
+                () -> true,
+                () -> command.testPermissionSilent(player),
+                (stillValid, done) -> dispatch(player, command, confirmed, label, args, body, done));
+    }
+
+    /** Runs the command and reports whether it took effect. */
+    private void dispatch(Player player, Command command, @Nullable BukkitCommandRenderer renderer, String label,
+                          String[] args, String body, Consumer<Boolean> done) {
+        try {
+            if (renderer != null) {
+                renderer.runConfirmed(player, label, args, done);
+            } else if (command instanceof PluginCommand) {
+                // Its executor's own answer: false is a usage reply.
+                done.accept(command.execute(player, label, args));
+            } else {
+                done.accept(player.performCommand(body));
+            }
+        } catch (RuntimeException failure) {
+            if (plugin.logger() != null) {
+                plugin.logger().warning("/" + label + " failed for " + player.getName() + ": " + failure.getMessage());
+            }
+            player.sendMessage(ChatColor.RED + "An internal error occurred while attempting to perform this command");
+            done.accept(false);
+        }
+    }
+
+    /**
+     * Paper copies a command's node for each alias, so {@code /pl} is its own command named
+     * {@code pl}. Adds to {@code names} each entry's command that runs the same code.
+     */
+    private boolean sameCommandAsAnEntry(CommandCostRules rules, Command typed, Set<String> names) {
+        Object identity = identity(typed);
+        boolean found = false;
+        for (String word : rules.commands()) {
+            if (names.contains(word)) continue;
+            Command other = lookup(word);
+            if (other != null && (other == typed || Objects.equals(identity(other), identity))) {
+                names.add(word);
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private Object identity(Command command) {
+        if (identities.size() > 512) identities.clear();
+        return identities.computeIfAbsent(command, CommandMapBridge::canonicalCommandIdentity);
+    }
+
+    private @Nullable Command lookup(String label) {
+        Function<String, Command> custom = commandLookup;
+        if (custom != null) return custom.apply(label);
+        CommandMap map = commandMap;
+        if (map == null) {
+            map = CommandMapBridge.resolveCommandMapDirect(plugin.getServer());
+            commandMap = map;
+        }
+        return map == null ? null : map.getCommand(label);
+    }
+
+    private void warnOnce(String key, String message) {
+        if (warned.add(key) && plugin.logger() != null) {
+            plugin.logger().warning(message);
+        }
+    }
+
+    private void reportResult(Player player, String display, Money price, PaidActionResult result) {
         if (!player.isOnline()) return;
         switch (result.status()) {
             case CAPTURED, CAPTURE_DEFERRED -> UtilitySupport.send(plugin, player, Messages.COMMAND_POLICY_CHARGED,
-                    "{command}", "/" + action, "{price}", formatMoney(price));
+                    "{command}", display, "{price}", formatMoney(price));
             case INSUFFICIENT_FUNDS -> UtilitySupport.send(plugin, player, Messages.COMMAND_POLICY_INSUFFICIENT_FUNDS,
-                    "{command}", "/" + action, "{price}", formatMoney(price));
+                    "{command}", display, "{price}", formatMoney(price));
             case BUSY -> UtilitySupport.send(plugin, player, Messages.COMMAND_POLICY_BUSY);
             case UNAVAILABLE, STORAGE_ERROR, UNKNOWN_RESERVE, RESERVATION_REFUSED ->
                     UtilitySupport.send(plugin, player, Messages.ECO_UNAVAILABLE);
@@ -337,6 +537,39 @@ public final class PaidCommandService implements Listener {
             parsed.put(normalized, new CommandActionPolicy.Rule(cost, cooldownMillis));
         }
         return new CommandActionPolicy(parsed);
+    }
+
+    private static CommandCostRules readCommandRulesSafe(PluginStart plugin) {
+        try {
+            return readCommandRules(plugin.getConfig());
+        } catch (IllegalArgumentException invalid) {
+            if (plugin.logger() != null) {
+                plugin.logger().warning("Invalid command-policy.commands (" + invalid.getMessage() + "); no command is priced until it is fixed.");
+            }
+            return CommandCostRules.EMPTY;
+        }
+    }
+
+    /** Strictly parses {@code command-policy.commands}; throws {@link IllegalArgumentException} on malformed config. */
+    public static CommandCostRules readCommandRules(@Nullable ConfigurationSection root) {
+        if (root == null) return CommandCostRules.EMPTY;
+        Object rawSection = root.get("command-policy");
+        if (!(rawSection instanceof ConfigurationSection policySection)) return CommandCostRules.EMPTY;
+        Object rawCommands = policySection.get("commands");
+        if (rawCommands == null) return CommandCostRules.EMPTY;
+        if (!(rawCommands instanceof ConfigurationSection commandsSection)) {
+            throw new IllegalArgumentException("command-policy.commands must be a configuration section");
+        }
+        Map<String, CommandActionPolicy.Rule> parsed = new LinkedHashMap<>();
+        for (String key : commandsSection.getKeys(false)) {
+            String path = "command-policy.commands." + key;
+            if (!(commandsSection.get(key) instanceof ConfigurationSection entry)) {
+                throw new IllegalArgumentException(path + " needs cost and/or cooldown-seconds");
+            }
+            parsed.put(key, new CommandActionPolicy.Rule(parseCost(entry.get("cost"), path + ".cost"),
+                    parseCooldownMillis(entry.get("cooldown-seconds"), path + ".cooldown-seconds")));
+        }
+        return CommandCostRules.of(parsed);
     }
 
     private static Money parseCost(@Nullable Object raw, String path) {

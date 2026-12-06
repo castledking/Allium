@@ -54,9 +54,11 @@ class EssentialsConfigReportTest {
                 command-costs:
                   heal: 50
                   nick: 100
+                  kit-tools: 1500
                 command-cooldowns:
                   heal: 60
                   nick: 120
+                  'warp|w': 30
                 newbies:
                   kit: starter
                   spawnpoint: newbies
@@ -121,10 +123,16 @@ class EssentialsConfigReportTest {
         assertEquals(Outcome.MAPPED, findConfig(report, "currency-symbol").outcome());
         assertEquals(Outcome.CONFLICT, findConfig(report, "command-costs.heal").outcome());
         assertEquals("command-policy.actions.heal.cost", findConfig(report, "command-costs.heal").targetKey());
-        assertEquals(Outcome.UNSUPPORTED, findConfig(report, "command-costs").outcome());
+        assertEquals(Outcome.CONFLICT, findConfig(report, "command-costs.nick").outcome());
+        assertEquals("command-policy.commands.nick.cost", findConfig(report, "command-costs.nick").targetKey());
+        assertEquals(Outcome.MANUAL, findConfig(report, "command-costs").outcome());
+        assertTrue(findConfig(report, "command-costs").sourceValue().contains("kit-tools"));
         assertEquals(Outcome.CONFLICT, findConfig(report, "command-cooldowns.heal").outcome());
         assertEquals("command-policy.actions.heal.cooldown-seconds", findConfig(report, "command-cooldowns.heal").targetKey());
+        assertEquals("command-policy.commands.nick.cooldown-seconds", findConfig(report, "command-cooldowns.nick").targetKey());
+        assertEquals("120", findConfig(report, "command-cooldowns.nick").proposedValue());
         assertEquals(Outcome.UNSUPPORTED, findConfig(report, "command-cooldowns").outcome());
+        assertTrue(findConfig(report, "command-cooldowns").sourceValue().contains("warp|w"));
         assertEquals(Outcome.MAPPED, findConfig(report, "newbies.kit").outcome());
         assertEquals(Outcome.UNSUPPORTED, findConfig(report, "enabledSigns.protection").outcome());
         assertEquals(Outcome.UNSUPPORTED, findConfig(report, "chat.format").outcome());

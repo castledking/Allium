@@ -447,6 +447,21 @@ command-policy:
     disposal:
       cost: '0.00'
       cooldown-seconds: 0
+  # Any other command, including other plugins' commands (Paper and Spigot). Name the command and,
+  # optionally, its first arguments, such as 'kit starter'. Aliases share the entry, and the entry
+  # with the most words wins. Allium holds the price, runs the command, and takes the money and
+  # starts the cooldown only when the command reports success. A usage reply, a command the player
+  # may not use, or one another plugin blocks costs nothing. Other plugins' commands report only
+  # whether they ran, so one that refuses with its own message is still charged. Allium's own
+  # commands that finish later (teleports, kits) cannot be priced here, and the actions above use
+  # their own entries. allium.command.bypass.cost.<name> and allium.command.bypass.cooldown.<name>
+  # skip an entry; spaces in its name become dots (kit.starter).
+  commands:
+    # 'kit starter':
+    #   cost: '50.00'
+    #   cooldown-seconds: 86400
+    # suicide:
+    #   cooldown-seconds: 300
 
 # Homes use the highest permission grant or staff-assigned minimum, never the sum.
 homes:

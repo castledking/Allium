@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * Renders a platform-neutral {@link CommandSpec} and {@link SpecCommandHandler} into a Bukkit
@@ -60,11 +61,54 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
             @NotNull String label,
             @NotNull String[] args
     ) {
+        BukkitCommandContext context = admit(sender, label, args);
+        if (context != null) {
+            handler.execute(context);
+        }
+        return true;
+    }
+
+    /**
+     * Whether {@link #runConfirmed} can tell if this command took effect. Commands that finish
+     * later, such as teleports and kits, cannot.
+     */
+    public boolean confirmsOutcome() {
+        return handler instanceof SpecCommandHandler.Immediate
+                || handler instanceof codes.castled.allium.command.essentials.TimeCommand
+                || handler instanceof codes.castled.allium.command.essentials.WeatherCommand;
+    }
+
+    /**
+     * Runs the command as typing it would and passes {@code done} whether it took effect, once. A
+     * command refused before it runs (disabled, no permission, bad usage) passes false. Only for
+     * commands that {@link #confirmsOutcome()}.
+     */
+    public void runConfirmed(CommandSender sender, String label, String[] args, Consumer<Boolean> done) {
+        if (!confirmsOutcome()) {
+            throw new IllegalStateException("/" + handler.spec().canonicalName() + " cannot report its outcome");
+        }
+        BukkitCommandContext context = admit(sender, label, args);
+        if (context == null) {
+            done.accept(false);
+        } else if (handler instanceof codes.castled.allium.command.essentials.TimeCommand time) {
+            time.executeForSign(context, done);
+        } else if (handler instanceof codes.castled.allium.command.essentials.WeatherCommand weather) {
+            weather.executeForSign(context, done);
+        } else {
+            done.accept(((SpecCommandHandler.Immediate) handler).executeWithResult(context));
+        }
+    }
+
+    /**
+     * The checks every run passes: the family is enabled, the sender may use it, the arguments
+     * fit an alias, and {@code -s} is allowed. Each refusal is explained to the sender; null then.
+     */
+    private @Nullable BukkitCommandContext admit(CommandSender sender, String label, String[] args) {
         CommandSpec spec = handler.spec();
         var admission = policy.admission(spec, label, sender::hasPermission);
         if (admission == CommandFamilyPolicy.Admission.DISABLED) {
             plugin.getMessageManager().sendByKey(sender, spec.messageKeys().moduleDisabledKey());
-            return true;
+            return null;
         }
 
         if (admission == CommandFamilyPolicy.Admission.NO_PERMISSION) {
@@ -73,13 +117,13 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
                     spec.messageKeys().noPermissionKey(),
                     "{cmd}", spec.canonicalName()
             );
-            return true;
+            return null;
         }
 
         SpecCommandHandler.AliasTransform transform = handler.transformExecutionArgs(label, args);
         if (transform instanceof SpecCommandHandler.AliasTransform.InvalidUsage invalid) {
             CommandUsageCard.sendInvalid(plugin, sender, spec, label, invalid.usages());
-            return true;
+            return null;
         }
         String[] effectiveArgs = transform instanceof SpecCommandHandler.AliasTransform.Pass pass ? pass.args() : args;
         boolean silent = false;
@@ -87,13 +131,12 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
             SilentActions.Parsed parsed = SilentActions.strip(spec.canonicalName(), effectiveArgs);
             if (parsed.silent() && !sender.hasPermission(SilentActions.PERMISSION)) {
                 plugin.getMessageManager().send(sender, Messages.SILENT_NO_PERMISSION);
-                return true;
+                return null;
             }
             effectiveArgs = parsed.args();
             silent = parsed.silent();
         }
-        handler.execute(new BukkitCommandContext(plugin, spec, sender, label, effectiveArgs, silent));
-        return true;
+        return new BukkitCommandContext(plugin, spec, sender, label, effectiveArgs, silent);
     }
 
     @Override

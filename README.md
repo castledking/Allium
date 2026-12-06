@@ -63,6 +63,14 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   | **PartyLocator** | `Addon-PartyLocator-<version>.jar` | `/party` groups and vanilla `1.21.6+` locator bar integration. |
   | **SpawnerCraft** | `Addon-SpawnerCraft-<version>.jar` | 208+ signed mob head drops, Spawner Changers, and multi-recipe slideshow guides. |
 ####
+- **In-Game Updates & Changelog**
+  On Paper, Spigot and Legacy (1.12.2–1.19.4), staff with `allium.update.notify` hear when a new Allium release is out. After an update, staff with `allium.update.changelog` see what changed once: a dialog on 1.21.6+ clients, otherwise a book, or chat on Legacy. One click downloads the new JAR and, on Paper and Spigot, your installed official addons. Each file is checked against the release's SHA-256 sums and staged for the next restart, so nothing is replaced while the server runs.
+  ```
+  /allium update [status|check|download|rollback]
+  /allium changelog [new|<version>]
+  ```
+  Set `updates.check: false` in `config.yml` to turn the checks off, or `updates.channel: beta` to be offered pre-releases.
+####
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).
 ####

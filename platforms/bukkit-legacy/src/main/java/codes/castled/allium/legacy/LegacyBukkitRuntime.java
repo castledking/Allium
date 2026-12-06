@@ -96,6 +96,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
     private final LegacyOfflineTeleport offlineTeleport;
     private final LegacyRedeemCommand redeem;
     private final LegacyAutoRestart autorestart;
+    private final LegacyUpdates updates;
     private final LegacyInventoryClear inventoryClear;
     private final LegacyTimedFlight flight;
     private final LegacyFlightProtection flightProtection;
@@ -129,6 +130,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.commandManager = new LegacyCommandManager(plugin, configManager);
         this.redeem = new LegacyRedeemCommand(plugin, configManager, commandManager, messageManager);
         this.autorestart = new LegacyAutoRestart(plugin, configManager, messageManager);
+        this.updates = new LegacyUpdates(plugin, configManager, messageManager, commandManager);
         this.helpCommand = new LegacyHelpCommand(commandManager, messageManager);
         this.economy = new LegacyEconomyModule(plugin, configManager, messageManager);
         this.settings = new LegacyPlayerSettings(plugin, commandManager, economy, messageManager);
@@ -225,8 +227,10 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         pm.registerEvents(xpBottle, plugin);
         pm.registerEvents(restore, plugin);
         pm.registerEvents(companions, plugin);
+        pm.registerEvents(updates, plugin);
         text.reload();
         autorestart.reload();
+        updates.enable();
         String reason = version.isAtLeast(1, 20, 0)
                 ? "Java " + javaMajor + " detected (Java 17+ required for full 1.20+ modules)"
                 : "Minecraft " + version + " (on 1.20 and newer, use Allium-Paper for the full feature set)";
@@ -263,6 +267,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
     @Override
     public void onDisable() {
         HandlerList.unregisterAll(this);
+        HandlerList.unregisterAll(updates);
+        updates.disable();
         HandlerList.unregisterAll(economy);
         HandlerList.unregisterAll(kits);
         HandlerList.unregisterAll(moderation);
@@ -612,6 +618,8 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
                 if (sender.hasPermission(LegacyEssentialsImport.PERMISSION) || sender.isOp()) {
                     subs.add("import");
                 }
+                if (sender.hasPermission(LegacyUpdates.NOTIFY)) subs.add("update");
+                if (sender.hasPermission(LegacyUpdates.CHANGELOG)) subs.add("changelog");
                 if (sender instanceof ConsoleCommandSender && sender.hasPermission("allium.escalate")
                         && !commandManager.isDisabled("escalate") && !commandManager.isModuleDisabled("escalate")) {
                     subs.add("escalate");
@@ -626,6 +634,14 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             }
             if (args.length >= 2 && "import".equalsIgnoreCase(args[0])) {
                 return essentialsImport.complete(sender, Arrays.copyOfRange(args, 1, args.length));
+            }
+            if (args.length == 2 && "update".equalsIgnoreCase(args[0]) && sender.hasPermission(LegacyUpdates.NOTIFY)) {
+                List<String> actions = new ArrayList<String>(Arrays.asList("status", "check"));
+                if (sender.hasPermission(LegacyUpdates.DOWNLOAD)) actions.addAll(Arrays.asList("download", "rollback"));
+                return filterPrefix(actions, prefix);
+            }
+            if (args.length == 2 && "changelog".equalsIgnoreCase(args[0]) && sender.hasPermission(LegacyUpdates.CHANGELOG)) {
+                return filterPrefix(Collections.singletonList("new"), prefix);
             }
             return Collections.emptyList();
         }
@@ -716,6 +732,14 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             }
             return true;
         }
+        if ("update".equalsIgnoreCase(args[0]) || "updates".equalsIgnoreCase(args[0])) {
+            updates.updateCommand(sender, args);
+            return true;
+        }
+        if ("changelog".equalsIgnoreCase(args[0]) || "whatsnew".equalsIgnoreCase(args[0])) {
+            updates.changelogCommand(sender, args);
+            return true;
+        }
         if ("reload".equalsIgnoreCase(args[0])) {
             if (!sender.hasPermission("allium.reload") && !sender.isOp()) {
                 messageManager.send(sender, "no-permission",
@@ -744,10 +768,11 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             restore.reload();
             text.reload();
             autorestart.reload();
+            updates.reload();
             messageManager.send(sender, "core.reload-success", "{prefix} &aConfiguration reloaded.");
             return true;
         }
-        LegacyUsageCards.invalid(sender, "/allium [version|help|reload|hide|import]");
+        LegacyUsageCards.invalid(sender, "/allium [version|help|reload|update|changelog|hide|import]");
         return true;
     }
 

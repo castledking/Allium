@@ -8,6 +8,11 @@ U	<message>	Goes AFK with a message
 C	allium	core	Allium administration
 U	version	Shows the Allium version	
 U	reload	Reloads the configuration and language files	allium.reload
+U	update	Shows the running and newest Allium versions	allium.update.notify
+U	update check	Checks GitHub for a new Allium release now	allium.update.notify
+U	update download	Downloads the newest release for the next restart	allium.update.download
+U	update rollback	Removes a downloaded release, or stages the previous JAR after an update	allium.update.download
+U	changelog [new|<version>]	Shows what changed in Allium	allium.update.changelog
 U	sethomes <player> [number|+N|-N|-1]	Shows or overrides a player's max homes	allium.sethomes
 U	import lang [apply]	Imports messages from the pre-recode lang file (a dry run unless apply)	allium.import
 U	import vouchers [apply]	Makes a powertool of each pre-recode voucher (a dry run unless apply)	allium.import

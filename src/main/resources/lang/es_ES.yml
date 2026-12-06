@@ -74,6 +74,100 @@ core:
     config-save-failed:
       - "{prefix} &cNo se pudo guardar config.yml al actualizar &f{addon}&c. Revisa la consola."
       - "[sound] block.note_block.bass 0.75"
+  update:
+    available:
+      - "{prefix} &dAllium {latest} &7ya está disponible &8(&7este servidor usa {current}&8). <click:run_command:/allium changelog new><hover:show_text:'&7Ver qué cambió'>&b[Novedades]</hover></click>{download}"
+      - "[sound] block.note_block.chime 1.2"
+    download-button:
+      - " <click:run_command:/allium update download><hover:show_text:'&7Descárgala ahora. Se instala en el próximo reinicio.'>&a[Descargar]</hover></click>"
+    staged:
+      - "{prefix} &dAllium {release} &7está descargado y se instala en el próximo reinicio.{restart}"
+      - "[sound] block.note_block.chime 1.2"
+    restart-buttons:
+      - " <click:run_command:/autorestart now 1m><hover:show_text:'&7Reiniciar en 1 minuto, con los avisos habituales'>&e[Reiniciar en 1 minuto]</hover></click> <click:run_command:/autorestart now 5m><hover:show_text:'&7Reiniciar en 5 minutos, con los avisos habituales'>&e[Reiniciar en 5 minutos]</hover></click>"
+    up-to-date:
+      - "{prefix} &aAllium {current} es la última versión."
+      - "[sound] block.note_block.chime 1.35"
+    checking:
+      - "{prefix} &7Buscando nuevas versiones de Allium en GitHub..."
+    check-failed:
+      - "{prefix} &cNo se pudo buscar actualizaciones: &f{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    download-started:
+      - "{prefix} &7Descargando &fAllium {release}&7 y comprobándolo con las sumas SHA-256 de la versión..."
+    download-progress:
+      - "[actionbar] &7Descargando Allium {release}: &f{percent}%"
+    downloaded:
+      - "{prefix} &aAllium {release} está descargado{addons}. &7Se instala en el próximo reinicio.{restart}"
+      - "[sound] entity.player.levelup 1.4"
+    downloaded-addons:
+      - " &acon {count} addons"
+    download-failed:
+      - "{prefix} &cLa descarga falló: &f{reason}&c. No se cambió nada."
+      - "[sound] block.note_block.bass 0.75"
+    download-busy:
+      - "{prefix} &eYa hay una descarga en curso."
+      - "[sound] block.note_block.bass 0.9"
+    nothing-newer:
+      - "{prefix} &7No hay una versión más nueva para descargar."
+    rolled-back:
+      - "{prefix} &aEl JAR anterior (&f{file}&a) vuelve a estar en la carpeta de actualizaciones. &7Se instala en el próximo reinicio."
+      - "[sound] block.note_block.chime 1.1"
+    cancelled:
+      - "{prefix} &aSe eliminó la descarga de Allium {release}. &7El próximo reinicio mantiene {current}."
+      - "[sound] block.note_block.chime 1.1"
+    rollback-failed:
+      - "{prefix} &cNo se pudo revertir: &f{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    status:
+      - "{prefix} &7Ejecutando &fAllium {current}&7 ({platform}). Versión más nueva: &f{latest}&7. Canal: &f{channel}&7. Última comprobación: &f{checked}&7.{staged}"
+    status-staged:
+      - " &dAllium {release} está descargado y se instala en el próximo reinicio."
+    never:
+      - "&fnunca"
+    "off":
+      - "{prefix} &7La búsqueda de actualizaciones está desactivada (&fupdates.check: false&7 en config.yml)."
+  changelog:
+    title-new:
+      - "&dNovedades de Allium {release}"
+    title-available:
+      - "&dAllium {release} está disponible"
+    title-release:
+      - "&dNotas de la versión Allium {release}"
+    release-header:
+      - "&d&lAllium {release} &8· &7{date}"
+    omitted:
+      - "&8No se muestran {count} versiones anteriores. Míralas en GitHub."
+    button-download:
+      - "&aDescargar {release}"
+    button-download-hover:
+      - "&7Descarga y comprueba los nuevos JAR. Se instalan en el próximo reinicio."
+    button-restart-soon:
+      - "&eReiniciar en 1 minuto"
+    button-restart-later:
+      - "&eReiniciar en 5 minutos"
+    button-restart-hover:
+      - "&7Instala Allium {release}. Los jugadores reciben los avisos de reinicio habituales."
+    button-dismiss:
+      - "&fEntendido"
+    button-mute:
+      - "&7No volver a mostrar"
+    button-mute-hover:
+      - "&7Sin avisos de actualización hasta la próxima versión con novedades. /allium changelog sigue funcionando."
+    button-notes:
+      - "&bNotas completas"
+    button-notes-hover:
+      - "&7Abre la versión en GitHub"
+    button-close:
+      - "&7Cerrar"
+    none:
+      - "{prefix} &7Todavía no hay notas de versión para mostrar. Prueba &f/allium update check&7."
+    unknown:
+      - "{prefix} &cNo hay notas de versión para '&f{release}&c'."
+      - "[sound] block.note_block.bass 0.8"
+    muted:
+      - "{prefix} &7No recibirás avisos de actualización hasta la próxima versión con novedades. &f/allium changelog &7sigue mostrándolos."
+      - "[sound] ui.button.click 1.0"
   import:
     lang-no-source:
       - "{prefix} &cNo hay un archivo de idioma anterior en &f{file}&c."

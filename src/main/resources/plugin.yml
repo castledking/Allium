@@ -1206,6 +1206,9 @@ permissions:
       allium.delhome.others: true
       allium.reload: true
       allium.import: true
+      allium.update.notify: true
+      allium.update.download: true
+      allium.update.changelog: true
       modguard.notify: true
   modguard.notify:
     description: Receives ModGuard staff alerts and allows toggling them via /allium modguard alerts
@@ -1218,6 +1221,15 @@ permissions:
     default: op
   allium.addon:
     description: Allows /allium addon <list|download|enable|disable>
+    default: op
+  allium.update.notify:
+    description: Tells this player when a new Allium release is out, and allows /allium update <status|check>
+    default: op
+  allium.update.download:
+    description: Allows /allium update download and rollback (stage a new Allium JAR for the next restart)
+    default: op
+  allium.update.changelog:
+    description: Shows the changelog after an update, and allows /allium changelog
     default: op
   allium.import:
     description: Allows /allium import (import legacy Allium, Essentials, or language data; dry run unless 'apply')

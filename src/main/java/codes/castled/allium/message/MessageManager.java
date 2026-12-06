@@ -131,6 +131,26 @@ public final class MessageManager {
         }
     }
 
+    /**
+     * {@link #send} for a message whose text carries {@code <click:...>} and {@code <hover:...>}
+     * tags ({@link codes.castled.allium.text.InteractiveText}); the console gets the plain text.
+     */
+    public void sendInteractive(CommandSender sender, Messages message, String... replacements) {
+        String text = resolve(message, replacements);
+        if (!text.isEmpty()) {
+            for (String line : text.split("\n", -1)) {
+                if (sender instanceof Player player) {
+                    player.spigot().sendMessage(codes.castled.allium.text.InteractiveText.components(line));
+                } else {
+                    sender.sendMessage(codes.castled.allium.text.InteractiveText.formatted(line).toPlainText());
+                }
+            }
+        }
+        String actionBar = resolveActionBar(message, replacements);
+        if (!actionBar.isEmpty()) TextSender.sendActionBar(sender, TextFormatter.parse(actionBar));
+        if (sender instanceof Player player) playSoundIfPresent(player, message);
+    }
+
     public void sendToPlayer(Player player, Messages message, String... replacements) {
         send(player, message, replacements);
     }

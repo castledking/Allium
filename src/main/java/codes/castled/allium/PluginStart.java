@@ -96,6 +96,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     private AlliumLogger logger;
     private ConfigManager configManager;
     private codes.castled.allium.restart.AutoRestart autoRestart;
+    private codes.castled.allium.update.UpdateManager updateManager;
     private LanguageManager languageManager;
     private MessageManager messageManager;
     private codes.castled.allium.naming.PlayerNameService playerNames;
@@ -215,6 +216,8 @@ public class PluginStart implements Plugin, AlliumRuntime {
         autoRestart.reload();
         commandManager.register(autoRestart);
         commandManager.register(autoRestart.voteCommand());
+        updateManager = new codes.castled.allium.update.UpdateManager(this);
+        listenerManager.register(updateManager);
         commandManager.registerAll();
         codes.castled.allium.command.CoreLabelClaim.install(this);
         listenerManager.registerAll();
@@ -228,6 +231,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         // Addons (depend: [Allium]) are loaded but not yet enabled here, so each is checked before it starts.
         addonManager = new codes.castled.allium.addon.AddonManager(this);
         int downloadedOnEnable = addonManager.ensureAutoDownloaded();
+        updateManager.start();
         addonApi = new codes.castled.allium.addon.AlliumApiService(this);
         getServer().getServicesManager().register(codes.castled.allium.api.MenuData.class,
                 new codes.castled.allium.addon.CoreMenuData(this), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
@@ -323,6 +327,8 @@ public class PluginStart implements Plugin, AlliumRuntime {
      */
     @Override
     public void onLoad() {
+        // Addons downloaded with the last update go into addons/ before anything scans that folder.
+        codes.castled.allium.update.UpdateManager.installStagedAddons(getDataFolder(), getDescription().getVersion(), getLogger()::info);
         codes.castled.allium.addon.AddonManager.ensureAutoDownloaded(
                 getDataFolder().toPath(),
                 getConfig(),
@@ -475,6 +481,10 @@ public class PluginStart implements Plugin, AlliumRuntime {
             participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("autorestart", 10,
                     autoRestart::prepareReload));
         }
+        if (updateManager != null) {
+            participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("updates", 90,
+                    candidate -> codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> updateManager.reload(candidate))));
+        }
         if (languageManager != null) {
             participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("language", 25, candidate -> {
                 languageManager.validateLocaleFiles(candidate);
@@ -560,6 +570,10 @@ public class PluginStart implements Plugin, AlliumRuntime {
             placeholders = null;
         }
         if (autoRestart != null) autoRestart.close();
+        if (updateManager != null) {
+            updateManager.close();
+            updateManager = null;
+        }
         if (moduleManager != null) moduleManager.unloadModules();
         if (databaseManager != null) databaseManager.shutdown();
         if (scheduler != null) {
@@ -752,6 +766,11 @@ public class PluginStart implements Plugin, AlliumRuntime {
     @org.jetbrains.annotations.Nullable
     public codes.castled.allium.addon.AlliumApiService getAddonApi() {
         return addonApi;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public codes.castled.allium.update.UpdateManager getUpdateManager() {
+        return updateManager;
     }
 
     @org.jetbrains.annotations.Nullable

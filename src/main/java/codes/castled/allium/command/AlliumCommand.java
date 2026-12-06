@@ -133,6 +133,14 @@ public final class AlliumCommand implements SpecCommandHandler {
             }
             case "modguard" -> modguard(context);
             case "addon", "addons" -> addon(context);
+            case "update", "updates" -> {
+                if (plugin.getUpdateManager() == null) plugin.getMessageManager().send(sender, Messages.MODULE_DISABLED);
+                else plugin.getUpdateManager().updateCommand(sender, context.args());
+            }
+            case "changelog", "whatsnew" -> {
+                if (plugin.getUpdateManager() == null) plugin.getMessageManager().send(sender, Messages.MODULE_DISABLED);
+                else plugin.getUpdateManager().changelogCommand(sender, context.args());
+            }
             default -> context.sendInvalidArgs(spec().selfUsage());
         }
     }

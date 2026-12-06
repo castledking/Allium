@@ -80,9 +80,9 @@ hookSources.forEach { name ->
     }
 }
 
-// Paper-only Brigadier command registration (Paper 1.20.6+), compiled against paper-api and
-// loaded reflectively; Spigot never loads it.
-val paperSources = listOf("paperCommands")
+// Paper-only code compiled against paper-api and loaded reflectively, so Spigot never loads it:
+// Brigadier command registration (Paper 1.20.6+) and dialogs (Paper 1.21.7+).
+val paperSources = listOf("paperCommands", "paperDialogs")
 paperSources.forEach { name ->
     sourceSets.create(name) {
         compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
@@ -134,6 +134,7 @@ dependencies {
     add("nightcoreAdapterCompileOnly", "su.nightexpress.nightcore:utils:2.16.6") { isTransitive = false }
     add("griefpreventionHookCompileOnly", "com.github.GriefPrevention:GriefPrevention:16.18.2") { isTransitive = false }
     add("paperCommandsCompileOnly", "io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
+    add("paperDialogsCompileOnly", "io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
 
     // Shared baseline server API: Spigot 1.20
     compileOnly("org.spigotmc:spigot-api:$spigotApiVersion")
@@ -320,7 +321,7 @@ tasks {
         // The 1.12.2-1.19.4 compatibility runtime ships in Allium-Legacy-<version>.jar. The runtime
         // here uses two of the shared Java 8 helpers; the bootstrap names the right JAR on old servers.
         exclude("codes/castled/allium/legacy/**")
-        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch")
+        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch", "update/")
         exclude { element ->
             val path = element.path
             path.startsWith("codes/castled/allium/portable/") && path.endsWith(".class")

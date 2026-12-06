@@ -269,6 +269,23 @@ addons:
     partylocator: false
     spawnercraft: false
 
+# Update checks. Allium reads its GitHub releases (no data about this server is sent) and tells
+# staff with allium.update.notify when a new release is out. After an update, staff with
+# allium.update.changelog see what changed once. /allium update download fetches the new JAR, checks
+# it against the release's SHA-256 sums and stages it (with your installed official addons) for the
+# next restart; nothing is replaced while the server runs.
+updates:
+  check: true
+  # Tell staff on join when a release is out or a downloaded one is waiting for a restart.
+  notify: true
+  # Open the changelog once per release for staff after Allium updates.
+  changelog-on-join: true
+  # stable, or beta to also offer pre-releases.
+  channel: stable
+  check-interval-hours: 6
+  # Download new releases on their own (they still install only at a restart).
+  auto-download: false
+
 # General settings
 settings:
   debug: false

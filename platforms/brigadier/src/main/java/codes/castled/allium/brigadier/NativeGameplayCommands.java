@@ -270,10 +270,15 @@ public final class NativeGameplayCommands {
                 .requires(platform::isGamemaster)
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
-                        .executes(ctx -> burn(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), 10))
+                        .executes(ctx -> burn(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), 10, false))
+                        .then(NativeMessages.silentFlag(platform, ctx -> burn(platform, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), 10, true)))
                         .then(RequiredArgumentBuilder.<S, Integer>argument("seconds", IntegerArgumentType.integer())
                                 .executes(ctx -> burn(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"),
-                                        IntegerArgumentType.getInteger(ctx, "seconds")))));
+                                        IntegerArgumentType.getInteger(ctx, "seconds"), false))
+                                .then(NativeMessages.silentFlag(platform, ctx -> burn(platform, ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "player"),
+                                        IntegerArgumentType.getInteger(ctx, "seconds"), true)))));
         registerAliases(dispatcher, burn, "burn");
 
         registerSpeed(dispatcher, platform, onlinePlayers, "speed", null, "speed");
@@ -326,7 +331,7 @@ public final class NativeGameplayCommands {
         registerAliases(dispatcher, root, labels);
     }
 
-    private static <S, P> int burn(NativePlatform<S, P> platform, S source, String name, int seconds) {
+    private static <S, P> int burn(NativePlatform<S, P> platform, S source, String name, int seconds, boolean silent) {
         NativeConfig cfg = platform.config(source);
         if (seconds < 1 || seconds > 300) {
             reply(platform, source, cfg.message("utility.burn-invalid", "{prefix} &cBurn duration must be between 1 and 300 seconds."));
@@ -337,6 +342,13 @@ public final class NativeGameplayCommands {
         if (!platform.ignite(target, seconds)) return unsupported(platform, source);
         reply(platform, source, cfg.message("utility.burn", "{prefix} &cSet &f{player} &con fire for &f{seconds}s&c.",
                 "{player}", platform.name(target), "{seconds}", Integer.toString(seconds)));
+        P actor = platform.playerOrNull(source);
+        if (actor == null || !platform.id(actor).equals(platform.id(target))) {
+            NativeMessages.notifyTarget(platform, source, target, false, silent, "utility.burn-notice",
+                    "{prefix} &cYou were set on fire for &f{seconds}s&c.",
+                    "{prefix} &f{staff} &cset you on fire for &f{seconds}s&c.",
+                    "{seconds}", Integer.toString(seconds));
+        }
         return 1;
     }
 
@@ -497,13 +509,36 @@ public final class NativeGameplayCommands {
                         .executes(ctx -> menu(platform, ctx.getSource(), "enderchest", StringArgumentType.getString(ctx, "player"))));
         registerAliases(dispatcher, enderChest, "enderchest", "echest", "ec");
         registerMenu(dispatcher, platform, "workbench", "workbench", "workbench", "craft", "wb", "wbench");
-        registerMenu(dispatcher, platform, "anvil", "anvil", "anvil");
+        LiteralArgumentBuilder<S> anvil = LiteralArgumentBuilder.<S>literal("allium:anvil")
+                .requires(platform::isGamemaster)
+                .executes(ctx -> menu(platform, ctx.getSource(), "anvil", null))
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.anvil.others"))
+                        .suggests(onlinePlayers)
+                        .executes(ctx -> anvilFor(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
+                        .then(NativeMessages.silentFlag(platform, ctx -> anvilFor(platform, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), true))));
+        registerAliases(dispatcher, anvil, "anvil");
         registerMenu(dispatcher, platform, "grindstone", "grindstone", "grindstone");
         registerMenu(dispatcher, platform, "stonecutter", "stonecutter", "stonecutter");
         registerMenu(dispatcher, platform, "loom", "loom", "loom");
         registerMenu(dispatcher, platform, "smithing", "smithing", "smithing", "smithingtable");
         registerMenu(dispatcher, platform, "cartographytable", "cartography", "cartographytable", "carttable");
         registerMenu(dispatcher, platform, "disposal", "disposal", "disposal", "trash", "dispose");
+    }
+
+    private static <S, P> int anvilFor(NativePlatform<S, P> platform, S source, String name, boolean silent) {
+        P target = resolve(platform, source, name);
+        if (target == null) return 0;
+        if (!platform.openMenu(target, "anvil", target)) return unsupported(platform, source);
+        P actor = platform.playerOrNull(source);
+        if (actor == null || !platform.id(actor).equals(platform.id(target))) {
+            if (!silent) NativeMessages.say(platform, source, "utility.anvil-opened",
+                    "{prefix} &aOpened an anvil for &f{player}&a.", "{player}", platform.name(target));
+            NativeMessages.notifyTarget(platform, source, target, false, silent, "utility.anvil-notice",
+                    "{prefix} &aAn anvil was opened for you.", "{prefix} &f{staff} &aopened an anvil for you.");
+        }
+        return 1;
     }
 
     private static <S, P> void registerMenu(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,

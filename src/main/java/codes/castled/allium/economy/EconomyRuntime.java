@@ -401,9 +401,13 @@ public final class EconomyRuntime implements Listener, AutoCloseable {
         final Boolean next=parsed;
         java.util.function.Consumer<UUID> change=id->{
             var prefs=preferences();if(prefs==null){tell(sender,Messages.ECO_PREFS_UNAVAILABLE);return;}
-            var effective=prefs.effective(id);if(next==null&&effective.isEmpty()){tell(sender,Messages.ECO_PREFS_UNAVAILABLE);return;}
-            boolean accept=next!=null?next:!effective.orElseThrow().acceptPayments();
-            prefs.sessions().change(id,PreferenceChange.set(PreferenceKey.ACCEPT_PAYMENTS,accept)).whenComplete((stored,error)->{
+            var sessions=prefs.sessions();
+            var edit=sessions.setFlag(id,PreferenceKey.ACCEPT_PAYMENTS,next).orElse(null);
+            if(edit==null&&next==null){tell(sender,Messages.ECO_PREFS_UNAVAILABLE);return;}
+            var saved=edit==null?sessions.change(id,PreferenceChange.set(PreferenceKey.ACCEPT_PAYMENTS,next)).thenApply(row->next)
+                    :edit.saved().thenApply(PreferenceSessions.BooleanResult::value);
+            saved.whenComplete((accept,error)->{
+                if(edit!=null&&!sessions.isCurrent(id,edit.generation()))return;
                 if(error!=null)tell(sender,Messages.ECO_PREFS_FAILED);else tell(sender,accept?Messages.ECO_PAY_ON:Messages.ECO_PAY_OFF);
             });
         };

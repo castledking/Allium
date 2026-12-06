@@ -72,6 +72,30 @@ class UtilityCommandTest {
     }
 
     @Test
+    void targetedAnvilReportsUnavailableToTheStaffMemberWithoutCreatingAnInventory() {
+        var plugin = mock(PluginStart.class);
+        var server = mock(Server.class);
+        var messages = mock(codes.castled.allium.message.MessageManager.class);
+        when(plugin.getModuleManager()).thenReturn(mock(ModuleManager.class));
+        when(plugin.getServer()).thenReturn(server);
+        when(plugin.getMessageManager()).thenReturn(messages);
+        var actor = mock(Player.class);
+        var target = mock(Player.class);
+        when(actor.hasPermission("allium.anvil.others")).thenReturn(true);
+        when(actor.canSee(target)).thenReturn(true);
+        when(target.isOnline()).thenReturn(true);
+        when(server.getPlayer("Bob")).thenReturn(target);
+        var context = new BukkitCommandContext(plugin, CoreCommandSpecs.ANVIL, actor, "anvil", new String[]{"Bob"}, true);
+
+        new UtilityCommand(plugin, CoreCommandSpecs.ANVIL).execute(context);
+
+        verify(target, never()).openInventory(any(Inventory.class));
+        verify(messages).send(same(actor), eq(codes.castled.allium.message.Messages.WORKSTATION_UNAVAILABLE),
+                eq("{workstation}"), eq("anvil"));
+        verify(messages, never()).send(eq(target), any(codes.castled.allium.message.Messages.class), any(String[].class));
+    }
+
+    @Test
     void inventoryRecoveryBlocksRepairBeforeReadingAnyItem() {
         var plugin = mock(PluginStart.class);
         var modules = mock(ModuleManager.class);

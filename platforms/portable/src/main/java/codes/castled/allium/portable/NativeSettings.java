@@ -13,11 +13,15 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.UUID;
 
 /** Per-player persisted settings (TPA, TP-auto, MSG, reply mode) and ignores for native mod platforms. */
 public final class NativeSettings {
+    private static final Object SETTINGS_LOCK = new Object();
+    private static final String BROADCAST_SUFFIX = ".toggle.allium:broadcast";
+
     public enum Toggle {
         TPA("tpa", true, "Teleport requests"),
         TP_AUTO("tpauto", false, "Auto-accepting teleport requests"),
@@ -46,30 +50,86 @@ public final class NativeSettings {
     }
 
     public boolean get(UUID player, Toggle toggle) {
-        try {
-            Properties props = readCached(settingsFile);
-            String raw = props.getProperty(player + "." + toggle.key);
-            return raw == null ? toggle.defaultValue : Boolean.parseBoolean(raw);
-        } catch (IOException failure) {
-            return toggle.defaultValue;
+        synchronized (SETTINGS_LOCK) {
+            try {
+                Properties props = readCached(settingsFile);
+                String raw = props.getProperty(player + "." + toggle.key);
+                return raw == null ? toggle.defaultValue : Boolean.parseBoolean(raw);
+            } catch (IOException | IllegalArgumentException failure) {
+                return toggle.defaultValue;
+            }
         }
     }
 
     public boolean set(UUID player, Toggle toggle, boolean value) {
-        try {
-            Properties props = readProperties(settingsFile);
-            String k = player + "." + toggle.key;
-            if (value == toggle.defaultValue) {
-                props.remove(k);
-            } else {
-                props.setProperty(k, Boolean.toString(value));
+        synchronized (SETTINGS_LOCK) {
+            try {
+                Properties props = readProperties(settingsFile);
+                String k = player + "." + toggle.key;
+                if (value == toggle.defaultValue) {
+                    props.remove(k);
+                } else {
+                    props.setProperty(k, Boolean.toString(value));
+                }
+                saveSettings(props);
+                return true;
+            } catch (IOException | IllegalArgumentException failure) {
+                return false;
             }
-            saveProperties(settingsFile, props, "settings-");
-            CACHE.remove(settingsFile);
-            return true;
-        } catch (IOException failure) {
-            return false;
         }
+    }
+
+    /** Reads the preferences once for the full audience. Empty means the file could not be read. */
+    public Optional<BroadcastPreferences> broadcasts(boolean fallback) {
+        synchronized (SETTINGS_LOCK) {
+            try {
+                return Optional.of(new BroadcastPreferences(readCached(settingsFile), fallback));
+            } catch (IOException | IllegalArgumentException failure) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    public static final class BroadcastPreferences {
+        private final Properties values;
+        private final boolean fallback;
+
+        private BroadcastPreferences(Properties values, boolean fallback) {
+            this.values = values;
+            this.fallback = fallback;
+        }
+
+        /** A missing override uses the default. A malformed explicit value is unavailable. */
+        public Optional<Boolean> enabled(UUID player) {
+            String stored = values.getProperty(player + BROADCAST_SUFFIX);
+            if (stored == null) return Optional.of(fallback);
+            if ("true".equalsIgnoreCase(stored)) return Optional.of(true);
+            if ("false".equalsIgnoreCase(stored)) return Optional.of(false);
+            return Optional.empty();
+        }
+    }
+
+    /** Sets an explicit value or flips the saved value when requested is null. */
+    public Optional<Boolean> changeBroadcasts(UUID player, boolean fallback, Boolean requested) {
+        synchronized (SETTINGS_LOCK) {
+            try {
+                Properties props = readProperties(settingsFile);
+                Optional<Boolean> next = requested == null
+                        ? new BroadcastPreferences(props, fallback).enabled(player).map(previous -> !previous)
+                        : Optional.of(requested);
+                if (!next.isPresent()) return next;
+                props.setProperty(player + BROADCAST_SUFFIX, next.get().toString());
+                saveSettings(props);
+                return next;
+            } catch (IOException | IllegalArgumentException failure) {
+                return Optional.empty();
+            }
+        }
+    }
+
+    private void saveSettings(Properties props) throws IOException {
+        saveProperties(settingsFile, props, "settings-");
+        CACHE.remove(settingsFile);
     }
 
     public boolean isIgnoring(UUID owner, UUID target) {

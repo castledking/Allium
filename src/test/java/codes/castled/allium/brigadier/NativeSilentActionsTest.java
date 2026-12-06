@@ -80,9 +80,38 @@ class NativeSilentActionsTest {
         assertEquals(1, run(admin.source(), "gmc Alex -s"));
         assertEquals(1, run(admin.source(), "glow red Alex -s"));
         assertEquals(1, run(admin.source(), "smite Alex -s"));
+        assertEquals(1, run(admin.source(), "burn Alex 15 -s"));
+        assertEquals(15, alex.fireSeconds);
+        assertEquals(1, run(admin.source(), "freeze Alex -s"));
         assertEquals(List.of(), alex.text());
         assertTrue(admin.text().stream().anyMatch(line -> line.contains("Fed Alex")), admin.text().toString());
         assertEquals("red", platform.glows.get(alex));
+    }
+
+    @Test
+    void anvilRunsOnTheNamedPlayerAndSilentSuppressesBothSuccessMessages() throws Exception {
+        verbose();
+        assertThrows(CommandSyntaxException.class, () -> run(alex.source(), "anvil Admin"));
+        assertEquals(1, run(admin.source(), "anvil Alex -s"));
+        assertEquals("anvil:Alex", alex.openMenu);
+        assertEquals(List.of(), alex.text());
+        assertEquals(List.of(), admin.text());
+        assertEquals(1, run(admin.source(), "anvil Alex"));
+        assertEquals(List.of("[Allium] Admin opened an anvil for you."), alex.text());
+        assertEquals(List.of("[Allium] Opened an anvil for Alex."), admin.text());
+    }
+
+    @Test
+    void burnAndFreezeUseNamedNoticesAndTheirUsageIncludesTheFlag() throws Exception {
+        verbose();
+        assertEquals(1, run(admin.source(), "burn Alex"));
+        assertEquals(10, alex.fireSeconds);
+        assertEquals(1, run(admin.source(), "freeze Alex"));
+        assertEquals(1, run(admin.source(), "freeze Alex"));
+        assertEquals(List.of("[Allium] Admin set you on fire for 10s.",
+                "[Allium] Admin froze you. Do not log out.", "[Allium] Admin unfroze you."), strip(alex.text()));
+        assertEquals(List.of("<player> [-s]", "<player> <seconds> [-s]"),
+                NativeUsageCards.forms(dispatcher.getRoot().getChild("burn"), admin.source(), List.of()));
     }
 
     @Test

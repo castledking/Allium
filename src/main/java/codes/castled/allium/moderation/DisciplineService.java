@@ -1,6 +1,7 @@
 package codes.castled.allium.moderation;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.TargetNotices;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.messaging.UntrustedText;
@@ -755,6 +756,10 @@ public final class DisciplineService implements Listener {
 
     /** Parsing and authoritative async name resolution; command specs own registration and aliases. */
     public void dispatch(CommandSender sender, String label, String[] args) {
+        dispatch(sender, label, args, false);
+    }
+
+    public void dispatch(CommandSender sender, String label, String[] args, boolean silent) {
         String action = label.toLowerCase(Locale.ROOT);
         if (action.contains(":")) action = action.substring(action.indexOf(':') + 1);
         action = switch (action) {
@@ -849,7 +854,7 @@ public final class DisciplineService implements Listener {
                     removeNote(actor, target.uuid(), noteId); return;
                 }
                 if (!authorizeAction(sender, target.uuid())) return;
-                mutate(actor, finalAction, target, args, finalDuration);
+                mutate(actor, finalAction, target, args, finalDuration, silent);
             }));
         } catch (RejectedExecutionException rejected) { send(sender, Messages.DISCIPLINE_UNAVAILABLE); }
     }
@@ -870,7 +875,7 @@ public final class DisciplineService implements Listener {
         };
     }
 
-    private void mutate(Actor actor, String action, NameCache.Entry target, String[] args, Long duration) {
+    private void mutate(Actor actor, String action, NameCache.Entry target, String[] args, Long duration, boolean silent) {
         UUID id = target.uuid();
         Player online = plugin.getServer().getPlayer(id);
         // Hidden players are treated exactly like offline players for policy and command feedback.
@@ -947,7 +952,14 @@ public final class DisciplineService implements Listener {
                     publish(() -> { if (next) frozen.put(id, record); else frozen.remove(id); });
                     return next;
                 }, result -> {
-                    if (result && sameSession(online)) UtilitySupport.onOwner(plugin, online, () -> { if (sameSession(online)) online.leaveVehicle(); });
+                    if (sameSession(online)) UtilitySupport.onOwner(plugin, online, () -> {
+                        if (!sameSession(online)) return;
+                        if (result) online.leaveVehicle();
+                        if (visible != null && !online.equals(actor.sender())) {
+                            TargetNotices.send(plugin, actor.sender(), online, silent,
+                                    result ? Messages.FROZEN_NOTICE : Messages.UNFROZEN_NOTICE);
+                        }
+                    });
                     return true;
                 },
                         next ? "freeze" : "unfreeze", target.name(),

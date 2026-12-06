@@ -1,7 +1,9 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeMessageSounds;
+import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeSettings;
 import codes.castled.allium.portable.NativeText;
 import com.mojang.brigadier.CommandDispatcher;
@@ -37,7 +39,8 @@ public final class NativePreferenceCommands {
         TPA("Teleport requests", "tptoggle"),
         MSG("Private messages", "msgtoggle"),
         PAY("Incoming payments", "paytoggle"),
-        PVP("PvP", "pvp");
+        PVP("PvP", "pvp"),
+        BROADCAST("Timed broadcasts", null);
 
         final String title;
         final String command;
@@ -57,23 +60,31 @@ public final class NativePreferenceCommands {
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                        SuggestionProvider<S> onOff) {
         LiteralArgumentBuilder<S> toggles = LiteralArgumentBuilder.<S>literal("allium:toggles")
-                .executes(ctx -> showToggles(platform, ctx.getSource()));
+                .requires(source -> canManageSettings(platform, source))
+                .executes(ctx -> showToggles(dispatcher, platform, ctx.getSource()));
         NativeCommandTree.register(dispatcher, toggles, "toggles", "settings");
 
         SuggestionProvider<S> settingKeys = (ctx, builder) -> {
             String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
             for (Setting setting : Setting.values()) {
-                if (setting.key().startsWith(typed)) builder.suggest(setting.key());
+                if (setting.key().startsWith(typed) && allowed(dispatcher, platform, ctx.getSource(), setting)) {
+                    builder.suggest(setting.key());
+                }
             }
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> toggle = LiteralArgumentBuilder.<S>literal("allium:toggle")
+                .requires(source -> canManageSettings(platform, source))
                 .then(RequiredArgumentBuilder.<S, String>argument("setting", StringArgumentType.word())
                         .suggests(settingKeys)
                         .executes(ctx -> toggle(dispatcher, platform, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "setting"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
-                                .suggests(onOff)
+                                .suggests((ctx, builder) -> {
+                                    Setting setting = findSetting(StringArgumentType.getString(ctx, "setting"));
+                                    return setting != null && allowed(dispatcher, platform, ctx.getSource(), setting)
+                                            ? onOff.getSuggestions(ctx, builder) : builder.buildFuture();
+                                })
                                 .executes(ctx -> toggle(dispatcher, platform, ctx.getSource(),
                                         StringArgumentType.getString(ctx, "setting"),
                                         StringArgumentType.getString(ctx, "state")))));
@@ -121,42 +132,97 @@ public final class NativePreferenceCommands {
 
     // -- /toggles, /toggle --------------------------------------------------------------------------
 
-    private static <S, P> int showToggles(NativePlatform<S, P> platform, S source) {
+    private static <S, P> boolean canManageSettings(NativePlatform<S, P> platform, S source) {
+        P player = platform.playerOrNull(source);
+        return player == null || NativePermissions.has(platform.id(player), "allium.toggles", true);
+    }
+
+    private static <S, P> boolean allowed(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, Setting setting) {
+        P player = platform.playerOrNull(source);
+        if (player == null) return false;
+        UUID id = platform.id(player);
+        if (!NativePermissions.has(id, "allium.toggle." + setting.key(), true)) return false;
+        if (setting == Setting.BROADCAST) {
+            return platform.config(source).raw().getBoolean("modules.preferences", true) && NativeTextCommands.canReceiveBroadcasts(id);
+        }
+        varCommandNode: {
+            com.mojang.brigadier.tree.CommandNode<S> command = dispatcher.getRoot().getChild("allium:" + setting.command);
+            return command != null && command.canUse(source) && NativePermissions.has(id, "allium." + setting.command, true);
+        }
+    }
+
+    private static Setting findSetting(String key) {
+        for (Setting setting : Setting.values()) {
+            if (setting.key().equalsIgnoreCase(key)) return setting;
+        }
+        return null;
+    }
+
+    private static <S, P> int showToggles(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source) {
         P player = requirePlayer(platform, source);
         if (player == null) return 0;
         UUID id = platform.id(player);
         NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
         NativeEconomy economy = new NativeEconomy(platform.dataDirectory(source));
-        line(platform, source, "§dPlayer settings");
+        NativeConfig config = platform.config(source);
+        line(platform, source, config.format("preferences.toggles.header", "&dPlayer settings"));
         for (Setting setting : Setting.values()) {
-            boolean on;
+            if (!allowed(dispatcher, platform, source, setting)) continue;
+            Boolean on;
             switch (setting) {
                 case TPA: on = settings.get(id, NativeSettings.Toggle.TPA); break;
                 case MSG: on = settings.get(id, NativeSettings.Toggle.MSG); break;
                 case PVP: on = settings.get(id, NativeSettings.Toggle.PVP); break;
+                case BROADCAST: on = settings.broadcasts(config.raw().getBoolean("preferences.defaults.receive-broadcasts", true))
+                        .flatMap(saved -> saved.enabled(id)).orElse(null); break;
                 default: on = economy.acceptsPayments(id);
             }
+            String title = config.format("preferences.toggles." + setting.key(), "&f" + setting.title);
+            if (on == null) {
+                line(platform, source, title + " " + config.format("preferences.toggles.status-unavailable", "&7[Unavailable]"));
+                continue;
+            }
             String switchTo = on ? "off" : "on";
-            line(platform, source, NativeText.of(setting.title + " ").append(on ? "§a[On]" : "§c[Off]",
-                    "/allium:toggle " + setting.key() + " " + switchTo, true, "Turn " + switchTo));
+            String button = config.format(on ? "preferences.toggles.status-on" : "preferences.toggles.status-off", on ? "&a[On]" : "&c[Off]");
+            String help = config.format("preferences.toggles." + setting.key() + "-help", "&7Click to change this setting.");
+            line(platform, source, NativeText.of(title + " ").append(button,
+                    "/allium:toggle " + setting.key() + " " + switchTo, true, help));
         }
         return 1;
     }
 
-    /** {@code /toggle <tpa|msg|pay> [on|off]}: runs the setting's own command, so its rules and messages apply. */
     private static <S, P> int toggle(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source,
                                      String key, String state) throws CommandSyntaxException {
-        if (requirePlayer(platform, source) == null) return 0;
-        Setting chosen = null;
-        for (Setting setting : Setting.values()) {
-            if (setting.key().equalsIgnoreCase(key)) chosen = setting;
-        }
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        Setting chosen = findSetting(key);
         if (chosen == null || state != null && !"on".equalsIgnoreCase(state) && !"off".equalsIgnoreCase(state)) {
-            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/toggle <tpa|msg|pay|pvp> [on|off]");
+            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/toggle <setting> [on|off]");
             return 0;
+        }
+        if (!allowed(dispatcher, platform, source, chosen)) {
+            say(platform, source, "error.no-permission", "{prefix} &cYou cannot change that setting.", "{cmd}", "toggle " + chosen.key());
+            return 0;
+        }
+        if (chosen == Setting.BROADCAST) {
+            return toggleBroadcast(platform, source, platform.id(player), state == null ? null : "on".equalsIgnoreCase(state));
         }
         String command = "allium:" + chosen.command + (state == null ? "" : " " + state.toLowerCase(Locale.ROOT));
         return dispatcher.execute(command, source);
+    }
+
+    private static <S, P> int toggleBroadcast(NativePlatform<S, P> platform, S source, UUID player, Boolean requested) {
+        NativeConfig config = platform.config(source);
+        boolean fallback = config.raw().getBoolean("preferences.defaults.receive-broadcasts", true);
+        Boolean saved = new NativeSettings(platform.dataDirectory(source)).changeBroadcasts(player, fallback, requested).orElse(null);
+        if (saved == null) {
+            say(platform, source, "preferences.toggles.failed", "{prefix} &cYour setting could not be saved.");
+            return 0;
+        }
+        String label = config.format("preferences.toggles.broadcast", "&fTimed broadcasts");
+        say(platform, source, saved ? "preferences.toggles.enabled" : "preferences.toggles.disabled",
+                saved ? "{prefix} &f{setting} &aenabled." : "{prefix} &f{setting} &cdisabled.", "{setting}", label);
+        return 1;
     }
 
     // -- /messagesounds -----------------------------------------------------------------------------

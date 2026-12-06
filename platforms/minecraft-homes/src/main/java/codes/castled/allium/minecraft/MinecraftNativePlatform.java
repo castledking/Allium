@@ -5,6 +5,7 @@ import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.brigadier.NativeRtpCommands;
+import codes.castled.allium.brigadier.NativeTextCommands;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.Homes;
@@ -255,6 +256,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         TICK_RATE.tick(System.nanoTime());
         CommandSourceStack console = server.createCommandSourceStack();
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
+        NativeTextCommands.tick(current, console, BROADCASTS, MOD_STATE);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -297,6 +299,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     /** Called by the loader as the server stops: Allium's TNT is removed so it never explodes unguarded after a restart. */
     public static void handleStopping() {
+        BROADCASTS.reset();
         for (PrimedTnt tnt : HARMLESS_TNT) {
             if (!tnt.isRemoved()) tnt.discard();
         }

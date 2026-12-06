@@ -23,6 +23,7 @@ final class LegacyPlayerSettings {
         TPA("tpa", "tptoggle", "Teleport requests", true),
         MSG("msg", "msgtoggle", "Private messages", true),
         PAY("pay", "paytoggle", "Payments", true),
+        BROADCAST("broadcast", null, "Timed broadcasts", true),
         TP_AUTO("tp-auto", "tpauto", "Auto-accepting teleport requests", false);
 
         private final String key;
@@ -41,14 +42,16 @@ final class LegacyPlayerSettings {
     private final JavaPlugin plugin;
     private final File file;
     private final LegacyCommandManager commands;
+    private final LegacyConfigManager config;
     private final LegacyEconomyModule economy;
     private final LegacyMessageManager messages;
     private YamlConfiguration data = new YamlConfiguration();
     private boolean writable;
 
-    LegacyPlayerSettings(JavaPlugin plugin, LegacyCommandManager commands, LegacyEconomyModule economy,
+    LegacyPlayerSettings(JavaPlugin plugin, LegacyConfigManager config, LegacyCommandManager commands, LegacyEconomyModule economy,
                          LegacyMessageManager messages) {
         this.plugin = plugin;
+        this.config = config;
         this.commands = commands;
         this.economy = economy;
         this.messages = messages;
@@ -69,7 +72,12 @@ final class LegacyPlayerSettings {
 
     boolean enabled(UUID player, Setting setting) {
         return setting == Setting.PAY ? economy.acceptsPayments(player)
-                : data.getBoolean(path(player, setting), setting.defaultValue);
+                : data.getBoolean(path(player, setting), setting == Setting.BROADCAST
+                        ? config.raw().getBoolean("preferences.defaults.receive-broadcasts", true) : setting.defaultValue);
+    }
+
+    boolean receivesTimedBroadcasts(UUID player) {
+        return !config.isModuleEnabled("preferences") || writable && enabled(player, Setting.BROADCAST);
     }
 
     boolean direct(CommandSender sender, Setting setting, String[] args) {
@@ -93,13 +101,14 @@ final class LegacyPlayerSettings {
         Player player = (Player) sender;
         if (!change) {
             if (args.length != 0) return false;
-            player.sendMessage(ChatColor.LIGHT_PURPLE + "Player settings");
+            player.sendMessage(messages.resolveColored("preferences.toggles.header", "&dPlayer settings"));
             for (Setting setting : Setting.values()) {
                 if (!allowed(player, setting)) continue;
                 boolean on = enabled(player.getUniqueId(), setting);
-                String text = setting.title + (on ? ChatColor.GREEN + " [On]" : ChatColor.RED + " [Off]");
+                String text = title(setting) + " " + messages.resolveColored(on ? "preferences.toggles.status-on" : "preferences.toggles.status-off",
+                        on ? "&a[On]" : "&c[Off]");
                 LegacyCompat.sendInteractive(player, text, "/allium:toggle " + setting.key + (on ? " off" : " on"),
-                        true, ChatColor.GRAY + "Click to change this setting.");
+                        true, messages.resolveColored("preferences.toggles." + setting.key + "-help", "&7Click to change this setting."));
             }
             return true;
         }
@@ -136,9 +145,15 @@ final class LegacyPlayerSettings {
     private boolean change(Player player, Setting setting, String state) {
         UUID id = player.getUniqueId();
         boolean on = state == null ? !enabled(id, setting) : "on".equalsIgnoreCase(state);
-        boolean saved = setting == Setting.PAY ? economy.setAcceptsPayments(id, on) : save(id, setting, on);
+        boolean saved;
+        if (setting == Setting.PAY) saved = economy.setAcceptsPayments(id, on);
+        else if (setting == Setting.BROADCAST) saved = saveValue(path(id, setting), on);
+        else saved = save(id, setting, on);
         if (!saved) {
-            messages.sendPrefixed(player, ChatColor.RED + "Your setting could not be saved.");
+            messages.send(player, "preferences.toggles.failed", "{prefix} &cYour setting could not be saved.");
+        } else if (setting == Setting.BROADCAST) {
+            messages.send(player, on ? "preferences.toggles.enabled" : "preferences.toggles.disabled",
+                    on ? "{prefix} &f{setting} &aenabled." : "{prefix} &f{setting} &cdisabled.", "{setting}", title(setting));
         } else {
             messages.sendPrefixed(player, (on ? ChatColor.GREEN : ChatColor.GRAY) + setting.title + (on ? " enabled." : " disabled."));
         }
@@ -200,14 +215,22 @@ final class LegacyPlayerSettings {
     }
 
     private boolean allowed(Player player, Setting setting) {
-        return setting != Setting.TP_AUTO && player.hasPermission("allium.toggle." + setting.key)
+        if (!player.hasPermission("allium.toggle." + setting.key)) return false;
+        if (setting == Setting.BROADCAST) {
+            return config.isModuleEnabled("preferences") && player.hasPermission("allium.broadcasts.receive");
+        }
+        return setting != Setting.TP_AUTO
                 && player.hasPermission("allium." + setting.command) && !commands.isDisabled(setting.command)
                 && !commands.isModuleDisabled(setting.command);
     }
 
+    private String title(Setting setting) {
+        return messages.resolveColored("preferences.toggles." + setting.key, setting.title);
+    }
+
     private static Setting find(String key) {
         for (Setting setting : Setting.values()) {
-            if (key.equalsIgnoreCase(setting.key)) return setting;
+            if (key.equalsIgnoreCase(setting.key) || key.equalsIgnoreCase("allium:" + setting.key)) return setting;
         }
         return null;
     }

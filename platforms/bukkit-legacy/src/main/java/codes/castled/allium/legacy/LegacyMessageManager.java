@@ -86,6 +86,10 @@ final class LegacyMessageManager {
         return notice(actor, target) != SilentActions.Notice.NONE;
     }
 
+    boolean isSilentAction() {
+        return Boolean.TRUE.equals(silent.get());
+    }
+
     /** Runs {@code command} with {@code -s} on or off for the notices it sends. */
     boolean silently(boolean silentAction, java.util.concurrent.Callable<Boolean> command) {
         Boolean previous = silent.get();
@@ -105,7 +109,7 @@ final class LegacyMessageManager {
         boolean self = actor == target || actor instanceof Player && target instanceof Player
                 && ((Player) actor).getUniqueId() != null
                 && ((Player) actor).getUniqueId().equals(((Player) target).getUniqueId());
-        return SilentActions.notice(self, Boolean.TRUE.equals(silent.get()),
+        return SilentActions.notice(self, isSilentAction(),
                 target != null && target.hasPermission(SilentActions.BYPASS), config.verboseReceiveMessages());
     }
 

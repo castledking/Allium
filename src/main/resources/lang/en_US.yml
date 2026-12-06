@@ -324,6 +324,18 @@ teleport:
   back-death:
     - "{prefix} &aReturned to your death location."
     - "[sound] entity.enderman.teleport 0.95"
+  back-by:
+    - "{prefix} &f{staff} &areturned you to your previous location."
+    - "[sound] entity.enderman.teleport 0.95"
+  back-death-by:
+    - "{prefix} &f{staff} &areturned you to your death location."
+    - "[sound] entity.enderman.teleport 0.95"
+  back-other:
+    - "{prefix} &aReturned &f{player} &ato their previous location."
+    - "[sound] entity.enderman.teleport 0.95"
+  no-back-other:
+    - "{prefix} &f{player} &chas no previous location."
+    - "[sound] block.note_block.bass 0.8"
   back-on-death:
     - "{prefix} &eUse &f/back &eto return to your death location."
     - "[sound] block.note_block.bell 1.0"
@@ -1260,6 +1272,18 @@ moderation:
   unfreeze:
     - "{prefix} &f{player} &ahas been unfrozen."
     - "[sound] block.note_block.chime 1.25"
+  frozen-notice:
+    - "{prefix} &bYou have been frozen by staff. Do not log out."
+    - "[sound] block.glass.place 0.8"
+  frozen-notice-by:
+    - "{prefix} &f{staff} &bfroze you. Do not log out."
+    - "[sound] block.glass.place 0.8"
+  unfrozen-notice:
+    - "{prefix} &aYou have been unfrozen."
+    - "[sound] block.note_block.chime 1.25"
+  unfrozen-notice-by:
+    - "{prefix} &f{staff} &aunfroze you."
+    - "[sound] block.note_block.chime 1.25"
   jailed:
     - "{prefix} &f{player} &cjailed in &f{jail} &c({duration}): &f{reason}"
     - "[sound] block.iron_door.close 0.9"
@@ -1794,6 +1818,21 @@ utility:
   burn:
     - "{prefix} &cSet &f{player} &con fire for &f{seconds}s&c."
     - "[sound] item.firecharge.use 1.05"
+  burn-notice:
+    - "{prefix} &cYou were set on fire for &f{seconds}s&c."
+    - "[sound] item.firecharge.use 1.05"
+  burn-notice-by:
+    - "{prefix} &f{staff} &cset you on fire for &f{seconds}s&c."
+    - "[sound] item.firecharge.use 1.05"
+  anvil-opened:
+    - "{prefix} &aOpened an anvil for &f{player}&a."
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice:
+    - "{prefix} &aAn anvil was opened for you."
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice-by:
+    - "{prefix} &f{staff} &aopened an anvil for you."
+    - "[sound] block.note_block.pling 1.05"
   burn-invalid:
     - "{prefix} &cBurn duration must be between 1 and 300 seconds."
     - "[sound] block.note_block.bass 0.8"
@@ -2560,6 +2599,40 @@ preferences:
   unavailable:
     - "{prefix} &c{player}'s settings are still loading. Try again shortly."
     - "[sound] block.note_block.hat 0.85"
+  toggles:
+    header:
+      - "&dPlayer settings"
+    tpa:
+      - "&fTeleport requests"
+    tpa-help:
+      - "&7Receive teleport requests from other players."
+    msg:
+      - "&fPrivate messages"
+    msg-help:
+      - "&7Receive private messages from other players."
+    pay:
+      - "&fIncoming payments"
+    pay-help:
+      - "&7Receive payments from other players."
+    broadcast:
+      - "&fTimed broadcasts"
+    broadcast-help:
+      - "&7Receive scheduled server announcements."
+    status-on:
+      - "&a[On]"
+    status-off:
+      - "&c[Off]"
+    status-unavailable:
+      - "&7[Unavailable]"
+    enabled:
+      - "{prefix} &f{setting} &aenabled."
+      - "[sound] block.note_block.pling"
+    disabled:
+      - "{prefix} &f{setting} &cdisabled."
+      - "[sound] block.note_block.pling"
+    failed:
+      - "{prefix} &cYour setting could not be saved."
+      - "[sound] block.note_block.hat"
 messaging:
   socialspy:
     message:

@@ -3,15 +3,13 @@ package codes.castled.allium.command.messaging;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.BukkitCommandContext;
 import codes.castled.allium.command.SpecCommandHandler;
-import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.messaging.MessagingService;
 import codes.castled.allium.module.PreferencesModule;
-import codes.castled.allium.preference.EffectivePreferences;
-import codes.castled.allium.preference.PreferenceChange;
 import codes.castled.allium.preference.PreferenceKey;
+import codes.castled.allium.scheduler.BukkitServerThread;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -83,21 +81,31 @@ public final class MsgToggleCommand implements SpecCommandHandler {
                 return;
             }
         }
-        EffectivePreferences current = preferences.effective(target.getUniqueId()).orElse(null);
-        if (current == null) {
+        var id = target.getUniqueId();
+        var edit = preferences.sessions().setFlag(id, PreferenceKey.ACCEPT_MESSAGES, state).orElse(null);
+        if (edit == null) {
             plugin.getMessageManager().send(sender, Messages.PREFERENCES_UNAVAILABLE, "{player}", target.getName());
             return;
         }
-        boolean accept = state != null ? state : !current.acceptMessages();
-        if (accept != current.acceptMessages()) {
-            preferences.sessions().change(target.getUniqueId(), PreferenceChange.set(PreferenceKey.ACCEPT_MESSAGES, accept));
-        }
-        if (target.equals(sender)) {
-            plugin.getMessageManager().send(sender, accept ? Messages.MSGTOGGLE_ON : Messages.MSGTOGGLE_OFF);
-        } else {
-            plugin.getMessageManager().send(sender, accept ? Messages.MSGTOGGLE_OTHER_ON : Messages.MSGTOGGLE_OTHER_OFF, "{player}", target.getName());
-            UtilitySupport.send(plugin, target, accept ? Messages.MSGTOGGLE_ON : Messages.MSGTOGGLE_OFF);
-        }
+        edit.saved().whenComplete((saved, error) -> BukkitServerThread.runFor(plugin, plugin.getScheduler(), sender, () -> {
+            if (!preferences.sessions().isCurrent(id, edit.generation())) return;
+            if (error != null) {
+                plugin.getMessageManager().send(sender, Messages.TOGGLE_FAILED);
+                return;
+            }
+            boolean accept = saved.value();
+            if (target.equals(sender)) {
+                plugin.getMessageManager().send(sender, accept ? Messages.MSGTOGGLE_ON : Messages.MSGTOGGLE_OFF);
+            } else {
+                plugin.getMessageManager().send(sender, accept ? Messages.MSGTOGGLE_OTHER_ON : Messages.MSGTOGGLE_OTHER_OFF,
+                        "{player}", target.getName());
+                BukkitServerThread.onOwner(plugin, plugin.getScheduler(), target, () -> {
+                    if (preferences.sessions().isCurrent(id, edit.generation())) {
+                        plugin.getMessageManager().send(target, accept ? Messages.MSGTOGGLE_ON : Messages.MSGTOGGLE_OFF);
+                    }
+                });
+            }
+        }, () -> {}, 0));
     }
 
     @Nullable

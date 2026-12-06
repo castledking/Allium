@@ -3,6 +3,12 @@ package codes.castled.allium.broadcast;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.core.ModuleManager;
+import codes.castled.allium.module.PreferencesModule;
+import codes.castled.allium.preference.BukkitToggleRegistry;
+import codes.castled.allium.preference.PreferenceChange;
+import codes.castled.allium.preference.PreferenceSessions;
+import codes.castled.allium.preference.StoredPreferences;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.ServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
@@ -28,6 +34,8 @@ import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,6 +64,7 @@ class BroadcastServiceTest {
     private final List<Player> online = new ArrayList<>();
     private final List<BooleanSupplier> repeating = new ArrayList<>();
     private TaskHandle handle;
+    private ModuleManager modules;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -65,12 +74,16 @@ class BroadcastServiceTest {
         Server server = mock(Server.class);
         when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
         when(server.getName()).thenReturn("Paper");
-        when(server.getConsoleSender()).thenReturn(mock(ConsoleCommandSender.class));
+        var console = mock(ConsoleCommandSender.class);
+        when(console.getName()).thenReturn("Console");
+        when(server.getConsoleSender()).thenReturn(console);
         when(server.getOnlinePlayers()).thenAnswer(inv -> List.copyOf(online));
         when(plugin.getServer()).thenReturn(server);
         when(plugin.getDataFolder()).thenReturn(dir.toFile());
         when(plugin.getConfig()).thenReturn(config);
         when(plugin.getScheduler()).thenReturn(scheduler);
+        modules = mock(ModuleManager.class);
+        when(plugin.getModuleManager()).thenReturn(modules);
         when(plugin.logger()).thenReturn(logger);
         MessageManager messages = mock(MessageManager.class);
         when(messages.resolve(eq(Messages.BROADCAST_FORMAT), any(String[].class))).thenAnswer(inv ->
@@ -90,9 +103,41 @@ class BroadcastServiceTest {
         Player.Spigot spigot = mock(Player.Spigot.class);
         when(player.spigot()).thenReturn(spigot);
         when(player.getName()).thenReturn(name);
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
         when(player.hasPermission(BroadcastService.PERMISSION_RECEIVE)).thenReturn(receives);
         online.add(player);
         return player;
+    }
+
+    @Test
+    void timedTurnsUseTheSavedPreferenceAndSkipSessionsThatAreLoading() {
+        config.set("broadcasts.enabled", true);
+        var preferences = mock(PreferencesModule.class);
+        var sessions = mock(PreferenceSessions.class);
+        when(modules.getModule("preferences")).thenReturn(preferences);
+        when(preferences.isEnabled()).thenReturn(true);
+        when(preferences.sessions()).thenReturn(sessions);
+        when(preferences.broadcastDefault()).thenReturn(true);
+        var listening = player("Listener", true);
+        var quiet = player("Quiet", true);
+        var loading = player("Joining", true);
+        var listenerState = StoredPreferences.empty(listening.getUniqueId());
+        when(sessions.confirmed(listening.getUniqueId())).thenReturn(Optional.of(listenerState));
+        var override = StoredPreferences.empty(quiet.getUniqueId()).with(PreferenceChange.toggle(BukkitToggleRegistry.BROADCAST, false));
+        when(sessions.confirmed(quiet.getUniqueId())).thenReturn(Optional.of(override));
+
+        BroadcastService service = new BroadcastService(plugin);
+        service.start();
+        assertTrue(repeating.get(0).getAsBoolean());
+        assertEquals("Hello Listener", sent(listening));
+        verify(quiet.spigot(), never()).sendMessage(any(BaseComponent[].class));
+        verify(loading.spigot(), never()).sendMessage(any(BaseComponent[].class));
+        var console = plugin.getServer().getConsoleSender();
+        verify(console).sendMessage("Hello Console");
+
+        assertTrue(service.send("first"));
+        assertEquals("Hello Quiet", sent(quiet));
+        assertEquals("Hello Joining", sent(loading));
     }
 
     private static String sent(Player player) {

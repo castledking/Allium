@@ -452,23 +452,46 @@ public final class NativeCommands {
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     P player = requirePlayer(platform, source);
-                    if (player == null) return 0;
-                    Homes.Position previous = teleports.backOf(platform.id(player));
-                    if (previous == null) {
-                        say(platform, source, "teleport.no-back", "{prefix} &cNo previous location to return to.");
-                        return 0;
-                    }
-                    if (!teleportWithBack(platform, teleports, source, player, previous)) {
-                        say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
-                        return 0;
-                    }
-                    say(platform, source, "teleport.back", "{prefix} &aReturned to your previous location.");
-                    return 1;
-                });
+                    return player == null ? 0 : back(platform, teleports, source, player, false);
+                }).then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.back.others"))
+                        .suggests(onlinePlayers)
+                        .executes(ctx -> backFor(platform, teleports, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), false))
+                        .then(NativeMessages.silentFlag(platform, ctx -> backFor(platform, teleports, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), true))));
         registerAliases(dispatcher, back, "back", "return");
 
         registerToggleCommand(dispatcher, platform, "tptoggle", NativeSettings.Toggle.TPA, onOff, "tptoggle");
         registerToggleCommand(dispatcher, platform, "tpauto", NativeSettings.Toggle.TP_AUTO, onOff, "tpauto");
+    }
+
+    private static <S, P> int backFor(NativePlatform<S, P> platform, TeleportRequests teleports, S source,
+                                      String name, boolean silent) {
+        P target = resolvePlayer(platform, source, name);
+        return target == null ? 0 : back(platform, teleports, source, target, silent);
+    }
+
+    private static <S, P> int back(NativePlatform<S, P> platform, TeleportRequests teleports, S source,
+                                   P mover, boolean silent) {
+        P sender = platform.playerOrNull(source);
+        boolean self = sender != null && platform.id(sender).equals(platform.id(mover));
+        Homes.Position previous = teleports.backOf(platform.id(mover));
+        if (previous == null) {
+            if (self) say(platform, source, "teleport.no-back", "{prefix} &cNo previous location to return to.");
+            else say(platform, source, "teleport.no-back-other", "{prefix} &f{player} &chas no previous location.",
+                    "{player}", platform.name(mover));
+            return 0;
+        }
+        if (!teleportWithBack(platform, teleports, source, mover, previous)) {
+            say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
+            return 0;
+        }
+        if (!self) say(platform, source, "teleport.back-other", "{prefix} &aReturned &f{player} &ato their previous location.",
+                "{player}", platform.name(mover));
+        notifyTarget(platform, source, mover, self, silent, "teleport.back", "{prefix} &aReturned to your previous location.",
+                "{prefix} &f{staff} &areturned you to your previous location.");
+        return 1;
     }
 
     private static <S, P> int handleTpa(NativePlatform<S, P> platform, TeleportRequests teleports,

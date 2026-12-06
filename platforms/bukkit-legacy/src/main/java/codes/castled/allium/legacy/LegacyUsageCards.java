@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.SilentActions;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -123,6 +124,7 @@ final class LegacyUsageCards {
         if (family == null) family = family(label);
         if (family == null || family.lines.isEmpty()) return false;
         String bare = bareLabel(label, family.name);
+        boolean silent = SilentActions.accepts(family.name) && sender.hasPermission(SilentActions.PERMISSION);
         List<Line> lines = select(family, requestedUsage);
         messages.send(sender, "help.command-header", "&6&lCommand Help &8─ &e/{command}", "{command}", bare);
         String description = description(family);
@@ -134,12 +136,12 @@ final class LegacyUsageCards {
         if (visible.isEmpty()) visible = lines;
         if (visible.size() == 1) {
             Line only = visible.get(0);
-            String text = messages.resolveColored("help.command-usage", "&6Usage: &f{usage}", "{usage}", colored(bare, only));
+            String text = messages.resolveColored("help.command-usage", "&6Usage: &f{usage}", "{usage}", colored(bare, only, silent));
             LegacyCompat.sendInteractive(sender, text, suggestion(bare, only), false, hover(bare, only));
         } else {
             messages.send(sender, "help.command-usages", "&6Usage(s):");
             for (Line line : visible) {
-                String rendered = colored(bare, line);
+                String rendered = colored(bare, line, silent);
                 String text = line.description.isEmpty()
                         ? messages.resolveColored("help.usage-line-plain", "&f{usage}", "{usage}", rendered)
                         : messages.resolveColored("help.usage-line", "{usage} &7- &f{description}", "{usage}", rendered,
@@ -163,12 +165,13 @@ final class LegacyUsageCards {
         return fromYaml.isEmpty() ? family.description : fromYaml;
     }
 
-    private String colored(String label, Line line) {
+    private String colored(String label, Line line, boolean silent) {
         StringBuilder out = new StringBuilder(messages.resolve("help.usage-literal", "&f{token}", "{token}", "/" + label));
         for (String token : line.tokens()) {
             out.append(' ').append(messages.resolve(isArgument(token) ? "help.usage-argument" : "help.usage-literal",
                     isArgument(token) ? "&6{token}" : "&f{token}", "{token}", token));
         }
+        if (silent) out.append(' ').append(messages.resolve("help.usage-argument", "&6{token}", "{token}", "[-s]"));
         return LegacyCompat.color(out.toString());
     }
 

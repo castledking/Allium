@@ -294,7 +294,7 @@ public final class HelpCommand implements SpecCommandHandler {
         if (spec != null) {
             // Allium commands list every form the viewer may use, as on the missing-arguments card.
             String root = entry.path().split(" ", 2)[0];
-            CommandUsageCard.sendUsages(plugin, sender, root,
+            CommandUsageCard.sendUsages(plugin, sender, spec, root,
                     codes.castled.allium.command.spec.CommandUsages.select(spec, entry.path().contains(" ") ? "/" + entry.path() : null));
         } else {
             String usageLine = safeResolve(Messages.HELP_COMMAND_USAGE, "{usage}", usage);

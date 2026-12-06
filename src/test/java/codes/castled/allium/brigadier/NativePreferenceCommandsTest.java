@@ -62,7 +62,8 @@ class NativePreferenceCommandsTest {
 
         assertEquals(1, run(alex, "settings"));
         List<String> rows = alex.text();
-        assertEquals(List.of("Player settings", "Teleport requests [On]", "Private messages [Off]", "Incoming payments [On]", "PvP [On]"), rows);
+        assertEquals(List.of("Player settings", "Teleport requests [On]", "Private messages [Off]", "Incoming payments [On]", "PvP [On]",
+                "Timed broadcasts [On]"), rows);
         NativeText msgRow = alex.lines.get(2);
         NativeText.Part button = msgRow.parts().get(1);
         assertEquals("/allium:toggle msg on", button.command);
@@ -84,7 +85,42 @@ class NativePreferenceCommandsTest {
         assertFalse(new NativeEconomy(folder).acceptsPayments(alex.id));
 
         assertEquals(0, run(alex, "toggle fly on"));
-        assertTrue(last(alex).contains("/toggle <tpa|msg|pay|pvp> [on|off]"), alex.text().toString());
+        assertTrue(last(alex).contains("/toggle <setting> [on|off]"), alex.text().toString());
+    }
+
+    @Test
+    void timedBroadcastsSkipPlayersWhoTurnedThemOffUntilTheyTurnThemBackOn() throws Exception {
+        Files.writeString(folder.resolve("config.yml"),
+                "broadcasts:\n  enabled: true\n  interval-seconds: 10\n  minimum-players: 1\n", StandardCharsets.UTF_8);
+        platform.config.reload();
+        Files.createDirectories(folder.resolve("customtext"));
+        Files.writeString(folder.resolve("customtext").resolve("broadcasts.txt"),
+                "#tip\nTip for {player}\n", StandardCharsets.UTF_8);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        TestPlatform.Player steve = platform.join("Steve", false);
+        NativeTextPages.BroadcastState state = new NativeTextPages.BroadcastState();
+        NativeModeration.SessionState moderation = new NativeModeration.SessionState();
+        long second = 1_000_000_000L;
+
+        assertEquals(1, run(alex, "toggle broadcast off"));
+        assertTrue(last(alex).contains("Timed broadcasts disabled"), alex.text().toString());
+        assertEquals(java.util.Optional.of(false),
+                new NativeSettings(folder).broadcasts(true).orElseThrow().enabled(alex.id));
+        assertEquals(1, run(alex, "toggles"));
+        assertTrue(alex.text().contains("Timed broadcasts [Off]"), alex.text().toString());
+
+        alex.lines.clear();
+        steve.lines.clear();
+        NativeTextCommands.tick(platform, platform.consoleSource(), state, moderation, 0L);
+        NativeTextCommands.tick(platform, platform.consoleSource(), state, moderation, 10 * second);
+        assertEquals(List.of("Tip for Steve"), steve.text());
+        assertTrue(alex.text().isEmpty(), "Alex turned timed broadcasts off: " + alex.text());
+
+        assertEquals(1, run(alex, "toggle broadcast"));
+        assertTrue(last(alex).contains("Timed broadcasts enabled"), alex.text().toString());
+        alex.lines.clear();
+        NativeTextCommands.tick(platform, platform.consoleSource(), state, moderation, 20 * second);
+        assertEquals(List.of("Tip for Alex"), alex.text());
     }
 
     // -- /messagesounds --

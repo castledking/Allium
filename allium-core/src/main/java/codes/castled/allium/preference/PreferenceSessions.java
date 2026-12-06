@@ -169,7 +169,13 @@ public final class PreferenceSessions {
     /** Starts a new session (replacing any earlier one for this UUID) and its load. */
     public long begin(UUID uuid) {
         Session session = new Session(generations.incrementAndGet());
-        sessions.put(uuid, session);
+        while (true) {
+            Session previous = sessions.putIfAbsent(uuid, session);
+            if (previous == null) break;
+            synchronized (previous) {
+                if (sessions.replace(uuid, previous, session)) break;
+            }
+        }
         store.load(uuid).whenComplete((row, error) -> loaded(uuid, session, row, error));
         return session.generation;
     }
@@ -228,7 +234,12 @@ public final class PreferenceSessions {
 
     /** Ends a session if it is still the current one (a later reconnect is never ended by a stale quit). */
     public void end(UUID uuid, long generation) {
-        sessions.computeIfPresent(uuid, (k, session) -> session.generation == generation ? null : session);
+        Session session = sessions.get(uuid);
+        if (session != null && session.generation == generation) {
+            synchronized (session) {
+                sessions.remove(uuid, session);
+            }
+        }
     }
 
     public Optional<View> view(UUID uuid) {
@@ -239,6 +250,21 @@ public final class PreferenceSessions {
         synchronized (session) {
             return Optional.of(session.view(uuid));
         }
+    }
+
+    /** A committed snapshot for consumers that must not act on an unacknowledged write. */
+    public Optional<StoredPreferences> confirmed(UUID uuid) {
+        Session session = sessions.get(uuid);
+        if (session == null) return Optional.empty();
+        synchronized (session) {
+            return session.state == State.READY && sessions.get(uuid) == session
+                    ? Optional.of(session.confirmed) : Optional.empty();
+        }
+    }
+
+    public boolean isCurrent(UUID uuid, long generation) {
+        Session session = sessions.get(uuid);
+        return session != null && generation == session.generation;
     }
 
     /**
@@ -277,22 +303,77 @@ public final class PreferenceSessions {
      */
     public CompletableFuture<StoredPreferences> change(UUID uuid, PreferenceChange change) {
         Session session = sessions.get(uuid);
+        if (session == null) return submitChange(uuid, null, change);
+        synchronized (session) {
+            return submitChange(uuid, session, change);
+        }
+    }
+
+    public record BooleanEdit(long generation, CompletableFuture<BooleanResult> saved) {}
+
+    public record BooleanResult(boolean value, boolean changed) {}
+
+    /** Reads the effective value and applies either an explicit state or its inverse. */
+    public Optional<BooleanEdit> setFlag(UUID uuid, PreferenceKey key, @Nullable Boolean requested) {
+        if (key.kind() != PreferenceKey.Kind.BOOLEAN) throw new IllegalArgumentException(key + " is not a flag");
+        PreferenceDefaults fallback = defaults.get();
+        return setBoolean(uuid, key.configName(), stored -> flag(stored, key, fallback),
+                value -> PreferenceChange.set(key, value), requested);
+    }
+
+    public Optional<BooleanEdit> setToggle(UUID uuid, String id, boolean fallback, @Nullable Boolean requested) {
+        return setBoolean(uuid, id, stored -> stored.toggleOverrides().getOrDefault(id, fallback),
+                value -> PreferenceChange.toggle(id, value), requested);
+    }
+
+    public boolean flag(StoredPreferences stored, PreferenceKey key) {
+        return flag(stored, key, defaults.get());
+    }
+
+    private static boolean flag(StoredPreferences stored, PreferenceKey key, PreferenceDefaults fallback) {
+        return switch (key) {
+            case ACCEPT_MESSAGES -> stored.acceptMessages() == null ? fallback.acceptMessages() : stored.acceptMessages();
+            case ACCEPT_PAYMENTS -> stored.acceptPayments() == null ? fallback.acceptPayments() : stored.acceptPayments();
+            case ACCEPT_TELEPORT_REQUESTS -> stored.acceptTeleportRequests() == null ? fallback.acceptTeleportRequests() : stored.acceptTeleportRequests();
+            case PVP_ENABLED -> stored.pvpEnabled() == null ? fallback.pvpEnabled() : stored.pvpEnabled();
+            case TP_AUTO, PAY_CONFIRM, SOCIAL_SPY -> Boolean.TRUE.equals(stored.get(key));
+            default -> throw new IllegalArgumentException(key + " is not a flag");
+        };
+    }
+
+    /** Submits under the session lock; the storage lane resolves flips against the last committed write. */
+    private Optional<BooleanEdit> setBoolean(UUID uuid, String key, java.util.function.Predicate<StoredPreferences> current,
+                                             java.util.function.Function<Boolean, PreferenceChange> patch,
+                                             @Nullable Boolean requested) {
+        Session session = sessions.get(uuid);
+        if (session == null) return Optional.empty();
+        synchronized (session) {
+            if (session.state != State.READY || sessions.get(uuid) != session) return Optional.empty();
+            String description = "{" + key + "=" + (requested == null ? "flip" : requested) + "}";
+            writes.incrementAndGet();
+            var saved = store.compute(uuid, description, before -> patch.apply(requested != null ? requested : !current.test(before)))
+                    .whenComplete((change, error) -> {
+                        logWriteFailure(uuid, description, error);
+                        if (error == null) {
+                            synchronized (session) {
+                                session.confirm(change.after());
+                            }
+                        }
+                    }).thenApply(change -> {
+                        boolean value = current.test(change.after());
+                        return new BooleanResult(value, value != current.test(change.before()));
+                    });
+            return Optional.of(new BooleanEdit(session.generation, saved));
+        }
+    }
+
+    private CompletableFuture<StoredPreferences> submitChange(UUID uuid, @Nullable Session session, PreferenceChange change) {
         // One token per call, so a completion removes exactly its own patch.
         Pending pending = new Pending(change);
-        if (session != null) {
-            synchronized (session) {
-                session.inFlight.addLast(pending);
-            }
-        }
+        if (session != null) session.inFlight.addLast(pending);
         writes.incrementAndGet();
         return store.apply(uuid, change).whenComplete((stored, error) -> {
-            if (error != null) {
-                writeFailures.incrementAndGet();
-                // Writes dropped by a shutdown are listed by the store's close report instead.
-                if (!(error instanceof PreferenceStore.DroppedAtShutdownException)) {
-                    diagnostics.accept("Could not save preferences for " + uuid + " " + change.describe() + ": " + error);
-                }
-            }
+            logWriteFailure(uuid, change.describe(), error);
             if (session != null) {
                 synchronized (session) {
                     session.inFlight.removeIf(c -> c == pending);
@@ -302,6 +383,15 @@ public final class PreferenceSessions {
                 }
             }
         });
+    }
+
+    private void logWriteFailure(UUID uuid, String description, @Nullable Throwable error) {
+        if (error == null) return;
+        writeFailures.incrementAndGet();
+        // Writes dropped by a shutdown are listed by the store's close report instead.
+        if (!(error instanceof PreferenceStore.DroppedAtShutdownException)) {
+            diagnostics.accept("Could not save preferences for " + uuid + " " + description + ": " + error);
+        }
     }
 
     /** {@code /mfx toggle} on the loaded value; refused until the session is READY. */

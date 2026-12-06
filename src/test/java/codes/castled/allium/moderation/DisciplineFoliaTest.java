@@ -57,6 +57,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -294,6 +295,34 @@ class DisciplineFoliaTest {
                                 : CompletableFuture.completedFuture(true);
                     });
             return mocked;
+        }
+    }
+
+    @Test
+    void freezeNoticesFollowTheFlagAndTheTargetsRegion() throws Exception {
+        FoliaHarness h = new FoliaHarness();
+        Player admin = h.player("Admin", 0, 0);
+        Player bob = h.player("Bob", 500, 0);
+        h.perms.get(admin).addAll(Set.of("allium.freeze", DisciplineService.BYPASS_PERMISSION));
+        MessageManager messages = spy(h.plugin.getMessageManager());
+        when(h.plugin.getMessageManager()).thenReturn(messages);
+
+        try (MockedStatic<BukkitServerThread> ignored = h.mockFolia(null, null)) {
+            DisciplineService service = new DisciplineService(h.plugin, h.repository, h.ioQueue::add, h.clock::get);
+            service.enable();
+            h.drainAll();
+
+            h.runInRegion(admin, () -> service.dispatch(admin, "freeze", new String[]{"Bob", "on"}, true));
+            h.drainAll();
+            assertTrue(service.isFrozen(bob.getUniqueId()));
+            verify(bob).leaveVehicle();
+            verify(messages, never()).send(bob, Messages.FROZEN_NOTICE);
+
+            h.perms.get(bob).add("allium.silent.bypass");
+            h.runInRegion(admin, () -> service.dispatch(admin, "freeze", new String[]{"Bob", "off"}, true));
+            h.drainAll();
+            assertFalse(service.isFrozen(bob.getUniqueId()));
+            verify(messages).send(bob, Messages.UNFROZEN_NOTICE_BY, "{staff}", "Admin");
         }
     }
 

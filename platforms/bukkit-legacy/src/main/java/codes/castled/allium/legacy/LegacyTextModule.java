@@ -40,6 +40,7 @@ final class LegacyTextModule implements Listener {
     private final JavaPlugin plugin;
     private final LegacyConfigManager config;
     private final LegacyModerationModule moderation;
+    private final LegacyPlayerSettings preferences;
     private BroadcastRotation rotation;
     private BukkitTask timer;
     private long interval;
@@ -47,10 +48,12 @@ final class LegacyTextModule implements Listener {
     private boolean scheduled;
     private final Map<String, Command> customCommands = new LinkedHashMap<String, Command>();
 
-    LegacyTextModule(JavaPlugin plugin, LegacyConfigManager config, LegacyModerationModule moderation) {
+    LegacyTextModule(JavaPlugin plugin, LegacyConfigManager config, LegacyModerationModule moderation,
+                     LegacyPlayerSettings preferences) {
         this.plugin = plugin;
         this.config = config;
         this.moderation = moderation;
+        this.preferences = preferences;
     }
 
     void reload() {
@@ -68,7 +71,7 @@ final class LegacyTextModule implements Listener {
                         .filter(p -> !moderation.isVanished(p.getUniqueId())).count();
                 if (visible >= minimum) {
                     CustomTextDocument document = read(BROADCASTS, null);
-                    rotation.next(broadcastNames(document)).ifPresent(name -> announce(document, name));
+                    rotation.next(broadcastNames(document)).ifPresent(name -> announce(document, name, true));
                 }
             }, interval * 20L, interval * 20L);
         }
@@ -281,7 +284,7 @@ final class LegacyTextModule implements Listener {
         } else {
             return false;
         }
-        if (name == null || !announce(document, name)) {
+        if (name == null || !announce(document, name, false)) {
             sender.sendMessage("No matching broadcast was found.");
         } else {
             sender.sendMessage("Sent broadcast '" + name + "'.");
@@ -289,11 +292,13 @@ final class LegacyTextModule implements Listener {
         return true;
     }
 
-    private boolean announce(CustomTextDocument document, String name) {
+    private boolean announce(CustomTextDocument document, String name, boolean timed) {
         List<String> lines = document.section(name).orElse(Collections.emptyList());
         if (lines.isEmpty()) return false;
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (player.hasPermission(RECEIVE)) send(player, lines);
+            if (player.hasPermission(RECEIVE) && (!timed || preferences.receivesTimedBroadcasts(player.getUniqueId()))) {
+                send(player, lines);
+            }
         }
         send(plugin.getServer().getConsoleSender(), lines);
         return true;

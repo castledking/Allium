@@ -13,9 +13,15 @@ import java.util.Optional;
 public final class PreferenceChange {
 
     private final Map<PreferenceKey, Optional<Object>> entries;
+    private final Map<String, Optional<Boolean>> toggles;
 
     private PreferenceChange(Map<PreferenceKey, Optional<Object>> entries) {
+        this(entries, Map.of());
+    }
+
+    private PreferenceChange(Map<PreferenceKey, Optional<Object>> entries, Map<String, Optional<Boolean>> toggles) {
         this.entries = Collections.unmodifiableMap(entries);
+        this.toggles = Map.copyOf(toggles);
     }
 
     public static PreferenceChange set(PreferenceKey key, Object value) {
@@ -30,14 +36,26 @@ public final class PreferenceChange {
         EnumMap<PreferenceKey, Optional<Object>> copy = new EnumMap<>(PreferenceKey.class);
         copy.putAll(entries);
         copy.put(key, Optional.ofNullable(key.validate(value)));
-        return new PreferenceChange(copy);
+        return new PreferenceChange(copy, toggles);
     }
 
     public PreferenceChange andUnset(PreferenceKey key) {
         EnumMap<PreferenceKey, Optional<Object>> copy = new EnumMap<>(PreferenceKey.class);
         copy.putAll(entries);
         copy.put(key, Optional.empty());
-        return new PreferenceChange(copy);
+        return new PreferenceChange(copy, toggles);
+    }
+
+    /** A null value clears an override and restores the registered default. */
+    public static PreferenceChange toggle(String id, Boolean value) {
+        if (id.length() > 128 || !id.matches("[a-z0-9_-]+:[a-z0-9_.-]+")) {
+            throw new IllegalArgumentException("Invalid toggle ID: " + id);
+        }
+        return new PreferenceChange(Map.of(), Map.of(id, Optional.ofNullable(value)));
+    }
+
+    public Map<String, Optional<Boolean>> toggles() {
+        return toggles;
     }
 
     public Map<PreferenceKey, Optional<Object>> entries() {
@@ -45,7 +63,7 @@ public final class PreferenceChange {
     }
 
     public boolean isEmpty() {
-        return entries.isEmpty();
+        return entries.isEmpty() && toggles.isEmpty();
     }
 
     /** {@code {accept-messages=false, message-sound-restore=unset}}, in key order. */
@@ -57,6 +75,10 @@ public final class PreferenceChange {
             }
             out.append(e.getKey().configName()).append('=').append(e.getValue().map(String::valueOf).orElse("unset"));
         }
+        toggles.forEach((id, value) -> {
+            if (out.length() > 1) out.append(", ");
+            out.append(id).append('=').append(value.map(String::valueOf).orElse("unset"));
+        });
         return out.append('}').toString();
     }
 

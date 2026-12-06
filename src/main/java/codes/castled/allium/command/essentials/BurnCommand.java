@@ -54,6 +54,9 @@ public final class BurnCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_BURN,
                     "{player}", target.getName(),
                     "{seconds}", Integer.toString(burnSeconds));
+            if (!target.equals(context.sender())) {
+                context.notifyTarget(target, Messages.UTILITY_BURN_NOTICE, "{seconds}", Integer.toString(burnSeconds));
+            }
             UtilitySupport.audit(plugin, context.sender(), "burn",
                     "target=" + target.getName() + " seconds=" + burnSeconds);
         });

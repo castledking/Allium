@@ -25,7 +25,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         String address;
         String kickedFor;
         codes.castled.allium.xp.Experience.State experience = codes.castled.allium.xp.Experience.fromTotal(0);
-        int heldCount, heldMax;
+        int heldCount, heldMax, fireSeconds;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName;
         List<String> lore = new ArrayList<>();
@@ -131,6 +131,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     final List<String> broadcasts = new ArrayList<>();
     @Override public void broadcast(Source source, String message) { broadcasts.add(message.replaceAll("§.", "")); }
     @Override public void heal(Player player) { }
+    @Override public boolean ignite(Player player, int seconds) { player.fireSeconds = seconds; return true; }
     @Override public void feed(Player player) { }
     @Override public boolean toggleFly(Player player) { return false; }
     @Override public boolean setGameMode(Player player, String mode) { return false; }

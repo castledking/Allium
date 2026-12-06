@@ -1,5 +1,7 @@
 package codes.castled.allium.portable;
 
+import codes.castled.allium.broadcast.BroadcastRotation;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,7 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -131,12 +134,66 @@ public final class NativeTextPages {
     }
 
     public static final class BroadcastState {
-        private final AtomicInteger cursor = new AtomicInteger(0);
+        private Object server;
+        private NativeYaml config;
+        private BroadcastRotation rotation;
+        private long intervalNanos;
+        private long deadline;
+        private boolean armed;
 
-        public String next(List<String> names) {
-            if (names == null || names.isEmpty()) return null;
-            int idx = Math.floorMod(cursor.getAndIncrement(), names.size());
-            return names.get(idx);
+        public synchronized String next(NativeYaml settings, List<String> names) {
+            configure(settings);
+            return rotation.next(names).orElse(null);
+        }
+
+        /** Skips missed intervals and starts a fresh schedule after a reload or server replacement. */
+        public synchronized boolean due(Object currentServer, NativeYaml settings, long nowNanos) {
+            if (server != currentServer) {
+                reset();
+                server = currentServer;
+            }
+            configure(settings);
+            if (intervalNanos == 0) return false;
+            if (!armed) {
+                armed = true;
+                deadline = nowNanos + intervalNanos;
+                return false;
+            }
+            if (nowNanos - deadline < 0) return false;
+            deadline = nowNanos + intervalNanos;
+            return true;
+        }
+
+        private void configure(NativeYaml settings) {
+            if (config == settings) return;
+            config = settings;
+            armed = false;
+            intervalNanos = enabled(settings) ? TimeUnit.SECONDS.toNanos(intervalSeconds(settings)) : 0;
+            rotation = new BroadcastRotation(order(settings), ThreadLocalRandom.current());
+        }
+
+        public synchronized void reset() {
+            server = null;
+            config = null;
+            rotation = null;
+            armed = false;
+        }
+
+        public static boolean enabled(NativeYaml settings) {
+            return settings.getBoolean("modules.essentials", true) && settings.getBoolean("broadcasts.enabled", false);
+        }
+
+        public static long intervalSeconds(NativeYaml settings) {
+            return Math.max(10L, Math.min(86_400L, settings.getLong("broadcasts.interval-seconds", 300L)));
+        }
+
+        public static BroadcastRotation.Order order(NativeYaml settings) {
+            return BroadcastRotation.Order.parse(settings.getString("broadcasts.order", "sequential"))
+                    .orElse(BroadcastRotation.Order.SEQUENTIAL);
+        }
+
+        public static int minimumPlayers(NativeYaml settings) {
+            return Math.max(0, settings.getInt("broadcasts.minimum-players", 1));
         }
     }
 

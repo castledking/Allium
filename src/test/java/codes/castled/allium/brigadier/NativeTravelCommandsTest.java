@@ -70,6 +70,26 @@ class NativeTravelCommandsTest {
     }
 
     @Test
+    void targetedBackUsesTheTargetsHistoryAndSuppressesTheTargetsNotice() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player alex = platform.join("Alex", false);
+        Homes.Position previous = at("minecraft:overworld", -12, 45);
+        Homes.Position origin = alex.position;
+        teleports.recordBack(alex.id, previous);
+        assertThrows(CommandSyntaxException.class, () -> run(alex, "back Admin"));
+
+        assertEquals(1, run(admin, "return Alex -s"));
+        assertEquals(previous, alex.position);
+        assertEquals(origin, teleports.backOf(alex.id));
+        assertEquals(List.of(), alex.text());
+        assertTrue(last(admin).contains("Alex"));
+
+        assertEquals(1, run(alex, "back"));
+        assertEquals(origin, alex.position);
+        assertTrue(last(alex).contains("your previous location"));
+    }
+
+    @Test
     void tpoIgnoresTeleportTogglesAndRecordsBack() throws Exception {
         TestPlatform.Player admin = platform.join("Admin", true);
         TestPlatform.Player alex = platform.join("Alex", false);

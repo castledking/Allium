@@ -324,6 +324,18 @@ teleport:
   back-death:
     - "{prefix} &aRegresaste a tu ubicacion de muerte."
     - "[sound] entity.enderman.teleport 0.95"
+  back-by:
+    - "{prefix} &f{staff} &ate devolvió a tu ubicación anterior."
+    - "[sound] entity.enderman.teleport 0.95"
+  back-death-by:
+    - "{prefix} &f{staff} &ate devolvió al lugar de tu muerte."
+    - "[sound] entity.enderman.teleport 0.95"
+  back-other:
+    - "{prefix} &aDevolviste a &f{player} &aa su ubicación anterior."
+    - "[sound] entity.enderman.teleport 0.95"
+  no-back-other:
+    - "{prefix} &f{player} &cno tiene una ubicación anterior."
+    - "[sound] block.note_block.bass 0.8"
   back-on-death:
     - "{prefix} &eUsa &f/back &epara regresar a tu ubicacion de muerte."
     - "[sound] block.note_block.bell 1.0"
@@ -1260,6 +1272,18 @@ moderation:
   unfreeze:
     - "{prefix} &f{player} &aya no esta congelado."
     - "[sound] block.note_block.chime 1.25"
+  frozen-notice:
+    - "{prefix} &bTe han congelado. No te desconectes."
+    - "[sound] block.glass.place 0.8"
+  frozen-notice-by:
+    - "{prefix} &f{staff} &bte ha congelado. No te desconectes."
+    - "[sound] block.glass.place 0.8"
+  unfrozen-notice:
+    - "{prefix} &aYa no estás congelado."
+    - "[sound] block.note_block.chime 1.25"
+  unfrozen-notice-by:
+    - "{prefix} &f{staff} &ate ha descongelado."
+    - "[sound] block.note_block.chime 1.25"
   jailed:
     - "{prefix} &f{player} &cencarcelado en &f{jail} &c({duration}): &f{reason}"
     - "[sound] block.iron_door.close 0.9"
@@ -1794,6 +1818,21 @@ utility:
   burn:
     - "{prefix} &cPrendiste fuego a &f{player} &cpor &f{seconds}s&c."
     - "[sound] item.firecharge.use 1.05"
+  burn-notice:
+    - "{prefix} &cTe prendieron fuego durante &f{seconds}s&c."
+    - "[sound] item.firecharge.use 1.05"
+  burn-notice-by:
+    - "{prefix} &f{staff} &cte prendió fuego durante &f{seconds}s&c."
+    - "[sound] item.firecharge.use 1.05"
+  anvil-opened:
+    - "{prefix} &aAbriste un yunque para &f{player}&a."
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice:
+    - "{prefix} &aSe abrió un yunque para ti."
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice-by:
+    - "{prefix} &f{staff} &aabrió un yunque para ti."
+    - "[sound] block.note_block.pling 1.05"
   burn-invalid:
     - "{prefix} &cLa duracion del fuego debe estar entre 1 y 300 segundos."
     - "[sound] block.note_block.bass 0.8"
@@ -2557,6 +2596,40 @@ mail:
     - "{prefix} &cEl correo esta desactivado en este servidor."
     - "[sound] entity.villager.no 0.9"
 preferences:
+  toggles:
+    header:
+      - "&dAjustes del jugador"
+    tpa:
+      - "&fSolicitudes de teletransporte"
+    tpa-help:
+      - "&7Recibe solicitudes de teletransporte de otros jugadores."
+    msg:
+      - "&fMensajes privados"
+    msg-help:
+      - "&7Recibe mensajes privados de otros jugadores."
+    pay:
+      - "&fPagos entrantes"
+    pay-help:
+      - "&7Recibe pagos de otros jugadores."
+    broadcast:
+      - "&fAnuncios programados"
+    broadcast-help:
+      - "&7Recibe los anuncios programados del servidor."
+    status-on:
+      - "&a[Activado]"
+    status-off:
+      - "&c[Desactivado]"
+    status-unavailable:
+      - "&7[No disponible]"
+    enabled:
+      - "{prefix} &aActivaste &f{setting}&a."
+      - "[sound] block.note_block.pling"
+    disabled:
+      - "{prefix} &cDesactivaste &f{setting}&c."
+      - "[sound] block.note_block.pling"
+    failed:
+      - "{prefix} &cNo se pudo guardar tu ajuste."
+      - "[sound] block.note_block.hat"
   unavailable:
     - "{prefix} &cLos ajustes de {player} aun se estan cargando. Intentalo de nuevo en un momento."
     - "[sound] block.note_block.hat 0.85"

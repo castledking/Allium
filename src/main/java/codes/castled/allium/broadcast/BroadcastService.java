@@ -178,11 +178,22 @@ public final class BroadcastService {
         var delivery = file.delivery(lines);
         for (Player player : List.copyOf(plugin.getServer().getOnlinePlayers())) {
             onPlayer(player, recipient ->
-                    delivery.send(recipient, () -> canSend(scheduled) && recipient.hasPermission(PERMISSION_RECEIVE)));
+                    delivery.send(recipient, () -> canSend(scheduled) && recipient.hasPermission(PERMISSION_RECEIVE)
+                            && (scheduled == null || receivesTimed(recipient))));
         }
         var console = plugin.getServer().getConsoleSender();
         BukkitServerThread.onOwner(plugin, plugin.getScheduler(), console, () -> delivery.send(console, () -> canSend(scheduled)));
         return true;
+    }
+
+    private boolean receivesTimed(Player player) {
+        var module = plugin.getModuleManager().getModule("preferences");
+        if (!(module instanceof codes.castled.allium.module.PreferencesModule preferences) || !preferences.isEnabled()) {
+            return true;
+        }
+        return preferences.sessions().confirmed(player.getUniqueId()).map(stored -> stored.toggleOverrides()
+                .getOrDefault(codes.castled.allium.preference.BukkitToggleRegistry.BROADCAST, preferences.broadcastDefault()))
+                .orElse(false);
     }
 
     private boolean canSend(Schedule scheduled) {

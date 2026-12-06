@@ -72,6 +72,15 @@ public final class TeleportCommand implements SpecCommandHandler {
                 service.force(sender,mover,to,command);
             }return;
         }
+        if (command.equals("back")) {
+            if (args.length > 1) {
+                context.sendInvalidArgs(spec.selfUsage());
+                return;
+            }
+            Player mover = context.resolveSelfOrTarget(0);
+            if (mover != null) service.back(sender, mover, context.silent());
+            return;
+        }
         if(!(sender instanceof Player player)){plugin.getMessageManager().send(sender,Messages.PLAYER_ONLY);return;}
         switch(command){
             case "setspawn" -> {
@@ -98,7 +107,7 @@ public final class TeleportCommand implements SpecCommandHandler {
             }
             default -> {
                 if(args.length!=0){context.sendInvalidArgs(spec.selfUsage());return;}
-                switch(command){case "back"->service.back(player);case "spawn"->service.spawn(player);
+                switch(command){case "spawn"->service.spawn(player);
                     case "jump"->service.jump(player);
                     case "top","bottom"->{
                         var to=command.equals("top")?codes.castled.allium.teleport.VerticalTeleports.top(player):codes.castled.allium.teleport.VerticalTeleports.bottom(player);

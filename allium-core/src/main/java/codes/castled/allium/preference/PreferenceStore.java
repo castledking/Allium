@@ -12,6 +12,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Bounded asynchronous access to a {@link PreferenceRepository}.
@@ -52,11 +53,11 @@ public final class PreferenceStore implements AutoCloseable {
         final Lane lane;
         final UUID uuid;
         @Nullable
-        final PreferenceChange change;
+        final String change;
         final Runnable body;
         final CompletableFuture<?> future;
 
-        Task(Lane lane, UUID uuid, @Nullable PreferenceChange change, CompletableFuture<?> future, Runnable body) {
+        Task(Lane lane, UUID uuid, @Nullable String change, CompletableFuture<?> future, Runnable body) {
             this.lane = lane;
             this.uuid = uuid;
             this.change = change;
@@ -75,7 +76,7 @@ public final class PreferenceStore implements AutoCloseable {
         }
 
         String describe() {
-            return uuid + " " + change.describe();
+            return uuid + " " + change;
         }
     }
 
@@ -115,7 +116,12 @@ public final class PreferenceStore implements AutoCloseable {
     }
 
     public CompletableFuture<StoredPreferences> apply(UUID uuid, PreferenceChange change) {
-        return submit(uuid, change, () -> repository.apply(uuid, change));
+        return submit(uuid, change.describe(), () -> repository.apply(uuid, change));
+    }
+
+    public CompletableFuture<PreferenceRepository.CommittedChange> compute(UUID uuid, String description,
+            Function<StoredPreferences, PreferenceChange> decide) {
+        return submit(uuid, description, () -> repository.compute(uuid, decide));
     }
 
     /** Queued and running work across lanes. */
@@ -128,7 +134,7 @@ public final class PreferenceStore implements AutoCloseable {
         T run() throws Exception;
     }
 
-    private <T> CompletableFuture<T> submit(UUID uuid, @Nullable PreferenceChange change, Work<T> work) {
+    private <T> CompletableFuture<T> submit(UUID uuid, @Nullable String change, Work<T> work) {
         CompletableFuture<T> future = new CompletableFuture<>();
         Lane lane = lanes.get(Math.floorMod(uuid.hashCode(), lanes.size()));
         try {

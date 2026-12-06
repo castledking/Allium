@@ -741,24 +741,10 @@ public final class NativeModerationCommands {
                 .requires(platform::isGamemaster)
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
-                        .executes(ctx -> {
-                            S source = ctx.getSource();
-                            P target = resolveOnline(platform, source, StringArgumentType.getString(ctx, "player"));
-                            if (target == null) return 0;
-                            UUID targetId = platform.id(target);
-                            String targetName = platform.name(target);
-                            boolean frozen = modState.toggleFreeze(targetId);
-                            String actor = actorName(platform, source);
-                            say(platform, source, frozen ? "moderation.frozen" : "moderation.unfrozen",
-                                    frozen ? "{prefix} &bFroze &f{player}&b." : "{prefix} &aUnfroze &f{player}&a.", "{player}", targetName);
-                            if (frozen) tell(platform, source, target, "moderation.frozen-notice", "{prefix} &bYou have been frozen by staff. Do not log out.");
-                            else tell(platform, source, target, "moderation.unfrozen-notice", "{prefix} &aYou have been unfrozen.");
-                            if (discord != null) {
-                                discord.postModeration(platform.config(source),
-                                        frozen ? "freeze" : "unfreeze", actor, targetName, null, null);
-                            }
-                            return 1;
-                        }));
+                        .executes(ctx -> freeze(platform, modState, discord, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "player"), false))
+                        .then(NativeMessages.silentFlag(platform, ctx -> freeze(platform, modState, discord,
+                                ctx.getSource(), StringArgumentType.getString(ctx, "player"), true))));
         registerAliases(dispatcher, freeze, "freeze", "unfreeze");
 
         LiteralArgumentBuilder<S> kickall = LiteralArgumentBuilder.<S>literal("allium:kickall")
@@ -784,6 +770,32 @@ public final class NativeModerationCommands {
                     return 1;
                 });
         registerAliases(dispatcher, vanish, "vanish", "v");
+    }
+
+    private static <S, P> int freeze(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                     NativeDiscordRelay discord, S source, String name, boolean silent) {
+        P target = resolveOnline(platform, source, name);
+        if (target == null) return 0;
+        UUID targetId = platform.id(target);
+        String targetName = platform.name(target);
+        boolean frozen = modState.toggleFreeze(targetId);
+        say(platform, source, frozen ? "moderation.frozen" : "moderation.unfrozen",
+                frozen ? "{prefix} &bFroze &f{player}&b." : "{prefix} &aUnfroze &f{player}&a.", "{player}", targetName);
+        P sender = platform.playerOrNull(source);
+        boolean self = sender != null && targetId.equals(platform.id(sender));
+        if (frozen) {
+            NativeMessages.notifyTarget(platform, source, target, self, silent, "moderation.frozen-notice",
+                    "{prefix} &bYou have been frozen by staff. Do not log out.",
+                    "{prefix} &f{staff} &bfroze you. Do not log out.");
+        } else {
+            NativeMessages.notifyTarget(platform, source, target, self, silent, "moderation.unfrozen-notice",
+                    "{prefix} &aYou have been unfrozen.", "{prefix} &f{staff} &aunfroze you.");
+        }
+        if (discord != null) {
+            discord.postModeration(platform.config(source), frozen ? "freeze" : "unfreeze",
+                    actorName(platform, source), targetName, null, null);
+        }
+        return 1;
     }
 
     private static <S, P> int executeKickAll(NativePlatform<S, P> platform, NativeDiscordRelay discord,

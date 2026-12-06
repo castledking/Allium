@@ -6,6 +6,7 @@ import codes.castled.allium.command.spec.CommandUsage;
 import codes.castled.allium.command.spec.CommandUsages;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.portable.SilentActions;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
@@ -58,7 +59,7 @@ public final class CommandUsageCard {
         if (!description.isBlank()) {
             messages.send(sender, Messages.HELP_COMMAND_DESCRIPTION, "{description}", description);
         }
-        sendUsages(plugin, sender, usageLabel, usages);
+        sendUsages(plugin, sender, spec, usageLabel, usages);
         if (sender instanceof Player player) {
             messages.playSoundIfPresent(player, Messages.INVALID_ARGS);
         }
@@ -68,8 +69,9 @@ public final class CommandUsageCard {
      * The usage section of a card: {@code Usage: ...} for a single visible form, else a
      * {@code Usage(s):} title and one line per form. Forms whose permission the sender lacks are left out.
      */
-    static void sendUsages(PluginStart plugin, CommandSender sender, String label, List<CommandUsage> usages) {
+    static void sendUsages(PluginStart plugin, CommandSender sender, CommandSpec spec, String label, List<CommandUsage> usages) {
         MessageManager messages = plugin.getMessageManager();
+        boolean silent = SilentActions.accepts(spec.canonicalName()) && sender.hasPermission(SilentActions.PERMISSION);
         List<CommandUsage> visible = usages.stream()
                 .filter(usage -> usage.permission() == null || sender.hasPermission(usage.permission()))
                 .toList();
@@ -79,13 +81,13 @@ public final class CommandUsageCard {
         }
         if (visible.size() == 1) {
             CommandUsage only = visible.get(0);
-            String line = resolve(messages, Messages.HELP_COMMAND_USAGE, "{usage}", colored(messages, label, only));
+            String line = resolve(messages, Messages.HELP_COMMAND_USAGE, "{usage}", colored(messages, label, only, silent));
             HelpCommand.interactive(sender, line, suggestion(label, only), false, hover(label, only));
             return;
         }
         messages.send(sender, Messages.HELP_COMMAND_USAGES);
         for (CommandUsage usage : visible) {
-            String rendered = colored(messages, label, usage);
+            String rendered = colored(messages, label, usage, silent);
             String line = usage.description().isBlank()
                     ? resolve(messages, Messages.HELP_USAGE_LINE_PLAIN, "{usage}", rendered)
                     : resolve(messages, Messages.HELP_USAGE_LINE, "{usage}", rendered, "{description}", usage.description());
@@ -94,13 +96,14 @@ public final class CommandUsageCard {
     }
 
     /** {@code /label} and each word in the literal or argument colour. */
-    static String colored(MessageManager messages, String label, CommandUsage usage) {
+    private static String colored(MessageManager messages, String label, CommandUsage usage, boolean silent) {
         StringBuilder out = new StringBuilder(resolve(messages, Messages.HELP_USAGE_LITERAL, "{token}", "/" + label));
         for (String token : usage.tokens()) {
             out.append(' ').append(resolve(messages,
                     CommandUsage.isArgument(token) ? Messages.HELP_USAGE_ARGUMENT : Messages.HELP_USAGE_LITERAL,
                     "{token}", token));
         }
+        if (silent) out.append(' ').append(resolve(messages, Messages.HELP_USAGE_ARGUMENT, "{token}", "[-s]"));
         return out.toString();
     }
 

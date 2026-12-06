@@ -7,6 +7,7 @@ import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.economy.PaidCommandService;
 import codes.castled.allium.message.Messages;
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -53,6 +54,10 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
 
     @Override
     public void execute(BukkitCommandContext context) {
+        if ("anvil".equals(spec.canonicalName()) && context.args().length != 0) {
+            openAnvilFor(context);
+            return;
+        }
         PaidCommandService paid = paidCommands == null ? null : paidCommands.get();
         if (paid == null || !(context.sender() instanceof Player player)) {
             executeWithResult(context);
@@ -85,6 +90,32 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
                     return true;
                 },
                 () -> executeWithResult(context));
+    }
+
+    private void openAnvilFor(BukkitCommandContext context) {
+        String[] args = context.args();
+        CommandSender actor = context.sender();
+        if (args.length != 1) {
+            context.sendInvalidArgs(spec.selfUsage());
+            return;
+        }
+        Player target = context.resolveSelfOrTarget(0);
+        if (target == null) return;
+        if (target.equals(actor)) {
+            execute(new BukkitCommandContext(plugin, spec, actor, context.label(), new String[0], context.silent()));
+            return;
+        }
+        UtilitySupport.onTarget(plugin, actor, target, () -> {
+            if (UtilitySupport.isInventoryBusy(plugin, target)) {
+                UtilitySupport.send(plugin, actor, Messages.UTILITY_INVENTORY_BUSY, "{player}", target.getName());
+                return;
+            }
+            if (!openWorkstation(target, actor)) return;
+            if (!context.silent()) {
+                UtilitySupport.send(plugin, actor, Messages.ANVIL_OPENED, "{player}", target.getName());
+            }
+            context.notifyTarget(target, Messages.ANVIL_NOTICE);
+        }, () -> UtilitySupport.send(plugin, actor, Messages.PLAYER_NOT_FOUND, "{player}", target.getName()));
     }
 
     @Override
@@ -124,7 +155,7 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
                 yield player.openInventory(disposal) != null;
             }
             case "workbench" -> player.openWorkbench(null, true) != null;
-            case "anvil", "grindstone", "cartographytable", "stonecutter", "loom", "smithing" -> openWorkstation(player);
+            case "anvil", "grindstone", "cartographytable", "stonecutter", "loom", "smithing" -> openWorkstation(player, player);
             default -> throw new IllegalArgumentException("unknown utility");
         };
     }
@@ -143,7 +174,7 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
      * inventory of the same type does neither, and anything left in it is deleted on close, so when the
      * server has no real menu to offer the player is told it is unavailable instead.
      */
-    private boolean openWorkstation(Player player) {
+    private boolean openWorkstation(Player player, CommandSender feedback) {
         String name = spec.canonicalName();
         String field = name.equals("cartographytable") ? "CARTOGRAPHY_TABLE" : name.toUpperCase(Locale.ROOT);
         try {
@@ -161,7 +192,7 @@ public record UtilityCommand(PluginStart plugin, CommandSpec spec,
                         .invoke(player, null, true);
                 return view != null;
             } catch (ReflectiveOperationException | LinkageError | UnsupportedOperationException unavailable) {
-                UtilitySupport.send(plugin, player, Messages.WORKSTATION_UNAVAILABLE, "{workstation}", name);
+                UtilitySupport.send(plugin, feedback, Messages.WORKSTATION_UNAVAILABLE, "{workstation}", name);
                 return false;
             }
         }

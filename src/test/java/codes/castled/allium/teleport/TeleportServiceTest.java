@@ -451,6 +451,50 @@ class TeleportServiceTest {
     }
 
     @Test
+    void targetedBackRequiresItsOwnPermissionAndCommitsOnlyTheMoversHistory() throws Exception {
+        Location previous = new Location(world, -20, 70, 4);
+        Location origin = mover.getLocation();
+        SavedLocation saved = snapshot(previous);
+        when(repository.load(mover.getUniqueId(), "back")).thenReturn(Optional.of(saved));
+        when(staff.hasPermission("allium.back.others")).thenReturn(false);
+        when(mover.hasPermission("allium.silent.bypass")).thenReturn(false);
+        enable();
+        MessageManager messages = plugin.getMessageManager();
+
+        service.back(staff, mover, true);
+        verify(mover, never()).teleport(any(Location.class), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        verify(messages).send(staff, Messages.NO_PERMISSION, "{cmd}", "back for others");
+
+        when(staff.hasPermission("allium.back.others")).thenReturn(true);
+        service.back(staff, mover, true);
+        drainWorker();
+        verify(mover).teleport(eq(previous), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        verify(staff, never()).teleport(any(Location.class), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        SavedLocation savedOrigin = snapshot(origin);
+        verify(repository).saveHistory(eq(mover.getUniqueId()), eq(savedOrigin), anyMap());
+        verify(messages).send(staff, Messages.TELEPORT_BACK_OTHER, "{player}", "Mover");
+        verify(messages, never()).send(mover, Messages.TELEPORT_BACK);
+        verify(messages, never()).send(eq(mover), eq(Messages.TELEPORT_BACK_BY), any(String[].class));
+    }
+
+    @Test
+    void targetedBackRechecksStaffPermissionAfterWarmup() throws Exception {
+        warmup();
+        Location previous = new Location(world, -20, 70, 4);
+        SavedLocation saved = snapshot(previous);
+        when(repository.load(mover.getUniqueId(), "back")).thenReturn(Optional.of(saved));
+        when(mover.hasPermission("allium.silent.bypass")).thenReturn(false);
+        enable();
+        service.back(staff, mover, true);
+        when(staff.hasPermission("allium.back.others")).thenReturn(false);
+        tickAfterWarmup();
+        verify(mover, never()).teleport(any(Location.class), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        verify(plugin.getMessageManager()).send(staff, Messages.TELEPORT_INTERRUPTED, "{reason}", "permission changed");
+        verify(plugin.getMessageManager(), never()).send(eq(mover), eq(Messages.TELEPORT_WARMUP), any(String[].class));
+        verify(repository, never()).saveHistory(any(), any(), anyMap());
+    }
+
+    @Test
     void cancelledBukkitTeleportWritesNeitherHistoryNorCooldownAndPreservesBack() throws Exception {
         Location previousBack = new Location(world, -20, 70, 4);
         SavedLocation savedBack = snapshot(previousBack);

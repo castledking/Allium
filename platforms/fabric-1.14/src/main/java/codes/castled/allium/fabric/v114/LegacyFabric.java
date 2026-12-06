@@ -6,6 +6,7 @@ import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
+import codes.castled.allium.brigadier.NativeTextCommands;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeBan;
@@ -103,6 +104,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         // Fabric API for 1.14 has no join or quit event: compare the player list every tick instead.
         ServerTickCallback.EVENT.register(server -> {
             watchConnections(platform, server);
+            NativeTextCommands.tick(platform, server.getCommandSource(), BROADCASTS, MOD_STATE);
             try {
                 HIDE.tick(platform, server.getCommandSource());
             } catch (RuntimeException failure) {

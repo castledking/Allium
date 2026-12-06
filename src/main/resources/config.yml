@@ -153,6 +153,7 @@ preferences:
     accept-messages: true
     accept-payments: true
     accept-teleport-requests: true
+    receive-broadcasts: true
     pvp-enabled: true
   # How long a joining player's login waits (off the server thread) for preferences to load,
   # 0 to 10000. A slower load finishes after join; nothing is enforced from defaults meanwhile.

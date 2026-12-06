@@ -22,6 +22,6 @@ public final class DisciplineCommand implements SpecCommandHandler {
     @Override public CommandSpec spec() { return spec; }
 
     @Override public void execute(BukkitCommandContext context) {
-        service.dispatch(context.sender(), context.spec().canonicalName(), context.args());
+        service.dispatch(context.sender(), context.spec().canonicalName(), context.args(), context.silent());
     }
 }

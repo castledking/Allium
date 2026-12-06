@@ -3,6 +3,7 @@ package codes.castled.allium.brigadier;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeUsageTable;
+import codes.castled.allium.portable.SilentActions;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
 
@@ -90,10 +91,19 @@ final class NativeUsageCards {
 
     private static <S> void walk(CommandNode<S> node, S source, String prefix, List<String> out) {
         if (out.size() >= MAX_FORMS || !node.canUse(source)) return;
-        if (node.getCommand() != null && !NativeCommandTree.isCard(node)) out.add(prefix);
+        CommandNode<S> optionalSilent = null;
+        if (node.getCommand() != null && !NativeCommandTree.isCard(node)) {
+            CommandNode<S> flag = node.getChild(SilentActions.FLAG);
+            if (flag != null && NativeCommandTree.isLiteral(flag) && flag.getChildren().isEmpty()
+                    && flag.getCommand() != null && !NativeCommandTree.isCard(flag) && flag.canUse(source)) {
+                optionalSilent = flag;
+            }
+            out.add(optionalSilent == null ? prefix : append(prefix, "[-s]"));
+        }
         if (node.getRedirect() != null) return;
         List<String> leaves = new ArrayList<String>();
         for (CommandNode<S> child : node.getChildren()) {
+            if (child == optionalSilent) continue;
             if (NativeCommandTree.isLiteral(child) && child.getChildren().isEmpty() && child.getRedirect() == null
                     && child.getCommand() != null && !NativeCommandTree.isCard(child) && child.canUse(source)) {
                 leaves.add(child.getName());
@@ -101,6 +111,7 @@ final class NativeUsageCards {
         }
         if (leaves.size() >= 2) out.add(append(prefix, "<" + String.join("|", leaves) + ">"));
         for (CommandNode<S> child : node.getChildren()) {
+            if (child == optionalSilent) continue;
             if (leaves.size() >= 2 && leaves.contains(child.getName()) && NativeCommandTree.isLiteral(child)) continue;
             walk(child, source, append(prefix, child.getUsageText()), out);
         }

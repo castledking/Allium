@@ -5,6 +5,8 @@ import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeSay;
 import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.SilentActions;
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
 /**
  * Localized replies for the native commands. Keys are the Paper plugin's lang keys, so a server's
@@ -13,6 +15,12 @@ import codes.castled.allium.portable.SilentActions;
  */
 final class NativeMessages {
     private NativeMessages() {}
+
+    static <S, P> LiteralArgumentBuilder<S> silentFlag(NativePlatform<S, P> platform, Command<S> action) {
+        return LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
+                .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                .executes(action);
+    }
 
     /** Answers the command's sender: a player hears the sound too, the console gets plain text. */
     static <S, P> void say(NativePlatform<S, P> platform, S source, String key, String fallback, String... placeholders) {

@@ -44,7 +44,8 @@ U	check <player>		allium.altexempt
 C	antioch	grenade,tnt	Throw primed TNT where you look
 U		Throws primed TNT where you are looking and announces it	
 C	anvil		Open a virtual anvil
-U			
+U		Opens an anvil for you	
+U	<player>	Opens an anvil for an online player	allium.anvil.others
 C	autorestart	ar	Schedule or manage server restarts
 U	help		allium.autorestart.help
 U	time		allium.autorestart.time
@@ -53,7 +54,8 @@ U	stop		allium.autorestart.stop
 U	reload		allium.autorestart.reload
 U	vote [start|yes|no]		allium.autorestart.vote.yes
 C	back	return	Return to your previous location
-U			
+U		Returns you to your previous location	
+U	<player>	Returns an online player to their previous location	allium.back.others
 C	balance	bal	Show your (or a player's) balance
 U	[player]		
 C	baltop	balancetop	Show the richest accounts
@@ -541,7 +543,7 @@ U	set <time> [world|*]	Sets the time, e.g. day, night or 6000	allium.time.set
 U	add <ticks> [world|*]	Moves the time forward	allium.time.add
 U	pause [world|*]	Pauses or resumes the time	allium.time.pause
 C	toggle		Change a player setting
-U	<tpa|msg|pay> [on|off]		
+U	<setting> [on|off]		
 C	togglejail	tjail	Persisted, audited moderation: togglejail
 U	<player>	Unjails a jailed player, or jails them in the only jail	
 U	<player> <jail> [time]	Jails a player (optionally timed) or toggles their jail	

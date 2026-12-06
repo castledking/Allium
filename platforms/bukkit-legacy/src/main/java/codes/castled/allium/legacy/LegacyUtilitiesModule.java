@@ -162,7 +162,7 @@ final class LegacyUtilitiesModule implements Listener {
             case "firework": return fireworks.execute(sender, args);
             case "potion": return potions.execute(sender, args);
             case "disposal": return handleDisposal(sender);
-            case "anvil": return handleWorkstation(sender, "allium.anvil", "openAnvil", "Anvil");
+            case "anvil": return handleAnvil(sender, args);
             case "grindstone": return handleWorkstation(sender, "allium.grindstone", "openGrindstone", "Grindstone");
             case "cartographytable": return handleWorkstation(sender, "allium.cartographytable", "openCartographyTable", "Cartography Table");
             case "stonecutter": return handleWorkstation(sender, "allium.stonecutter", "openStonecutter", "Stonecutter");
@@ -232,6 +232,9 @@ final class LegacyUtilitiesModule implements Listener {
             case "give":
                 if (args.length == 1) return onlinePlayers(prefix);
                 return Collections.emptyList();
+            case "anvil":
+                return args.length == 1 && sender.hasPermission("allium.anvil") && sender.hasPermission("allium.anvil.others")
+                        ? runtime.teleportPlayerSuggestions(sender, prefix) : Collections.emptyList();
             case "ext":
             case "burn":
             case "smite":
@@ -321,6 +324,39 @@ final class LegacyUtilitiesModule implements Listener {
         }
         Inventory inv = Bukkit.createInventory((Player) sender, 36, ChatColor.DARK_RED + "Disposal");
         ((Player) sender).openInventory(inv);
+        return true;
+    }
+
+    private boolean handleAnvil(CommandSender sender, String[] args) {
+        if (args.length == 0 && sender instanceof Player) {
+            return handleWorkstation(sender, "allium.anvil", "openAnvil", "Anvil");
+        }
+        if (args.length != 1) {
+            LegacyUsageCards.invalid(sender, "/anvil [player]");
+            return true;
+        }
+        if (!sender.hasPermission("allium.anvil") || !sender.hasPermission("allium.anvil.others")) {
+            send(sender, ChatColor.RED + "You do not have permission to open an anvil for another player.");
+            return true;
+        }
+        Player target = runtime.findTeleportPlayer(sender, args[0]);
+        if (target == null) {
+            send(sender, ChatColor.RED + "Player '" + args[0] + "' is not online.");
+            return true;
+        }
+        if (!LegacyCompat.openWorkstation(target, "openAnvil")) {
+            send(sender, ChatColor.YELLOW + "Anvil is not available on this Minecraft version.");
+            return true;
+        }
+        if (!target.equals(sender)) {
+            LegacyMessageManager messages = runtime.messageManager();
+            if (!messages.isSilentAction()) {
+                messages.send(sender, "utility.anvil-opened", "{prefix} &aOpened an anvil for &f{player}&a.",
+                        "{player}", target.getName());
+            }
+            messages.notifyTarget(sender, target, "utility.anvil-notice", "{prefix} &aAn anvil was opened for you.",
+                    "{prefix} &f{staff} &aopened an anvil for you.");
+        }
         return true;
     }
 
@@ -771,6 +807,12 @@ final class LegacyUtilitiesModule implements Listener {
         }
         target.setFireTicks(seconds * 20);
         send(sender, ChatColor.GREEN + "Set " + target.getName() + " on fire for " + seconds + "s.");
+        if (!target.equals(sender)) {
+            runtime.messageManager().notifyTarget(sender, target, "utility.burn-notice",
+                    "{prefix} &cYou were set on fire for &f{seconds}s&c.",
+                    "{prefix} &f{staff} &cset you on fire for &f{seconds}s&c.",
+                    "{seconds}", Integer.toString(seconds));
+        }
         return true;
     }
 

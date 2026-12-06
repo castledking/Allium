@@ -33,7 +33,7 @@ public final class SilentActions {
     /** Canonical command names that take {@code -s}. */
     public static final Set<String> COMMANDS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
             "feed", "heal", "fly", "god", "gamemode", "speed", "ext", "nv", "smite", "glow",
-            "clearinventory", "ice", "rest")));
+            "clearinventory", "ice", "rest", "burn", "freeze", "anvil", "back")));
 
     /** What the target of an action is told. */
     public enum Notice {
@@ -72,6 +72,15 @@ public final class SilentActions {
 
     public static boolean isFlag(String token) {
         return FLAG.equalsIgnoreCase(token);
+    }
+
+    /** Freeze accepts a free-text reason, so only a trailing flag is reserved. */
+    public static Parsed strip(String command, String[] args) {
+        if (!"freeze".equals(command) || args == null) return strip(args);
+        int length = args.length;
+        return length > 0 && isFlag(args[length - 1])
+                ? new Parsed(Arrays.copyOf(args, length - 1), true)
+                : new Parsed(args, false);
     }
 
     /** Removes each {@code -s} token, wherever it is. */

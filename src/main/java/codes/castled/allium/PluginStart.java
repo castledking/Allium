@@ -206,8 +206,10 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
         commandManager.register(new codes.castled.allium.command.AlliumCommand(this));
         commandManager.register(new codes.castled.allium.command.HelpCommand(this));
-        commandManager.register(new codes.castled.allium.command.SettingsCommand(this, true));
-        commandManager.register(new codes.castled.allium.command.SettingsCommand(this, false));
+        var toggles = new codes.castled.allium.preference.BukkitToggleRegistry(this);
+        listenerManager.register(toggles);
+        commandManager.register(new codes.castled.allium.command.SettingsCommand(this, toggles, true));
+        commandManager.register(new codes.castled.allium.command.SettingsCommand(this, toggles, false));
         var redeem = new codes.castled.allium.command.RedeemCommand(this);
         commandManager.register(redeem);
         listenerManager.register(redeem);
@@ -225,6 +227,9 @@ public class PluginStart implements Plugin, AlliumRuntime {
         for (String key : java.util.List.of("restart_time", "restart_seconds", "restart_scheduled")) {
             placeholders.register(key, ignored -> autoRestart.placeholder(key));
         }
+        for (String key : java.util.List.of("tpa", "msg", "pay", "broadcast")) {
+            placeholders.register("toggle_" + key, player -> toggles.value(player, key).map(Object::toString).orElse(""));
+        }
         placeholders.start();
         new ProviderStartupDiagnostics(itemService, getServer().getPluginManager(), logger::warning).install(scheduler);
         new ItemSigningKeyAudit(hmacSigner, logger::severe).install(bukkitPlugin(), scheduler);
@@ -233,6 +238,8 @@ public class PluginStart implements Plugin, AlliumRuntime {
         int downloadedOnEnable = addonManager.ensureAutoDownloaded();
         updateManager.start();
         addonApi = new codes.castled.allium.addon.AlliumApiService(this);
+        getServer().getServicesManager().register(codes.castled.allium.api.PlayerToggles.class, toggles, bukkitPlugin(),
+                org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.MenuData.class,
                 new codes.castled.allium.addon.CoreMenuData(this), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.TradeItemCatalog.class,

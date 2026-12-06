@@ -36,8 +36,8 @@ class PreferenceStorageTest {
     void migrationsAreIdempotentAndANewerSchemaIsRefused() throws Exception {
         for (Databases.Db db : Databases.all(dir)) {
             PreferenceRepository repository = repository(db);
-            assertEquals(4, repository.migrate(), db.name());
-            assertEquals(4, repository.migrate(), db.name() + " second start");
+            assertEquals(5, repository.migrate(), db.name());
+            assertEquals(5, repository.migrate(), db.name() + " second start");
             try (Connection c = db.source().connection(); Statement s = c.createStatement()) {
                 s.executeUpdate("UPDATE " + SchemaMigrator.TABLE + " SET version = 7 WHERE component = 'preferences'");
             }
@@ -66,8 +66,95 @@ class PreferenceStorageTest {
             assertFalse(three.effective(DEFAULTS).acceptTeleportRequests());
 
             PreferenceRepository restarted = repository(db);
-            assertEquals(4, restarted.migrate());
+            assertEquals(5, restarted.migrate());
             assertEquals(Optional.of(three), restarted.load(uuid), db.name() + " after a restart");
+        }
+    }
+
+    @Test
+    void sparseTogglesPreservePreviousPreferencesAndUnregisteredValues() throws Exception {
+        for (Databases.Db db : Databases.all(dir)) {
+            var migrator = new SchemaMigrator(db.source(), db.dialect(), System::currentTimeMillis);
+            assertEquals(4, migrator.migrate(PreferenceRepository.COMPONENT, PreferenceRepository.MIGRATIONS.subList(0, 4)));
+            UUID uuid = UUID.randomUUID();
+            try (Connection connection = db.source().connection(); var insert = connection.prepareStatement(
+                    "INSERT INTO " + PreferenceRepository.TABLE + " (uuid, accept_messages, version, updated_at) VALUES (?, ?, 1, 1)")) {
+                insert.setString(1, uuid.toString());
+                insert.setBoolean(2, false);
+                insert.executeUpdate();
+            }
+            PreferenceRepository repository = repository(db);
+            assertEquals(5, repository.migrate());
+            var old = repository.load(uuid).orElseThrow();
+            assertEquals(Boolean.FALSE, old.acceptMessages());
+            assertTrue(old.toggleOverrides().isEmpty());
+
+            String broadcast = "allium:broadcast";
+            String addon = "greeter:welcome";
+            repository.apply(uuid, PreferenceChange.toggle(broadcast, true));
+            var withAddon = repository.apply(uuid, PreferenceChange.toggle(addon, false));
+            assertEquals(java.util.Map.of(broadcast, true, addon, false), withAddon.toggleOverrides());
+            var optedOut = repository.apply(uuid, PreferenceChange.toggle(broadcast, false));
+            assertEquals(java.util.Map.of(broadcast, false, addon, false), optedOut.toggleOverrides());
+            var cleared = repository.apply(uuid, PreferenceChange.toggle(broadcast, null));
+            assertEquals(java.util.Map.of(addon, false), cleared.toggleOverrides());
+            assertEquals(Boolean.FALSE, cleared.acceptMessages());
+            assertEquals(cleared, repository(db).load(uuid).orElseThrow());
+        }
+    }
+
+    @Test
+    void rapidFlipsAndReadersUseOnlyCommittedValues() throws Exception {
+        Databases.Db db = Databases.sqlite(dir.resolve("toggle-flips.db"));
+        CountDownLatch release = new CountDownLatch(1);
+        var holdWrites = new java.util.concurrent.atomic.AtomicBoolean();
+        PreferenceRepository repository = new PreferenceRepository(() -> {
+            if (holdWrites.get()) await(release);
+            return db.source().connection();
+        }, db.dialect(), System::currentTimeMillis);
+        repository.migrate();
+        try (PreferenceStore store = new PreferenceStore(repository, 1, 16, ignored -> {})) {
+            PreferenceSessions sessions = new PreferenceSessions(store, () -> DEFAULTS, ignored -> {});
+            UUID uuid = UUID.randomUUID();
+            String broadcast = "allium:broadcast";
+            sessions.begin(uuid);
+            sessions.whenReady(uuid).get(5, TimeUnit.SECONDS);
+            holdWrites.set(true);
+            try {
+                var off = sessions.setToggle(uuid, broadcast, true, null).orElseThrow();
+                var on = sessions.setToggle(uuid, broadcast, true, null).orElseThrow();
+                assertTrue(sessions.confirmed(uuid).orElseThrow().toggleOverrides().isEmpty());
+                release.countDown();
+                assertFalse(off.saved().get(5, TimeUnit.SECONDS).value());
+                assertTrue(on.saved().get(5, TimeUnit.SECONDS).value());
+                assertEquals(Boolean.TRUE, sessions.confirmed(uuid).orElseThrow().toggleOverrides().get(broadcast));
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    @Test
+    void aFlipAfterAFailedWriteStillFlipsTheSavedValue() throws Exception {
+        Databases.Db db = Databases.sqlite(dir.resolve("failed-toggle.db"));
+        var failNext = new java.util.concurrent.atomic.AtomicBoolean();
+        PreferenceRepository repository = new PreferenceRepository(() -> {
+            if (failNext.getAndSet(false)) throw new SQLException("fixture write failure");
+            return db.source().connection();
+        }, db.dialect(), System::currentTimeMillis);
+        repository.migrate();
+        try (PreferenceStore store = new PreferenceStore(repository, 1, 16, ignored -> {})) {
+            PreferenceSessions sessions = new PreferenceSessions(store, () -> DEFAULTS, ignored -> {});
+            UUID uuid = UUID.randomUUID();
+            String broadcast = "allium:broadcast";
+            sessions.begin(uuid);
+            sessions.whenReady(uuid).get(5, TimeUnit.SECONDS);
+            failNext.set(true);
+            var failed = sessions.setToggle(uuid, broadcast, true, null).orElseThrow();
+            var retried = sessions.setToggle(uuid, broadcast, true, null).orElseThrow();
+            assertThrows(ExecutionException.class, () -> failed.saved().get(5, TimeUnit.SECONDS));
+            assertFalse(retried.saved().get(5, TimeUnit.SECONDS).value());
+            assertEquals(Boolean.FALSE, repository.load(uuid).orElseThrow().toggleOverrides().get(broadcast));
         }
     }
 

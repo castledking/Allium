@@ -74,7 +74,7 @@ class PvpServiceAndCommandTest {
     void preferenceRepositoryMigration4PersistsAndReloadsPvpEnabled() throws Exception {
         ConnectionSource cs = () -> DriverManager.getConnection("jdbc:sqlite:" + tempDir.resolve("prefs.db"));
         PreferenceRepository repo = new PreferenceRepository(cs, SqlDialect.SQLITE, System::currentTimeMillis);
-        assertEquals(4, repo.migrate());
+        assertEquals(5, repo.migrate());
 
         UUID alice = UUID.randomUUID();
         assertTrue(repo.load(alice).isEmpty());

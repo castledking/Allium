@@ -45,6 +45,7 @@ public final class PreferencesModule extends AbstractModule implements Listener 
     private PreferenceStore store;
     private PreferenceSessions sessions;
     private volatile PreferenceDefaults defaults;
+    private volatile boolean receiveBroadcasts;
     private long preloadWaitMillis;
     private long shutdownTimeoutMillis;
     /** Sessions begun at pre-login and not yet joined: generation and start time. */
@@ -64,7 +65,7 @@ public final class PreferencesModule extends AbstractModule implements Listener 
     @Override
     public void onEnable() {
         ConfigurationSection config = plugin.getConfig().getConfigurationSection("preferences");
-        defaults = readDefaults(config);
+        loadDefaults(config);
         // Bounded: the wait holds the joining player's login thread.
         preloadWaitMillis = config == null ? 2000L : Math.max(0L, Math.min(10_000L, config.getLong("preload-wait-millis", 2000L)));
         int queue = config == null ? 512 : Math.max(16, config.getInt("storage.queue-capacity", 512));
@@ -118,8 +119,17 @@ public final class PreferencesModule extends AbstractModule implements Listener 
      * @return the new defaults, for the reload report
      */
     public PreferenceDefaults reloadDefaults() {
-        defaults = readDefaults(plugin.getConfig().getConfigurationSection("preferences"));
+        loadDefaults(plugin.getConfig().getConfigurationSection("preferences"));
         return defaults;
+    }
+
+    private void loadDefaults(ConfigurationSection config) {
+        defaults = readDefaults(config);
+        receiveBroadcasts = config == null || config.getBoolean("defaults.receive-broadcasts", true);
+    }
+
+    public boolean broadcastDefault() {
+        return receiveBroadcasts;
     }
 
     private PreferenceSessions.RetryPolicy readRetry(ConfigurationSection config) {

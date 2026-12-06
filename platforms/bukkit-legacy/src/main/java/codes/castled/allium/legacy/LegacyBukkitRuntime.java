@@ -134,7 +134,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.updates = new LegacyUpdates(plugin, configManager, messageManager, commandManager);
         this.helpCommand = new LegacyHelpCommand(commandManager, messageManager);
         this.economy = new LegacyEconomyModule(plugin, configManager, messageManager);
-        this.settings = new LegacyPlayerSettings(plugin, commandManager, economy, messageManager);
+        this.settings = new LegacyPlayerSettings(plugin, configManager, commandManager, economy, messageManager);
         this.inventoryClear = new LegacyInventoryClear(plugin, settings, messageManager, this::canSeeTeleportTarget);
         this.unlimited = new LegacyUnlimitedCommand(plugin, settings, commandManager, messageManager);
         this.kits = new LegacyKitsModule(plugin, messageManager);
@@ -167,7 +167,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.commandManager.setHideModule(this.hide);
         this.travel = new LegacyTravelModule(plugin, this);
         this.utilities = new LegacyUtilitiesModule(plugin, this);
-        this.text = new LegacyTextModule(plugin, configManager, moderation);
+        this.text = new LegacyTextModule(plugin, configManager, moderation, settings);
     }
 
     @Override
@@ -382,7 +382,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             return true;
         }
         if (SilentActions.accepts(name)) {
-            SilentActions.Parsed parsed = SilentActions.strip(args);
+            SilentActions.Parsed parsed = SilentActions.strip(name, args);
             if (parsed.silent() && !sender.hasPermission(SilentActions.PERMISSION)) {
                 messageManager.send(sender, "core.silent.no-permission",
                         "{prefix} &cYou don't have permission to use &f-s&c.");
@@ -456,7 +456,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             case "tpoffline":
                 return offlineTeleport.execute(sender, args);
             case "back":
-                return handleBack(sender);
+                return handleBack(sender, args);
             case "msg":
                 return handleMsg(sender, args);
             case "reply":
@@ -574,6 +574,10 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             }
         }
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        if ("back".equals(name)) {
+            return args.length == 1 && sender.hasPermission("allium.back") && sender.hasPermission("allium.back.others")
+                    ? teleportPlayerSuggestions(sender, prefix) : Collections.emptyList();
+        }
         if ("autorestart".equals(name) || "voterestart".equals(name)) {
             return autorestart.complete(sender, "voterestart".equals(name), args, prefix);
         }
@@ -1272,16 +1276,36 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         return true;
     }
 
-    private boolean handleBack(CommandSender sender) {
-        Player player = requirePlayer(sender);
-        if (player == null) return true;
-        Location loc = backLocations.get(player.getUniqueId());
-        if (loc == null || loc.getWorld() == null) {
-            send(player, ChatColor.RED + "You have no previous location to return to.");
+    private boolean handleBack(CommandSender sender, String[] args) {
+        if (args.length > 1 || (args.length == 0 && !(sender instanceof Player))) {
+            LegacyUsageCards.invalid(sender, "/back [player]");
             return true;
         }
-        player.teleport(loc);
-        send(player, ChatColor.GREEN + "Returned to your previous location.");
+        if (args.length == 1 && !sender.hasPermission("allium.back.others")) {
+            send(sender, ChatColor.RED + "You do not have permission to return another player.");
+            return true;
+        }
+        Player player = args.length == 0 ? (Player) sender : findTeleportPlayer(sender, args[0]);
+        if (player == null) {
+            send(sender, ChatColor.RED + "Player '" + args[0] + "' is not online.");
+            return true;
+        }
+        boolean self = player.equals(sender);
+        Location loc = backLocations.get(player.getUniqueId());
+        if (loc == null || loc.getWorld() == null) {
+            if (self) messageManager.send(sender, "teleport.no-back", "{prefix} &cNo previous location to return to.");
+            else messageManager.send(sender, "teleport.no-back-other", "{prefix} &f{player} &chas no previous location.",
+                    "{player}", player.getName());
+            return true;
+        }
+        if (!player.teleport(loc)) {
+            messageManager.send(sender, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
+            return true;
+        }
+        if (!self) messageManager.send(sender, "teleport.back-other", "{prefix} &aReturned &f{player} &ato their previous location.",
+                "{player}", player.getName());
+        messageManager.notifyTarget(sender, player, "teleport.back", "{prefix} &aReturned to your previous location.",
+                "{prefix} &f{staff} &areturned you to your previous location.");
         return true;
     }
 

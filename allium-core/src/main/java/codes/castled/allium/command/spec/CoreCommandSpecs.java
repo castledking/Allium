@@ -412,7 +412,7 @@ public final class CoreCommandSpecs {
             "allium.toggles", null, List.of(), List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
     public static final CommandSpec TOGGLE = new CommandSpec(
             "toggle", CommandSpec.DEFAULT_NAMESPACE, "core", List.of(),
-            "Change a player setting", "/toggle <tpa|msg|pay> [on|off]", "/toggle <tpa|msg|pay> [on|off]",
+            "Change a player setting", "/toggle <setting> [on|off]", "/toggle <setting> [on|off]",
             "allium.toggles", null, List.of(), List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
 
     public static final List<CommandSpec> CORE_SPECS = List.of(ALLIUM, HELP, REDEEM, AUTORESTART, VOTERESTART, TOGGLE, TOGGLES);
@@ -984,7 +984,9 @@ public final class CoreCommandSpecs {
                     CommandArgSpec.optional("player", "allium.tptoggle.others", SuggestionSpec.onlinePlayers("allium.tptoggle.others")))),
             teleportSpec("tpauto", List.of(CommandArgSpec.optional("state", null, SuggestionSpec.literals(List.of("on", "off"), null)),
                     CommandArgSpec.optional("player", "allium.tpauto.others", SuggestionSpec.onlinePlayers("allium.tpauto.others")))),
-            teleportSpec("back", List.of()), teleportSpec("spawn", List.of()), teleportSpec("setspawn", List.of(CommandArgSpec.optional("group", null, SuggestionSpec.literals(List.of("default"), null)))),
+            teleportSpec("back", List.of(CommandArgSpec.optional("player", "allium.back.others",
+                    SuggestionSpec.onlinePlayers("allium.back.others")))),
+            teleportSpec("spawn", List.of()), teleportSpec("setspawn", List.of(CommandArgSpec.optional("group", null, SuggestionSpec.literals(List.of("default"), null)))),
             teleportSpec("world", List.of(
                     CommandArgSpec.optional("world", null, SuggestionSpec.none()),
                     CommandArgSpec.optional("player", "allium.world.others", SuggestionSpec.onlinePlayers("allium.world.others")))),
@@ -1013,7 +1015,7 @@ public final class CoreCommandSpecs {
             case "tpa", "tpahere", "tpoffline", "tpohere" -> " <player>";
             case "tpo" -> " <player> [target]";
             case "tphere", "there" -> " [players|selectors...]";
-            case "tppet", "tpent", "tpall", "tpaall", "tpacancel" -> " [player]";
+            case "tppet", "tpent", "tpall", "tpaall", "tpacancel", "back" -> " [player]";
             case "tpaccept", "tpdeny" -> " [requester]";
             case "setspawn" -> " [group]";
             case "world" -> " [world] [player]";
@@ -1040,11 +1042,12 @@ public final class CoreCommandSpecs {
             case "tptoggle" -> "allium.tptoggle.others";
             case "tpauto" -> "allium.tpauto.others";
             case "tpaall" -> "allium.tpaall.others";
+            case "back" -> "allium.back.others";
             case "world" -> "allium.world.others";
             default -> null;
         };
         return new CommandSpec(command, CommandSpec.DEFAULT_NAMESPACE, "teleport", aliases, describe(command, "Allium safe teleport: " + command),
-                usage, usage, command.equals("tpoffline")?"allium.tp.offline":command.equals("there")?"allium.tpthere":command.equals("tpent")?"allium.tpmob":"allium." + command, othersPerm, args, List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
+                usage, command.equals("back") ? "/back <player>" : usage, command.equals("tpoffline")?"allium.tp.offline":command.equals("there")?"allium.tpthere":command.equals("tpent")?"allium.tpmob":"allium." + command, othersPerm, args, List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
     }
 
     public static final CommandSpec REPAIR = new CommandSpec(
@@ -1076,9 +1079,10 @@ public final class CoreCommandSpecs {
     public static final CommandSpec ANVIL = new CommandSpec(
             "anvil", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of(),
             "Open a virtual anvil",
-            "/anvil", "/anvil",
-            "allium.anvil", null,
-            List.of(), List.of(), CommandMessageKeys.ofOutcomes(Map.of())
+            "/anvil [player]", "/anvil <player>",
+            "allium.anvil", "allium.anvil.others",
+            List.of(CommandArgSpec.optional("player", "allium.anvil.others", SuggestionSpec.onlinePlayers("allium.anvil.others"))),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of())
     );
 
     public static final List<CommandSpec> UTILITY_SPECS = List.of(

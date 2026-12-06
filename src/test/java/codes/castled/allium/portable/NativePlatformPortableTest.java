@@ -426,10 +426,41 @@ class NativePlatformPortableTest {
 
         // Broadcast rotation
         NativeTextPages.BroadcastState state = new NativeTextPages.BroadcastState();
+        NativeYaml sequential = NativeYaml.empty();
         List<String> names = List.of("tip1", "tip2");
-        assertEquals("tip1", state.next(names));
-        assertEquals("tip2", state.next(names));
-        assertEquals("tip1", state.next(names));
+        assertEquals("tip1", state.next(sequential, names));
+        assertEquals("tip2", state.next(sequential, names));
+        assertEquals("tip1", state.next(sequential, names));
+    }
+
+    @Test
+    void nativeTimedBroadcastsWaitAFullIntervalSkipMissedOnesAndRestartAfterAReload() {
+        NativeYaml off = NativeYaml.parse(List.of("broadcasts:", "  enabled: false", "  interval-seconds: 60"));
+        NativeYaml on = NativeYaml.parse(List.of("broadcasts:", "  enabled: true", "  interval-seconds: 60"));
+        NativeYaml tooShort = NativeYaml.parse(List.of("broadcasts:", "  enabled: true", "  interval-seconds: 1"));
+        long second = 1_000_000_000L;
+        Object server = new Object();
+        NativeTextPages.BroadcastState state = new NativeTextPages.BroadcastState();
+
+        assertFalse(state.due(server, off, 0L));
+        assertFalse(state.due(server, off, 3_600 * second), "off sends nothing");
+
+        assertFalse(state.due(server, on, 0L), "the first tick only arms the schedule");
+        assertFalse(state.due(server, on, 59 * second));
+        assertTrue(state.due(server, on, 60 * second));
+        assertFalse(state.due(server, on, 61 * second));
+        assertTrue(state.due(server, on, 1_000 * second), "a long stall sends one broadcast, not every missed one");
+        assertFalse(state.due(server, on, 1_001 * second));
+
+        NativeYaml reloaded = NativeYaml.parse(List.of("broadcasts:", "  enabled: true", "  interval-seconds: 60"));
+        assertFalse(state.due(server, reloaded, 2_000 * second), "a reload starts a fresh interval");
+        assertTrue(state.due(server, reloaded, 2_060 * second));
+        assertFalse(state.due(new Object(), reloaded, 2_120 * second), "a new server starts a fresh interval");
+
+        NativeTextPages.BroadcastState clamped = new NativeTextPages.BroadcastState();
+        assertFalse(clamped.due(server, tooShort, 0L));
+        assertFalse(clamped.due(server, tooShort, 9 * second), "intervals below 10 seconds are raised to 10");
+        assertTrue(clamped.due(server, tooShort, 10 * second));
     }
 
     @Test

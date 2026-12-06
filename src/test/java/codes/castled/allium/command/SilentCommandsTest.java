@@ -1,6 +1,7 @@
 package codes.castled.allium.command;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.essentials.BurnCommand;
 import codes.castled.allium.command.essentials.ExtCommand;
 import codes.castled.allium.command.essentials.FeedCommand;
 import codes.castled.allium.command.spec.CommandFamilyPolicy;
@@ -57,7 +58,7 @@ class SilentCommandsTest {
         config = new YamlConfiguration();
         when(plugin.getConfig()).thenReturn(config);
         policy = new CommandFamilyPolicy();
-        policy.registerSpecs(List.of(CoreCommandSpecs.FEED, CoreCommandSpecs.EXT));
+        policy.registerSpecs(List.of(CoreCommandSpecs.FEED, CoreCommandSpecs.EXT, CoreCommandSpecs.BURN));
         policy.initializeStartup(List.of());
         command = mock(Command.class);
         alice = player("Alice");
@@ -65,7 +66,7 @@ class SilentCommandsTest {
         console = mock(ConsoleCommandSender.class);
         when(server.getPlayer("Bob")).thenReturn(bob);
         for (CommandSender staff : List.of(alice, console)) {
-            for (String node : List.of("allium.feed", "allium.feed.others", "allium.ext", "allium.ext.others")) {
+            for (String node : List.of("allium.feed", "allium.feed.others", "allium.ext", "allium.ext.others", "allium.burn")) {
                 when(staff.hasPermission(node)).thenReturn(true);
             }
         }
@@ -150,6 +151,21 @@ class SilentCommandsTest {
         assertFalse(String.valueOf(feed().onTabComplete(alice, command, "feed", new String[]{"Bob", "-"})).contains("-s"));
         when(alice.hasPermission(SilentActions.PERMISSION)).thenReturn(true);
         assertEquals(List.of("-s"), feed().onTabComplete(alice, command, "feed", new String[]{"Bob", "-"}));
+    }
+
+    @Test
+    void burnIsSilentOnlyWithPermissionAndNotifiesTargetsWhoBypassSilence() {
+        var burn = new BukkitCommandRenderer(plugin, policy, new BurnCommand(plugin));
+        burn.onCommand(alice, command, "burn", new String[]{"Bob", "7", "-s"});
+        verify(bob, never()).setFireTicks(140);
+        when(alice.hasPermission(SilentActions.PERMISSION)).thenReturn(true);
+        burn.onCommand(alice, command, "burn", new String[]{"Bob", "7", "-s"});
+        verify(bob).setFireTicks(140);
+        assertEquals(List.of(), sentTo(bob));
+        when(bob.hasPermission(SilentActions.BYPASS)).thenReturn(true);
+        burn.onCommand(alice, command, "burn", new String[]{"Bob", "8", "-s"});
+        assertEquals(List.of(List.of(bob, Messages.UTILITY_BURN_NOTICE_BY,
+                "{seconds}", "8", "{staff}", "Alice")), sentTo(bob));
     }
 
     @Test

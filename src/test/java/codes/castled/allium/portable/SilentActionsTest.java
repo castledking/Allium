@@ -26,6 +26,18 @@ class SilentActionsTest {
     }
 
     @Test
+    void freezeOnlyConsumesATrailingFlag() {
+        String[] reason = {"Steve", "on", "typed", "-s", "in chat"};
+        SilentActions.Parsed plain = SilentActions.strip("freeze", reason);
+        assertFalse(plain.silent());
+        assertSame(reason, plain.args());
+
+        SilentActions.Parsed silent = SilentActions.strip("freeze", new String[]{"Steve", "on", "reason", "-S"});
+        assertTrue(silent.silent());
+        assertArrayEquals(new String[]{"Steve", "on", "reason"}, silent.args());
+    }
+
+    @Test
     void completionKeepsTheWordBeingTyped() {
         assertArrayEquals(new String[]{"St"}, SilentActions.stripForCompletion(new String[]{"-s", "St"}));
         assertArrayEquals(new String[]{"Steve", "-s"}, SilentActions.stripForCompletion(new String[]{"Steve", "-s"}));

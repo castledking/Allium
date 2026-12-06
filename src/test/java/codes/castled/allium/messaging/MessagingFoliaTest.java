@@ -13,6 +13,7 @@ import codes.castled.allium.module.PreferencesModule;
 import codes.castled.allium.preference.EffectivePreferences;
 import codes.castled.allium.preference.PreferenceChange;
 import codes.castled.allium.preference.PreferenceKey;
+import codes.castled.allium.preference.PreferenceKey;
 import codes.castled.allium.preference.PreferenceSessions;
 import codes.castled.allium.preference.StoredPreferences;
 import codes.castled.allium.scheduler.BukkitServerThread;
@@ -222,10 +223,10 @@ class MessagingFoliaTest {
         Player bob = h.player("Bob");
         UUID bobId = bob.getUniqueId();
         when(admin.hasPermission(CoreCommandSpecs.MSGTOGGLE.othersPermission())).thenReturn(true);
-        when(h.preferences.effective(bobId)).thenReturn(
-                Optional.of(new EffectivePreferences(true, true, true, 1.0D, false, false)));
-        when(h.sessions.change(eq(bobId), any(PreferenceChange.class)))
-                .thenReturn(CompletableFuture.completedFuture(StoredPreferences.empty(bobId)));
+        when(h.sessions.setFlag(bobId, PreferenceKey.ACCEPT_MESSAGES, false)).thenReturn(Optional.of(
+                new PreferenceSessions.BooleanEdit(1,
+                        CompletableFuture.completedFuture(new PreferenceSessions.BooleanResult(false, true)))));
+        when(h.sessions.isCurrent(bobId, 1)).thenReturn(true);
 
         MessagingService messaging = mock(MessagingService.class);
         when(messaging.find(admin, "Bob")).thenReturn(bob);
@@ -244,6 +245,7 @@ class MessagingFoliaTest {
 
             h.runInRegion(admin, () -> command.execute(ctx));
 
+            assertEquals(1, h.drainRegion(admin));
             verify(h.messageManager).send(admin, Messages.MSGTOGGLE_OTHER_OFF, "{player}", "Bob");
             assertFalse(bobNotifiedOnOwnRegion.get(), "target notice must wait for Bob's region");
 

@@ -654,11 +654,14 @@ final class LegacyModerationModule implements Listener {
             return true;
         }
         if (frozen.remove(target.getUniqueId())) {
-            send(target, ChatColor.GREEN + "You have been unfrozen.");
+            messages.notifyTarget(sender, target, "moderation.unfrozen-notice",
+                    "{prefix} &aYou have been unfrozen.", "{prefix} &f{staff} &aunfroze you.");
             send(sender, ChatColor.GREEN + "Unfroze " + target.getName() + ".");
         } else {
             frozen.add(target.getUniqueId());
-            send(target, ChatColor.RED + "You have been frozen by staff.");
+            messages.notifyTarget(sender, target, "moderation.frozen-notice",
+                    "{prefix} &bYou have been frozen by staff. Do not log out.",
+                    "{prefix} &f{staff} &bfroze you. Do not log out.");
             send(sender, ChatColor.GREEN + "Froze " + target.getName() + ".");
         }
         return true;

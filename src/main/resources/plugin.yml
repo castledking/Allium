@@ -164,7 +164,7 @@ commands:
     permission: allium.workbench
   anvil:
     description: Open an anvil anywhere
-    usage: /<command>
+    usage: /<command> [player]
     permission: allium.anvil
   info:
     description: Show the server info pages
@@ -316,7 +316,7 @@ commands:
     permission: allium.toggles
   toggle:
     description: Change a player setting
-    usage: /<command> <tpa|msg|pay> [on|off]
+    usage: /<command> <setting> [on|off]
     permission: allium.toggles
 
   rename:
@@ -502,6 +502,7 @@ commands:
     permission: allium.tpauto
   back:
     description: Return to your previous location
+    usage: /<command> [player]
     permission: allium.back
     aliases: [return]
   spawn:
@@ -1085,6 +1086,7 @@ permissions:
       allium.disposal: true
       allium.workbench: true
       allium.anvil: true
+      allium.anvil.others: true
       allium.info: true
       allium.inform: true
       allium.speed: true
@@ -1163,6 +1165,7 @@ permissions:
       allium.tpauto.others: true
       allium.jump: true
       allium.back.ondeath: true
+      allium.back.others: true
       allium.payconfirmtoggle: true
       allium.payconfirmtoggle.others: true
       allium.spawnmob: true
@@ -1745,6 +1748,9 @@ permissions:
     default: op
   allium.back:
     default: true
+  allium.back.others:
+    description: Allows returning another online player to their previous location
+    default: op
   allium.back.ondeath:
     description: Save your death location for /back and notify you on death
     default: op
@@ -2410,6 +2416,9 @@ permissions:
     default: op
   allium.anvil:
     default: op
+  allium.anvil.others:
+    description: Allows opening an anvil for another online player
+    default: op
   allium.info:
     description: Allows /info (/about, /ifo, /news), the info pages of info.txt
     default: true
@@ -2526,6 +2535,9 @@ permissions:
   allium.toggle.msg:
     default: true
   allium.toggle.pay:
+    default: true
+  allium.toggle.broadcast:
+    description: Manage your timed broadcast preference
     default: true
   allium.itemflag:
     description: Edit tooltip flags on the held item

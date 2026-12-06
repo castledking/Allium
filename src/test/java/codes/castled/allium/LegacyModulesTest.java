@@ -605,6 +605,7 @@ class LegacyModulesTest {
         assertTrue(first.run(target, "toggle", "msg", "off"));
         assertTrue(first.run(target, "tptoggle", "off"));
         assertTrue(first.run(target, "toggle", "pay", "off"));
+        assertTrue(first.run(target, "toggle", "broadcast", "off"));
         first.runtime().onDisable();
 
         Harness restarted = createHarness();
@@ -614,9 +615,10 @@ class LegacyModulesTest {
         when(other.hasPermission("allium.pay")).thenReturn(true);
 
         assertTrue(restarted.run(sameTarget, "toggles"));
-        verify(sameTarget).sendMessage(contains("Private messages§c [Off]"));
-        verify(sameTarget).sendMessage(contains("Teleport requests§c [Off]"));
-        verify(sameTarget).sendMessage(contains("Payments§c [Off]"));
+        verify(sameTarget).sendMessage(contains("Private messages §c[Off]"));
+        verify(sameTarget).sendMessage(contains("Teleport requests §c[Off]"));
+        verify(sameTarget).sendMessage(contains("Incoming payments §c[Off]"));
+        verify(sameTarget).sendMessage(contains("Timed broadcasts §c[Off]"));
         assertTrue(restarted.run(other, "msg", "Target", "hello"));
         assertTrue(restarted.run(other, "tpa", "Target"));
         assertTrue(restarted.run(other, "pay", "Target", "1"));
@@ -944,6 +946,22 @@ class LegacyModulesTest {
         when(bob.hasPermission("allium.silent.bypass")).thenReturn(true);
         assertTrue(h.run(alice, "heal", "Bob", "-s"));
         verify(bob).sendMessage(argThat((String m) -> m.contains("You have been healed by") && m.contains("Alice")));
+    }
+
+    @Test
+    void legacyBurnAndFreezeSuppressNoticesAndRespectBypass() {
+        Harness h = createHarness();
+        Player alice = h.addPlayer("Alice", UUID.randomUUID(), true);
+        Player bob = h.addPlayer("Bob", UUID.randomUUID(), false);
+        assertTrue(h.run(alice, "burn", "Bob", "7", "-s"));
+        verify(bob).setFireTicks(140);
+        assertTrue(h.run(alice, "freeze", "Bob", "-s"));
+        verify(bob, never()).sendMessage(contains("set on fire"));
+        verify(bob, never()).sendMessage(contains("been frozen"));
+
+        when(bob.hasPermission("allium.silent.bypass")).thenReturn(true);
+        assertTrue(h.run(alice, "freeze", "Bob", "-s"));
+        verify(bob).sendMessage(argThat((String message) -> message.contains("Alice") && message.contains("unfroze you")));
     }
 
     @Test

@@ -2,6 +2,7 @@ package codes.castled.allium.preference;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,10 +18,20 @@ public record StoredPreferences(UUID uuid, @Nullable Boolean acceptMessages, @Nu
                                 @Nullable Boolean acceptTeleportRequests, @Nullable Double messageSoundVolume,
                                 @Nullable Double messageSoundRestore, @Nullable Boolean socialSpy,
                                 @Nullable Boolean payConfirm, @Nullable Boolean tpAuto,
-                                @Nullable Boolean pvpEnabled, long version) {
+                                @Nullable Boolean pvpEnabled, long version, Map<String, Boolean> toggleOverrides) {
 
     public StoredPreferences {
         Objects.requireNonNull(uuid, "uuid");
+        toggleOverrides = Map.copyOf(toggleOverrides);
+    }
+
+    public StoredPreferences(UUID uuid, @Nullable Boolean acceptMessages, @Nullable Boolean acceptPayments,
+                             @Nullable Boolean acceptTeleportRequests, @Nullable Double messageSoundVolume,
+                             @Nullable Double messageSoundRestore, @Nullable Boolean socialSpy,
+                             @Nullable Boolean payConfirm, @Nullable Boolean tpAuto,
+                             @Nullable Boolean pvpEnabled, long version) {
+        this(uuid, acceptMessages, acceptPayments, acceptTeleportRequests, messageSoundVolume, messageSoundRestore,
+                socialSpy, payConfirm, tpAuto, pvpEnabled, version, Map.of());
     }
 
     /** Compatibility constructor for the pre-pvp row. */
@@ -91,7 +102,16 @@ public record StoredPreferences(UUID uuid, @Nullable Boolean acceptMessages, @Nu
                 case MESSAGE_SOUND_RESTORE -> restore = (Double) value;
             }
         }
-        return new StoredPreferences(uuid, messages, payments, teleports, volume, restore, spy, confirm, autoTp, pvp, version);
+        Map<String, Boolean> overrides = toggleOverrides;
+        if (!change.toggles().isEmpty()) {
+            overrides = new HashMap<>(toggleOverrides);
+            for (var entry : change.toggles().entrySet()) {
+                if (entry.getValue().isPresent()) overrides.put(entry.getKey(), entry.getValue().get());
+                else overrides.remove(entry.getKey());
+            }
+        }
+        return new StoredPreferences(uuid, messages, payments, teleports, volume, restore, spy, confirm, autoTp, pvp,
+                version, overrides);
     }
 
     public EffectivePreferences effective(PreferenceDefaults defaults) {

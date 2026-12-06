@@ -5,44 +5,21 @@ import codes.castled.allium.api.SettingsPresentation;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.message.Messages;
-import codes.castled.allium.module.PreferencesModule;
-import codes.castled.allium.preference.EffectivePreferences;
+import codes.castled.allium.preference.BukkitToggleRegistry;
 import codes.castled.allium.scheduler.BukkitServerThread;
+import codes.castled.allium.text.SpigotComponents;
+import codes.castled.allium.text.TextFormatter;
 import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.HoverEvent;
 import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Predicate;
 
-public record SettingsCommand(PluginStart plugin, boolean changes) implements SpecCommandHandler {
-    private enum Toggle {
-        TPA("Teleport requests", "tptoggle", EffectivePreferences::acceptTeleportRequests),
-        MSG("Private messages", "msgtoggle", EffectivePreferences::acceptMessages),
-        PAY("Incoming payments", "paytoggle", EffectivePreferences::acceptPayments);
-
-        final String title;
-        final String command;
-        final Predicate<EffectivePreferences> enabled;
-
-        Toggle(String title, String command, Predicate<EffectivePreferences> enabled) {
-            this.title = title;
-            this.command = command;
-            this.enabled = enabled;
-        }
-
-        String key() { return name().toLowerCase(Locale.ROOT); }
-
-        boolean allowed(Player player, PluginStart plugin) {
-            return player.hasPermission("allium.toggle." + key()) && player.hasPermission("allium." + command)
-                    && !plugin.getCommandManager().getFamilyPolicy().isDisabled(command)
-                    && plugin.getServer().getPluginCommand("allium:" + command) != null;
-        }
-    }
+public record SettingsCommand(PluginStart plugin, BukkitToggleRegistry toggles, boolean changes) implements SpecCommandHandler {
 
     @Override public CommandSpec spec() { return changes ? CoreCommandSpecs.TOGGLE : CoreCommandSpecs.TOGGLES; }
 
@@ -73,33 +50,43 @@ public record SettingsCommand(PluginStart plugin, boolean changes) implements Sp
         }
         if (changes && args.length >= 1 && args.length <= 2
                 && (args.length == 1 || args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
-            for (Toggle toggle : Toggle.values()) {
-                if (!toggle.key().equalsIgnoreCase(args[0])) continue;
-                if (!toggle.allowed(player, plugin)) plugin.getMessageManager().send(player, Messages.NO_PERMISSION);
-                else player.performCommand("allium:" + toggle.command
-                        + (args.length == 1 ? "" : " " + args[1].toLowerCase(Locale.ROOT)));
-                return;
-            }
+            Boolean requested = args.length == 1 ? null : Boolean.valueOf(args[1].equalsIgnoreCase("on"));
+            toggles.set(player, args[0], requested).thenAccept(result ->
+                    BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> {
+                        if (!player.isOnline()) return;
+                        var messages = plugin.getMessageManager();
+                        switch (result.outcome()) {
+                            case DENIED -> messages.send(player, Messages.NO_PERMISSION, "{cmd}", "toggle " + args[0]);
+                            case UNAVAILABLE -> messages.send(player, Messages.PREFERENCES_UNAVAILABLE, "{player}", player.getName());
+                            case FAILED -> messages.send(player, Messages.TOGGLE_FAILED);
+                            case APPLIED, UNCHANGED -> {
+                                String title = toggles.label(player, args[0]).orElse(args[0]);
+                                messages.send(player, Boolean.TRUE.equals(result.enabled()) ? Messages.TOGGLE_ON : Messages.TOGGLE_OFF,
+                                        "{setting}", title);
+                            }
+                        }
+                    }, () -> {}, 0));
+            return;
         }
         context.sendInvalidArgs(spec().selfUsage());
     }
 
     private void show(Player player) {
-        var preferences = plugin.getModuleManager().getModule("preferences");
-        EffectivePreferences values = preferences instanceof PreferencesModule module && module.isEnabled()
-                ? module.effective(player.getUniqueId()).orElse(null) : null;
-        if (values == null) {
+        if (toggles.preferences().flatMap(prefs -> prefs.sessions().confirmed(player.getUniqueId())).isEmpty()) {
             plugin.getMessageManager().send(player, Messages.PREFERENCES_UNAVAILABLE, "{player}", player.getName());
             return;
         }
-        player.sendMessage("§dPlayer settings");
-        for (Toggle toggle : Toggle.values()) {
-            if (!toggle.allowed(player, plugin)) continue;
-            boolean on = toggle.enabled.test(values);
-            var row = new TextComponent(toggle.title + " ");
-            var button = new TextComponent(on ? "§a[On]" : "§c[Off]");
+        var messages = plugin.getMessageManager();
+        messages.send(player, Messages.TOGGLES_HEADER);
+        for (var toggle : toggles.list(player)) {
+            boolean on = toggle.enabled();
+            var row = new TextComponent(SpigotComponents.of(TextFormatter.parse(toggle.label() + " ")));
+            var button = new TextComponent(SpigotComponents.of(TextFormatter.parse(
+                    messages.resolve(on ? Messages.TOGGLE_STATUS_ON : Messages.TOGGLE_STATUS_OFF))));
             button.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND,
-                    "/allium:toggle " + toggle.key() + (on ? " off" : " on")));
+                    "/allium:toggle " + toggle.commandKey() + (on ? " off" : " on")));
+            button.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                    SpigotComponents.of(TextFormatter.parse(toggle.help()))));
             row.addExtra(button);
             player.spigot().sendMessage(row);
         }
@@ -107,11 +94,9 @@ public record SettingsCommand(PluginStart plugin, boolean changes) implements Sp
 
     @Override public Optional<List<String>> customCompletions(CommandSender sender, String label, String[] args) {
         if (!changes || !(sender instanceof Player player)) return Optional.of(List.of());
-        if (args.length == 1) return Optional.of(Arrays.stream(Toggle.values())
-                .filter(toggle -> toggle.allowed(player, plugin)).map(Toggle::key)
+        if (args.length == 1) return Optional.of(toggles.keys(player).stream()
                 .filter(key -> key.startsWith(args[0].toLowerCase(Locale.ROOT))).toList());
-        if (args.length == 2 && Arrays.stream(Toggle.values()).anyMatch(toggle ->
-                toggle.key().equalsIgnoreCase(args[0]) && toggle.allowed(player, plugin))) {
+        if (args.length == 2 && toggles.acceptsKey(player, args[0])) {
             return Optional.of(List.of("on", "off").stream()
                     .filter(value -> value.startsWith(args[1].toLowerCase(Locale.ROOT))).toList());
         }

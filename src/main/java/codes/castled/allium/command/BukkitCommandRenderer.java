@@ -84,7 +84,7 @@ public final class BukkitCommandRenderer implements CommandExecutor, TabComplete
         String[] effectiveArgs = transform instanceof SpecCommandHandler.AliasTransform.Pass pass ? pass.args() : args;
         boolean silent = false;
         if (SilentActions.accepts(spec.canonicalName())) {
-            SilentActions.Parsed parsed = SilentActions.strip(effectiveArgs);
+            SilentActions.Parsed parsed = SilentActions.strip(spec.canonicalName(), effectiveArgs);
             if (parsed.silent() && !sender.hasPermission(SilentActions.PERMISSION)) {
                 plugin.getMessageManager().send(sender, Messages.SILENT_NO_PERMISSION);
                 return true;

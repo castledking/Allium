@@ -44,6 +44,7 @@ final class Databases {
         }
         Db db = new Db("mysql", SqlDialect.MYSQL, () -> DriverManager.getConnection(url));
         try (Connection connection = db.source().connection(); Statement statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS " + PreferenceRepository.TOGGLES);
             statement.execute("DROP TABLE IF EXISTS " + PreferenceRepository.TABLE);
             statement.execute("DROP TABLE IF EXISTS allium_schema");
         }

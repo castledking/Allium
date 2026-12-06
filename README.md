@@ -19,6 +19,8 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
 
 - **Complete Essentials & Travel Suite**
   Homes, warps, default & per-group spawns, `/tpa`/`/tpahere`/`/back`/`/rtp`, `/fly` (with persistent timed flight), `/heal`, `/feed`, `/repair`, `/enchant`, `/spawnmob`, `/give` with a full custom item library, `/worth` & `/sell`, kits, custom text pages (`/motd`, `/rules`, `/info`, `/customtext`, kept in `plugins/Allium/customtext/`), scheduled broadcasts, and `/autorestart`.
+
+  `/toggles` shows your saved settings for teleport requests, private messages, incoming payments, and timed broadcasts. Use `/toggle broadcast off` to skip the scheduled rotation or `/toggle broadcast on` to rejoin it. `allium.toggle.broadcast` grants access to this setting. `preferences.defaults.receive-broadcasts` sets the default for players without a saved choice.
 ####
 - **Journaled Economy & Vault Provider**
   Single-server ledger on SQLite, MySQL, or MariaDB with optional Vault integration, `/bal`, `/pay`, `/baltop`, `/eco`, `/paytoggle`, `/payconfirm`, transaction taxes with refund audit trails, signed physical bank cheques (`/cheque`), and safe cross-module reservations for paid signs, kits, and mail gifts. Full support for Geyser/Floodgate `.`-prefixed Bedrock usernames.
@@ -72,7 +74,8 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   Set `updates.check: false` in `config.yml` to turn the checks off, or `updates.channel: beta` to be offered pre-releases.
 ####
 - **Silent Staff Actions**
-  When staff act on another player, that player is told. Staff with `allium.silent` can add `-s` so the command does not tell them: `/feed Steve -s`. Side effects still show, such as the creative inventory swap. Set `verbose-receive-messages: true` in `config.yml` to name the staff member in those messages ("You have been fed by Alex"). Players with `allium.silent.bypass` are still told about silent actions, with the name. Works with `/feed`, `/heal`, `/fly`, `/god`, `/gamemode` (and `/gmc` and the other shortcuts), `/speed`, `/ext`, `/nv`, `/smite`, `/glow`, `/clearinventory`, `/ice` and `/rest` on every platform that has them. On Fabric and NeoForge, `-s` goes after the player's name.
+  Staff with `allium.silent` can suppress the target’s action notice with `-s`, as in `/feed Steve -s`. Set `verbose-receive-messages: true` in `config.yml` to name the staff member. Targets with `allium.silent.bypass` receive that named notice during silent actions too. The flag works with `/feed`, `/heal`, `/fly`, `/god`, `/gamemode` and its shortcuts, `/speed`, `/ext`, `/nv`, `/smite`, `/glow`, `/clearinventory`, `/ice`, `/rest`, `/burn` and `/freeze` on the platforms that support each flag. Put `-s` last for `/freeze` and on Fabric or NeoForge.
+  `/anvil <player> [-s]` opens the anvil for another player with `allium.anvil.others`. The flag also suppresses the staff member’s success notice for this command. `/back <player> [-s]` (`/return`) sends the player to their own saved location with `allium.back.others` and confirms the move to staff.
 ####
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).

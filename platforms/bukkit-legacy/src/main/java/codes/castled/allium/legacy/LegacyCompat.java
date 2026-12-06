@@ -613,9 +613,11 @@ public final class LegacyCompat {
             Object actionBarEnum = Enum.valueOf((Class<Enum>) msgTypeClass, "ACTION_BAR");
             Method fromLegacy = textCompClass.getMethod("fromLegacyText", String.class);
             Object comps = fromLegacy.invoke(null, coloredText);
-            Object spigot = player.getClass().getMethod("spigot").invoke(player);
-            Method sendMsg = spigot.getClass().getMethod("sendMessage", msgTypeClass, baseCompArrayClass);
-            sendMsg.invoke(spigot, actionBarEnum, comps);
+            // Look the method up on Player.Spigot: CraftPlayer's spigot() is a private anonymous class,
+            // and reflection refuses to call a method found on it.
+            Method spigot = Player.class.getMethod("spigot");
+            Method sendMsg = spigot.getReturnType().getMethod("sendMessage", msgTypeClass, baseCompArrayClass);
+            sendMsg.invoke(spigot.invoke(player), actionBarEnum, comps);
             return true;
         } catch (Throwable ignored) {
             return false;

@@ -34,6 +34,10 @@ public final class TextFormatter {
             0xFFFFFF  // f: WHITE
     };
 
+    private static final List<String> EFFECTS = List.of("shift", "pulse", "sparkle");
+    private static final java.util.regex.Pattern ANIMATED = java.util.regex.Pattern.compile(
+            "(?i)<(?:shift|pulse|sparkle):|<(?:gradient|rainbow):[^>]*\\bscroll\\b");
+
     private TextFormatter() {
     }
 
@@ -49,9 +53,29 @@ public final class TextFormatter {
      * (used by S01.5b animated effects to supply {@code color(glyphIndex, length, timeMs, seed)}).
      */
     public static FormattedText parse(String input, GlyphColorSource rootColorSource) {
+        return parse(input, rootColorSource, 0L);
+    }
+
+    /**
+     * Parses a formatted string as it looks at {@code timeMs}: the animated tags
+     * ({@code <shift>}, {@code <pulse>}, {@code <sparkle>}, {@code <gradient:...:scroll>},
+     * {@code <rainbow:scroll>}; see {@link AnimatedColors}) take that moment's colours. Other text
+     * looks the same at any moment.
+     */
+    public static FormattedText parse(String input, long timeMs) {
+        return parse(input, null, timeMs);
+    }
+
+    /** Whether {@code input} has an animated tag, so it looks different from one moment to the next. */
+    public static boolean animated(String input) {
+        return input != null && input.indexOf('<') >= 0 && ANIMATED.matcher(input).find();
+    }
+
+    private static FormattedText parse(String input, GlyphColorSource rootColorSource, long timeMs) {
         if (input == null || input.isEmpty()) {
             return FormattedText.EMPTY;
         }
+        int seed = input.hashCode();
 
         List<MutableGlyph> mutableGlyphs = new ArrayList<>(input.length());
         Deque<SpanFrame> stack = new ArrayDeque<>();
@@ -67,7 +91,7 @@ public final class TextFormatter {
                 int closeIdx = input.indexOf('>', i + 1);
                 if (closeIdx > i + 1) {
                     String tagContent = input.substring(i + 1, closeIdx);
-                    if (tryApplyTag(tagContent, stack)) {
+                    if (tryApplyTag(tagContent, stack, timeMs, seed)) {
                         i = closeIdx + 1;
                         continue;
                     }
@@ -173,7 +197,7 @@ public final class TextFormatter {
         return parse(input).toPlainText();
     }
 
-    private static boolean tryApplyTag(String rawTag, Deque<SpanFrame> stack) {
+    private static boolean tryApplyTag(String rawTag, Deque<SpanFrame> stack, long timeMs, int seed) {
         String lower = rawTag.toLowerCase(Locale.ROOT).trim();
         if (lower.isEmpty()) {
             return false;
@@ -199,6 +223,12 @@ public final class TextFormatter {
             if (closingName.startsWith("rainbow")) {
                 popMatchingFrame(stack, "rainbow");
                 return true;
+            }
+            for (String effect : EFFECTS) {
+                if (closingName.equals(effect)) {
+                    popMatchingFrame(stack, effect);
+                    return true;
+                }
             }
             if (closingName.startsWith("#") && closingName.length() == 7 && isHexRun(closingName, 1, 6)) {
                 popMatchingFrame(stack, "hex");
@@ -234,6 +264,10 @@ public final class TextFormatter {
         if (lower.startsWith("gradient:")) {
             String argsPart = lower.substring("gradient:".length());
             List<String> parts = new ArrayList<>(Arrays.asList(argsPart.split(":")));
+            Scroll scroll = Scroll.take(parts);
+            if (scroll == Scroll.INVALID) {
+                return false;
+            }
             if (!parts.isEmpty() && isNumber(parts.get(parts.size() - 1))) {
                 parts.remove(parts.size() - 1);
             }
@@ -249,11 +283,24 @@ public final class TextFormatter {
                 stops[idx] = parsed;
             }
             SpanFrame parent = stack.peek();
-            stack.push(new SpanFrame("gradient", GlyphColorSource.gradient(stops), -1, '\0', parent.decorations));
+            GlyphColorSource colors = scroll == null ? GlyphColorSource.gradient(stops)
+                    : AnimatedColors.scrollingGradient(stops, timeMs, scroll.cycleMs, scroll.reversed);
+            stack.push(new SpanFrame("gradient", colors, -1, '\0', parent.decorations));
             return true;
         }
 
         // Opening <rainbow> or <rainbow:phase>
+        if (lower.startsWith("rainbow:") && lower.contains("scroll")) {
+            List<String> parts = new ArrayList<>(Arrays.asList(lower.substring("rainbow:".length()).split(":")));
+            Scroll scroll = Scroll.take(parts);
+            if (scroll == null || scroll == Scroll.INVALID || !parts.isEmpty()) {
+                return false;
+            }
+            SpanFrame parent = stack.peek();
+            stack.push(new SpanFrame("rainbow", AnimatedColors.scrollingRainbow(timeMs, scroll.cycleMs, scroll.reversed),
+                    -1, '\0', parent.decorations));
+            return true;
+        }
         if (lower.equals("rainbow") || lower.startsWith("rainbow:")) {
             double phase = 0.0;
             boolean reversed = false;
@@ -275,6 +322,18 @@ public final class TextFormatter {
             }
             SpanFrame parent = stack.peek();
             stack.push(new SpanFrame("rainbow", GlyphColorSource.rainbow(phase, reversed), -1, '\0', parent.decorations));
+            return true;
+        }
+
+        // Opening <shift:...>, <pulse:...> and <sparkle:...>
+        int effectColon = lower.indexOf(':');
+        String effect = effectColon < 0 ? lower : lower.substring(0, effectColon);
+        if (EFFECTS.contains(effect)) {
+            GlyphColorSource colors = effect(effect, effectColon < 0 ? "" : lower.substring(effectColon + 1), timeMs, seed);
+            if (colors == null) {
+                return false;
+            }
+            stack.push(new SpanFrame(effect, colors, -1, '\0', stack.peek().decorations));
             return true;
         }
 
@@ -312,6 +371,75 @@ public final class TextFormatter {
         }
 
         return false;
+    }
+
+    /**
+     * {@code <shift>}, {@code <pulse>} or {@code <sparkle>}: two or more colours, then for shift
+     * the milliseconds per step and for sparkle the percentage of letters that glint. Null when the
+     * arguments cannot be read.
+     */
+    private static GlyphColorSource effect(String name, String arguments, long timeMs, int seed) {
+        List<String> parts = new ArrayList<>(Arrays.asList(arguments.split(":")));
+        double number = Double.NaN;
+        if (!parts.isEmpty() && isNumber(parts.get(parts.size() - 1))) {
+            number = Double.parseDouble(parts.remove(parts.size() - 1).trim());
+        }
+        if (parts.size() < 2) {
+            return null;
+        }
+        int[] palette = new int[parts.size()];
+        for (int idx = 0; idx < parts.size(); idx++) {
+            palette[idx] = parseColorStop(parts.get(idx));
+            if (palette[idx] == -1) {
+                return null;
+            }
+        }
+        switch (name) {
+            case "shift" -> {
+                long step = Double.isNaN(number) ? AnimatedColors.FRAME_MS : Math.max(50L, Math.min(60_000L, (long) number));
+                return AnimatedColors.shift(palette, timeMs, step);
+            }
+            case "pulse" -> {
+                return AnimatedColors.pulse(palette, timeMs, seed);
+            }
+            default -> {
+                double chance = Double.isNaN(number) ? AnimatedColors.DEFAULT_SPARKLE_CHANCE : Math.max(0.0, Math.min(100.0, number)) / 100.0;
+                return AnimatedColors.sparkle(palette, timeMs, seed, chance);
+            }
+        }
+    }
+
+    /** {@code scroll}, {@code !scroll} (the other way) and an optional cycle in seconds after it. */
+    private static final class Scroll {
+        static final Scroll INVALID = new Scroll(0, false);
+        final long cycleMs;
+        final boolean reversed;
+
+        Scroll(long cycleMs, boolean reversed) {
+            this.cycleMs = cycleMs;
+            this.reversed = reversed;
+        }
+
+        /** Removes the scroll arguments from {@code parts}: null without them, INVALID when unreadable. */
+        static Scroll take(List<String> parts) {
+            for (int idx = 0; idx < parts.size(); idx++) {
+                String part = parts.get(idx).trim();
+                if (!part.equals("scroll") && !part.equals("!scroll")) {
+                    continue;
+                }
+                long cycle = AnimatedColors.DEFAULT_CYCLE_MS;
+                if (idx + 1 < parts.size() && isNumber(parts.get(idx + 1))) {
+                    double seconds = Double.parseDouble(parts.remove(idx + 1).trim());
+                    if (seconds <= 0) {
+                        return INVALID;
+                    }
+                    cycle = Math.max(100L, Math.min(600_000L, Math.round(seconds * 1000)));
+                }
+                parts.remove(idx);
+                return new Scroll(cycle, part.startsWith("!"));
+            }
+            return null;
+        }
     }
 
     private static void popMatchingFrame(Deque<SpanFrame> stack, String expectedType) {

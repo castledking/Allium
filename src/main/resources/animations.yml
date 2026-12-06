@@ -1,0 +1,18 @@
+# Frame animations. Write {animation:<name>} in text that stays on screen, such as
+# info.afk.action-bar in config.yml, to show the frame for that moment. interval is the
+# milliseconds each frame shows (50-3600000); frames are the texts, in order, and loop.
+# Frames take colours, gradients, placeholders, {player} and the animated tags:
+#   <shift:#55ffff:#5555ff:#aa00aa>text</shift>   the colours march along the text
+#   <pulse:#aaaaaa:#ffffff>text</pulse>           a flash fades out from a random letter
+#   <sparkle:#ffffff:#ffff55>text</sparkle>       random letters glint
+#   <gradient:#ff5555:#5555ff:scroll>text</gradient> and <rainbow:scroll>text</rainbow>
+#                                                 the colours move, one loop every 2 seconds
+#                                                 (add a number for other speeds: scroll:4)
+# A frame can name another animation. /allium reload reads this file again.
+dots:
+  interval: 500
+  frames:
+    - ''
+    - '.'
+    - '..'
+    - '...'

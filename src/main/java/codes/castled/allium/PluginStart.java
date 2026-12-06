@@ -101,6 +101,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     private MessageManager messageManager;
     private codes.castled.allium.naming.PlayerNameService playerNames;
     private codes.castled.allium.placeholder.AlliumPlaceholders placeholders;
+    private final codes.castled.allium.text.TextAnimator textAnimator = new codes.castled.allium.text.TextAnimator(this);
     private DatabaseManager databaseManager;
     private ItemService itemService;
     private ProtectionService protectionService;
@@ -231,6 +232,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
             placeholders.register("toggle_" + key, player -> toggles.value(player, key).map(Object::toString).orElse(""));
         }
         placeholders.start();
+        textAnimator.start();
         new ProviderStartupDiagnostics(itemService, getServer().getPluginManager(), logger::warning).install(scheduler);
         new ItemSigningKeyAudit(hmacSigner, logger::severe).install(bukkitPlugin(), scheduler);
         // Addons (depend: [Allium]) are loaded but not yet enabled here, so each is checked before it starts.
@@ -500,6 +502,13 @@ public class PluginStart implements Plugin, AlliumRuntime {
                 return codes.castled.allium.config.ReloadCoordinator.Prepared.of(languageManager::reload);
             }));
         }
+        participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("animations", 30, candidate -> {
+            var next = textAnimator.prepare(reply == null ? logger::warning : line -> {
+                logger.warning(line);
+                reply.accept(line);
+            });
+            return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> textAnimator.install(next));
+        }));
         if (commandManager != null) {
             participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("commands", 40,
                     commandManager::prepareReload));
@@ -574,6 +583,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     public void onDisable() {
         if (addonApi != null) addonApi.closeAll();
         if (packDelivery != null) packDelivery.disable();
+        textAnimator.stop();
         if (placeholders != null) {
             placeholders.stop();
             placeholders = null;
@@ -710,6 +720,11 @@ public class PluginStart implements Plugin, AlliumRuntime {
     /** {@code %allium_...%} for PlaceholderAPI; null before enable or after disable. */
     public codes.castled.allium.placeholder.AlliumPlaceholders getPlaceholders() {
         return placeholders;
+    }
+
+    /** Animated text that stays on screen, such as the AFK action bar, and {@code animations.yml}. */
+    public codes.castled.allium.text.TextAnimator getTextAnimator() {
+        return textAnimator;
     }
 
     /** Where Allium's work runs: server-thread tasks, timers and bounded worker pools. */

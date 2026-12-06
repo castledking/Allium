@@ -392,6 +392,10 @@ final class LegacyPlayerInfoModule implements Listener {
         return true;
     }
 
+    boolean isAfk(UUID player) {
+        return afkReasons.containsKey(player);
+    }
+
     private boolean handleAfk(CommandSender sender, String[] args) {
         if (!(sender instanceof Player)) {
             send(sender, ChatColor.RED + "Only players can toggle AFK.");

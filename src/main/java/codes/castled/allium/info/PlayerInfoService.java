@@ -82,7 +82,8 @@ public final class PlayerInfoService implements Listener {
             boolean kickOnAfk,
             long kickAfterSeconds,
             boolean afkBroadcast,
-            boolean afkIgnoreSleep
+            boolean afkIgnoreSleep,
+            String afkActionBar
     ) {
         public static InfoSettings fromConfig(@Nullable ConfigurationSection section) {
             ConfigurationSection listSec = section == null ? null : section.getConfigurationSection("list");
@@ -113,6 +114,7 @@ public final class PlayerInfoService implements Listener {
             long kickAfter = Math.max(1L, afkSec == null ? 600L : afkSec.getLong("kick-after-seconds", 600L));
             boolean broadcast = afkSec == null || afkSec.getBoolean("broadcast", true);
             boolean ignoreSleep = afkSec == null || afkSec.getBoolean("ignore-sleep", true);
+            String actionBar = afkSec == null ? "" : afkSec.getString("action-bar", "");
 
             return new InfoSettings(
                     groupByPerm,
@@ -124,7 +126,8 @@ public final class PlayerInfoService implements Listener {
                     kickOnAfk,
                     kickAfter,
                     broadcast,
-                    ignoreSleep
+                    ignoreSleep,
+                    actionBar == null ? "" : actionBar.trim()
             );
         }
     }
@@ -302,14 +305,29 @@ public final class PlayerInfoService implements Listener {
     }
 
     public void reloadSettings() {
+        String previousBar = settings.afkActionBar();
         reloadConfigSnapshot();
+        boolean barChanged = !previousBar.equals(settings.afkActionBar());
         runOnServer(() -> {
             for (Player online : plugin.getServer().getOnlinePlayers()) {
                 UtilitySupport.onOwner(plugin, online, () -> {
-                    if (!closed) syncSleepIgnored(online);
+                    if (closed) return;
+                    syncSleepIgnored(online);
+                    if (barChanged) syncActionBar(online, isAfk(online));
                 });
             }
         });
+    }
+
+    /** {@code info.afk.action-bar} stays on an AFK player's screen, animated, until they return. */
+    private void syncActionBar(Player player, boolean afk) {
+        var animator = plugin.getTextAnimator();
+        if (animator == null) return;
+        String bar = settings.afkActionBar();
+        if (afk && !bar.isEmpty()) animator.show(player, codes.castled.allium.text.TextAnimator.Slot.ACTION_BAR, bar);
+        else if (animator.showing(player, codes.castled.allium.text.TextAnimator.Slot.ACTION_BAR)) {
+            animator.clear(player, codes.castled.allium.text.TextAnimator.Slot.ACTION_BAR);
+        }
     }
 
     private void reloadConfigSnapshot() {
@@ -643,6 +661,7 @@ public final class PlayerInfoService implements Listener {
             session.lastActivity = now;
         }
         syncSleepIgnored(player);
+        syncActionBar(player, nextAfk);
 
         String cleanMessage = message == null ? null : codes.castled.allium.messaging.UntrustedText.clean(message).trim();
         if (cleanMessage != null && cleanMessage.isEmpty()) {
@@ -821,6 +840,7 @@ public final class PlayerInfoService implements Listener {
         UUID uuid = player.getUniqueId();
         boolean vanished = PlayerNameVisibility.isVanished(player);
         sessions.remove(uuid);
+        if (plugin.getTextAnimator() != null) plugin.getTextAnimator().forget(uuid);
         player.setSleepingIgnored(false);
         if (!vanished) {
             long now = clock.getAsLong();

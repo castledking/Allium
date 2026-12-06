@@ -167,7 +167,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.commandManager.setHideModule(this.hide);
         this.travel = new LegacyTravelModule(plugin, this);
         this.utilities = new LegacyUtilitiesModule(plugin, this);
-        this.text = new LegacyTextModule(plugin, configManager, moderation, settings);
+        this.text = new LegacyTextModule(plugin, configManager, moderation, settings, playerInfo::isAfk);
     }
 
     @Override

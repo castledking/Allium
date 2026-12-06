@@ -17,10 +17,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,16 +39,13 @@ public final class BroadcastService {
     public static final long MIN_INTERVAL_SECONDS = 10;
     public static final long MAX_INTERVAL_SECONDS = 86_400;
 
-    /**
-     * The {@code broadcasts} section of config.yml, bounded and with defaults. {@code conditions}
-     * holds each broadcast's condition by lower-case name.
-     */
+    /** The {@code broadcasts} section of config.yml, bounded and with defaults. */
     public record Settings(boolean enabled, long intervalSeconds, BroadcastRotation.Order order, int minimumPlayers,
-                           Map<String, Condition> conditions) {
+                           BroadcastConditions conditions) {
 
         /** Who may receive the broadcast named {@code name}: everyone when it has no condition. */
         public Condition condition(String name) {
-            return conditions.getOrDefault(name.toLowerCase(Locale.ROOT), Condition.ALWAYS);
+            return conditions.condition(name);
         }
 
         static Settings read(FileConfiguration config, java.util.function.Consumer<String> warn) {
@@ -71,26 +65,10 @@ public final class BroadcastService {
                     conditions(config.getConfigurationSection("broadcasts.conditions"), warn));
         }
 
-        /** A condition that cannot be read keeps its broadcast from everyone until it is fixed. */
-        private static Map<String, Condition> conditions(ConfigurationSection section, Consumer<String> warn) {
-            if (section == null) return Map.of();
-            Map<String, Condition> conditions = new HashMap<>();
-            for (String name : section.getKeys(false)) {
-                String source = section.getString(name);
-                try {
-                    if (source == null) throw new IllegalArgumentException("Expected the condition as text");
-                    conditions.put(name.toLowerCase(Locale.ROOT), Condition.parse(source));
-                } catch (IllegalArgumentException mistake) {
-                    warn.accept("broadcasts.conditions." + name + ": " + mistake.getMessage()
-                            + "; nobody receives that broadcast until it is fixed");
-                    conditions.put(name.toLowerCase(Locale.ROOT), NOBODY);
-                }
-            }
-            return Map.copyOf(conditions);
+        private static BroadcastConditions conditions(ConfigurationSection section, Consumer<String> warn) {
+            return section == null ? BroadcastConditions.NONE : BroadcastConditions.read(section.getValues(false), warn);
         }
     }
-
-    private static final Condition NOBODY = Condition.parse("false");
 
     private final PluginStart plugin;
     private final TextFile file;

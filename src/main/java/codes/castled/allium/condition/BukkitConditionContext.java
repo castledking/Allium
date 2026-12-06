@@ -3,7 +3,7 @@ package codes.castled.allium.condition;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.module.PlayerInfoModule;
 import codes.castled.allium.naming.PlayerNameVisibility;
-import codes.castled.allium.placeholder.AlliumPlaceholders;
+import codes.castled.allium.placeholder.PlayerPlaceholders;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -13,8 +13,6 @@ import java.lang.reflect.Method;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiPredicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * A {@link Condition}'s facts on Paper and Spigot: permissions, world, game mode, Allium's AFK and
@@ -22,8 +20,6 @@ import java.util.regex.Pattern;
  * PlaceholderAPI when it is installed). Use it on the subject's owning thread.
  */
 public final class BukkitConditionContext implements ConditionContext {
-
-    private static final Pattern ALLIUM = Pattern.compile("%allium_([A-Za-z0-9_]+)%");
 
     private final PluginStart plugin;
     private final Player subject;
@@ -83,49 +79,14 @@ public final class BukkitConditionContext implements ConditionContext {
 
     @Override
     public String placeholders(Side side, String text) {
-        Player player = player(side);
-        String result = alliumPlaceholders(player, text);
-        if (result.indexOf('%') < 0 || plugin.getServer().getPluginManager() == null
-                || !plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
-            return result;
-        }
-        try {
-            if (result.toLowerCase(Locale.ROOT).contains("%rel_")) {
-                result = Papi.relational(viewer != null ? viewer : subject, subject, result);
-            }
-            return Papi.apply(player, result);
-        } catch (LinkageError | RuntimeException unavailable) {
-            return result;
-        }
-    }
-
-    private String alliumPlaceholders(Player player, String text) {
-        AlliumPlaceholders placeholders = plugin.getPlaceholders();
-        if (placeholders == null || !text.contains("%allium_")) return text;
-        Matcher matcher = ALLIUM.matcher(text);
-        StringBuilder out = new StringBuilder();
-        while (matcher.find()) {
-            String value = placeholders.request(player, matcher.group(1));
-            matcher.appendReplacement(out, Matcher.quoteReplacement(value == null ? matcher.group() : value));
-        }
-        matcher.appendTail(out);
-        return out.toString();
+        String result = PlayerPlaceholders.relational(plugin, viewer != null ? viewer : subject, subject, text);
+        return PlayerPlaceholders.fill(plugin, player(side), result);
     }
 
     @Override
     public Boolean custom(Side side, String name, String argument) {
         BiPredicate<Player, String> check = custom.get(name);
         return check == null ? null : check.test(player(side), argument);
-    }
-
-    private static final class Papi {
-        static String apply(Player player, String text) {
-            return me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player, text);
-        }
-
-        static String relational(Player one, Player two, String text) {
-            return me.clip.placeholderapi.PlaceholderAPI.setRelationalPlaceholders(one, two, text);
-        }
     }
 
     /**

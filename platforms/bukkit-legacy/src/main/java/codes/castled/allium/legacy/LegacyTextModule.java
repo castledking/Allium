@@ -1,11 +1,14 @@
 package codes.castled.allium.legacy;
 
 import codes.castled.allium.portable.CustomTextFolder;
+import codes.castled.allium.broadcast.BroadcastConditions;
 import codes.castled.allium.broadcast.BroadcastRotation;
+import codes.castled.allium.condition.Condition;
 import codes.castled.allium.customtext.CustomTextDocument;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginIdentifiableCommand;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -27,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -41,19 +45,22 @@ final class LegacyTextModule implements Listener {
     private final LegacyConfigManager config;
     private final LegacyModerationModule moderation;
     private final LegacyPlayerSettings preferences;
+    private final Predicate<UUID> afk;
     private BroadcastRotation rotation;
     private BukkitTask timer;
     private long interval;
     private int minimum;
     private boolean scheduled;
+    private BroadcastConditions conditions = BroadcastConditions.NONE;
     private final Map<String, Command> customCommands = new LinkedHashMap<String, Command>();
 
     LegacyTextModule(JavaPlugin plugin, LegacyConfigManager config, LegacyModerationModule moderation,
-                     LegacyPlayerSettings preferences) {
+                     LegacyPlayerSettings preferences, Predicate<UUID> afk) {
         this.plugin = plugin;
         this.config = config;
         this.moderation = moderation;
         this.preferences = preferences;
+        this.afk = afk;
     }
 
     void reload() {
@@ -65,6 +72,9 @@ final class LegacyTextModule implements Listener {
         BroadcastRotation.Order order = BroadcastRotation.Order.parse(values.getString("broadcasts.order"))
                 .orElse(BroadcastRotation.Order.SEQUENTIAL);
         rotation = new BroadcastRotation(order, ThreadLocalRandom.current());
+        ConfigurationSection conditionSection = values.getConfigurationSection("broadcasts.conditions");
+        conditions = conditionSection == null ? BroadcastConditions.NONE
+                : BroadcastConditions.read(conditionSection.getValues(false), plugin.getLogger()::warning);
         if (scheduled) {
             timer = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
                 long visible = plugin.getServer().getOnlinePlayers().stream()
@@ -295,8 +305,11 @@ final class LegacyTextModule implements Listener {
     private boolean announce(CustomTextDocument document, String name, boolean timed) {
         List<String> lines = document.section(name).orElse(Collections.emptyList());
         if (lines.isEmpty()) return false;
+        Condition condition = conditions.condition(document.primaryName(name).orElse(name));
         for (Player player : plugin.getServer().getOnlinePlayers()) {
-            if (player.hasPermission(RECEIVE) && (!timed || preferences.receivesTimedBroadcasts(player.getUniqueId()))) {
+            if (player.hasPermission(RECEIVE) && (!timed || preferences.receivesTimedBroadcasts(player.getUniqueId()))
+                    && (condition == Condition.ALWAYS || condition.test(new LegacyConditionContext(player,
+                    viewer -> moderation.isVanished(viewer.getUniqueId()), viewer -> afk.test(viewer.getUniqueId()))))) {
                 send(player, lines);
             }
         }

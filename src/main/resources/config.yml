@@ -296,8 +296,12 @@ updates:
 
 # General settings
 settings:
+  # /core debug [on|off] sets this and reloads.
   debug: false
   locale: en_US
+  # Colour Allium's console lines where the console shows colour (Paper on a terminal); the log
+  # file stays plain. Spigot's console has no colour, so nothing changes there.
+  console-colors: true
 
 # Private-message observation. Player spies must explicitly opt in with /socialspy.
 messaging:

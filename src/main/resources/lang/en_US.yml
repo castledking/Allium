@@ -1004,6 +1004,8 @@ chat:
     - "{prefix} &eOnly the first {count} players you mentioned were alerted."
   item-cooldown:
     - "{prefix} &eYour message was sent without your item. You can show an item again in {time}s."
+  snapshot-gone:
+    - "{prefix} &cThat shared inventory is no longer available."
   filter:
     phrase-blocked:
       - "{prefix} &cYour message was blocked by the chat filter."

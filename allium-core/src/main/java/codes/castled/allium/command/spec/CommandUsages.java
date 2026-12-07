@@ -162,6 +162,7 @@ public final class CommandUsages {
             e("action", u("<message>", "Describes what you are doing, as * You <message>")),
             e("delmsg", u("<id>", "Deletes one chat message for everyone"),
                     u("<player> <amount>", "Deletes a player's last messages (1-200)")),
+            e("chatview", u("<id>", "Opens an inventory or ender chest shared in chat with [inv] or [ender]")),
             e("paytoggle", u("", "Toggles incoming payments"), u("<on|off>", "Allows or refuses incoming payments"),
                     u("<on|off> <player>", "Allows or refuses another player's incoming payments", "allium.paytoggle.others")),
             e("payconfirmtoggle", u("", "Toggles /pay confirmation prompts"), u("<on|off>", "Turns /pay confirmation on or off"),

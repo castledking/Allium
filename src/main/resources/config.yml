@@ -851,6 +851,17 @@ chat:
     max-name-length: 40
     # Seconds before a player can show an item again (0 = no wait). allium.chat.item.bypass skips it.
     cooldown-seconds: 0
+  # [inv] or [ender] in chat or /me shares a copy of your inventory or ender chest, taken as you send it:
+  # others click it to look inside (read-only). allium.chat.inventory and allium.chat.enderchest (default
+  # true) allow sharing; copies are kept keep-minutes, in memory. {player} is the writer's name.
+  inventory:
+    enabled: true
+    inventory-tokens: ['[inv]', '[inventory]']
+    ender-tokens: ['[ender]', '[enderchest]', '[ec]']
+    inventory-format: '&7[&f{player}''s Inventory&7]'
+    ender-format: '&7[&f{player}''s Ender Chest&7]'
+    hover: '&7Click to look inside'
+    keep-minutes: 15
   # Words in chat or /me that become text, filled with the writer's placeholders (%allium_...% and,
   # with PlaceholderAPI, any other). Each needs allium.chat.token.<name>: the four here are allowed for
   # everyone, a new one only for ops until it is granted. match lists what to write (default [<name>]);

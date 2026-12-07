@@ -130,6 +130,10 @@ commands:
   delmsg:
     description: Delete a chat message for everyone
     aliases: [deletemsg]
+  chatview:
+    description: Open an inventory shared in chat
+    usage: /<command> <id>
+    permission: allium.chatview
   clearchat:
     description: Clear the chat window for everyone or one player
     usage: /<command> [player]
@@ -2886,6 +2890,15 @@ permissions:
   allium.chat.item.bypass:
     description: Skips chat.item.cooldown-seconds
     default: op
+  allium.chat.inventory:
+    description: Shares your inventory with [inv] in chat and /me
+    default: true
+  allium.chat.enderchest:
+    description: Shares your ender chest with [ender] in chat and /me
+    default: true
+  allium.chatview:
+    description: Opens an inventory or ender chest shared in chat
+    default: true
   allium.chat.token.*:
     description: Allows the chat.tokens that come with Allium
     default: true

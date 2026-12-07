@@ -119,6 +119,7 @@ public enum Messages {
     CHAT_MENTION_COOLDOWN("chat.mention-cooldown", "{prefix} &eYour message was sent without mentions. You can mention players again in {time}s."),
     CHAT_MENTION_LIMIT("chat.mention-limit", "{prefix} &eOnly the first {count} players you mentioned were alerted."),
     CHAT_ITEM_COOLDOWN("chat.item-cooldown", "{prefix} &eYour message was sent without your item. You can show an item again in {time}s."),
+    CHAT_SNAPSHOT_GONE("chat.snapshot-gone", "{prefix} &cThat shared inventory is no longer available."),
     CHAT_FILTER_STAFF_ALERT("chat.filter.staff-alert", "&8[ChatFilter] &c{player} &7({rule}) &8» &f{message}"),
     CHAT_QUESTION_DENIED("chat.question-denied", "{prefix} &cYou don't have permission to ask global questions in chat."),
     CHAT_SPY_FORMAT("chat.local-spy", "&8[LocalSpy] &7[&f{player}&7] &f{message}"),

@@ -46,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -57,7 +58,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-/** chat.item: [item] shows the held item, with its tooltip, in chat; chat.tokens: [ping] and others become text. */
+/** chat.item: [item] shows the held item, with its tooltip, in chat; chat.tokens: [ping] and others become text; chat.inventory: [inv] and [ender]. */
 class ChatItemTest {
 
     private static final Set<String> RECEIVER = Set.of(
@@ -161,6 +162,7 @@ class ChatItemTest {
         when(item.getAmount()).thenReturn(amount);
         when(item.getItemMeta()).thenReturn(meta);
         when(item.getEnchantments()).thenReturn(enchants);
+        when(item.clone()).thenReturn(item);
         when(meta.getEnchants()).thenReturn(enchants);
         when(meta.hasDisplayName()).thenReturn(customName != null);
         when(meta.getDisplayName()).thenReturn(customName);
@@ -169,6 +171,48 @@ class ChatItemTest {
         when(((Damageable) meta).hasDamage()).thenReturn(damage > 0);
         when(((Damageable) meta).getDamage()).thenReturn(damage);
         return item;
+    }
+
+    /** The /chatview id in the line's first click that runs one. */
+    private static String viewId(String json) {
+        List<BaseComponent> all = new ArrayList<>(List.of(ComponentSerializer.parse(json)));
+        for (int i = 0; i < all.size(); i++) {
+            BaseComponent node = all.get(i);
+            if (node.getExtra() != null) all.addAll(node.getExtra());
+            var click = node.getClickEvent();
+            if (click != null && click.getValue().startsWith("/chatview ")) return click.getValue().substring("/chatview ".length());
+        }
+        return null;
+    }
+
+    private void view(ChatService chat, Player viewer, String id) {
+        var context = mock(codes.castled.allium.command.BukkitCommandContext.class);
+        when(context.sender()).thenReturn(viewer);
+        when(context.label()).thenReturn("chatview");
+        when(context.args()).thenReturn(new String[]{id});
+        when(context.spec()).thenReturn(codes.castled.allium.command.spec.CoreCommandSpecs.CHAT_SPECS.stream()
+                .filter(spec -> spec.canonicalName().equals("chatview")).findFirst().orElseThrow());
+        chat.dispatch(context);
+    }
+
+    /** Windows the server made, with what was put in them. */
+    private final List<org.bukkit.inventory.InventoryHolder> holders = new ArrayList<>();
+    private final List<Map<Integer, ItemStack>> windows = new ArrayList<>();
+    private final List<String> titles = new ArrayList<>();
+
+    private void windows() {
+        Server server = plugin.getServer();
+        when(server.createInventory(any(), any(Integer.class), anyString())).thenAnswer(call -> {
+            org.bukkit.inventory.Inventory window = mock(org.bukkit.inventory.Inventory.class);
+            Map<Integer, ItemStack> items = new java.util.HashMap<>();
+            doAnswer(set -> { items.put(set.getArgument(0), set.getArgument(1)); return null; }).when(window).setItem(any(Integer.class), any());
+            when(window.getItem(any(Integer.class))).thenAnswer(get -> items.get(get.<Integer>getArgument(0)));
+            when(window.getHolder()).thenReturn(call.getArgument(0));
+            holders.add(call.getArgument(0));
+            windows.add(items);
+            titles.add(call.getArgument(2));
+            return window;
+        });
     }
 
     private ChatService chat() throws Exception {
@@ -429,5 +473,103 @@ class ChatItemTest {
         assertEquals("allium.chat.token.coords", read.tokens().get(0).permission());
         assertEquals(List.of("[here]"), read.tokens().get(1).match());
         assertEquals(5, warnings.size(), String.join(" | ", warnings));
+    }
+    @Test
+    void invAndEnderShareACopyThatOthersOpenReadOnly() throws Exception {
+        windows();
+        alicePerms.add(ChatSnapshotSettings.INVENTORY_PERMISSION);
+        alicePerms.add(ChatSnapshotSettings.ENDER_PERMISSION);
+        ItemStack sword = sword("§bExcalibur", 1, 0, List.of());
+        when(inventory.getItem(anyInt())).thenAnswer(call -> call.<Integer>getArgument(0) == 2 ? sword : null);
+        when(inventory.getHeldItemSlot()).thenReturn(2);
+        org.bukkit.inventory.Inventory ender = mock(org.bukkit.inventory.Inventory.class);
+        ItemStack pearl = sword(null, 16, 0, List.of());
+        ItemStack[] enderItems = new ItemStack[27];
+        enderItems[5] = pearl;
+        when(ender.getContents()).thenReturn(enderItems);
+        when(alice.getEnderChest()).thenReturn(ender);
+        config.set("chat.inventory.enabled", true);
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "look [INV] and [ec] and [inv]", null);
+        String line = lastLineFor(chat, bob);
+        assertTrue(plain(line).endsWith("look [Alice's Inventory] and [Alice's Ender Chest] and [inv]"), plain(line));
+        assertEquals("Click to look inside", hoverOf(line, "Alice's Inventory"));
+        String id = viewId(line);
+        assertTrue(id != null && id.matches("[a-z2-9]{10}"), line);
+
+        // The copy is the inventory as it was: changing it afterwards changes nothing.
+        when(inventory.getItem(anyInt())).thenReturn(null);
+        view(chat, bob, id);
+        verify(bob).openInventory(any(org.bukkit.inventory.Inventory.class));
+        assertEquals("Alice's Inventory", titles.get(0));
+        assertTrue(holders.get(0) instanceof ChatSnapshots.View);
+        assertEquals(sword, windows.get(0).get(codes.castled.allium.moderation.InspectionLayout.MAIN_HAND_GUI_SLOT),
+                () -> "the held item is in the main-hand cell: " + windows.get(0).keySet());
+
+        // Nothing can be taken or put in.
+        var click = mock(org.bukkit.event.inventory.InventoryClickEvent.class);
+        var clickView = mock(org.bukkit.inventory.InventoryView.class);
+        org.bukkit.inventory.Inventory top = mock(org.bukkit.inventory.Inventory.class);
+        when(top.getHolder()).thenReturn(holders.get(0));
+        when(clickView.getTopInventory()).thenReturn(top);
+        when(click.getView()).thenReturn(clickView);
+        new ChatSnapshots().onClick(click);
+        verify(click).setCancelled(true);
+
+        String enderLine = line.substring(line.indexOf("Ender Chest") - 30);
+        String enderId = null;
+        List<BaseComponent> all = new ArrayList<>(List.of(ComponentSerializer.parse(line)));
+        for (int i = 0; i < all.size(); i++) {
+            BaseComponent node = all.get(i);
+            if (node.getExtra() != null) all.addAll(node.getExtra());
+            if (node instanceof net.md_5.bungee.api.chat.TextComponent t && t.getText().contains("Ender Chest") && node.getClickEvent() != null) {
+                enderId = node.getClickEvent().getValue().substring("/chatview ".length());
+            }
+        }
+        assertFalse(id.equals(enderId), enderLine);
+        view(chat, bob, enderId);
+        assertEquals("Alice's Ender Chest", titles.get(1));
+        assertEquals(pearl, windows.get(1).get(5));
+
+        // Gone after keep-minutes, or never there.
+        clock.addAndGet(16 * 60_000L);
+        view(chat, bob, id);
+        view(chat, bob, "nosuchid00");
+        verify(messages, times(2)).send(eq(bob), eq(Messages.CHAT_SNAPSHOT_GONE));
+        assertEquals(2, windows.size());
+        chat.close();
+    }
+
+    @Test
+    void withoutThePermissionInvStaysAndTheShippedSettingsRead() throws Exception {
+        ChatService chat = chat();
+        alicePerms.remove(ChatSnapshotSettings.INVENTORY_PERMISSION);
+        chat.send(alice, "default", "no [inv] here", null);
+        assertTrue(plain(lastLineFor(chat, bob)).endsWith("no [inv] here"));
+        chat.close();
+
+        YamlConfiguration shipped = new YamlConfiguration();
+        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+            shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        List<String> warnings = new ArrayList<>();
+        ChatSnapshotSettings read = ChatSnapshotSettings.read(shipped, warnings::add);
+        assertEquals(new ChatSnapshotSettings(true, List.of("[inv]", "[inventory]"), List.of("[ender]", "[enderchest]", "[ec]"),
+                ChatSnapshotSettings.DEFAULT_INVENTORY_FORMAT, ChatSnapshotSettings.DEFAULT_ENDER_FORMAT, ChatSnapshotSettings.DEFAULT_HOVER,
+                15 * 60_000L), read);
+        assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
+
+        YamlConfiguration odd = new YamlConfiguration();
+        odd.set("chat.inventory.inventory-tokens", List.of("[bag]", "my bag"));
+        odd.set("chat.inventory.ender-tokens", List.of("[BAG]", "[chest]"));
+        odd.set("chat.inventory.inventory-format", "");
+        odd.set("chat.inventory.keep-minutes", 0);
+        read = ChatSnapshotSettings.read(odd, warnings::add);
+        assertEquals(List.of("[bag]"), read.inventoryTokens());
+        assertEquals(List.of("[chest]"), read.enderTokens());
+        assertEquals(ChatSnapshotSettings.DEFAULT_INVENTORY_FORMAT, read.inventoryFormat());
+        assertEquals(60_000L, read.keepMillis());
+        assertEquals(3, warnings.size(), String.join(" | ", warnings));
     }
 }

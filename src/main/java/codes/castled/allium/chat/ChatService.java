@@ -61,6 +61,8 @@ public final class ChatService implements Listener,AutoCloseable {
     private final Map<UUID,Long> lastMention=new ConcurrentHashMap<>();
     private volatile ChatItemSettings itemSettings=ChatItemSettings.NONE;
     private volatile ChatTokenSettings tokenSettings=ChatTokenSettings.NONE;
+    private volatile ChatSnapshotSettings snapshotSettings=ChatSnapshotSettings.NONE;
+    private final ChatSnapshots snapshots=new ChatSnapshots();
     /** chat.urls.clickable: links in chat and /me open when clicked. */
     private volatile boolean clickableLinks=true;
     private final Map<UUID,Long> lastItem=new ConcurrentHashMap<>();
@@ -144,6 +146,7 @@ public final class ChatService implements Listener,AutoCloseable {
         mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);
         itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);
         tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);
+        snapshotSettings=ChatSnapshotSettings.read(plugin.getConfig(),this::warnSetting);
         clickableLinks=plugin.getConfig().getBoolean("chat.urls.clickable",true);
         this.mentionClock=clock!=null?clock:System::currentTimeMillis;
         decorations=new ChatDecorations(plugin);
@@ -154,6 +157,7 @@ public final class ChatService implements Listener,AutoCloseable {
     }
     public void enable(){
         plugin.getServer().getPluginManager().registerEvents(this,codes.castled.allium.PluginStart.bukkitPlugin(plugin));
+        plugin.getServer().getPluginManager().registerEvents(snapshots,codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         paperChat=installPaperInput();installInteractiveGuard();
         if(paperChat)signedDiagnostics.server(signedApi,BukkitServerThread.isFolia(),plugin.getConfig().getBoolean("chat.signed-chat",true),plugin.getServer());
         try{if(plugin.getServer().getPluginManager().isPluginEnabled("packetevents")||plugin.getServer().getPluginManager().isPluginEnabled("PacketEvents"))packetMirror=new ChatPacketMirror(this);}
@@ -173,10 +177,11 @@ public final class ChatService implements Listener,AutoCloseable {
         MentionSettings mentions = MentionSettings.read(candidateRoot, this::warnSetting);
         ChatItemSettings items = ChatItemSettings.read(candidateRoot, this::warnSetting);
         ChatTokenSettings tokens = ChatTokenSettings.read(candidateRoot, this::warnSetting);
+        ChatSnapshotSettings shares = ChatSnapshotSettings.read(candidateRoot, this::warnSetting);
         boolean links = candidateRoot.getBoolean("chat.urls.clickable", true);
-        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; itemSettings = items; tokenSettings = tokens; clickableLinks = links; applySettings(replacement); });
+        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; itemSettings = items; tokenSettings = tokens; snapshotSettings = shares; clickableLinks = links; applySettings(replacement); });
     }
-    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);clickableLinks=plugin.getConfig().getBoolean("chat.urls.clickable",true);applySettings(ChatSettings.read(plugin.getConfig()));}
+    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);snapshotSettings=ChatSnapshotSettings.read(plugin.getConfig(),this::warnSetting);clickableLinks=plugin.getConfig().getBoolean("chat.urls.clickable",true);applySettings(ChatSettings.read(plugin.getConfig()));}
     private void applySettings(ChatSettings replacement){settings=replacement;for(Session s:sessions.values()){s.decorationsAt=0;if(!replacement.channels().containsKey(s.write))tell(s.player,Messages.CHAT_WRITE_CHANNEL_REMOVED);}}
     @EventHandler(priority=EventPriority.MONITOR)
     public void preLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent e){
@@ -719,7 +724,9 @@ public final class ChatService implements Listener,AutoCloseable {
     /** A message body after [item] and chat.tokens, and where their hovers go in it. */
     record Shown(FormattedText body,List<ChatOutput.Span> spans){}
     /** Glyphs {@code [start,end)} of a body that become {@code label}, with {@code hover} over it unless null. */
-    private record Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover){}
+    private record Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover,net.md_5.bungee.api.chat.ClickEvent click){
+        Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover){this(start,end,label,hover,null);}
+    }
     /**
      * Replaces the first chat.item token in {@code body} with the held item's name, which carries its tooltip, and the
      * first match of each chat.tokens entry the sender may use with its text. Only the first of each: the same thing
@@ -729,6 +736,7 @@ public final class ChatService implements Listener,AutoCloseable {
         List<Swap> swaps=new ArrayList<>();
         Swap item=itemSwap(sender,body);
         if(item!=null)swaps.add(item);
+        shareSwaps(sender,body,swaps);
         for(ChatTokenSettings.Token token:tokenSettings.tokens()){
             if(!sender.hasPermission(token.permission()))continue;
             int[] at=find(body,token.match(),swaps);
@@ -749,7 +757,7 @@ public final class ChatService implements Listener,AutoCloseable {
         int last=0;
         for(Swap swap:swaps){
             out.addAll(glyphs.subList(last,swap.start()));
-            if(swap.hover()!=null)spans.add(new ChatOutput.Span(out.size(),out.size()+swap.label().length(),swap.hover()));
+            if(swap.hover()!=null||swap.click()!=null)spans.add(new ChatOutput.Span(out.size(),out.size()+swap.label().length(),swap.hover(),swap.click()));
             out.addAll(swap.label().glyphs());
             last=swap.end();
         }
@@ -784,6 +792,25 @@ public final class ChatService implements Listener,AutoCloseable {
         if(!found)return shown;
         spans.sort(Comparator.comparingInt(ChatOutput.Span::start));
         return new Shown(shown.body(),List.copyOf(spans));
+    }
+    /**
+     * [inv] and [ender] (chat.inventory): the first of each becomes a label that opens a read-only copy of the
+     * writer's inventory or ender chest, taken now, for whoever clicks it.
+     */
+    private void shareSwaps(Player sender,FormattedText body,List<Swap> swaps){
+        ChatSnapshotSettings rules=snapshotSettings;
+        if(!rules.enabled())return;
+        for(ChatSnapshots.Kind kind:ChatSnapshots.Kind.values()){
+            boolean inventory=kind==ChatSnapshots.Kind.INVENTORY;
+            if(!sender.hasPermission(inventory?ChatSnapshotSettings.INVENTORY_PERMISSION:ChatSnapshotSettings.ENDER_PERMISSION))continue;
+            int[] at=find(body,inventory?rules.inventoryTokens():rules.enderTokens(),swaps);
+            if(at==null)continue;
+            ChatSnapshots.Shared copy=snapshots.take(sender,kind,mentionClock.getAsLong());
+            FormattedText label=TextFormatter.parse((inventory?rules.inventoryFormat():rules.enderFormat()).replace("{player}",sender.getName()));
+            var hover=rules.hover().isBlank()?null:new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
+                    SpigotComponents.of(TextFormatter.parse(rules.hover().replace("{player}",sender.getName()))));
+            swaps.add(new Swap(at[0],at[1],label,hover,new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND,"/chatview "+copy.id())));
+        }
     }
     /** The held item in place of the first chat.item token, or null: no token, nothing held, or the cooldown (which the sender is told). */
     private Swap itemSwap(Player sender,FormattedText body){
@@ -966,6 +993,14 @@ public final class ChatService implements Listener,AutoCloseable {
             UtilitySupport.onOwner(plugin,observer,()->TextSender.sendLiteral(observer,formatted));
         }
     }
+    /** {@code /chatview <id>}: opens an [inv] or [ender] copy shared in chat, read-only, while it is kept. */
+    private void view(CommandSender sender,String[] args){
+        if(!(sender instanceof Player p))throw new ChatFailure(Messages.CHAT_CHANNEL_PLAYER_ONLY);
+        if(args.length!=1)throw new UsageFailure();
+        var copy=snapshots.find(args[0],mentionClock.getAsLong(),snapshotSettings.keepMillis());
+        if(copy==null){tell(p,Messages.CHAT_SNAPSHOT_GONE);return;}
+        snapshots.open(plugin.getServer(),p,copy);
+    }
     /** {@code /me <message>}: {@code chat.action-format} to everyone online, as chat (deletable, never relayed). */
     private void action(CommandSender sender,String[] args){
         if(!(sender instanceof Player p))throw new ChatFailure(Messages.CHAT_CHANNEL_PLAYER_ONLY);
@@ -1130,7 +1165,7 @@ public final class ChatService implements Listener,AutoCloseable {
                 applyNicknameFromGui(player, player.getUniqueId(), raw.isBlank() ? null : raw);
             })) return;
         }
-        try{switch(action){case "nick"->nick(sender,args);case "channel"->channel(sender,context.label(),args);case "delmsg"->delete(sender,args);case "action"->action(sender,args);default->throw new IllegalArgumentException();}}
+        try{switch(action){case "nick"->nick(sender,args);case "channel"->channel(sender,context.label(),args);case "delmsg"->delete(sender,args);case "action"->action(sender,args);case "chatview"->view(sender,args);default->throw new IllegalArgumentException();}}
         catch(UsageFailure usage){context.sendInvalidArgs(context.spec().selfUsage());}
         catch(IllegalArgumentException error){tell(sender,error instanceof ChatFailure failure?failure.message:Messages.CHAT_ARGUMENT_ERROR,"{message}",Objects.toString(error.getMessage(),"Invalid chat arguments."));}
     }
@@ -1328,7 +1363,7 @@ public final class ChatService implements Listener,AutoCloseable {
         catch(RejectedExecutionException error){failed.accept(error);}
     }
     @Override public void close(){
-        closed=true;tick.cancel();HandlerList.unregisterAll(this);relay.close();
+        closed=true;tick.cancel();HandlerList.unregisterAll(this);HandlerList.unregisterAll(snapshots);snapshots.clear();relay.close();
         if(packetMirror!=null)try{packetMirror.close();}catch(Exception ignored){}
         List<Session> snapshot=List.copyOf(sessions.values());
         sessions.clear();refresh.clear();refreshInFlight.clear();history.clear();replays.clear();filterPolicy.clear();signed.clear();

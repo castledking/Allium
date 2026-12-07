@@ -93,6 +93,8 @@ C	channel	g,global,shout,l,local,a,ac,amsg,staffchat	Join, leave or write to a c
 U		Lists the channels you can read	
 U	join <channel> [read|write]	Joins a channel to read it, or to write to it	
 U	leave <channel>	Leaves a channel	
+C	chatview		Open an inventory shared in chat
+U	<id>	Opens an inventory or ender chest shared in chat with [inv] or [ender]	
 C	cheque		Write a redeemable money cheque
 U	<amount> [player] [signer]		
 C	clearchat		Clear the chat window for everyone or one player

@@ -64,7 +64,16 @@ public final class CoreCommandSpecs {
             Map.entry("nick", "Set or clear your nickname (or another player's)"),
             Map.entry("channel", "Join, leave or write to a chat channel"),
             Map.entry("delmsg", "Delete a chat message for everyone"),
-            Map.entry("action", "Describe what you are doing in chat"));
+            Map.entry("action", "Describe what you are doing in chat"),
+            Map.entry("chatview", "Open an inventory shared in chat"));
+
+    private static String chatUsage(String name) {
+        return switch (name) {
+            case "action" -> "/action <message>";
+            case "chatview" -> "/chatview <id>";
+            default -> "/" + name;
+        };
+    }
 
     private static String describe(String command, String fallback) {
         return DESCRIPTIONS.getOrDefault(command, fallback);
@@ -848,13 +857,14 @@ public final class CoreCommandSpecs {
             java.util.stream.Stream.of(VANISH, MUTE, UNMUTE, MUTES, INVSEE, ENDERCHEST, COMMANDSPY, SPY, SPECTATE, REPORT, ESCALATE, HELPOP),
             DISCIPLINE_SPECS.stream()).toList();
 
-    public static final List<CommandSpec> CHAT_SPECS = java.util.stream.Stream.of("nick","channel","delmsg","action")
+    public static final List<CommandSpec> CHAT_SPECS = java.util.stream.Stream.of("nick","channel","delmsg","action","chatview")
         .map(name->new CommandSpec(name,CommandSpec.DEFAULT_NAMESPACE,"chat",
             switch(name){case "nick"->List.of("nickname");case "delmsg"->List.of("deletemsg");case "action"->List.of("me","describe");
+                case "chatview"->List.<String>of();
                 default->List.of("g","global","shout","l","local","a","ac","amsg","staffchat");},
-            describe(name,"Allium chat: "+name),name.equals("action")?"/action <message>":"/"+name,name.equals("action")?"/action <message>":"/"+name,
+            describe(name,"Allium chat: "+name),chatUsage(name),chatUsage(name),
             switch(name){case "delmsg"->null;case "action"->"allium.me";default->"allium."+name;},null,
-            List.of(CommandArgSpec.optional(name.equals("action")?"message":"arguments",null,null)),List.of(),CommandMessageKeys.ofOutcomes(Map.of()))).toList();
+            List.of(CommandArgSpec.optional(name.equals("action")?"message":name.equals("chatview")?"id":"arguments",null,null)),List.of(),CommandMessageKeys.ofOutcomes(Map.of()))).toList();
 
     public static final CommandSpec CLEAR_CHAT = new CommandSpec("clearchat", CommandSpec.DEFAULT_NAMESPACE, "chat", List.of(),
             "Clear the chat window for everyone or one player", "/clearchat [player]", "/clearchat [player]",

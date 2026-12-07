@@ -2,6 +2,7 @@ package codes.castled.allium.command;
 
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.spec.CommandSpec;
+import codes.castled.allium.command.diagnostics.CoreDiagnostics;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.importer.ImportCommands;
 import codes.castled.allium.lang.LegacyLangImport;
@@ -134,6 +135,24 @@ public final class AlliumCommand implements SpecCommandHandler {
             }
             case "modguard" -> modguard(context);
             case "debug" -> debug(context);
+            case "perm", "permission" -> {
+                if (permitted(sender, "allium.checkperm", "allium perm")) CoreDiagnostics.perm(plugin, sender, rest(context),
+                        () -> context.sendInvalidArgs("/allium perm [player] <permission|/command>"));
+            }
+            case "placeholder", "placeholders" -> {
+                if (permitted(sender, "allium.checkplaceholder", "allium placeholder")) CoreDiagnostics.placeholder(plugin, sender, rest(context),
+                        () -> context.sendInvalidArgs("/allium placeholder <list|[player] <text>>"));
+            }
+            case "status" -> {
+                if (permitted(sender, "allium.status", "allium status")) CoreDiagnostics.status(plugin, sender);
+            }
+            case "commands" -> {
+                if (permitted(sender, "allium.status", "allium commands")) CoreDiagnostics.commands(plugin, sender, rest(context),
+                        () -> context.sendInvalidArgs("/allium commands [module]"));
+            }
+            case "dump" -> {
+                if (permitted(sender, "allium.dump", "allium dump")) CoreDiagnostics.dump(plugin, sender);
+            }
             case "addon", "addons" -> addon(context);
             case "update", "updates" -> {
                 if (plugin.getUpdateManager() == null) plugin.getMessageManager().send(sender, Messages.MODULE_DISABLED);
@@ -197,6 +216,18 @@ public final class AlliumCommand implements SpecCommandHandler {
         }
         boolean ok = plugin.reloadConfiguration(null, line -> TextSender.send(sender, "&7" + line));
         context.sendOutcome(sender, ok ? (enabled ? "debug-on" : "debug-off") : "reload-failed", "{type}", type);
+    }
+
+    /** True when {@code sender} has {@code permission}; otherwise tells them and returns false. */
+    private boolean permitted(CommandSender sender, String permission, String command) {
+        if (sender.hasPermission(permission)) return true;
+        plugin.getMessageManager().sendByKey(sender, spec().messageKeys().noPermissionKey(), "{cmd}", command);
+        return false;
+    }
+
+    /** The arguments after the subcommand's name. */
+    private static String[] rest(BukkitCommandContext context) {
+        return java.util.Arrays.copyOfRange(context.args(), 1, context.args().length);
     }
 
     /** Every debug type, on or off; a player can click one to flip it. */

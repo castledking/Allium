@@ -22,6 +22,8 @@ class ParityCommandMetadataTest {
                 RemoveCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, CondenseCommand.SPEC,
                 UnlimitedCommand.SPEC, ThunderCommand.SPEC, ActionBarMessageCommand.SPEC, CoreCommandSpecs.POWERTOOL,
                 codes.castled.allium.command.moderation.ServerAccessCommand.LOCKDOWN, codes.castled.allium.command.moderation.ServerAccessCommand.MAINTENANCE,
+                codes.castled.allium.command.diagnostics.CheckCommand.CHECKPERM, codes.castled.allium.command.diagnostics.CheckCommand.CHECKCOMMAND,
+                codes.castled.allium.command.diagnostics.CheckCommand.CHECKPLACEHOLDER,
                 CoreCommandSpecs.CLEAR_CONFIRM_TOGGLE, CoreCommandSpecs.SPEED, CoreCommandSpecs.WEATHER));
         specs.addAll(CoreCommandSpecs.UTILITY_SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {

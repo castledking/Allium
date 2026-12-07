@@ -66,6 +66,7 @@ public final class CommandManager {
                 TreeCommand.TREE, TreeCommand.BIG_TREE, ThunderCommand.SPEC, codes.castled.allium.command.essentials.ActionBarMessageCommand.SPEC, RemoveCommand.SPEC,
                 codes.castled.allium.command.moderation.ServerAccessCommand.LOCKDOWN, codes.castled.allium.command.moderation.ServerAccessCommand.MAINTENANCE,
                 CondenseCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, UnlimitedCommand.SPEC));
+        all.addAll(codes.castled.allium.command.diagnostics.CheckCommand.SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {
             all.add(action.spec());
         }

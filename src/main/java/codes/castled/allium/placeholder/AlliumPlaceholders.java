@@ -136,6 +136,11 @@ public final class AlliumPlaceholders {
         extra.put(key.toLowerCase(Locale.ROOT), value);
     }
 
+    /** The keys other parts of Allium registered with {@link #register}. */
+    public java.util.Set<String> registeredKeys() {
+        return java.util.Set.copyOf(extra.keySet());
+    }
+
     /** PlaceholderAPI's request: live on the server thread, the last snapshot elsewhere; null when unknown. */
     @Nullable
     public String request(@Nullable OfflinePlayer target, String params) {

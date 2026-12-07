@@ -22,6 +22,139 @@ core:
     - "<click:run_command:/allium debug {type} off><hover:show_text:'&7On. Click to turn {type} debug lines off.'>&f{type} &aon</hover></click>"
   debug-type-off:
     - "<click:run_command:/allium debug {type} on><hover:show_text:'&7Off. Click to turn {type} debug lines on.'>&7{type} &8off</hover></click>"
+  perm:
+    has:
+      - "{prefix} &f{player} &ahas &f{permission}&a."
+    lacks:
+      - "{prefix} &f{player} &cdoes not have &f{permission}&c."
+    attachment:
+      - " &8- &7Given by &f{plugin}&7."
+    luckperms:
+      - " &8- &7LuckPerms decides it: <click:suggest_command:/lp user {player} permission check {permission}><hover:show_text:'&7Click to fill in the command.'>&b/lp user {player} permission check {permission}</hover></click> &7shows why."
+    default-op:
+      - " &8- &7From its default (&f{default}&7); &f{player} &7is an op."
+    default:
+      - " &8- &7From its default (&f{default}&7); &f{player} &7is not an op."
+    unregistered:
+      - " &8- &7No plugin declares it and nothing sets it, so only ops have it."
+    declared:
+      - " &8- &7Declared by &f{plugins} &7with the default &f{default}&7."
+    registered:
+      - " &8- &7Registered in code with the default &f{default}&7."
+    parents:
+      - " &8- &7Comes with: &f{parents}"
+    groups:
+      - " &8- &7Groups: &f{groups}"
+  check-command:
+    may:
+      - "{prefix} &f{player} &amay run &f/{command}&a."
+    may-not:
+      - "{prefix} &f{player} &cmay not run &f/{command}&c."
+    header:
+      - "{prefix} &f/{command}&7:"
+    owner:
+      - " &8- &7Answered by &f{owner} &7as &f/{name}&7."
+    aliases:
+      - " &8- &7Aliases: &f{aliases}"
+    permission:
+      - " &8- &7Permission: &f{permission}"
+    no-permission:
+      - " &8- &7It names no permission; &f{owner} &7may check one when it runs."
+    disabled:
+      - " &8- &7Allium's &f/{command} &7is off in &fdisabled-commands&7."
+    module-off:
+      - " &8- &7Allium's &f/{command} &7is in the &f{module} &7module, which is off."
+    taken:
+      - " &8- &7Allium also has &f/{command}&7; &f{owner}&7's answers first."
+    namespaced:
+      - " &8- &f/allium:{command} &7still runs Allium's."
+    unknown:
+      - "{prefix} &cNo command &f/{command} &cis registered."
+      - "[sound] block.note_block.bass 0.8"
+  placeholder:
+    result:
+      - "{prefix} &7{text} &8for &f{player}&8: &f{result}"
+    raw:
+      - " &8- &7With its codes: &f{raw}"
+    unchanged:
+      - " &8- &eNothing was filled: no installed placeholder matched."
+    no-papi:
+      - " &8- &eNothing was filled. PlaceholderAPI is not installed, so only &f%allium_<name>% &eplaceholders fill."
+    list:
+      - "{prefix} &dAllium placeholders &7(&f%allium_<name>%&7; click one to see your value):"
+      - "{placeholders}"
+    list-entry:
+      - "<click:run_command:/allium placeholder %allium_{key}%><hover:show_text:'&7Click to see your value.'>&f{key}</hover></click>"
+    list-patterns:
+      - "&7With a rank or an item: &fbaltop_player_<n>&7, &fbaltop_player_stripped_<n>&7, &fbaltop_balance_<n> &7(also &f_commas&7, &f_fixed&7, &f_formatted&7, &f_display&7), &fworth_<item>&7, &fworth_display_<item>"
+    list-papi:
+      - "&7PlaceholderAPI expansions: &f{expansions}"
+    list-no-papi:
+      - "&7PlaceholderAPI is not installed; Allium fills &f%allium_<name>% &7in its own messages without it."
+  status:
+    header:
+      - "{prefix} &fAllium &dv{version} &7on &f{server}&7, Java &f{java}&7; up &f{uptime}&7."
+    modules-all:
+      - " &8- &7All &f{count} &7modules are on."
+    modules:
+      - " &8- &7Modules on: &f{count}&7; off: &f{off}&7."
+    failed:
+      - " &8- &cModules that failed to start: &f{modules}&c. The log says why."
+    addons:
+      - " &8- &7Addons: &f{addons}"
+    storage:
+      - " &8- &7Storage: &f{storage}"
+    hooks:
+      - " &8- &7Working with: &f{plugins}"
+    debug:
+      - " &8- &7Debug lines on: &f{types}"
+    lockdown:
+      - " &8- &cLockdown has been on for &f{duration}&c, turned on by &f{by}&c."
+    maintenance:
+      - " &8- &cMaintenance has been on for &f{duration}&c, turned on by &f{by}&c."
+    update:
+      - " &8- &eAllium &f{release} &eis out: <click:run_command:/allium update><hover:show_text:'&7Click to see it.'>&b/allium update</hover></click>"
+    update-staged:
+      - " &8- &7Allium &f{release} &7is downloaded and installs on the next restart."
+    players:
+      - " &8- &7Players online: &f{count}&7; worlds: &f{worlds}"
+  commands:
+    header:
+      - "{prefix} &f{total} &7Allium commands; &f{on} &7answer here. Click a module to list its commands."
+    modules:
+      - "&7Modules: {modules}"
+    module:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'&7Click to list its commands.'>&f{module} &8({count})</hover></click>"
+    module-off:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'&7The module is off. Click to list its commands.'>&7{module} &8(off)</hover></click>"
+    disabled:
+      - "&7Off in disabled-commands: &f{commands}"
+    taken:
+      - "&7Another plugin answers: &f{commands}"
+    module-header:
+      - "{prefix} &f{module}&7: &f{count} &7commands. Click one to fill it in."
+    module-header-off:
+      - "{prefix} &f{module}&7: &f{count} &7commands; the module is off."
+    list:
+      - "&7{commands}"
+    entry:
+      - "<click:suggest_command:/{command} ><hover:show_text:'&f{usage}\\n&7Permission: &f{permission}'>&f/{command}</hover></click>"
+    entry-disabled:
+      - "<hover:show_text:'&7Off in disabled-commands.'>&7/{command} &8(off)</hover>"
+    entry-off:
+      - "<hover:show_text:'&7Its module is off.'>&7/{command}</hover>"
+    entry-taken:
+      - "<hover:show_text:'&7{owner} answers it first.'>&e/{command} &8({owner})</hover>"
+    unknown-module:
+      - "{prefix} &cNo module &f{module} &chas commands. Use &f/allium commands &cto list them."
+      - "[sound] block.note_block.bass 0.8"
+  dump:
+    written:
+      - "{prefix} &aWrote &f{file}&a. Passwords, tokens, webhook links, hosts and IP addresses in it are hidden; read it before you share it."
+      - "[sound] block.note_block.chime 1.35"
+    failed:
+      - "{prefix} &cCould not write the dump (&f{error}&c). The console has more."
+      - "[sound] block.note_block.bass 0.75"
   version:
     - "{prefix} &fRunning Allium &dv{version}&f."
     - "[sound] ui.button.click 1.25"

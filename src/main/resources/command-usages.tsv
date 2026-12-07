@@ -15,6 +15,13 @@ U	version	Shows the Allium version
 U	reload	Reloads the configuration and language files	allium.reload
 U	debug	Lists the types of debug lines and which are on	allium.debug
 U	debug <type> [on|off]	Turns one type of debug lines on or off (flips it without on|off) and reloads; all sets every type	allium.debug
+U	status	Shows Allium's version, modules, addons, storage, hooked plugins and server access	allium.status
+U	commands [module]	Lists Allium's commands by module, with those that are off or answered by another plugin	allium.status
+U	perm [player] <permission>	Shows whether a player has a permission and where it comes from	allium.checkperm
+U	perm [player] /<command>	Shows who answers a command and whether a player may run it	allium.checkperm
+U	placeholder [player] <text>	Fills placeholders in text for a player	allium.checkplaceholder
+U	placeholder list	Lists Allium's placeholders and PlaceholderAPI's expansions	allium.checkplaceholder
+U	dump	Writes a report with the configuration, secrets hidden, to plugins/Allium/dumps	allium.dump
 U	update	Shows the running and newest Allium versions	allium.update.notify
 U	update check	Checks GitHub for a new Allium release now	allium.update.notify
 U	update download	Downloads the newest release for the next restart	allium.update.download
@@ -101,6 +108,15 @@ U	join <channel> [read|write]	Joins a channel to read it, or to write to it
 U	leave <channel>	Leaves a channel	
 C	chatview		Open an inventory shared in chat
 U	<id>	Opens an inventory or ender chest shared in chat with [inv] or [ender]	
+C	checkcommand		Show who answers a command and whether a player may run it
+U	<command>	Shows who answers a command and whether you may run it	
+U	<player> <command>	Shows who answers a command and whether an online player may run it	
+C	checkperm		Show whether a player has a permission and where it comes from
+U	<permission>	Shows whether you have a permission and where it comes from	
+U	<player> <permission>	Shows whether an online player has a permission and where it comes from	
+C	checkplaceholder		Fill placeholders in text for a player
+U	<text>	Fills placeholders in text for you; a name alone means %name%	
+U	<player> <text>	Fills placeholders in text for an online player	
 C	cheque		Write a redeemable money cheque
 U	<amount> [player] [signer]		
 C	clearchat		Clear the chat window for everyone or one player

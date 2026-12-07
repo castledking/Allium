@@ -468,8 +468,8 @@ commands:
     permission: allium.messagesounds
   allium:
     aliases: [core]
-    description: "Allium administration: reload, version, imports"
-    usage: /<command> <reload|version|import <lang|vouchers|legacy>|escalate|adopt-window [<duration>|off]|hide|creativemanager>
+    description: "Allium administration: reload, status, debug, imports"
+    usage: /<command> <reload|status|commands|perm|placeholder|dump|debug|version|import <lang|vouchers|legacy>|escalate|adopt-window [<duration>|off]|hide|creativemanager>
   give:
     description: Give vanilla, provider or Allium items
     usage: /<command> <player> <item[,item...]> [amount] [key:value...] [-e] [--overflow=drop|refuse|partial]
@@ -661,6 +661,19 @@ commands:
     usage: /<command>
     aliases: [mutelist]
     permission: allium.mute
+
+  checkperm:
+    description: Show whether a player has a permission and where it comes from
+    usage: /<command> [player] <permission>
+    permission: allium.checkperm
+  checkcommand:
+    description: Show who answers a command and whether a player may run it
+    usage: /<command> [player] <command>
+    permission: allium.checkperm
+  checkplaceholder:
+    description: Fill placeholders in text for a player
+    usage: /<command> [player] <text>
+    permission: allium.checkplaceholder
 
   lockdown:
     description: Keep out players who cannot bypass the lockdown
@@ -1241,6 +1254,10 @@ permissions:
       allium.delhome.others: true
       allium.reload: true
       allium.debug: true
+      allium.checkperm: true
+      allium.checkplaceholder: true
+      allium.status: true
+      allium.dump: true
       allium.import: true
       allium.update.notify: true
       allium.update.download: true
@@ -1259,6 +1276,18 @@ permissions:
     default: op
   allium.debug:
     description: Allows /allium debug [type] [on|off], which turns types of debug lines on or off in config.yml and reloads the configuration
+    default: op
+  allium.checkperm:
+    description: Allows /checkperm, /checkcommand and /allium perm, which show an online player's permissions and the commands they may run
+    default: op
+  allium.checkplaceholder:
+    description: Allows /checkplaceholder and /allium placeholder, which fill placeholders for an online player and list Allium's
+    default: op
+  allium.status:
+    description: Allows /allium status and /allium commands
+    default: op
+  allium.dump:
+    description: Allows /allium dump, which writes a report with the configuration (secrets hidden) to plugins/Allium/dumps
     default: op
   allium.addon:
     description: Allows /allium addon <list|download|enable|disable>

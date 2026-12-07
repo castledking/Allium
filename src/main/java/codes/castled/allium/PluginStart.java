@@ -207,6 +207,9 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
         commandManager.register(new codes.castled.allium.command.AlliumCommand(this));
         commandManager.register(new codes.castled.allium.command.HelpCommand(this));
+        for (var check : codes.castled.allium.command.diagnostics.CheckCommand.SPECS) {
+            commandManager.register(new codes.castled.allium.command.diagnostics.CheckCommand(this, check));
+        }
         var toggles = new codes.castled.allium.preference.BukkitToggleRegistry(this);
         listenerManager.register(toggles);
         commandManager.register(new codes.castled.allium.command.SettingsCommand(this, toggles, true));

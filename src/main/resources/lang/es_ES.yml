@@ -22,6 +22,139 @@ core:
     - "<click:run_command:/allium debug {type} off><hover:show_text:'&7Activado. Haz clic para desactivar la depuracion de {type}.'>&f{type} &aon</hover></click>"
   debug-type-off:
     - "<click:run_command:/allium debug {type} on><hover:show_text:'&7Desactivado. Haz clic para activar la depuracion de {type}.'>&7{type} &8off</hover></click>"
+  perm:
+    has:
+      - "{prefix} &f{player} &atiene &f{permission}&a."
+    lacks:
+      - "{prefix} &f{player} &cno tiene &f{permission}&c."
+    attachment:
+      - " &8- &7Lo da &f{plugin}&7."
+    luckperms:
+      - " &8- &7Lo decide LuckPerms: <click:suggest_command:/lp user {player} permission check {permission}><hover:show_text:'&7Haz clic para escribir el comando.'>&b/lp user {player} permission check {permission}</hover></click> &7muestra por que."
+    default-op:
+      - " &8- &7Viene de su valor por defecto (&f{default}&7); &f{player} &7es op."
+    default:
+      - " &8- &7Viene de su valor por defecto (&f{default}&7); &f{player} &7no es op."
+    unregistered:
+      - " &8- &7Ningun plugin lo declara y nada lo asigna, asi que solo los ops lo tienen."
+    declared:
+      - " &8- &7Lo declara &f{plugins} &7con el valor por defecto &f{default}&7."
+    registered:
+      - " &8- &7Registrado en codigo con el valor por defecto &f{default}&7."
+    parents:
+      - " &8- &7Viene con: &f{parents}"
+    groups:
+      - " &8- &7Grupos: &f{groups}"
+  check-command:
+    may:
+      - "{prefix} &f{player} &apuede usar &f/{command}&a."
+    may-not:
+      - "{prefix} &f{player} &cno puede usar &f/{command}&c."
+    header:
+      - "{prefix} &f/{command}&7:"
+    owner:
+      - " &8- &7Lo responde &f{owner} &7como &f/{name}&7."
+    aliases:
+      - " &8- &7Alias: &f{aliases}"
+    permission:
+      - " &8- &7Permiso: &f{permission}"
+    no-permission:
+      - " &8- &7No indica ningun permiso; &f{owner} &7puede comprobar uno al ejecutarse."
+    disabled:
+      - " &8- &7El &f/{command} &7de Allium esta apagado en &fdisabled-commands&7."
+    module-off:
+      - " &8- &7El &f/{command} &7de Allium es del modulo &f{module}&7, que esta apagado."
+    taken:
+      - " &8- &7Allium tambien tiene &f/{command}&7; el de &f{owner} &7responde primero."
+    namespaced:
+      - " &8- &f/allium:{command} &7sigue ejecutando el de Allium."
+    unknown:
+      - "{prefix} &cNo hay ningun comando &f/{command} &cregistrado."
+      - "[sound] block.note_block.bass 0.8"
+  placeholder:
+    result:
+      - "{prefix} &7{text} &8para &f{player}&8: &f{result}"
+    raw:
+      - " &8- &7Con sus codigos: &f{raw}"
+    unchanged:
+      - " &8- &eNo se relleno nada: ningun placeholder instalado coincide."
+    no-papi:
+      - " &8- &eNo se relleno nada. PlaceholderAPI no esta instalado, asi que solo se rellenan los &f%allium_<name>%&e."
+    list:
+      - "{prefix} &dPlaceholders de Allium &7(&f%allium_<name>%&7; haz clic en uno para ver tu valor):"
+      - "{placeholders}"
+    list-entry:
+      - "<click:run_command:/allium placeholder %allium_{key}%><hover:show_text:'&7Haz clic para ver tu valor.'>&f{key}</hover></click>"
+    list-patterns:
+      - "&7Con un puesto o un objeto: &fbaltop_player_<n>&7, &fbaltop_player_stripped_<n>&7, &fbaltop_balance_<n> &7(tambien &f_commas&7, &f_fixed&7, &f_formatted&7, &f_display&7), &fworth_<item>&7, &fworth_display_<item>"
+    list-papi:
+      - "&7Expansiones de PlaceholderAPI: &f{expansions}"
+    list-no-papi:
+      - "&7PlaceholderAPI no esta instalado; Allium rellena &f%allium_<name>% &7en sus propios mensajes sin el."
+  status:
+    header:
+      - "{prefix} &fAllium &dv{version} &7en &f{server}&7, Java &f{java}&7; encendido hace &f{uptime}&7."
+    modules-all:
+      - " &8- &7Los &f{count} &7modulos estan encendidos."
+    modules:
+      - " &8- &7Modulos encendidos: &f{count}&7; apagados: &f{off}&7."
+    failed:
+      - " &8- &cModulos que no pudieron arrancar: &f{modules}&c. El registro dice por que."
+    addons:
+      - " &8- &7Complementos: &f{addons}"
+    storage:
+      - " &8- &7Almacenamiento: &f{storage}"
+    hooks:
+      - " &8- &7Funciona con: &f{plugins}"
+    debug:
+      - " &8- &7Lineas de depuracion activas: &f{types}"
+    lockdown:
+      - " &8- &cEl bloqueo lleva activo &f{duration}&c; lo activo &f{by}&c."
+    maintenance:
+      - " &8- &cEl mantenimiento lleva activo &f{duration}&c; lo activo &f{by}&c."
+    update:
+      - " &8- &eAllium &f{release} &eya esta disponible: <click:run_command:/allium update><hover:show_text:'&7Haz clic para verlo.'>&b/allium update</hover></click>"
+    update-staged:
+      - " &8- &7Allium &f{release} &7esta descargado y se instala en el proximo reinicio."
+    players:
+      - " &8- &7Jugadores conectados: &f{count}&7; mundos: &f{worlds}"
+  commands:
+    header:
+      - "{prefix} &f{total} &7comandos de Allium; &f{on} &7responden aqui. Haz clic en un modulo para ver sus comandos."
+    modules:
+      - "&7Modulos: {modules}"
+    module:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'&7Haz clic para ver sus comandos.'>&f{module} &8({count})</hover></click>"
+    module-off:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'&7El modulo esta apagado. Haz clic para ver sus comandos.'>&7{module} &8(apagado)</hover></click>"
+    disabled:
+      - "&7Apagados en disabled-commands: &f{commands}"
+    taken:
+      - "&7Los responde otro plugin: &f{commands}"
+    module-header:
+      - "{prefix} &f{module}&7: &f{count} &7comandos. Haz clic en uno para escribirlo."
+    module-header-off:
+      - "{prefix} &f{module}&7: &f{count} &7comandos; el modulo esta apagado."
+    list:
+      - "&7{commands}"
+    entry:
+      - "<click:suggest_command:/{command} ><hover:show_text:'&f{usage}\\n&7Permiso: &f{permission}'>&f/{command}</hover></click>"
+    entry-disabled:
+      - "<hover:show_text:'&7Apagado en disabled-commands.'>&7/{command} &8(apagado)</hover>"
+    entry-off:
+      - "<hover:show_text:'&7Su modulo esta apagado.'>&7/{command}</hover>"
+    entry-taken:
+      - "<hover:show_text:'&7{owner} lo responde primero.'>&e/{command} &8({owner})</hover>"
+    unknown-module:
+      - "{prefix} &cNingun modulo &f{module} &ctiene comandos. Usa &f/allium commands &cpara verlos."
+      - "[sound] block.note_block.bass 0.8"
+  dump:
+    written:
+      - "{prefix} &aEscrito &f{file}&a. Las contrasenas, tokens, enlaces de webhook, hosts y direcciones IP estan ocultos; leelo antes de compartirlo."
+      - "[sound] block.note_block.chime 1.35"
+    failed:
+      - "{prefix} &cNo se pudo escribir el volcado (&f{error}&c). La consola tiene mas detalles."
+      - "[sound] block.note_block.bass 0.75"
   version:
     - "{prefix} &fEjecutando Allium &dv{version}&f."
     - "[sound] ui.button.click 1.25"

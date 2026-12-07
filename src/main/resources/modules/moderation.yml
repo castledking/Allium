@@ -20,6 +20,34 @@ moderation:
       - allium.freeze,allium.kick
       - allium.jail,allium.tempban
       - allium.ban,allium.ipban
+  # How long staff in a group may ban or mute for. A player is in a group when they have
+  # group.<name>, which LuckPerms gives every member of a group (being op alone is not enough).
+  # A ban or mute with no time, or a longer one, lasts the group's length, and the staff member is
+  # told; with several groups the longest applies. /ban, /tempban, /ipban and /tempbanip use "ban".
+  # The console, staff in none of these groups, and allium.ban.unlimited / allium.mute.unlimited
+  # are not limited. Leave a value out for no limit on it; group-lengths: {} turns this off.
+  group-lengths:
+    mod:
+      mute: 1d
+      ban: 7d
+    admin:
+      mute: 7d
+      ban: 30d
+  # /lockdown [on|off] [reason] and /maintenance [on|off] [reason] keep out players who cannot
+  # bypass them: anyone with allium.lockdown.bypass / allium.maintenance.bypass (ops have both),
+  # or a name or UUID in "allowed". With no reason, players see default-reason; {reason} in
+  # "message" is where it goes. Maintenance also disconnects players already online who cannot
+  # stay (kick-online). Both stay on across restarts until turned off.
+  lockdown:
+    message: '&c{reason}'
+    default-reason: 'Server is on lockdown. Please try again later.'
+    kick-online: false
+    allowed: []
+  maintenance:
+    message: '&c{reason}'
+    default-reason: 'Server is undergoing maintenance. Please try again later.'
+    kick-online: true
+    allowed: []
   # /report: staff online with allium.report.receive see each report; it also goes to the reports
   # feed (discord.channels.reports). A player may report once per cooldown
   # (allium.report.cooldown.bypass skips it).

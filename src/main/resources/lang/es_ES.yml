@@ -1345,6 +1345,41 @@ moderation:
   mute-self:
     - "{prefix} &cNo puedes silenciarte a ti mismo."
     - "[sound] block.note_block.bass 0.8"
+  lockdown:
+    "on":
+      - "{prefix} &aEl bloqueo esta activo. Quien no tenga &f{permission} &ani este en la lista de permitidos ve: &f{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} &aEl bloqueo termino; todos pueden entrar de nuevo."
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} &7El bloqueo no esta activo."
+      - "[sound] block.note_block.hat 0.85"
+  maintenance:
+    "on":
+      - "{prefix} &aEl mantenimiento esta activo. Quien no tenga &f{permission} &ani este en la lista de permitidos ve: &f{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} &aEl mantenimiento termino; todos pueden entrar de nuevo."
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} &7El mantenimiento no esta activo."
+      - "[sound] block.note_block.hat 0.85"
+  server-access:
+    kicked:
+      - "{prefix} &7Se desconecto a &f{count} &7jugadores conectados que no pueden quedarse."
+      - "[sound] block.note_block.hat 0.85"
+    save-failed:
+      - "{prefix} &cNo se pudo guardar en server-access.yml, asi que solo dura hasta que el servidor se detenga."
+      - "[sound] block.note_block.bass 0.8"
+  # moderation.group-lengths en modules/moderation.yml acorto un baneo o silencio (o dio su duracion a uno sin tiempo).
+  group-length:
+    ban:
+      - "{prefix} &eLos baneos que das como &f{group} &eduran como maximo &f{time}&e, asi que este dura &f{time}&e."
+      - "[sound] block.note_block.hat 0.85"
+    mute:
+      - "{prefix} &eLos silencios que das como &f{group} &eduran como maximo &f{time}&e, asi que este dura &f{time}&e."
+      - "[sound] block.note_block.hat 0.85"
   mute-blocked:
     - "{prefix} &cEstas silenciado (&f{remaining}&c restantes). Razon: &f{reason}"
     - "[sound] entity.villager.no 0.9"

@@ -21,6 +21,7 @@ class ParityCommandMetadataTest {
                 BlockToolCommand.BREAK, BlockToolCommand.SPAWNER, TreeCommand.TREE, TreeCommand.BIG_TREE,
                 RemoveCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, CondenseCommand.SPEC,
                 UnlimitedCommand.SPEC, ThunderCommand.SPEC, ActionBarMessageCommand.SPEC, CoreCommandSpecs.POWERTOOL,
+                codes.castled.allium.command.moderation.ServerAccessCommand.LOCKDOWN, codes.castled.allium.command.moderation.ServerAccessCommand.MAINTENANCE,
                 CoreCommandSpecs.CLEAR_CONFIRM_TOGGLE, CoreCommandSpecs.SPEED, CoreCommandSpecs.WEATHER));
         specs.addAll(CoreCommandSpecs.UTILITY_SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {

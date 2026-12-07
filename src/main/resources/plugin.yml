@@ -662,6 +662,16 @@ commands:
     aliases: [mutelist]
     permission: allium.mute
 
+  lockdown:
+    description: Keep out players who cannot bypass the lockdown
+    usage: /<command> [on|off] [reason]
+    permission: allium.lockdown
+
+  maintenance:
+    description: Keep out, and disconnect, players who cannot bypass maintenance
+    usage: /<command> [on|off] [reason]
+    permission: allium.maintenance
+
   i:
     description: Give yourself an item
     usage: /<command> <item[,item...]> [amount] [key:value...] [-e] [--overflow=drop|refuse|partial]
@@ -1053,9 +1063,15 @@ permissions:
       allium.vanish.others: true
       allium.vanish.see: true
       allium.mute: true
+      allium.mute.unlimited: true
+      allium.lockdown: true
+      allium.lockdown.bypass: true
+      allium.maintenance: true
+      allium.maintenance.bypass: true
       allium.kick: true
       allium.kickall: true
       allium.ban: true
+      allium.ban.unlimited: true
       allium.tempban: true
       allium.unban: true
       allium.banlist: true
@@ -1367,6 +1383,21 @@ permissions:
     default: false
   allium.mute:
     description: Allows /mute and /mutes
+    default: op
+  allium.mute.unlimited:
+    description: Mutes of any length, past moderation.group-lengths
+    default: op
+  allium.lockdown:
+    description: Allows /lockdown
+    default: op
+  allium.lockdown.bypass:
+    description: Join while /lockdown is on
+    default: op
+  allium.maintenance:
+    description: Allows /maintenance
+    default: op
+  allium.maintenance.bypass:
+    description: Join, and stay, while /maintenance is on
     default: op
   allium.unmute:
     description: Allows /unmute
@@ -2230,6 +2261,9 @@ permissions:
     default: false
   allium.ban:
     description: Allows /ban
+    default: op
+  allium.ban.unlimited:
+    description: Bans of any length, past moderation.group-lengths (bans, temporary bans and IP bans)
     default: op
   allium.tempban:
     description: Allows /tempban

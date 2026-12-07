@@ -1345,6 +1345,41 @@ moderation:
   mute-self:
     - "{prefix} &cYou cannot mute yourself."
     - "[sound] block.note_block.bass 0.8"
+  lockdown:
+    "on":
+      - "{prefix} &aLockdown is on. Players without &f{permission} &aor a place in the allowed list see: &f{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} &aLockdown is off; everyone may join again."
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} &7Lockdown is not on."
+      - "[sound] block.note_block.hat 0.85"
+  maintenance:
+    "on":
+      - "{prefix} &aMaintenance is on. Players without &f{permission} &aor a place in the allowed list see: &f{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} &aMaintenance is over; everyone may join again."
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} &7Maintenance is not on."
+      - "[sound] block.note_block.hat 0.85"
+  server-access:
+    kicked:
+      - "{prefix} &7Disconnected &f{count} &7online players who cannot stay."
+      - "[sound] block.note_block.hat 0.85"
+    save-failed:
+      - "{prefix} &cCould not save that to server-access.yml, so it lasts only until the server stops."
+      - "[sound] block.note_block.bass 0.8"
+  # moderation.group-lengths in modules/moderation.yml shortened a ban or mute (or gave one with no time its length).
+  group-length:
+    ban:
+      - "{prefix} &eBans you give as &f{group} &elast at most &f{time}&e, so this one lasts &f{time}&e."
+      - "[sound] block.note_block.hat 0.85"
+    mute:
+      - "{prefix} &eMutes you give as &f{group} &elast at most &f{time}&e, so this one lasts &f{time}&e."
+      - "[sound] block.note_block.hat 0.85"
   mute-blocked:
     - "{prefix} &cYou are muted (&f{remaining}&c remaining). Reason: &f{reason}"
     - "[sound] entity.villager.no 0.9"

@@ -300,6 +300,10 @@ C	kittycannon		Throw an exploding kitten
 U		Throws a kitten that explodes harmlessly	
 C	list	online,who,playerlist,plist	List online players
 U			
+C	lockdown		Keep out players who cannot bypass the lockdown
+U		Turns the lockdown on, or off when it is on	
+U	on [reason]	Keeps out players who cannot bypass it, showing the reason	
+U	off	Lets everyone join again	
 C	loom		Open a virtual loom
 U			
 C	lore	itemlore,ilore	Edit the lore of the item in your hand
@@ -317,6 +321,10 @@ U	gift <player> [amount] [note]		allium.mail.gift
 U	claim <id|all>		allium.mail
 U	delete <id>		allium.mail
 U	clear		allium.mail
+C	maintenance		Keep out, and disconnect, players who cannot bypass maintenance
+U		Turns maintenance on, or off when it is on	
+U	on [reason]	Keeps out, and disconnects, players who cannot bypass it	
+U	off	Lets everyone join again	
 C	mentions		Turn chat mention alerts on or off
 U		Flips your mention highlights and alerts	
 U	<on|off>	Turns your mention highlights and alerts on or off	

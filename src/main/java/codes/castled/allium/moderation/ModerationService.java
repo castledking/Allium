@@ -244,6 +244,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     private final AtomicLong generationCounter = new AtomicLong();
     private final Set<UUID> expiryQueued = ConcurrentHashMap.newKeySet();
     private volatile ModerationSettings settings;
+    private volatile GroupLengths groupLengths = GroupLengths.NONE;
     private volatile boolean asyncTabListenerRegistered;
     private volatile boolean xpPickupListenerRegistered;
     private volatile @Nullable java.util.function.Predicate<Player> additionalSleepIgnoreCheck;
@@ -273,6 +274,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         this.clock = Objects.requireNonNull(clock, "clock");
         this.asyncRetryScheduler = asyncRetryScheduler;
         this.settings = ModerationSettings.fromConfig(plugin.getConfig() == null ? null : plugin.getConfig().getConfigurationSection("moderation"));
+        this.groupLengths = readGroupLengths(plugin.getConfig() == null ? null : plugin.getConfig().getConfigurationSection("moderation"));
     }
 
     public void enable() throws SQLException {
@@ -451,6 +453,11 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     private void reloadConfigSnapshot() {
         ConfigurationSection section = plugin.getConfig() == null ? null : plugin.getConfig().getConfigurationSection("moderation");
         settings = ModerationSettings.fromConfig(section);
+        groupLengths = readGroupLengths(section);
+    }
+
+    private GroupLengths readGroupLengths(@Nullable ConfigurationSection section) {
+        return GroupLengths.read(section, problem -> plugin.logger().warning(problem));
     }
 
     private void registerOptionalPaperListeners(PluginManager pm) {
@@ -871,6 +878,9 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             return;
         }
 
+        GroupLengths.Decision length = groupLengths.apply(actor, GroupLengths.Action.MUTE, durationMillis);
+        durationMillis = length.millis();
+
         long now = clock.getAsLong();
         Long expiresAt = durationMillis == null ? null : (now + durationMillis);
         String actorName = actorName(actor);
@@ -898,6 +908,10 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                     "{duration}", remainingText,
                     "{reason}", record.reason()
             );
+        }
+        if (length.limited()) {
+            UtilitySupport.send(plugin, actor, Messages.GROUP_LENGTH_MUTE,
+                    "{group}", length.group(), "{time}", DurationParser.formatRemaining(durationMillis));
         }
 
         Player onlineTarget = plugin.getServer().getPlayer(targetUuid);

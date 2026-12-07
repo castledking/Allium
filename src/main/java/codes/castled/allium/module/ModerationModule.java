@@ -37,6 +37,8 @@ public final class ModerationModule extends AbstractModule {
     private codes.castled.allium.discord.StaffFeeds feeds;
     private codes.castled.allium.moderation.ReportService reports;
 
+    private codes.castled.allium.moderation.ServerAccess access;
+
     public ModerationModule(PluginStart plugin) {
         super(plugin);
     }
@@ -111,19 +113,31 @@ public final class ModerationModule extends AbstractModule {
         plugin.getCommandManager().register(codes.castled.allium.command.moderation.ReportCommand.report(plugin, reports));
         plugin.getCommandManager().register(codes.castled.allium.command.moderation.ReportCommand.escalate(plugin, reports));
         plugin.getCommandManager().register(codes.castled.allium.command.moderation.ReportCommand.helpop(plugin, reports));
+        access = new codes.castled.allium.moderation.ServerAccess(plugin);
+        access.load();
+        if (plugin.getServer() != null && plugin.getServer().getPluginManager() != null) {
+            plugin.getServer().getPluginManager().registerEvents(access, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
+        }
+        for (var mode : codes.castled.allium.moderation.ServerAccess.Mode.values()) {
+            plugin.getCommandManager().register(new codes.castled.allium.command.moderation.ServerAccessCommand(plugin, access, mode));
+        }
         plugin.logger().info("Moderation enabled: /vanish, /mute, /unmute, /mutes, /invsee, /enderchest, /commandspy, /spy, /spectate,"
-                + " /report, /escalate, /helpop.");
+                + " /report, /escalate, /helpop, /lockdown, /maintenance.");
         java.util.List<String> discordFeeds = new java.util.ArrayList<>();
         for (var feed : codes.castled.allium.discord.DiscordFeeds.Feed.values()) {
             var route = feeds.settings().route(feed);
             if (route.enabled()) discordFeeds.add(feed.key() + (route.channel().isEmpty() ? " (webhook)" : " (" + route.channel() + ")"));
         }
-        plugin.logger().info(discordFeeds.isEmpty() ? "No Discord staff feeds are set up (discord.channels in config.yml)."
+        plugin.logger().info(discordFeeds.isEmpty() ? "No Discord staff feeds are set up (discord.channels in modules/moderation.yml)."
                 : "Discord staff feeds: " + String.join(", ", discordFeeds) + ".");
     }
 
     @Override
     public void onDisable() {
+        if (access != null) {
+            org.bukkit.event.HandlerList.unregisterAll(access);
+            access = null;
+        }
         if (plugin.getModuleManager().getModule("messaging") instanceof MessagingModule messagingModule
                 && messagingModule.messaging() != null) {
             messagingModule.messaging().setVanishSource(null);
@@ -157,6 +171,10 @@ public final class ModerationModule extends AbstractModule {
     public void reloadFeeds() {
         if (feeds != null) feeds.reload();
         if (reports != null) reports.reloadSettings();
+    }
+
+    public codes.castled.allium.moderation.ServerAccess access() {
+        return access;
     }
 
     public ModerationService moderation() {

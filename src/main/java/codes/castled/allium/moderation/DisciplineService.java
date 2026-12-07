@@ -153,6 +153,7 @@ public final class DisciplineService implements Listener {
     private volatile Map<UUID, BanRecord> bans = Map.of();
     private volatile Map<String, JailRecord> jails = Map.of();
     private volatile Settings settings;
+    private volatile GroupLengths groupLengths = GroupLengths.NONE;
     private volatile boolean catalogReady;
     private volatile boolean closed = true;
     private long lifecycle;
@@ -164,6 +165,12 @@ public final class DisciplineService implements Listener {
         this.io = Objects.requireNonNull(executor);
         this.clock = Objects.requireNonNull(clock);
         settings = Settings.read(plugin.getConfig());
+        groupLengths = readGroupLengths();
+    }
+
+    private GroupLengths readGroupLengths() {
+        var config = plugin.getConfig();
+        return GroupLengths.read(config == null ? null : config.getConfigurationSection("moderation"), problem -> plugin.logger().warning(problem));
     }
 
     public void enable() {
@@ -220,6 +227,7 @@ public final class DisciplineService implements Listener {
     public void reloadSettings() {
         try { settings = Settings.read(plugin.getConfig()); }
         catch (IllegalArgumentException invalid) { plugin.logger().warning("Kept previous discipline settings: " + invalid.getMessage()); }
+        groupLengths = readGroupLengths();
         if (settings.allowLoginFailure()) plugin.logger().warning(
                 "DISCIPLINE BAN FAILURE POLICY IS ALLOW: unknown bans may enter during storage failures; known active bans still deny login.");
     }
@@ -823,8 +831,14 @@ public final class DisciplineService implements Listener {
             if (parsed.isEmpty() || parsed.getAsLong() > Long.MAX_VALUE - clock.getAsLong()) { usage(sender, usage(action)); return; }
             duration = parsed.getAsLong();
         }
+        GroupLengths.Decision length = null;
+        if (List.of("ban", "tempban", "ipban", "tempbanip").contains(action)) {
+            length = groupLengths.apply(sender, GroupLengths.Action.BAN, duration);
+            duration = length.millis();
+        }
         if (action.equals("tempbanip") && ModerationRepository.isLiteralIp(args[0])) {
             tempBanLiteralIp(actor, args[0].trim(), duration, reason(args, 2));
+            lengthLimited(sender, length);
             return;
         }
         if (action.equals("unbanip") && ModerationRepository.isLiteralIp(args[0])) {
@@ -833,6 +847,7 @@ public final class DisciplineService implements Listener {
         }
         String finalAction = action;
         Long finalDuration = duration;
+        GroupLengths.Decision finalLength = length;
         if (plugin.getPlayerNames() == null) { send(sender, Messages.DISCIPLINE_UNAVAILABLE); return; }
         try {
             plugin.getPlayerNames().resolve(args[0]).whenComplete((found, error) -> serverFor(sender, () -> {
@@ -855,8 +870,15 @@ public final class DisciplineService implements Listener {
                 }
                 if (!authorizeAction(sender, target.uuid())) return;
                 mutate(actor, finalAction, target, args, finalDuration, silent);
+                lengthLimited(sender, finalLength);
             }));
         } catch (RejectedExecutionException rejected) { send(sender, Messages.DISCIPLINE_UNAVAILABLE); }
+    }
+
+    /** Tells {@code sender} when moderation.group-lengths gave a ban its length. */
+    private void lengthLimited(CommandSender sender, GroupLengths.Decision length) {
+        if (length == null || !length.limited() || length.millis() == null) return;
+        send(sender, Messages.GROUP_LENGTH_BAN, "{group}", length.group(), "{time}", DurationParser.formatRemaining(length.millis()));
     }
 
     private static String usage(String action) {
@@ -914,7 +936,8 @@ public final class DisciplineService implements Listener {
                     if (sameSession(online)) kickOnOwner(online, text(Messages.DISCIPLINE_BAN_DENIED, result.reason()));
                     if (isIp && finalIp != null) kickMatchingIp(actor.sender(), finalIp, result.reason(), id);
                     return true;
-                }, action, target.name(), notice(isIp ? "ipban" : action, actorName, target.name(), reason, ban.expiresAt(), null));
+                }, action, target.name(), notice(isIp ? "ipban" : action.equals("ban") && duration != null ? "tempban" : action,
+                        actorName, target.name(), reason, ban.expiresAt(), null));
             }
             case "unban" -> write(actor, id, online, () -> {
                 boolean removed = repository.removeBan(id, actorName);

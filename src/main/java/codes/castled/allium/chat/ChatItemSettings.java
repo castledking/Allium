@@ -25,18 +25,25 @@ public record ChatItemSettings(boolean enabled, List<String> tokens, String form
         format = format == null || !format.contains("{item}") ? DEFAULT_FORMAT : format;
     }
 
+    /** A token as it is matched (lowercase), or null when it is empty, too long, or has a space or {@code @}. */
+    static String token(String written) {
+        String normal = written == null ? "" : written.strip().toLowerCase(Locale.ROOT);
+        return normal.isEmpty() || normal.length() > 32 || normal.contains("@") || normal.codePoints().anyMatch(Character::isWhitespace)
+                ? null : normal;
+    }
+
     public static ChatItemSettings read(ConfigurationSection root, Consumer<String> warn) {
         ConfigurationSection section = root.getConfigurationSection("chat.item");
         if (section == null) return NONE;
         List<String> tokens = new ArrayList<>();
         List<String> configured = section.isList("tokens") ? section.getStringList("tokens") : List.of("[item]", "[i]");
         for (String token : configured) {
-            String trimmed = token == null ? "" : token.strip().toLowerCase(Locale.ROOT);
-            if (trimmed.isEmpty() || trimmed.length() > 32 || trimmed.contains("@") || trimmed.codePoints().anyMatch(Character::isWhitespace)) {
+            String normal = token(token);
+            if (normal == null) {
                 warn.accept("chat.item.tokens: '" + token + "' is skipped: a token is 1 to 32 characters, with no spaces or @.");
                 continue;
             }
-            if (!tokens.contains(trimmed)) tokens.add(trimmed);
+            if (!tokens.contains(normal)) tokens.add(normal);
         }
         String format = section.getString("format", DEFAULT_FORMAT);
         if (format == null || !format.contains("{item}")) {

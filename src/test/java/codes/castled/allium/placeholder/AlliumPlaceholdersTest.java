@@ -24,8 +24,13 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AlliumPlaceholdersTest {
@@ -56,6 +61,7 @@ class AlliumPlaceholdersTest {
         when(world.getTime()).thenReturn(6_000L);
         when(world.getFullTime()).thenReturn(31L * 24_000 + 6_000);
         when(steve.getWorld()).thenReturn(world);
+        when(steve.getLocation()).thenReturn(new org.bukkit.Location(world, -12.7, 64.2, 300.5));
         when(server.getOnlinePlayers()).thenAnswer(inv -> List.of(steve));
 
         ModuleManager modules = mock(ModuleManager.class);
@@ -83,6 +89,21 @@ class AlliumPlaceholdersTest {
     }
 
     @Test
+    void withoutPlaceholderApiBalancesAndMailStartRefreshingTheFirstTimeAlliumAsks() {
+        when(scheduler.isServerThread()).thenReturn(true);
+        placeholders.start();
+        placeholders.request(steve, "ping");
+        verify(scheduler, never()).repeatOnServer(any(), anyLong(), anyLong());
+        placeholders.request(steve, "balance_display");
+        placeholders.request(steve, "mail_unread");
+        placeholders.request(steve, "baltop_player_1");
+        verify(scheduler, times(1)).repeatOnServer(any(), eq(500L), eq(AlliumPlaceholders.STORAGE_REFRESH_MILLIS));
+        placeholders.stop();
+        placeholders.request(steve, "balance");
+        verify(scheduler, times(1)).repeatOnServer(any(), anyLong(), anyLong());
+    }
+
+    @Test
     void theServerThreadIsAnsweredLiveWithLegacyNamesAndFormats() {
         when(scheduler.isServerThread()).thenReturn(true);
         assertEquals("42", placeholders.request(steve, "ping"));
@@ -92,6 +113,8 @@ class AlliumPlaceholdersTest {
         assertEquals("12:00 PM", placeholders.request(steve, "world_time"));
         assertEquals("12:00", placeholders.request(steve, "world_time_24h"));
         assertEquals("Feb 1, 0", placeholders.request(steve, "world_date"));
+        assertEquals("-13 64 300", placeholders.request(steve, "x") + " " + placeholders.request(steve, "y") + " " + placeholders.request(steve, "z"),
+                "block coordinates, rounded down");
         assertEquals("3", placeholders.request(steve, "homes_set"));
         assertEquals("5", placeholders.request(steve, "home_max"), "legacy's singular spelling works too");
         assertEquals("12345.60", placeholders.request(steve, "balance"));

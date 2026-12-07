@@ -851,6 +851,26 @@ chat:
     max-name-length: 40
     # Seconds before a player can show an item again (0 = no wait). allium.chat.item.bypass skips it.
     cooldown-seconds: 0
+  # Words in chat or /me that become text, filled with the writer's placeholders (%allium_...% and,
+  # with PlaceholderAPI, any other). Each needs allium.chat.token.<name>: the four here are allowed for
+  # everyone, a new one only for ops until it is granted. match lists what to write (default [<name>]);
+  # hover, one line or a list, is shown over the text. Only the first of each in a message is replaced,
+  # and one whose placeholder has no value yet (a balance just after joining) stays as written.
+  tokens:
+    ping:
+      match: ['[ping]']
+      text: '&7[&f%allium_ping%ms&7]'
+    pos:
+      match: ['[pos]', '[loc]']
+      text: '&7[&f%allium_x%, %allium_y%, %allium_z%&7]'
+      hover: '&7World: &f%allium_world%'
+    money:
+      match: ['[money]', '[bal]']
+      text: '&7[&f%allium_balance_display%&7]'
+    playtime:
+      match: ['[playtime]']
+      text: '&7[&f%allium_playtime_short%&7]'
+      hover: '&7Played for &f%allium_playtime%'
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

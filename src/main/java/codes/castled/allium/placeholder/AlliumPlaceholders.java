@@ -58,7 +58,7 @@ public final class AlliumPlaceholders {
             "toggle_tpa", "toggle_msg", "toggle_pay", "toggle_broadcast", "toggle_flight",
             "teleport_toggled", "teleport_requests", "teleport_cooldown",
             "homes_set", "homes_max", "home_set", "home_max",
-            "world", "world_time", "world_time_24", "world_time_24h", "world_date",
+            "world", "world_time", "world_time_24", "world_time_24h", "world_date", "x", "y", "z",
             "balance", "balance_fixed", "balance_commas", "balance_formatted", "balance_display",
             "baltop_rank", "baltop_rank_formatted");
 
@@ -67,6 +67,8 @@ public final class AlliumPlaceholders {
     private final Map<String, Function<Player, String>> extra = new ConcurrentHashMap<>();
     private TaskHandle snapshot = TaskHandle.NONE;
     private TaskHandle storage = TaskHandle.NONE;
+    /** Guarded by {@code this}: the storage refresh runs, or Allium is shutting down and none may start. */
+    private boolean storageRunning, stopped;
     private AutoCloseable expansion;
 
     public AlliumPlaceholders(PluginStart plugin) {
@@ -75,6 +77,9 @@ public final class AlliumPlaceholders {
 
     /** Registers {@code %allium_...%} when PlaceholderAPI is enabled; a no-op otherwise. */
     public void start() {
+        synchronized (this) {
+            stopped = false;
+        }
         if (plugin.getServer().getPluginManager() == null || !plugin.getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             return;
         }
@@ -88,17 +93,33 @@ public final class AlliumPlaceholders {
             refreshSnapshots();
             return true;
         }, SNAPSHOT_MILLIS, SNAPSHOT_MILLIS);
-        storage = plugin.getScheduler().repeatOnServer(() -> {
+        startStorage();
+        plugin.logger().info("PlaceholderAPI placeholders registered as %allium_<name>%.");
+    }
+
+    /**
+     * Starts the worker that reads balances, the top accounts and mail counts. With PlaceholderAPI it starts
+     * at once; without it, the first time Allium itself asks for one of them (a chat token, a condition).
+     */
+    private synchronized void startStorage() {
+        if (storageRunning || stopped) return;
+        TaskHandle handle = plugin.getScheduler().repeatOnServer(() -> {
             refreshStorage();
             return true;
         }, 500, STORAGE_REFRESH_MILLIS);
-        plugin.logger().info("PlaceholderAPI placeholders registered as %allium_<name>%.");
+        storage = handle == null ? TaskHandle.NONE : handle;
+        storageRunning = true;
     }
 
     public void stop() {
         snapshot.cancel();
-        storage.cancel();
-        snapshot = storage = TaskHandle.NONE;
+        synchronized (this) {
+            stopped = true;
+            storageRunning = false;
+            storage.cancel();
+            storage = TaskHandle.NONE;
+        }
+        snapshot = TaskHandle.NONE;
         if (expansion != null) {
             try {
                 expansion.close();
@@ -119,6 +140,9 @@ public final class AlliumPlaceholders {
     @Nullable
     public String request(@Nullable OfflinePlayer target, String params) {
         String key = params.toLowerCase(Locale.ROOT);
+        if (key.startsWith("balance") || key.startsWith("baltop_") || key.startsWith("mail_")) {
+            startStorage();
+        }
         if (key.startsWith("baltop_") && !key.startsWith("baltop_rank")) {
             return baltop(key);
         }
@@ -234,6 +258,9 @@ public final class AlliumPlaceholders {
             case "homes_set", "home_set" -> Integer.toString(travel() == null ? 0 : Math.max(0, travel().travel().homeCount(p.getUniqueId())));
             case "homes_max", "home_max" -> Integer.toString(travel() == null ? 0 : travel().travel().limit(p));
             case "world" -> p.getWorld() == null ? "" : p.getWorld().getName();
+            case "x" -> Integer.toString(p.getLocation().getBlockX());
+            case "y" -> Integer.toString(p.getLocation().getBlockY());
+            case "z" -> Integer.toString(p.getLocation().getBlockZ());
             case "world_time" -> world(p, w -> PlaceholderFormats.clock12(w.getTime()));
             case "world_time_24", "world_time_24h" -> world(p, w -> PlaceholderFormats.clock24(w.getTime()));
             case "world_date" -> world(p, w -> PlaceholderFormats.date(w.getFullTime()));

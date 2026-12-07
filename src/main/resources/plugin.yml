@@ -2886,6 +2886,26 @@ permissions:
   allium.chat.item.bypass:
     description: Skips chat.item.cooldown-seconds
     default: op
+  allium.chat.token.*:
+    description: Allows the chat.tokens that come with Allium
+    default: true
+    children:
+      allium.chat.token.ping: true
+      allium.chat.token.pos: true
+      allium.chat.token.money: true
+      allium.chat.token.playtime: true
+  allium.chat.token.ping:
+    description: Shows your ping with [ping] in chat and /me
+    default: true
+  allium.chat.token.pos:
+    description: Shows where you stand with [pos] or [loc] in chat and /me
+    default: true
+  allium.chat.token.money:
+    description: Shows your balance with [money] or [bal] in chat and /me
+    default: true
+  allium.chat.token.playtime:
+    description: Shows your time played with [playtime] in chat and /me
+    default: true
   allium.chat.mention.group.*:
     description: Allows every @<group> mention in chat.mentions.groups
     default: op

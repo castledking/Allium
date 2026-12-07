@@ -6,6 +6,7 @@ import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.moderation.ModerationService;
 import codes.castled.allium.moderation.StaffSpyService;
+import codes.castled.allium.placeholder.AlliumPlaceholders;
 import codes.castled.allium.module.ModerationModule;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.scheduler.TaskScheduler;
@@ -56,7 +57,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
-/** chat.item: [item] shows the held item, with its tooltip, in chat. */
+/** chat.item: [item] shows the held item, with its tooltip, in chat; chat.tokens: [ping] and others become text. */
 class ChatItemTest {
 
     private static final Set<String> RECEIVER = Set.of(
@@ -73,6 +74,7 @@ class ChatItemTest {
     private PlayerInventory inventory;
     private Player alice;
     private Player bob;
+    private AlliumPlaceholders placeholders;
 
     @BeforeEach
     void setUp() {
@@ -117,6 +119,18 @@ class ChatItemTest {
         ModuleManager modules = mock(ModuleManager.class);
         when(modules.getModule("moderation")).thenReturn(moderation);
         when(plugin.getModuleManager()).thenReturn(modules);
+
+        placeholders = mock(AlliumPlaceholders.class);
+        when(plugin.getPlaceholders()).thenReturn(placeholders);
+        when(placeholders.request(eq(alice), anyString())).thenAnswer(inv -> switch (inv.<String>getArgument(1)) {
+            case "ping" -> "42";
+            case "x" -> "1";
+            case "y" -> "64";
+            case "z" -> "-3";
+            case "world" -> "world_nether";
+            case "balance_display" -> "";
+            default -> null;
+        });
     }
 
     private static Player player(String name, Set<String> perms, World world) {
@@ -177,6 +191,27 @@ class ChatItemTest {
             BaseComponent node = all.get(i);
             if (node.getExtra() != null) all.addAll(node.getExtra());
             if (node instanceof net.md_5.bungee.api.chat.TextComponent t && t.getText().equals(text)) return node.getColor().getName();
+        }
+        return null;
+    }
+
+    /** The hover over the text run that reads exactly {@code text}, as plain text; null without one. */
+    private static String hoverOf(String json, String text) {
+        List<BaseComponent> all = new ArrayList<>(List.of(ComponentSerializer.parse(json)));
+        for (int i = 0; i < all.size(); i++) {
+            BaseComponent node = all.get(i);
+            if (node.getExtra() != null) all.addAll(node.getExtra());
+            if (node instanceof net.md_5.bungee.api.chat.TextComponent t && t.getText().equals(text)) {
+                var hover = node.getHoverEvent();
+                if (hover == null) return null;
+                StringBuilder out = new StringBuilder();
+                for (var content : hover.getContents()) {
+                    if (content instanceof net.md_5.bungee.api.chat.hover.content.Text shown && shown.getValue() instanceof BaseComponent[] parts) {
+                        out.append(BaseComponent.toPlainText(parts));
+                    }
+                }
+                return out.toString();
+            }
         }
         return null;
     }
@@ -295,5 +330,104 @@ class ChatItemTest {
         assertEquals("white", colourOf(line, " b"), "the message after it keeps its own");
         verify(messages, never()).send(eq(alice), eq(Messages.CHAT_ITEM_COOLDOWN), any(String[].class));
         chat.close();
+    }
+    private void tokens() {
+        config.set("chat.tokens.ping.match", List.of("[ping]"));
+        config.set("chat.tokens.ping.text", "&7[&f%allium_ping%ms&7]");
+        config.set("chat.tokens.pos.match", List.of("[pos]", "[loc]"));
+        config.set("chat.tokens.pos.text", "&7[&f%allium_x%, %allium_y%, %allium_z%&7]");
+        config.set("chat.tokens.pos.hover", List.of("&7World: &f%allium_world%", "&7Shared by you"));
+        alicePerms.add("allium.chat.token.ping");
+        alicePerms.add("allium.chat.token.pos");
+    }
+
+    @Test
+    void tokensBecomeTheWritersPlaceholdersOncePerMessage() throws Exception {
+        tokens();
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "lag [PING] at [loc], again [ping] [pos]", null);
+        String line = lastLineFor(chat, bob);
+        assertTrue(plain(line).endsWith("lag [42ms] at [1, 64, -3], again [ping] [pos]"),
+                "the first of each token is replaced, by any of its matches: " + plain(line));
+        assertEquals("white", colourOf(line, "42ms"));
+        assertEquals("World: world_nether\nShared by you", hoverOf(line, "1, 64, -3"), "the hover, line by line: " + line);
+        assertEquals(null, hoverOf(line, "42ms"), "a token without a hover has none");
+        assertTrue(console.stream().anyMatch(l -> l.contains("Alice: lag [42ms] at [1, 64, -3], again [ping] [pos]")), console.toString());
+
+        config.set("chat.tokens.money.match", List.of("[bal]"));
+        config.set("chat.tokens.money.text", "&7[&f%allium_balance_display%&7] %unknown_one%");
+        alicePerms.add("allium.chat.token.money");
+        chat.reload();
+        chat.send(alice, "default", "broke [bal]", null);
+        assertTrue(plain(lastLineFor(chat, bob)).endsWith("broke [bal]"), "a placeholder without a value leaves the token as written: "
+                + plain(lastLineFor(chat, bob)));
+        when(placeholders.request(eq(alice), eq("balance_display"))).thenReturn("$5");
+        chat.send(alice, "default", "rich [bal]", null);
+        assertTrue(plain(lastLineFor(chat, bob)).endsWith("rich [$5] %unknown_one%"), "an unknown one stays as written: "
+                + plain(lastLineFor(chat, bob)));
+
+        alicePerms.remove("allium.chat.token.ping");
+        var context = mock(codes.castled.allium.command.BukkitCommandContext.class);
+        when(context.sender()).thenReturn(alice);
+        when(context.label()).thenReturn("me");
+        when(context.args()).thenReturn(new String[]{"checks", "[ping]", "[pos]"});
+        when(context.spec()).thenReturn(codes.castled.allium.command.spec.CoreCommandSpecs.CHAT_SPECS.stream()
+                .filter(spec -> spec.canonicalName().equals("action")).findFirst().orElseThrow());
+        chat.dispatch(context);
+        assertTrue(plain(lastLineFor(chat, bob)).endsWith("checks [ping] [1, 64, -3]"), "/me too, and only with the permission: "
+                + plain(lastLineFor(chat, bob)));
+        chat.close();
+    }
+
+    @Test
+    void anItemAndTokensInOneMessageEachKeepTheirOwnHover() throws Exception {
+        tokens();
+        ItemStack held = sword("§bExcalibur", 1, 0, List.of());
+        when(inventory.getItemInMainHand()).thenReturn(held);
+        when(placeholders.request(eq(alice), eq("ping"))).thenReturn("§k&l<red>" + "9".repeat(150) + "\n");
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "[pos][item] [ping]", null);
+        String line = lastLineFor(chat, bob);
+        String text = plain(line);
+        assertTrue(text.contains("[1, 64, -3][Excalibur] ["), text);
+        assertTrue(hoverOf(line, "Excalibur").contains("Excalibur"), "the item keeps its tooltip: " + line);
+        assertTrue(hoverOf(line, "1, 64, -3").startsWith("World: "), "the position keeps its own: " + line);
+        String ping = text.substring(text.indexOf("] [") + 2);
+        assertEquals(ChatTokenSettings.MAX_GLYPHS, ping.codePointCount(0, ping.length()), "a long value is cut: " + ping);
+        assertTrue(ping.endsWith("…"), ping);
+        assertFalse(ping.contains("\n"), "a value stays on one line");
+        chat.close();
+    }
+
+    @Test
+    void theShippedTokensAndBadOnes() throws Exception {
+        YamlConfiguration shipped = new YamlConfiguration();
+        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+            shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+        }
+        List<String> warnings = new ArrayList<>();
+        ChatTokenSettings read = ChatTokenSettings.read(shipped, warnings::add);
+        assertEquals(List.of("ping", "pos", "money", "playtime"), read.tokens().stream().map(ChatTokenSettings.Token::name).toList());
+        assertEquals(List.of("[pos]", "[loc]"), read.tokens().get(1).match());
+        assertEquals("allium.chat.token.playtime", read.tokens().get(3).permission());
+        assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
+
+        YamlConfiguration odd = new YamlConfiguration();
+        odd.set("chat.tokens.has space.text", "x");
+        odd.set("chat.tokens.Coords.text", "&7%allium_x%");
+        odd.set("chat.tokens.empty.text", " ");
+        odd.set("chat.tokens.off.text", "x");
+        odd.set("chat.tokens.off.enabled", false);
+        odd.set("chat.tokens.twice.match", List.of("[COORDS]", "@at", "[here]"));
+        odd.set("chat.tokens.twice.text", "y");
+        odd.set("chat.tokens.flat", "not a section");
+        read = ChatTokenSettings.read(odd, warnings::add);
+        assertEquals(List.of("Coords", "twice"), read.tokens().stream().map(ChatTokenSettings.Token::name).toList());
+        assertEquals(List.of("[coords]"), read.tokens().get(0).match(), "without match, [<name>]");
+        assertEquals("allium.chat.token.coords", read.tokens().get(0).permission());
+        assertEquals(List.of("[here]"), read.tokens().get(1).match());
+        assertEquals(5, warnings.size(), String.join(" | ", warnings));
     }
 }

@@ -74,9 +74,14 @@ final class ChatItems {
         String custom = meta != null && meta.hasDisplayName() ? meta.getDisplayName() : null;
         FormattedText name = custom == null || stripped(custom).isBlank()
                 ? new FormattedText(plain(typeName(item.getType()))) : legacy(custom);
-        if (name.length() <= max) return name;
-        var cut = new ArrayList<>(name.glyphs().subList(0, max - 1));
-        var last = cut.get(cut.size() - 1);
+        return cut(name, max);
+    }
+
+    /** {@code text} cut to {@code max} glyphs, the last one an ellipsis in the style it replaces. */
+    static FormattedText cut(FormattedText text, int max) {
+        if (text.length() <= max) return text;
+        var cut = new ArrayList<>(text.glyphs().subList(0, Math.max(0, max - 1)));
+        var last = text.glyphs().get(cut.size());
         cut.add(new FormattedText.StyledGlyph('…', last.rgb(), last.legacyColorChar(), last.decorations()));
         return new FormattedText(cut);
     }

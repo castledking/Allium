@@ -1196,6 +1196,7 @@ permissions:
       allium.chat.filter.bypass: true
       allium.chat.mention.bypass: true
       allium.chat.mention.group.*: true
+      allium.chat.item.bypass: true
       allium.chat.filter.alerts: true
       allium.commandspy: true
       allium.spy: true
@@ -2878,6 +2879,12 @@ permissions:
     default: op
   allium.chat.mention.bypass:
     description: Skips the mention cooldown and the per-message mention limit
+    default: op
+  allium.chat.item:
+    description: Shows the held item with [item] or [i] in chat and /me
+    default: true
+  allium.chat.item.bypass:
+    description: Skips chat.item.cooldown-seconds
     default: op
   allium.chat.mention.group.*:
     description: Allows every @<group> mention in chat.mentions.groups

@@ -840,6 +840,17 @@ chat:
       subtitle: ''
       action-bar: ''
       commands: []
+  # [item] or [i] in chat or /me shows the item in your hand (allium.chat.item, default true). Hover
+  # over it for its name, enchantments, durability and lore. Only the first one in a message is replaced.
+  item:
+    enabled: true
+    tokens: ['[item]', '[i]']
+    # {item} is the item's name, with its own colours; {amount} is " x<count>" for a stack.
+    format: '&7[&f{item}{amount}&7]'
+    # Longest item name shown before it is cut short with "…".
+    max-name-length: 40
+    # Seconds before a player can show an item again (0 = no wait). allium.chat.item.bypass skips it.
+    cooldown-seconds: 0
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

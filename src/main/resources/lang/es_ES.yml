@@ -1002,6 +1002,8 @@ chat:
     - "[sound] block.note_block.bass 0.8"
   mention-limit:
     - "{prefix} &eSolo se avisó a los primeros {count} jugadores que mencionaste."
+  item-cooldown:
+    - "{prefix} &eTu mensaje se envió sin tu objeto. Podrás mostrar un objeto de nuevo en {time}s."
   filter:
     phrase-blocked:
       - "{prefix} &cTu mensaje fue bloqueado por el filtro de chat."

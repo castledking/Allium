@@ -32,6 +32,8 @@ public final class ChatOutput {
                     || viewer.hasPermission("allium.staff") ? staff : ordinary;
         }
     }
+    /** Glyphs {@code [start, end)} of {message} carry this hover, such as the tooltip of an item shown with [item]. */
+    record Span(int start, int end, HoverEvent hover) {}
     private record Decoration(HoverEvent hover, ClickEvent click) {
         void apply(BaseComponent component) {
             component.setHoverEvent(hover);
@@ -46,6 +48,11 @@ public final class ChatOutput {
 
     static Audience prepare(String template, Map<String, FormattedText> values, String id, String realName,
                             String group, ConfigurationSection config, Hooks hooks) {
+        return prepare(template, values, id, realName, group, config, hooks, List.of());
+    }
+
+    static Audience prepare(String template, Map<String, FormattedText> values, String id, String realName,
+                            String group, ConfigurationSection config, Hooks hooks, List<Span> messageSpans) {
         template = aliases(template);
         var markers = new LinkedHashMap<Integer, String>();
         int index = 0;
@@ -67,7 +74,7 @@ public final class ChatOutput {
         for (var glyph : TextFormatter.parse(hooks.expand().apply(template)).glyphs()) {
             String key = markers.get(glyph.codePoint());
             var text = key == null ? new FormattedText(List.of(glyph)) : inherit(values.get(key), glyph);
-            BaseComponent[] nodes = SpigotComponents.of(text);
+            BaseComponent[] nodes = "message".equals(key) && !messageSpans.isEmpty() ? spanned(text, messageSpans) : SpigotComponents.of(text);
             if (key != null && IDENTITY.contains(key)) {
                 String role = key.equals("prefix") || key.equals("suffix") ? key : "name";
                 boolean configured = !key.equals("discord_username");
@@ -209,6 +216,25 @@ public final class ChatOutput {
         }
         components.addAll(Arrays.asList(SpigotComponents.of(new FormattedText(run))));
         return components.toArray(BaseComponent[]::new);
+    }
+
+    /** {@code text} as components, with each span's glyphs carrying its hover. Spans are in order and do not overlap. */
+    static BaseComponent[] spanned(FormattedText text, List<Span> spans) {
+        var glyphs = text.glyphs();
+        var out = new ArrayList<BaseComponent>();
+        int at = 0;
+        for (Span span : spans) {
+            int start = Math.max(at, Math.min(span.start(), glyphs.size()));
+            int end = Math.max(start, Math.min(span.end(), glyphs.size()));
+            if (start > at) out.addAll(Arrays.asList(SpigotComponents.of(new FormattedText(glyphs.subList(at, start)))));
+            for (var node : SpigotComponents.of(new FormattedText(glyphs.subList(start, end)))) {
+                node.setHoverEvent(span.hover());
+                out.add(node);
+            }
+            at = end;
+        }
+        if (at < glyphs.size()) out.addAll(Arrays.asList(SpigotComponents.of(new FormattedText(glyphs.subList(at, glyphs.size())))));
+        return out.toArray(BaseComponent[]::new);
     }
 
     private static BaseComponent[] join(List<BaseComponent[]> lines) {

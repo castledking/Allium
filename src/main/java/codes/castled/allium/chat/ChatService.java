@@ -59,6 +59,8 @@ public final class ChatService implements Listener,AutoCloseable {
     private volatile MentionSettings mentionSettings=MentionSettings.NONE;
     /** When each player's mentions last alerted someone, for chat.mentions.cooldown-seconds. */
     private final Map<UUID,Long> lastMention=new ConcurrentHashMap<>();
+    private volatile ChatItemSettings itemSettings=ChatItemSettings.NONE;
+    private final Map<UUID,Long> lastItem=new ConcurrentHashMap<>();
     private final java.util.function.LongSupplier mentionClock;
     private volatile boolean closed;
     private boolean paperChat;
@@ -137,6 +139,7 @@ public final class ChatService implements Listener,AutoCloseable {
         this.plugin=plugin;this.repository=repository;this.io=io;
         settings=ChatSettings.read(plugin.getConfig());
         mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);
+        itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);
         this.mentionClock=clock!=null?clock:System::currentTimeMillis;
         decorations=new ChatDecorations(plugin);
         this.decorQuery=decorQuery!=null?decorQuery:decorations::query;
@@ -163,9 +166,10 @@ public final class ChatService implements Listener,AutoCloseable {
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration candidateRoot) {
         ChatSettings replacement = ChatSettings.read(candidateRoot);
         MentionSettings mentions = MentionSettings.read(candidateRoot, this::warnSetting);
-        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; applySettings(replacement); });
+        ChatItemSettings items = ChatItemSettings.read(candidateRoot, this::warnSetting);
+        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; itemSettings = items; applySettings(replacement); });
     }
-    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);applySettings(ChatSettings.read(plugin.getConfig()));}
+    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);applySettings(ChatSettings.read(plugin.getConfig()));}
     private void applySettings(ChatSettings replacement){settings=replacement;for(Session s:sessions.values()){s.decorationsAt=0;if(!replacement.channels().containsKey(s.write))tell(s.player,Messages.CHAT_WRITE_CHANNEL_REMOVED);}}
     @EventHandler(priority=EventPriority.MONITOR)
     public void preLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent e){
@@ -222,7 +226,7 @@ public final class ChatService implements Listener,AutoCloseable {
     @EventHandler(priority=EventPriority.MONITOR) public void quit(PlayerQuitEvent e){
         UUID id=e.getPlayer().getUniqueId();
         preloaded.remove(id);
-        lastMention.remove(id);
+        lastMention.remove(id);lastItem.remove(id);
         Session s=sessions.remove(id);
         if(s!=null){
             s.readyCallbacks.clear();
@@ -554,12 +558,13 @@ public final class ChatService implements Listener,AutoCloseable {
     private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,List<Session> recipients,SignedRoute route){
         Set<Player> mentioned=new LinkedHashSet<>();
         MentionCheck mentionCheck=new MentionCheck();
-        FormattedText body=parseWithMentions(p,raw,allow,recipients,mentioned,mentionCheck);
+        ItemShow item=showItem(p,parseWithMentions(p,raw,allow,recipients,mentioned,mentionCheck));
+        FormattedText body=item.body();
         String id=history.nextId();var render=new LinkedHashMap<UUID,String>();
         String format=question?settings.questionFormat():(c.id().equals(settings.defaultChannel())?settings.groups().getOrDefault(s.decor.group(),c.format()):c.format());
         if(!settings.formatting())format="{name}: {message}";
         var values=values(s,body);
-        var rendered = ChatOutput.prepare(format, values, id, p.getName(), s.decor.group(), plugin.getConfig(), decorations.hooks(p));
+        var rendered = ChatOutput.prepare(format, values, id, p.getName(), s.decor.group(), plugin.getConfig(), decorations.hooks(p), item.spans());
         for(Session viewer:recipients){
             render.put(viewer.player.getUniqueId(),rendered.forViewer(viewer.player));
         }
@@ -703,6 +708,46 @@ public final class ChatService implements Listener,AutoCloseable {
         check.waitMillis=rules.cooldownMillis()-(now-previous);
         return true;
     }
+    /** A message body after [item], and where the item's tooltip goes in it. */
+    record ItemShow(FormattedText body,List<ChatOutput.Span> spans){}
+    /**
+     * Replaces the first chat.item token in {@code body} with the held item's name, which carries its tooltip.
+     * Only the first one: the same item twice says nothing more. Runs on the sender's thread, which owns the inventory.
+     */
+    ItemShow showItem(Player sender,FormattedText body){
+        ChatItemSettings rules=itemSettings;
+        if(!rules.enabled()||rules.tokens().isEmpty()||!sender.hasPermission(ChatItemSettings.PERMISSION))return new ItemShow(body,List.of());
+        var glyphs=body.glyphs();
+        int start=-1,end=-1;
+        for(int i=0;i<glyphs.size()&&start<0;i++){
+            if(glyphs.get(i).codePoint()!='[')continue;
+            for(String token:rules.tokens()){
+                int length=token.codePointCount(0,token.length());
+                if(i+length>glyphs.size())continue;
+                boolean match=true;int at=0;
+                for(int k=0;k<length&&match;k++){int cp=token.codePointAt(at);at+=Character.charCount(cp);match=Character.toLowerCase(glyphs.get(i+k).codePoint())==cp;}
+                if(match){start=i;end=i+length;break;}
+            }
+        }
+        if(start<0)return new ItemShow(body,List.of());
+        var held=ChatItems.held(sender);
+        if(held==null)return new ItemShow(body,List.of());
+        long now=mentionClock.getAsLong();
+        if(rules.cooldownMillis()>0&&!sender.hasPermission(ChatItemSettings.BYPASS)){
+            Long previous=lastItem.get(sender.getUniqueId());
+            if(previous!=null&&now-previous<rules.cooldownMillis()){
+                tell(sender,Messages.CHAT_ITEM_COOLDOWN,"{time}",formatRetrySeconds(rules.cooldownMillis()-(now-previous)));
+                return new ItemShow(body,List.of());
+            }
+            lastItem.put(sender.getUniqueId(),now);
+        }
+        FormattedText label=ChatItems.label(held,rules);
+        var out=new ArrayList<FormattedText.StyledGlyph>(glyphs.size()+label.length());
+        out.addAll(glyphs.subList(0,start));out.addAll(label.glyphs());out.addAll(glyphs.subList(end,glyphs.size()));
+        var hover=new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
+                new net.md_5.bungee.api.chat.BaseComponent[]{new net.md_5.bungee.api.chat.TextComponent(ChatItems.tooltip(held))});
+        return new ItemShow(new FormattedText(out),List.of(new ChatOutput.Span(start,start+label.length(),hover)));
+    }
     /** Longest {message} an alert shows; the chat line itself carries the rest. */
     static final int ALERT_MESSAGE_GLYPHS=80;
     /** Shows chat.mentions.alert to the mentioned player, on their own thread. */
@@ -816,10 +861,11 @@ public final class ChatService implements Listener,AutoCloseable {
         if(settings.urlsRequirePermission()&&!p.hasPermission(PERM_URL)&&containsUrl(raw)){tell(p,Messages.CHAT_URL_DENIED);return;}
         if(!checkFilter(p,"action",raw))return;
         Session s=sessions.get(p.getUniqueId());
-        FormattedText body=UntrustedText.parse(raw,new UntrustedText.Allow(p.hasPermission("allium.chat.color"),p.hasPermission("allium.chat.hex"),p.hasPermission("allium.chat.gradient")));
+        ItemShow item=showItem(p,UntrustedText.parse(raw,new UntrustedText.Allow(p.hasPermission("allium.chat.color"),p.hasPermission("allium.chat.hex"),p.hasPermission("allium.chat.gradient"))));
+        FormattedText body=item.body();
         String format=plugin.getConfig().getString("chat.action-format","&5* <display_name> &5<message>");
         String id=history.nextId();var render=new LinkedHashMap<UUID,String>();var values=values(s,body);
-        var rendered = ChatOutput.prepare(format, values, id, p.getName(), s.decor.group(), plugin.getConfig(), decorations.hooks(p));
+        var rendered = ChatOutput.prepare(format, values, id, p.getName(), s.decor.group(), plugin.getConfig(), decorations.hooks(p), item.spans());
         for(Session viewer:sessions.values())if(viewer.ready&&same(viewer))render.put(viewer.player.getUniqueId(),rendered.forViewer(viewer.player));
         var message=history.add(id,p.getUniqueId(),p.getName(),"action",System.currentTimeMillis(),render);
         for(var entry:render.entrySet()){Session viewer=sessions.get(entry.getKey());if(viewer!=null&&!replays.containsKey(entry.getKey())&&!message.deleted().get())ChatOutput.send(viewer.player,entry.getValue());}

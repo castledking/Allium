@@ -577,8 +577,14 @@ public final class ChatService implements Listener,AutoCloseable {
                 if(!targetPlayer.getUniqueId().equals(p.getUniqueId())&&render.containsKey(targetPlayer.getUniqueId())){
                     UtilitySupport.onOwner(plugin,targetPlayer,()->{
                         if(!targetPlayer.isOnline())return;
-                        if(spec!=null)plugin.getMessageManager().playMessageSound(targetPlayer,spec);
-                        alertMention(targetPlayer,p,body,alerts);
+                        // chat.mentions.afk replaces what it sets while the mentioned player is AFK.
+                        boolean away=alerts.changesWhileAfk()&&afk(targetPlayer);
+                        MentionSettings shown=away?alerts.whileAfk():alerts;
+                        MessageSoundSpec sound=away&&!alerts.afk().sound().isBlank()
+                                ?new MessageSoundSpec(alerts.afk().sound(),settings.mentionVolume(),settings.mentionPitch()):spec;
+                        if(sound!=null)plugin.getMessageManager().playMessageSound(targetPlayer,sound);
+                        alertMention(targetPlayer,p,body,shown);
+                        runMentionCommands(shown.commands(),p.getName(),targetPlayer.getName());
                     });
                 }
             }
@@ -668,6 +674,26 @@ public final class ChatService implements Listener,AutoCloseable {
             glyphs.addAll(UntrustedText.parse(raw.substring(last),allow).glyphs());
         }
         return new FormattedText(glyphs);
+    }
+    private boolean afk(Player player){
+        var modules=plugin.getModuleManager();
+        return modules!=null&&modules.getModule("info") instanceof codes.castled.allium.module.PlayerInfoModule info
+                &&info.isEnabled()&&info.info()!=null&&info.info().isAfk(player);
+    }
+    /**
+     * chat.mentions.commands from the console, on the server thread. Only the two names go in: a player's
+     * message never becomes part of a command.
+     */
+    private void runMentionCommands(List<String> commands,String writer,String target){
+        if(commands.isEmpty())return;
+        plugin.getScheduler().runOnServer(()->{
+            var console=plugin.getServer().getConsoleSender();
+            for(String command:commands){
+                String line=command.replace("{player}",writer).replace("{target}",target);
+                try{plugin.getServer().dispatchCommand(console,line);}
+                catch(RuntimeException error){plugin.logger().warning("chat.mentions command failed: /"+line+" ("+error+")");}
+            }
+        });
     }
     /** Whether {@code sender} mentioned someone too recently; if so, how long is left goes in {@code check}. */
     private boolean coolingDown(Player sender,MentionSettings rules,long now,MentionCheck check){

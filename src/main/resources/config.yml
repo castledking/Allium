@@ -828,6 +828,18 @@ chat:
         members: ''
       staff:
         members: allium.staffchat
+    # Console commands run once for each player a message alerts, for example to ping AFK staff
+    # elsewhere. {player} is the writer and {target} the mentioned player; the message itself is
+    # never put into a command. At most 20.
+    commands: []
+    # While the mentioned player is AFK, each value set here replaces the one above (empty keeps it),
+    # for example a louder sound: 'minecraft:block.note_block.bell'.
+    afk:
+      sound: ''
+      title: ''
+      subtitle: ''
+      action-bar: ''
+      commands: []
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

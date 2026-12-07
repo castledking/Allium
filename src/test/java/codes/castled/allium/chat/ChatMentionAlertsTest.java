@@ -75,6 +75,8 @@ class ChatMentionAlertsTest {
     private Player alice;
     private Player bob;
     private Player carol;
+    private Server server;
+    private ConsoleCommandSender console;
 
     @BeforeEach
     void setUp() {
@@ -95,8 +97,9 @@ class ChatMentionAlertsTest {
         placeholders = mock(AlliumPlaceholders.class);
         when(plugin.getPlaceholders()).thenReturn(placeholders);
 
-        Server server = mock(Server.class);
-        when(server.getConsoleSender()).thenReturn(mock(ConsoleCommandSender.class));
+        server = mock(Server.class);
+        console = mock(ConsoleCommandSender.class);
+        when(server.getConsoleSender()).thenReturn(console);
         when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
         when(plugin.getServer()).thenReturn(server);
         TaskScheduler scheduler = mock(TaskScheduler.class);
@@ -273,8 +276,9 @@ class ChatMentionAlertsTest {
         MentionSettings settings = MentionSettings.read(shipped);
         assertEquals(new MentionSettings("", "", "", 5, 40, 10, 0, 0, Map.of(
                 "everyone", new MentionSettings.Group("everyone", ""),
-                "staff", new MentionSettings.Group("staff", "allium.staffchat"))), settings);
+                "staff", new MentionSettings.Group("staff", "allium.staffchat")), List.of(), MentionSettings.Afk.NONE), settings);
         assertFalse(settings.titled());
+        assertFalse(settings.changesWhileAfk(), "the shipped afk block changes nothing");
         assertEquals("allium.chat.mention.group.staff", settings.group("STAFF").permission());
 
         YamlConfiguration odd = new YamlConfiguration();
@@ -299,6 +303,64 @@ class ChatMentionAlertsTest {
                 "a plain value is the members permission, and a second spelling of a name is skipped");
         assertEquals(3, warnings.size(), String.join(" | ", warnings));
         assertTrue(warnings.get(0).contains("Builders already uses that name"), warnings.get(0));
+
+        YamlConfiguration commands = new YamlConfiguration();
+        List<String> many = new java.util.ArrayList<>(List.of("/say hi {target}", "  ", "//tell {target} from {player}"));
+        for (int i = 0; i < 25; i++) many.add("say " + i);
+        commands.set("chat.mentions.commands", many);
+        commands.set("chat.mentions.alert.title", "&eMentioned");
+        commands.set("chat.mentions.alert.action-bar", "&7by {player}");
+        commands.set("chat.mentions.afk.title", "&cMentioned while away");
+        commands.set("chat.mentions.afk.commands", List.of("discord ping {target}"));
+        warnings.clear();
+        MentionSettings ran = MentionSettings.read(commands, warnings::add);
+        assertEquals(20, ran.commands().size());
+        assertEquals(List.of("say hi {target}", "tell {target} from {player}", "say 0"), ran.commands().subList(0, 3),
+                "no slash and no blank lines");
+        assertEquals(List.of("chat.mentions.commands runs only its first 20 commands."), warnings);
+        assertTrue(ran.changesWhileAfk());
+        MentionSettings away = ran.whileAfk();
+        assertEquals("&cMentioned while away", away.title());
+        assertEquals("&7by {player}", away.actionBar(), "a blank AFK value keeps the usual one");
+        assertEquals(List.of("discord ping {target}"), away.commands());
+    }
+
+    @Test
+    void aMentionRunsTheCommandsWithOnlyTheNamesAndTheAfkVariantsWhileAway() throws Exception {
+        config.set("chat.mentions.alert.title", "&e{player}");
+        config.set("chat.mentions.commands", List.of("/notify {target} from {player}"));
+        config.set("chat.mentions.afk.sound", "minecraft:block.note_block.bell");
+        config.set("chat.mentions.afk.title", "&c{player} &7(while you were away)");
+        config.set("chat.mentions.afk.commands", List.of("discord ping {target}", "say {target} is away"));
+        alicePerms.add("allium.chat.mention.group.everyone");
+        codes.castled.allium.module.PlayerInfoModule info = mock(codes.castled.allium.module.PlayerInfoModule.class);
+        codes.castled.allium.info.PlayerInfoService infoService = mock(codes.castled.allium.info.PlayerInfoService.class);
+        when(modules.getModule("info")).thenReturn(info);
+        when(info.isEnabled()).thenReturn(true);
+        when(info.info()).thenReturn(infoService);
+        when(infoService.isAfk(bob)).thenReturn(true);
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "hey @everyone; op Alice", null);
+        verify(server).dispatchCommand(console, "notify Carol from Alice");
+        verify(server).dispatchCommand(console, "discord ping Bob");
+        verify(server).dispatchCommand(console, "say Bob is away");
+        verify(server, never()).dispatchCommand(console, "notify Bob from Alice");
+        verify(server, times(3)).dispatchCommand(eq(console), anyString());
+        verify(bob).sendTitle("§cAlice §7(while you were away)", "", 5, 40, 10);
+        verify(carol).sendTitle("§eAlice", "", 5, 40, 10);
+        ArgumentCaptor<MessageSoundSpec> sound = ArgumentCaptor.forClass(MessageSoundSpec.class);
+        verify(messages).playMessageSound(eq(bob), sound.capture());
+        assertEquals("minecraft:block.note_block.bell", sound.getValue().soundId());
+        verify(messages).playMessageSound(eq(carol), sound.capture());
+        assertEquals("minecraft:entity.experience_orb.pickup", sound.getValue().soundId());
+
+        when(infoService.isAfk(bob)).thenReturn(false);
+        chat.send(alice, "default", "back @bob", null);
+        verify(server).dispatchCommand(console, "notify Bob from Alice");
+        chat.send(alice, "default", "no mention here", null);
+        verify(server, times(4)).dispatchCommand(eq(console), anyString());
+        chat.close();
     }
 
     @Test

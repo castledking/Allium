@@ -119,7 +119,7 @@ public final class AlliumBootstrap extends JavaPlugin {
     @Override
     public void onLoad() {
         codes.castled.allium.console.ConsoleColors.install(getLogger(), org.bukkit.Bukkit.class.getClassLoader(),
-                () -> getConfig().getBoolean("settings.console-colors", true));
+                () -> getConfig().getBoolean("settings.console-colors", true), getName(), org.bukkit.Bukkit.getLogger());
         AlliumRuntime target = resolveRuntime();
         if (target != null) {
             target.onLoad();

@@ -52,33 +52,48 @@ public final class ConsoleColors {
     }
 
     /**
-     * Colours every INFO line {@code logger} writes from now on, while {@code enabled} says so.
-     * Does nothing when this server's console cannot show colour.
+     * Colours every INFO line {@code logger} writes from now on, while {@code enabled} says so, with
+     * {@code [name]} in front as {@code &7[&d<name>&7]}. Where the server prints that tag itself from
+     * the logger's name (modern Paper), the line is written through {@code plain}, a logger the server
+     * prints without a tag, so the tag can be coloured. Does nothing when this server's console
+     * cannot show colour.
      */
-    public static void install(Logger logger, ClassLoader serverLoader, BooleanSupplier enabled) {
-        install(logger, detect(log4jConfiguration(serverLoader), ansiSupported(serverLoader)), enabled);
+    public static void install(Logger logger, ClassLoader serverLoader, BooleanSupplier enabled, String name, Logger plain) {
+        install(logger, detect(log4jConfiguration(serverLoader), ansiSupported(serverLoader)), enabled, name, plain);
     }
 
-    static void install(Logger logger, Mode mode, BooleanSupplier enabled) {
+    static void install(Logger logger, Mode mode, BooleanSupplier enabled, String name, Logger plain) {
         if (mode == Mode.NONE || logger == null) return;
         final Filter previous = logger.getFilter();
         final ThreadLocal<Boolean> busy = new ThreadLocal<Boolean>();
+        final String tag = "[" + name + "] ";
         logger.setFilter(record -> {
             if (previous != null && !previous.isLoggable(record)) return false;
             if (busy.get() != null) return true;
             busy.set(Boolean.TRUE);
             try {
-                if (enabled.getAsBoolean()) {
-                    String message = record.getMessage();
-                    String coloured = render(record.getLevel(), message, mode);
-                    if (coloured != null && !coloured.equals(message)) record.setMessage(coloured);
+                String message = record.getMessage();
+                if (!enabled.getAsBoolean() || !colourable(record.getLevel(), message)) return true;
+                if (message.startsWith(tag) || plain == null || plain == logger
+                        || (record.getParameters() != null && record.getParameters().length > 0)) {
+                    String coloured = render(record.getLevel(), message, mode, name);
+                    if (!coloured.equals(message)) record.setMessage(coloured);
+                    return true;
                 }
+                LogRecord line = new LogRecord(record.getLevel(), render(record.getLevel(), tag + message, mode, name));
+                line.setLoggerName(plain.getName());
+                line.setMillis(record.getMillis());
+                line.setThrown(record.getThrown());
+                line.setSourceClassName(record.getSourceClassName());
+                line.setSourceMethodName(record.getSourceMethodName());
+                plain.log(line);
+                return false;
             } catch (RuntimeException ignored) {
                 // A line is never lost to its colour.
+                return true;
             } finally {
                 busy.remove();
             }
-            return true;
         });
     }
 
@@ -99,20 +114,39 @@ public final class ConsoleColors {
         return end < 0 ? xml.substring(start) : xml.substring(start, end);
     }
 
+    /** Lines that get colour: INFO, one line, not coloured already. */
+    static boolean colourable(Level level, String line) {
+        return line != null && level != null && level.intValue() == Level.INFO.intValue()
+                && line.indexOf(SECTION) < 0 && line.indexOf(ESC) < 0 && line.indexOf('\n') < 0;
+    }
+
     /** {@code line} with colour for {@code mode}, or unchanged: not INFO, already coloured, or nothing to colour. */
     public static String render(Level level, String line, Mode mode) {
-        if (line == null || mode == Mode.NONE || level == null || level.intValue() != Level.INFO.intValue()) return line;
-        if (line.indexOf(SECTION) >= 0 || line.indexOf(ESC) >= 0 || line.indexOf('\n') >= 0) return line;
-        String prefix = "";
-        String body = line;
-        if (body.startsWith("[Allium] ")) {
-            prefix = "[Allium] ";
-            body = body.substring(prefix.length());
-        }
+        return render(level, line, mode, "Allium");
+    }
+
+    /** As {@link #render(Level, String, Mode)}, with a leading {@code [name]} tag as {@code &7[&d<name>&7]}. */
+    static String render(Level level, String line, Mode mode, String name) {
+        if (mode == Mode.NONE || !colourable(level, line)) return line;
+        String tag = "[" + name + "] ";
         List<Object> parts = new ArrayList<Object>();
+        String body = line;
+        if (name != null && body.startsWith(tag)) {
+            span(parts, Role.MUTED, "[");
+            span(parts, Role.BRAND, name);
+            span(parts, Role.MUTED, "]");
+            parts.add(" ");
+            body = body.substring(tag.length());
+        }
+        int before = parts.size();
         colour(body, parts);
         if (parts.size() == 1 && parts.get(0) instanceof String) return line;
-        return prefix + encode(parts, mode);
+        if (before > 0 && parts.size() == before + 1 && parts.get(before) instanceof String) {
+            // Only the tag has colour; the rest stays as the console shows it.
+            parts.set(before - 1, " " + parts.get(before));
+            parts.remove(before);
+        }
+        return encode(parts, mode);
     }
 
     private static void colour(String body, List<Object> out) {

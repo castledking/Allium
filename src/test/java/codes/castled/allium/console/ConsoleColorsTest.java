@@ -63,8 +63,12 @@ class ConsoleColorsTest {
         assertEquals("§aConfiguration reloaded§7.§r", ConsoleColors.render(Level.INFO, "Configuration reloaded.", codes));
         assertEquals("§8[§bModGuard§8] §aWatcher started§7 with 50 rules.§r",
                 ConsoleColors.render(Level.INFO, "[ModGuard] Watcher started with 50 rules.", codes));
-        assertEquals("[Allium] §8Module [§akits§8] enabled.§r", ConsoleColors.render(Level.INFO, "[Allium] Module [kits] enabled.", codes),
-                "the server's own plugin prefix stays as it is");
+        assertEquals("§7[§dAllium§7]§r §8Module [§akits§8] enabled.§r", ConsoleColors.render(Level.INFO, "[Allium] Module [kits] enabled.", codes),
+                "the plugin tag is &7[&dAllium&7]");
+        assertEquals("§7[§dAllium§7]§r Mail could not be loaded from disk§r",
+                ConsoleColors.render(Level.INFO, "[Allium] Mail could not be loaded from disk", codes), "the tag is coloured even when the rest is not");
+        assertEquals("\u001b[37m[\u001b[95mAllium\u001b[37m]\u001b[0m \u001b[90mModule [\u001b[92mchat\u001b[90m] enabled.\u001b[0m",
+                ConsoleColors.render(Level.INFO, "[Allium] Module [chat] enabled.", ConsoleColors.Mode.ANSI));
         assertEquals("\u001b[92mDatabase connected\u001b[37m (SQLITE).\u001b[0m",
                 ConsoleColors.render(Level.INFO, "Database connected (SQLITE).", ConsoleColors.Mode.ANSI));
     }
@@ -92,7 +96,7 @@ class ConsoleColorsTest {
         });
         logger.setFilter(record -> !record.getMessage().contains("secret"));
         AtomicBoolean on = new AtomicBoolean(true);
-        ConsoleColors.install(logger, ConsoleColors.Mode.SECTION_CODES, on::get);
+        ConsoleColors.install(logger, ConsoleColors.Mode.SECTION_CODES, on::get, "Allium", null);
 
         logger.info("Module [chat] enabled.");
         logger.info("a secret line");
@@ -104,9 +108,38 @@ class ConsoleColorsTest {
     }
 
     @Test
+    void whereTheServerPrintsTheTagItselfTheLineGoesThroughTheUntaggedLoggerWithAColouredTag() {
+        Logger plugin = Logger.getAnonymousLogger(), plain = Logger.getAnonymousLogger();
+        List<String> fromPlugin = capture(plugin), fromPlain = capture(plain);
+        ConsoleColors.install(plugin, ConsoleColors.Mode.ANSI, () -> true, "Allium", plain);
+
+        plugin.info("Module [chat] enabled.");
+        plugin.warning("Database is not reachable");
+        plugin.log(Level.INFO, "Loaded {0} kits", 3);
+        plugin.info("[Allium] Already tagged by the server");
+
+        assertEquals(List.of("\u001b[37m[\u001b[95mAllium\u001b[37m]\u001b[0m \u001b[90mModule [\u001b[92mchat\u001b[90m] enabled.\u001b[0m"), fromPlain,
+                "only the plain line, written once");
+        assertEquals(List.of("Database is not reachable", "\u001b[92mLoaded\u001b[37m {0} kits\u001b[0m",
+                "\u001b[37m[\u001b[95mAllium\u001b[37m]\u001b[0m Already tagged by the server\u001b[0m"), fromPlugin,
+                "warnings stay as they are, a line with parameters keeps the server's tag, and a line that carries the tag is coloured in place");
+    }
+
+    private static List<String> capture(Logger logger) {
+        logger.setUseParentHandlers(false);
+        List<String> seen = new ArrayList<>();
+        logger.addHandler(new Handler() {
+            @Override public void publish(LogRecord record) { seen.add(record.getMessage()); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        });
+        return seen;
+    }
+
+    @Test
     void nothingIsInstalledWhereTheConsoleHasNoColour() {
         Logger logger = Logger.getAnonymousLogger();
-        ConsoleColors.install(logger, ConsoleColors.Mode.NONE, () -> true);
+        ConsoleColors.install(logger, ConsoleColors.Mode.NONE, () -> true, "Allium", Logger.getAnonymousLogger());
         assertNull(logger.getFilter());
     }
 }

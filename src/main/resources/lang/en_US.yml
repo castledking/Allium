@@ -1660,6 +1660,19 @@ utility:
       - "{prefix} &aThunder enabled in &f{world}&a."
     "off":
       - "{prefix} &aThunder disabled in &f{world}&a."
+  actionbarmsg:
+    shown:
+      - "{prefix} &aShowing that in the action bar of &f{targets}&a{duration}."
+    for:
+      - " &afor &f{time}"
+    cleared:
+      - "{prefix} &aCleared the action bar message of &f{targets}&a."
+    no-targets:
+      - "{prefix} &cNo online player matches that."
+    everyone:
+      - "&feveryone"
+    players:
+      - "&f{count} players"
   itemdb-short-names:
     - "{prefix} &fItem short names: &d{names}"
   itemdb-behavior:

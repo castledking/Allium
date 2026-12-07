@@ -39,6 +39,10 @@ commands:
   thunder:
     description: Set thunder in the current world
     permission: allium.thunder
+  actionbarmsg:
+    description: Show a message in players' action bar, optionally for a while
+    permission: allium.actionbarmsg
+    aliases: [abm, actionbarmessage]
   broadcastworld:
     description: Broadcast to a world
     permission: allium.broadcastworld
@@ -2425,6 +2429,12 @@ permissions:
   allium.rest.others:
     default: op
   allium.thunder:
+    default: op
+  allium.actionbarmsg:
+    description: Allows /actionbarmsg, which shows a message in players' action bar
+    default: op
+  allium.actionbar.color:
+    description: Keeps colours, gradients and tags in /actionbarmsg messages; without it they show as plain text
     default: op
   allium.broadcastworld:
     default: op

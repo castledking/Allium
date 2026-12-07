@@ -47,6 +47,8 @@ public final class TextAnimator {
     /** A boss bar is sent a new fill only when it moved by at least this much. */
     static final double PROGRESS_STEP = 0.002;
     private static final String ACTION_BAR_KEY = "actionbar";
+    /** Action bar text shown over the slot's own until it ends; the newest one shows. */
+    private static final String OVERLAY_KEY = "actionbar:";
     private static final String BOSS_BAR_KEY = "bossbar:";
 
     private final PluginStart plugin;
@@ -63,6 +65,9 @@ public final class TextAnimator {
         /** Null for the action bar. */
         final Bar look;
         final BossBar bossBar;
+        /** When an overlay ends (clock time); {@link Long#MAX_VALUE} for everything else. */
+        final long until;
+        final long shownAt;
         volatile String filled;
         volatile String filledFrom;
         volatile long filledAt = Long.MIN_VALUE;
@@ -73,11 +78,21 @@ public final class TextAnimator {
         volatile double lastProgress = -1;
 
         Target(Player player, String key, String template, Bar look, BossBar bossBar) {
+            this(player, key, template, look, bossBar, Long.MAX_VALUE, 0);
+        }
+
+        Target(Player player, String key, String template, Bar look, BossBar bossBar, long until, long shownAt) {
             this.player = player;
             this.key = key;
             this.template = template;
             this.look = look;
             this.bossBar = bossBar;
+            this.until = until;
+            this.shownAt = shownAt;
+        }
+
+        boolean actionBar() {
+            return bossBar == null;
         }
     }
 
@@ -146,15 +161,69 @@ public final class TextAnimator {
         targets.computeIfAbsent(player.getUniqueId(), id -> new ConcurrentHashMap<>()).put(target.key, target);
         fill(target, animations.expand(template, clock.getAsLong()), clock.getAsLong());
         ensureRunning();
-        draw(target, clock.getAsLong(), new HashMap<>());
+        // Under an overlay it waits, and shows again when the overlay ends.
+        if (activeActionBar(player.getUniqueId()) == target) draw(target, clock.getAsLong(), new HashMap<>());
     }
 
-    /** Stops showing {@code slot} and clears it from the player's screen. */
+    /** Stops showing {@code slot} and clears it from the player's screen, unless an overlay is showing there. */
     public void clear(Player player, Slot slot) {
         Target removed = remove(player.getUniqueId(), ACTION_BAR_KEY);
-        if (removed != null && removed.lastSent != null && player.isOnline()) {
+        if (removed != null && removed.lastSent != null && player.isOnline() && activeActionBar(player.getUniqueId()) == null) {
             TextSender.clearActionBar(player);
         }
+    }
+
+    /**
+     * Shows {@code template} in the action bar over the slot's own text (such as the AFK bar) until
+     * {@code untilMillis} on this animator's clock, or {@link #clearOverlay}. The slot's text comes back
+     * when it ends. Showing the same {@code id} again replaces it. Call it on the player's thread.
+     */
+    public void showOverlay(Player player, String id, String template, long untilMillis) {
+        long now = clock.getAsLong();
+        Target target = new Target(player, OVERLAY_KEY + id, template, null, null, untilMillis, now);
+        targets.computeIfAbsent(player.getUniqueId(), uuid -> new ConcurrentHashMap<>()).put(target.key, target);
+        fill(target, animations.expand(template, now), now);
+        ensureRunning();
+        draw(target, now, new HashMap<>());
+    }
+
+    /** Ends the overlay {@code id}: what it covered shows again, or the action bar clears. */
+    public void clearOverlay(Player player, String id) {
+        Target removed = remove(player.getUniqueId(), OVERLAY_KEY + id);
+        if (removed != null) uncovered(player, removed);
+    }
+
+    public boolean showingOverlay(Player player, String id) {
+        return target(player.getUniqueId(), OVERLAY_KEY + id) != null;
+    }
+
+    /** The current clock time, for {@link #showOverlay}'s end. */
+    public long now() {
+        return clock.getAsLong();
+    }
+
+    /** After {@code ended} left the action bar: show what is now on top at once, or clear the bar. */
+    private void uncovered(Player player, Target ended) {
+        if (!player.isOnline()) return;
+        Target next = activeActionBar(player.getUniqueId());
+        if (next != null) {
+            next.lastSent = null;
+            draw(next, clock.getAsLong(), new HashMap<>());
+        } else if (ended.lastSent != null) {
+            TextSender.clearActionBar(player);
+        }
+    }
+
+    /** The action bar text a player sees: the newest overlay, else the slot's own. */
+    private Target activeActionBar(UUID player) {
+        Map<String, Target> slots = targets.get(player);
+        if (slots == null) return null;
+        Target active = null;
+        for (Target target : slots.values()) {
+            if (!target.actionBar() || target.key.equals(ACTION_BAR_KEY)) continue;
+            if (active == null || target.shownAt >= active.shownAt) active = target;
+        }
+        return active != null ? active : slots.get(ACTION_BAR_KEY);
     }
 
     public boolean showing(Player player, Slot slot) {
@@ -247,6 +316,14 @@ public final class TextAnimator {
                     if (entry.getValue().remove(target.key, target)) hide(target);
                     continue;
                 }
+                if (target.until <= now) {
+                    if (entry.getValue().remove(target.key, target)) {
+                        if (BukkitServerThread.isFolia()) BukkitServerThread.onOwner(plugin, plugin.getScheduler(), target.player, () -> uncovered(target.player, target));
+                        else uncovered(target.player, target);
+                    }
+                    continue;
+                }
+                if (target.actionBar() && activeActionBar(entry.getKey()) != target) continue;
                 String expanded = animations.expand(target.template, now);
                 boolean refill = !expanded.equals(target.filledFrom) || now - target.filledAt >= PLACEHOLDER_REFRESH_MS;
                 if (BukkitServerThread.isFolia() && target.bossBar != null) {

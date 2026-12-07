@@ -2,6 +2,11 @@
 # by CommandUsageTableTest. C: command, aliases, description. U: syntax, description, permission.
 C	action	me,describe	Describe what you are doing in chat
 U	<message>	Describes what you are doing, as * You <message>	
+C	actionbarmsg	abm,actionbarmessage	Show a message in players' action bar, optionally for a while
+U	<player|all|@a|@r|@s> <message>	Shows a message in the action bar for a few seconds	
+U	<targets> -t:<time> <message>	Shows it for that long (10 is seconds, or 1m30s), over the AFK bar	
+U	<targets> -clear	Takes the message away	
+U	<targets> <message with colours>	Keeps colours and tags	allium.actionbar.color
 C	afk	away	Toggle AFK status with an optional message
 U		Toggles your AFK status	
 U	<message>	Goes AFK with a message	

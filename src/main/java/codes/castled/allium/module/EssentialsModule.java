@@ -46,6 +46,7 @@ public final class EssentialsModule extends AbstractModule {
     private codes.castled.allium.command.essentials.LoreClipboard loreClipboard;
     private codes.castled.allium.command.essentials.XpBottleCommand xpBottle;
     private codes.castled.allium.command.essentials.MotdOnJoin motdOnJoin;
+    private codes.castled.allium.command.essentials.ActionBarMessageCommand actionBarMessages;
     private codes.castled.allium.player.TimedFlight timedFlight;
     private codes.castled.allium.glow.GlowService glow;
     private codes.castled.allium.recipe.RecipeViewer recipes;
@@ -224,6 +225,11 @@ public final class EssentialsModule extends AbstractModule {
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.SudoCommand(plugin));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.BroadcastCommand(plugin, CoreCommandSpecs.BROADCASTWORLD, broadcasts));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.ThunderCommand(plugin));
+        actionBarMessages = new codes.castled.allium.command.essentials.ActionBarMessageCommand(plugin);
+        plugin.getCommandManager().register(actionBarMessages);
+        if (plugin.getServer() != null && plugin.getServer().getPluginManager() != null) {
+            plugin.getServer().getPluginManager().registerEvents(actionBarMessages, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
+        }
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.BroadcastCommand(plugin, CoreCommandSpecs.BROADCASTS, broadcasts));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.SpawnMobCommand(plugin));
         motdOnJoin = new codes.castled.allium.command.essentials.MotdOnJoin(plugin, motd);
@@ -308,6 +314,10 @@ public final class EssentialsModule extends AbstractModule {
         if (motdOnJoin != null) {
             HandlerList.unregisterAll(motdOnJoin);
             motdOnJoin = null;
+        }
+        if (actionBarMessages != null) {
+            HandlerList.unregisterAll(actionBarMessages);
+            actionBarMessages = null;
         }
         if (broadcasts != null) {
             broadcasts.stop();

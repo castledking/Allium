@@ -63,7 +63,7 @@ public final class CommandManager {
         all.addAll(CoreCommandSpecs.KIT_SPECS);
         all.addAll(CoreCommandSpecs.CORE_SPECS);
         all.addAll(List.of(BlockToolCommand.BREAK, BlockToolCommand.SPAWNER,
-                TreeCommand.TREE, TreeCommand.BIG_TREE, ThunderCommand.SPEC, RemoveCommand.SPEC,
+                TreeCommand.TREE, TreeCommand.BIG_TREE, ThunderCommand.SPEC, codes.castled.allium.command.essentials.ActionBarMessageCommand.SPEC, RemoveCommand.SPEC,
                 CondenseCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, UnlimitedCommand.SPEC));
         for (var action : PlayerUtilityCommand.Action.values()) {
             all.add(action.spec());

@@ -149,6 +149,51 @@ class TextAnimatorTest {
         assertFalse(tickAt(START + 200), "a player who left is dropped");
     }
 
+    @Test
+    void anOverlayShowsOverTheActionBarUntilItEndsAndThenTheBarComesBack() {
+        TextAnimator animator = new TextAnimator(plugin, now::get);
+        animator.start();
+        Player steve = player("Steve");
+        animator.show(steve, TextAnimator.Slot.ACTION_BAR, "Away");
+        animator.showOverlay(steve, "actionbarmsg", "Hello {player}", START + 3000);
+        assertTrue(animator.showingOverlay(steve, "actionbarmsg"));
+        assertEquals(List.of("Away", "Hello Steve"), bars(steve));
+
+        assertTrue(tickAt(START + 100));
+        assertTrue(tickAt(START + 2100));
+        assertEquals(List.of("Away", "Hello Steve", "Hello Steve"), bars(steve), "the overlay is kept on screen; the AFK bar waits");
+
+        animator.show(steve, TextAnimator.Slot.ACTION_BAR, "Still away");
+        assertEquals(3, bars(steve).size(), "a new AFK bar waits under the overlay too");
+
+        assertTrue(tickAt(START + 3000));
+        assertFalse(animator.showingOverlay(steve, "actionbarmsg"));
+        assertEquals("Still away", bars(steve).get(3), "the AFK bar comes back as soon as the overlay ends");
+        verify(steve.spigot(), never()).sendMessage(eq(ChatMessageType.ACTION_BAR), any(BaseComponent.class));
+    }
+
+    @Test
+    void theNewestOverlayShowsAndTheLastOneToEndClearsTheBar() {
+        TextAnimator animator = new TextAnimator(plugin, now::get);
+        animator.start();
+        Player steve = player("Steve");
+        animator.showOverlay(steve, "a", "First", START + 5000);
+        now.set(START + 10);
+        animator.showOverlay(steve, "b", "Second", START + 1000);
+        assertEquals(List.of("First", "Second"), bars(steve));
+
+        assertTrue(tickAt(START + 1000));
+        assertEquals(List.of("First", "Second", "First"), bars(steve), "the older one shows again when the newer ends");
+
+        animator.show(steve, TextAnimator.Slot.ACTION_BAR, "Away");
+        animator.clear(steve, TextAnimator.Slot.ACTION_BAR);
+        verify(steve.spigot(), never()).sendMessage(eq(ChatMessageType.ACTION_BAR), any(BaseComponent.class));
+
+        animator.clearOverlay(steve, "a");
+        verify(steve.spigot()).sendMessage(eq(ChatMessageType.ACTION_BAR), any(BaseComponent.class));
+        assertFalse(tickAt(START + 1100), "nothing is left to animate");
+    }
+
     private BossBar[] stubBars(int count) {
         BossBar[] bars = new BossBar[count];
         for (int i = 0; i < count; i++) bars[i] = mock(BossBar.class);

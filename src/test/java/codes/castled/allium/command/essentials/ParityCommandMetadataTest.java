@@ -20,7 +20,7 @@ class ParityCommandMetadataTest {
                 CoreCommandSpecs.BROADCASTWORLD, CoreCommandSpecs.REALNAME, CoreCommandSpecs.REPLY_TOGGLE,
                 BlockToolCommand.BREAK, BlockToolCommand.SPAWNER, TreeCommand.TREE, TreeCommand.BIG_TREE,
                 RemoveCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, CondenseCommand.SPEC,
-                UnlimitedCommand.SPEC, ThunderCommand.SPEC, CoreCommandSpecs.POWERTOOL,
+                UnlimitedCommand.SPEC, ThunderCommand.SPEC, ActionBarMessageCommand.SPEC, CoreCommandSpecs.POWERTOOL,
                 CoreCommandSpecs.CLEAR_CONFIRM_TOGGLE, CoreCommandSpecs.SPEED, CoreCommandSpecs.WEATHER));
         specs.addAll(CoreCommandSpecs.UTILITY_SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {

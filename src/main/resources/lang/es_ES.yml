@@ -1660,6 +1660,19 @@ utility:
       - "{prefix} &aTormenta eléctrica activada en &f{world}&a."
     "off":
       - "{prefix} &aTormenta eléctrica desactivada en &f{world}&a."
+  actionbarmsg:
+    shown:
+      - "{prefix} &aMostrando eso en la barra de acción de &f{targets}&a{duration}."
+    for:
+      - " &adurante &f{time}"
+    cleared:
+      - "{prefix} &aSe quitó el mensaje de la barra de acción de &f{targets}&a."
+    no-targets:
+      - "{prefix} &cNingún jugador conectado coincide con eso."
+    everyone:
+      - "&ftodos"
+    players:
+      - "&f{count} jugadores"
   itemdb-short-names:
     - "{prefix} &fNombres cortos del objeto: &d{names}"
   itemdb-behavior:

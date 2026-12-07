@@ -343,6 +343,8 @@ public final class ChatService implements Listener,AutoCloseable {
                     Set<UUID> audience=new HashSet<>();for(Object viewer:(Set<?>)viewers.invoke(raw))if(viewer instanceof Player p)audience.add(p.getUniqueId());
                     Set<UUID> frozenAudience=Set.copyOf(audience);
                     if(signedAccess!=null&&signedChat()&&deliverSigned(signedAccess,raw,source,body,frozenAudience))return;
+                    if(signedAccess==null||!signedChat())chatDebug(source.getName()+"'s line goes out as server messages: "+(signedAccess==null
+                            ?"this server's chat event has no signed message":"chat.signed-chat is off or this is Folia")+". /delmsg re-sends chat for it.");
                     ((Cancellable)raw).setCancelled(true);
                     BukkitServerThread.runFor(plugin,plugin.getScheduler(),source,()->send(source,null,body,frozenAudience),()->{},0L);
                 }catch(ReflectiveOperationException error){((Cancellable)raw).setCancelled(true);plugin.logger().warning("Paper chat input refused: "+error.getMessage());}
@@ -366,9 +368,16 @@ public final class ChatService implements Listener,AutoCloseable {
     @SuppressWarnings("unchecked")
     private boolean deliverSigned(PaperSigned.Access access,Object event,Player source,String body,Set<UUID> audience)throws ReflectiveOperationException{
         Object signedMessage=access.signedMessage().invoke(event);
-        if(!PaperSigned.deletable(signedMessage)){signedDiagnostics.unsigned(source);return false;}
+        if(!PaperSigned.deletable(signedMessage)){
+            signedDiagnostics.unsigned(source);
+            chatDebug(source.getName()+"'s line arrived unsigned, so it goes out as server messages. /delmsg re-sends chat for it.");
+            return false;
+        }
         var route=new SignedRoute();
-        if(!onServerAndWait(()->routeSigned(source,body,audience,route)))return false;
+        if(!onServerAndWait(()->routeSigned(source,body,audience,route))){
+            chatDebug(source.getName()+"'s line goes out as server messages: the server thread did not take it within 3 seconds.");
+            return false;
+        }
         if(route.message==null||route.render.isEmpty()){((Cancellable)event).setCancelled(true);return true;}
         Object renderer;
         try{renderer=PaperSigned.renderer(access.rendererType(),route.render);}
@@ -384,6 +393,7 @@ public final class ChatService implements Listener,AutoCloseable {
         for(UUID viewer:route.render.keySet()){Session s=sessions.get(viewer);if(s!=null){viewers.add(s.player);delivered.add(viewer);}}
         recordSigned(route.message.id(),signedMessage,delivered);
         access.renderer().invoke(event,renderer);
+        chatDebug("Line "+route.message.id()+" from "+source.getName()+" goes out signed to "+delivered.size()+" viewer(s); /delmsg removes just that line.");
         return true;
     }
     /** Routes one signed line without sending it: {@code route} receives the history entry and each viewer's line. */
@@ -1051,9 +1061,11 @@ public final class ChatService implements Listener,AutoCloseable {
     private void deleteIds(List<String> ids){
         Set<UUID> affected=new HashSet<>();
         var inPlace=new ArrayList<Map.Entry<UUID,Object>>();
+        var notes=new ArrayList<String>();
         for (String id : ids) {
             if (!history.delete(id)) continue;
             SignedRecord record=signed.remove(id);
+            notes.add(id+(record==null?" (not signed)":" (signed)"));
             // A viewer still holding the signed copy loses just that line; anyone else needs the re-sync.
             history.find(id).ifPresent(message -> message.rendered().keySet().stream()
                     .filter(viewer -> history.retained(viewer, id)).forEach(viewer -> {
@@ -1062,6 +1074,8 @@ public final class ChatService implements Listener,AutoCloseable {
                     }));
             relay.delete(id);
         }
+        if(!notes.isEmpty())chatDebug("Deleting "+String.join(", ",notes)+": "+inPlace.size()+" viewer(s) lose just the line, "
+                +affected.size()+" get chat cleared and re-sent.");
         for(var entry:inPlace){
             Session s=sessions.get(entry.getKey());if(s==null||!same(s))continue;
             UtilitySupport.onOwner(plugin,s.player,()->PaperSigned.delete(s.player,entry.getValue()));
@@ -1337,6 +1351,8 @@ public final class ChatService implements Listener,AutoCloseable {
         }catch(ReflectiveOperationException error){plugin.logger().warning("InteractiveChat delayed-deletion guard unavailable.");}
     }
     private void logInfo(String line){plugin.logger().info(line);}
+    /** {@code /core debug chat}: how each line is delivered and deleted. */
+    private void chatDebug(String line){var log=plugin.logger();if(log!=null)log.debug(codes.castled.allium.util.AlliumLogger.CHAT,line);}
     private void logWarning(String line){plugin.logger().warning(line);}
     private void auditDeletion(CommandSender sender,List<String> ids){plugin.logger().info("Chat deletion actor="+(sender instanceof Player p?p.getUniqueId():"CONSOLE")+" messages="+String.join(",",ids));}
     private void tell(CommandSender sender,Messages message,String... args){

@@ -3,6 +3,7 @@ package codes.castled.allium.command;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.message.MessageManager;
+import codes.castled.allium.message.Messages;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +29,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** {@code /allium debug [on|off]} (and {@code /core debug}) sets settings.debug and reloads. */
+/**
+ * {@code /allium debug [type] [on|off]} (and {@code /core debug}) lists the debug types, or turns one on or
+ * off in config.yml and reloads.
+ */
 class AlliumDebugCommandTest {
 
     @TempDir
@@ -72,34 +77,78 @@ class AlliumDebugCommandTest {
     }
 
     @Test
-    void withoutAnArgumentItFlipsTheSettingAndReloads() throws Exception {
+    void withoutAnArgumentItListsTheTypesAndChangesNothing() throws Exception {
+        String before = Files.readString(configFile);
         run("debug");
+        assertEquals(before, Files.readString(configFile));
+        assertEquals(0, reloads.get());
+        verify(messages).sendInteractive(eq(sender), eq(Messages.DEBUG_STATUS), eq("{types}"), any());
+        for (String type : AlliumLogger.DEBUG_TYPES) {
+            verify(messages).resolve(eq(Messages.DEBUG_TYPE_OFF), eq("{type}"), eq(type));
+        }
+    }
+
+    @Test
+    void aTypeAloneFlipsItAndReloads() throws Exception {
+        run("debug", "general");
         assertTrue(live.getBoolean("settings.debug"), "the reloaded config has debug on");
         assertEquals(1, reloads.get());
-        verify(messages).sendByKey(eq(sender), eq("core.debug-on"));
+        verify(messages).sendByKey(eq(sender), eq("core.debug-on"), eq("{type}"), eq("general"));
         String saved = Files.readString(configFile);
         assertTrue(saved.contains("debug: true"), saved);
         assertTrue(saved.contains("# Extra console lines for troubleshooting."), "comments survive: " + saved);
 
-        run("debug");
+        run("debug", "general");
         assertFalse(live.getBoolean("settings.debug"));
-        verify(messages).sendByKey(eq(sender), eq("core.debug-off"));
+        verify(messages).sendByKey(eq(sender), eq("core.debug-off"), eq("{type}"), eq("general"));
     }
 
     @Test
-    void onAndOffSetItWhateverItWas() throws Exception {
+    void onAndOffAloneSetTheGeneralTypeWhateverItWas() throws Exception {
         run("debug", "off");
         assertFalse(live.getBoolean("settings.debug"));
         run("debug", "ON");
         run("debug", "on");
         assertTrue(YamlConfiguration.loadConfiguration(configFile.toFile()).getBoolean("settings.debug"));
         assertEquals(3, reloads.get());
+        assertEquals(List.of(), live.getStringList("settings.debug-types"), "no other type was touched");
+    }
+
+    @Test
+    void eachTypeIsSetOnItsOwn() throws Exception {
+        run("debug", "hide");
+        run("debug", "chat", "on");
+        run("debug", "Modguard", "ON");
+        assertEquals(List.of("hide", "chat", "modguard"), live.getStringList("settings.debug-types"));
+        run("debug", "hide", "off");
+        run("debug", "hide", "off");
+        assertEquals(List.of("chat", "modguard"), live.getStringList("settings.debug-types"));
+        assertFalse(live.getBoolean("settings.debug"), "general stays off");
+        assertTrue(AlliumLogger.debugging(live, "chat"));
+        assertFalse(AlliumLogger.debugging(live, "hide"));
+        verify(messages).sendByKey(eq(sender), eq("core.debug-on"), eq("{type}"), eq("modguard"));
+    }
+
+    @Test
+    void allTurnsEveryTypeOnUntilAllAreOnThenOff() throws Exception {
+        run("debug", "chat", "on");
+        run("debug", "all");
+        assertTrue(live.getBoolean("settings.debug"));
+        assertEquals(List.of("chat", "hide", "modguard"), live.getStringList("settings.debug-types"));
+        run("debug", "all");
+        assertFalse(live.getBoolean("settings.debug"));
+        assertEquals(List.of(), live.getStringList("settings.debug-types"));
+        run("debug", "all", "on");
+        assertTrue(AlliumLogger.DEBUG_TYPES.stream().allMatch(type -> AlliumLogger.debugging(live, type)));
     }
 
     @Test
     void aBadArgumentOrMissingPermissionChangesNothing() throws Exception {
         String before = Files.readString(configFile);
         run("debug", "maybe");
+        run("debug", "hide", "maybe");
+        run("debug", "hide", "on", "now");
+        run("debug", "on", "off");
         when(sender.hasPermission("allium.debug")).thenReturn(false);
         run("debug", "on");
         assertEquals(before, Files.readString(configFile));
@@ -115,14 +164,14 @@ class AlliumDebugCommandTest {
         assertEquals(before, Files.readString(configFile));
         assertEquals(0, reloads.get());
         verify(messages).sendByKey(eq(sender), eq("core.reload-failed"));
-        verify(messages, never()).sendByKey(eq(sender), eq("core.debug-on"));
+        verify(messages, never()).sendByKey(eq(sender), eq("core.debug-on"), any());
     }
 
     @Test
     void theDebugNodeIsInTheSpecWithOnAndOff() {
         var node = CoreCommandSpecs.ALLIUM.children().stream().filter(n -> n.name().equals("debug")).findFirst().orElseThrow();
         assertEquals("allium.debug", node.permissionNode());
-        assertEquals("/allium debug [on|off]", node.usage());
+        assertEquals("/allium debug [type] [on|off]", node.usage());
         assertEquals("core.debug-on", CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey("debug-on"));
         assertEquals("core.debug-off", CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey("debug-off"));
         // MessageManager.sendByKey drops a key Messages does not know, so each outcome needs an entry.

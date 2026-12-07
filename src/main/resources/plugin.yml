@@ -1238,7 +1238,7 @@ permissions:
     description: Allows /allium reload
     default: op
   allium.debug:
-    description: Allows /allium debug [on|off], which sets settings.debug and reloads the configuration
+    description: Allows /allium debug [type] [on|off], which turns types of debug lines on or off in config.yml and reloads the configuration
     default: op
   allium.addon:
     description: Allows /allium addon <list|download|enable|disable>

@@ -10,11 +10,18 @@ core:
     - "{prefix} &cReload failed. Check console for details."
     - "[sound] block.note_block.bass 0.75"
   debug-on:
-    - "{prefix} &aDebug logging on. Configuration reloaded."
+    - "{prefix} &a{type} debug lines on. Configuration reloaded."
     - "[sound] block.note_block.chime 1.35"
   debug-off:
-    - "{prefix} &eDebug logging off. Configuration reloaded."
+    - "{prefix} &e{type} debug lines off. Configuration reloaded."
     - "[sound] block.note_block.chime 1.0"
+  debug-status:
+    - "{prefix} &fDebug lines: {types}"
+    - "&7Click a type to turn it on or off, or use &f/core debug <type> [on|off]&7."
+  debug-type-on:
+    - "<click:run_command:/allium debug {type} off><hover:show_text:'&7On. Click to turn {type} debug lines off.'>&f{type} &aon</hover></click>"
+  debug-type-off:
+    - "<click:run_command:/allium debug {type} on><hover:show_text:'&7Off. Click to turn {type} debug lines on.'>&7{type} &8off</hover></click>"
   version:
     - "{prefix} &fRunning Allium &dv{version}&f."
     - "[sound] ui.button.click 1.25"

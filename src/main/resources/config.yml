@@ -296,8 +296,16 @@ updates:
 
 # General settings
 settings:
-  # /core debug [on|off] sets this and reloads.
+  # Debug lines in the console. /core debug lists the types; /core debug <type> [on|off] turns one
+  # on or off and reloads. This switch is the "general" type: config keys added at start-up,
+  # backups and resource pack delivery.
   debug: false
+  # The other debug types that are on, for example [hide, chat]:
+  #   hide      commands Hide cannot find a permission for (while Hide is on), with a /core hide fix
+  #             tip, and every command Hide refuses and why
+  #   modguard  what each client reports (brand, channels, mods) and every translation probe result
+  #   chat      how each chat line is delivered (signed or as a server message) and deleted
+  debug-types: []
   locale: en_US
   # Colour Allium's console lines where the console shows colour (Paper on a terminal); the log
   # file stays plain. Spigot's console has no colour, so nothing changes there.

@@ -935,5 +935,6 @@ rules:
     mods:
     - tweakeroo
 
-# Log every probe result and detection to the console.
+# Log what each client reports (brand, channels, mods), every rule it matches and every probe
+# result to the console. /core debug modguard turns the same lines on from config.yml.
 debug: false

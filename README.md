@@ -73,6 +73,9 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   ```
   Set `updates.check: false` in `config.yml` to turn the checks off, or `updates.channel: beta` to be offered pre-releases.
 ####
+- **Debug Lines**
+  `/core debug` lists the types of debug lines and which are on, and `/core debug <type> [on|off]` turns one on or off without a restart. `hide` reports each command Hide cannot find a permission for, with the `/core hide fix` line that names one, and every command it refuses and why. `chat` shows how each line is delivered and how `/delmsg` deletes it. `modguard` shows what each client reports. `general` covers config keys, backups and the resource pack.
+####
 - **Silent Staff Actions**
   Staff with `allium.silent` can suppress the target’s action notice with `-s`, as in `/feed Steve -s`. Set `verbose-receive-messages: true` in `config.yml` to name the staff member. Targets with `allium.silent.bypass` receive that named notice during silent actions too. The flag works with `/feed`, `/heal`, `/fly`, `/god`, `/gamemode` and its shortcuts, `/speed`, `/ext`, `/nv`, `/smite`, `/glow`, `/clearinventory`, `/ice`, `/rest`, `/burn` and `/freeze` on the platforms that support each flag. Put `-s` last for `/freeze` and on Fabric or NeoForge.
   `/anvil <player> [-s]` opens the anvil for another player with `allium.anvil.others`. The flag also suppresses the staff member’s success notice for this command. `/back <player> [-s]` (`/return`) sends the player to their own saved location with `allium.back.others` and confirms the move to staff.

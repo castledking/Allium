@@ -8,6 +8,7 @@ import codes.castled.allium.lang.LegacyLangImport;
 import codes.castled.allium.lang.LegacyLangImporter;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.text.TextSender;
+import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
@@ -147,8 +148,9 @@ public final class AlliumCommand implements SpecCommandHandler {
     }
 
     /**
-     * {@code /allium debug [on|off]}: sets {@code settings.debug} in config.yml (flips it without an
-     * argument) and reloads the configuration, so debug lines start or stop at once.
+     * {@code /allium debug [type] [on|off]}: with no argument, lists the debug types and which are on.
+     * With a type, turns it on or off (flips it without a state) in config.yml and reloads, so its lines
+     * start or stop at once. {@code on|off} alone is the general type; {@code all} sets every type.
      */
     private void debug(BukkitCommandContext context) {
         CommandSender sender = context.sender();
@@ -157,11 +159,25 @@ public final class AlliumCommand implements SpecCommandHandler {
             return;
         }
         String[] args = context.args();
-        String state = args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : null;
-        if (args.length > 2 || (state != null && !List.of("on", "off").contains(state))) {
-            context.sendInvalidArgs("/allium debug [on|off]");
+        if (args.length == 1) {
+            debugStatus(sender);
             return;
         }
+        List<String> states = List.of("on", "off");
+        String first = args[1].toLowerCase(Locale.ROOT);
+        String type = AlliumLogger.GENERAL;
+        String state = null;
+        if (args.length == 2 && states.contains(first)) {
+            state = first;
+        } else if (args.length <= 3 && (AlliumLogger.DEBUG_TYPES.contains(first) || first.equals("all"))
+                && (args.length == 2 || states.contains(args[2].toLowerCase(Locale.ROOT)))) {
+            type = first;
+            if (args.length == 3) state = args[2].toLowerCase(Locale.ROOT);
+        } else {
+            context.sendInvalidArgs("/allium debug [type] [on|off]");
+            return;
+        }
+        List<String> types = type.equals("all") ? AlliumLogger.DEBUG_TYPES : List.of(type);
         java.nio.file.Path configPath = plugin.getDataFolder().toPath().resolve("config.yml");
         boolean enabled;
         try {
@@ -169,16 +185,25 @@ public final class AlliumCommand implements SpecCommandHandler {
             // Read the file first: a config.yml that does not parse is never overwritten.
             if (java.nio.file.Files.isRegularFile(configPath)) yaml.load(configPath.toFile());
             else yaml.loadFromString(plugin.getConfig().saveToString());
-            enabled = state == null ? !yaml.getBoolean("settings.debug", false) : state.equals("on");
-            yaml.set("settings.debug", enabled);
+            enabled = state == null ? !types.stream().allMatch(one -> AlliumLogger.debugging(yaml, one)) : state.equals("on");
+            for (String one : types) AlliumLogger.setDebugging(yaml, one, enabled);
             codes.castled.allium.config.YamlFiles.replace(configPath, yaml);
         } catch (java.io.IOException | org.bukkit.configuration.InvalidConfigurationException error) {
-            plugin.logger().warning("Could not set settings.debug in config.yml: " + error.getMessage());
+            plugin.logger().warning("Could not set debug lines in config.yml: " + error.getMessage());
             context.sendOutcome(sender, "reload-failed");
             return;
         }
         boolean ok = plugin.reloadConfiguration(null, line -> TextSender.send(sender, "&7" + line));
-        context.sendOutcome(sender, ok ? (enabled ? "debug-on" : "debug-off") : "reload-failed");
+        context.sendOutcome(sender, ok ? (enabled ? "debug-on" : "debug-off") : "reload-failed", "{type}", type);
+    }
+
+    /** Every debug type, on or off; a player can click one to flip it. */
+    private void debugStatus(CommandSender sender) {
+        var messages = plugin.getMessageManager();
+        String types = AlliumLogger.DEBUG_TYPES.stream()
+                .map(type -> messages.resolve(plugin.logger().debugging(type) ? Messages.DEBUG_TYPE_ON : Messages.DEBUG_TYPE_OFF, "{type}", type))
+                .collect(java.util.stream.Collectors.joining("&7, "));
+        messages.sendInteractive(sender, Messages.DEBUG_STATUS, "{types}", types);
     }
 
     private void addon(BukkitCommandContext context) {

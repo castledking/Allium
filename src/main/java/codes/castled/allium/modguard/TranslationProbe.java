@@ -512,7 +512,7 @@ final class TranslationProbe extends PacketListenerAbstract implements Listener 
     }
 
     private boolean isDebug() {
-        return config().getBoolean("debug", false) || config().getBoolean("translation-probe.debug", false);
+        return modGuard.debugging() || config().getBoolean("translation-probe.debug", false);
     }
 
     private String getBypassPermission() {

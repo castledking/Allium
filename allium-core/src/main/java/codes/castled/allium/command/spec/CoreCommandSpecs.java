@@ -329,8 +329,10 @@ public final class CoreCommandSpecs {
                                     List.of(CommandArgSpec.required("addon", "allium.addon", SuggestionSpec.none())), List.of()))),
                     new CommandNodeSpec("hide", List.of(), "allium.hide.admin",
                             "/allium hide <status|reload|enabled|group|creategroup|removegroup|resolve|fix|unfix>", List.of(), List.of()),
-                    new CommandNodeSpec("debug", List.of(), "allium.debug", "/allium debug [on|off]",
-                            List.of(CommandArgSpec.optional("state", "allium.debug", SuggestionSpec.literals(List.of("on", "off"), null))),
+                    new CommandNodeSpec("debug", List.of(), "allium.debug", "/allium debug [type] [on|off]",
+                            List.of(CommandArgSpec.optional("type", "allium.debug",
+                                            SuggestionSpec.literals(List.of("general", "hide", "modguard", "chat", "all", "on", "off"), null)),
+                                    CommandArgSpec.optional("state", "allium.debug", SuggestionSpec.literals(List.of("on", "off"), null))),
                             List.of()),
                     new CommandNodeSpec("modguard", List.of(), null, "/allium modguard <reload|alerts [on|off]>", List.of(), List.of(
                             new CommandNodeSpec("reload", List.of(), "allium.reload", "/allium modguard reload", List.of(), List.of()),

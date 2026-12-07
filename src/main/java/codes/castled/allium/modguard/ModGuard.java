@@ -180,6 +180,16 @@ public final class ModGuard implements PluginMessageListener, Listener, AutoClos
     public String staffPermission() { return config.getString("staff-permission", "modguard.notify"); }
 
     ConfigurationSection config() { return config; }
+
+    /** ModGuard's debug lines: modguard.yml's {@code debug}, or {@code /core debug modguard}. */
+    boolean debugging() {
+        return config.getBoolean("debug", false)
+                || codes.castled.allium.util.AlliumLogger.debugging(plugin.getConfig(), codes.castled.allium.util.AlliumLogger.MODGUARD);
+    }
+
+    private void debug(String line) {
+        if (debugging()) logger.info("[DEBUG modguard] " + line);
+    }
     YamlConfiguration bundled() { return bundled; }
     ModGuardSession session(Player player) {
         ModGuardSession session = sessions.get(player.getUniqueId());
@@ -307,12 +317,18 @@ public final class ModGuard implements PluginMessageListener, Listener, AutoClos
         String brand = Detection.clean(value, 256);
         if (brand.isBlank()) return;
         session.brand = brand;
-        if (session.brands.add(brand)) match(session, Detection.Kind.BRAND, brand, source, "SELF_REPORTED");
+        if (session.brands.add(brand)) {
+            debug(session.name + "'s client brand: " + brand + " (" + source + ").");
+            match(session, Detection.Kind.BRAND, brand, source, "SELF_REPORTED");
+        }
     }
 
     private void channel(ModGuardSession session, String value, String source) {
         String channel = Detection.clean(value, 256);
-        if (!channel.isBlank() && session.channels.add(channel)) match(session, Detection.Kind.CHANNEL, channel, source, "CHANNEL_SIGNATURE");
+        if (!channel.isBlank() && session.channels.add(channel)) {
+            debug(session.name + "'s client registered channel " + channel + " (" + source + ").");
+            match(session, Detection.Kind.CHANNEL, channel, source, "CHANNEL_SIGNATURE");
+        }
     }
 
     void reportedMods(Player player, List<Detection.Mod> mods, String source) {
@@ -322,7 +338,10 @@ public final class ModGuard implements PluginMessageListener, Listener, AutoClos
             if (mod == null || mod.id().isBlank()) continue;
             String id = Detection.clean(mod.id(), 256).toLowerCase(Locale.ROOT);
             session.modSources.put(id, source);
-            if (session.mods.put(id, mod) == null) match(session, Detection.Kind.MOD, id, source, "REPORTED_MOD_LIST");
+            if (session.mods.put(id, mod) == null) {
+                debug(session.name + "'s client reported mod " + id + " (" + source + ").");
+                match(session, Detection.Kind.MOD, id, source, "REPORTED_MOD_LIST");
+            }
         }
     }
 
@@ -353,7 +372,10 @@ public final class ModGuard implements PluginMessageListener, Listener, AutoClos
 
     private void match(ModGuardSession session, Detection.Kind kind, String value, String source, String confidence) {
         for (Detection.Rule rule : rules) {
-            if (rule.matches(kind, value)) finding(session, rule, source, kind + ": " + value, confidence);
+            if (rule.matches(kind, value)) {
+                debug(session.name + " matches rule " + rule.id() + " (" + rule.severity() + ") by " + kind.name().toLowerCase(Locale.ROOT) + " " + value + ".");
+                finding(session, rule, source, kind + ": " + value, confidence);
+            }
         }
     }
 

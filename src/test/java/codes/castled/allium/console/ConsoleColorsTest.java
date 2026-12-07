@@ -49,6 +49,8 @@ class ConsoleColorsTest {
         var codes = ConsoleColors.Mode.SECTION_CODES;
         assertEquals("§8[§bDEBUG§8] §7Inserted missing key: chat.inventory§r",
                 ConsoleColors.render(Level.INFO, "[DEBUG] Inserted missing key: chat.inventory", codes));
+        assertEquals("§8[§bDEBUG hide§8] §7Refused /fly for Steve: a hide group rule does not allow it.§r",
+                ConsoleColors.render(Level.INFO, "[DEBUG hide] Refused /fly for Steve: a hide group rule does not allow it.", codes), "a typed debug line");
         assertEquals("§8Module [§achat§8] enabled.§r", ConsoleColors.render(Level.INFO, "Module [chat] enabled.", codes));
         assertEquals("§8Module [§7chat§8] disabled.§r", ConsoleColors.render(Level.INFO, "Module [chat] disabled.", codes));
         assertEquals("§8Nexo is not installed; provider 'nexo' is ABSENT (optional).§r",

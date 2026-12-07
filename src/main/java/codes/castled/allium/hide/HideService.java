@@ -45,6 +45,7 @@ public final class HideService implements Listener,AutoCloseable {
     private final PluginStart plugin;
     private final HideGroups groups;
     private final HidePermissionResolver permissions;
+    private final HideDebug debug;
     private final ThreadPoolExecutor io;
     private final Path file;
     private final ConcurrentHashMap<UUID,Viewer> viewers=new ConcurrentHashMap<>();
@@ -58,7 +59,7 @@ public final class HideService implements Listener,AutoCloseable {
     private volatile HidePacketHooks packets;
     private volatile YamlConfiguration config;
     private final AtomicBoolean updating=new AtomicBoolean();
-    public HideService(PluginStart plugin){this.plugin=plugin;groups=new HideGroups(plugin);permissions=new HidePermissionResolver(plugin);io=plugin.getScheduler().boundedPool("Allium-Hide-Config",1,32);file=plugin.getDataFolder().toPath().resolve("hide.yml");}
+    public HideService(PluginStart plugin){this.plugin=plugin;groups=new HideGroups(plugin);permissions=new HidePermissionResolver(plugin);debug=new HideDebug(()->{var log=plugin.logger();return log!=null&&log.debugging(codes.castled.allium.util.AlliumLogger.HIDE);},line->plugin.logger().debug(codes.castled.allium.util.AlliumLogger.HIDE,line));io=plugin.getScheduler().boundedPool("Allium-Hide-Config",1,32);file=plugin.getDataFolder().toPath().resolve("hide.yml");}
     public void enable(){
         if(!Files.exists(file))plugin.saveResource("hide.yml",false);
         try{config=read();settings=prepare(config,plugin.getConfig());normalize();}catch(Exception invalid){
@@ -297,14 +298,23 @@ public final class HideService implements Listener,AutoCloseable {
         GroupDecision rules = executionRules(v,line);
         if (rules != GroupDecision.ALLOWED) {
             event.setCancelled(true);
+            debug.refused(p.getName(), line, rules == GroupDecision.ALT_DENIED ? "their alt group does not allow it" : "a hide group rule does not allow it");
             if (rules == GroupDecision.ALT_DENIED) refuse(p,line);
             else unknown(p,line);
             return;
         }
-        if(!v.settings().enabled()||v.bypassesCompletionFilters()||!v.settings().useResolver())return;
+        if(!v.settings().enabled()||!v.settings().useResolver())return;
+        // A player who bypasses Hide is never checked, but while Hide's debug lines are on, the commands they
+        // run are still looked up, so staff testing commands find the ones without a permission.
+        boolean bypass=v.bypassesCompletionFilters();
+        if(bypass&&!debug.on())return;
         var decision=permissions.resolve(permissionBatch(p,v),line,commands,v.settings().permissionOverrides());
-        if(!decision.allowed()){
-            event.setCancelled(true);refuse(p,line);
+        if(debug.on()&&(decision.permission()==null||decision.permission().isBlank())){
+            Command command=commands.get(decision.label());
+            if(command!=null)debug.unnamed(v.settings(),p.getName(),decision,BukkitCommandOwners.ownerOf(command,decision.label(),commands));
+        }
+        if(!bypass&&!decision.allowed()){
+            event.setCancelled(true);debug.refused(p.getName(),line,HideDebug.deniedBy(decision));refuse(p,line);
         }
     }
     private HidePermissionResolver.Batch permissionBatch(Player player, Viewer viewer) {

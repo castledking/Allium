@@ -152,7 +152,7 @@ public final class ConsoleColors {
     private static void colour(String body, List<Object> out) {
         Matcher tag = TAG.matcher(body);
         if (tag.matches() && !tag.group(1).equals("Allium")) {
-            boolean debug = tag.group(1).equals("DEBUG");
+            boolean debug = tag.group(1).equals("DEBUG") || tag.group(1).startsWith("DEBUG ");
             span(out, Role.DIM, "[");
             span(out, Role.ACCENT, tag.group(1));
             span(out, Role.DIM, "] ");

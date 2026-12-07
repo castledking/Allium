@@ -72,6 +72,10 @@ public final class StaffFeeds {
             post(Feed.NOTES, StaffPosts.note(notice.staff(), notice.player(), notice.reason() == null ? "" : notice.reason(), Instant.now()));
         } else if (posts(notice.action())) {
             post(Feed.MODERATION, StaffPosts.moderation(notice, Instant.now()));
+        } else {
+            debug(settings.route(Feed.MODERATION).enabled()
+                    ? "The moderation feed does not post " + notice.action() + " (discord.channels.moderation.actions)."
+                    : "The moderation feed has no channel or webhook (discord.channels.moderation), so a " + notice.action() + " was not posted.");
         }
     }
 
@@ -79,14 +83,19 @@ public final class StaffFeeds {
     public void post(Feed feed, StaffPost post) {
         DiscordFeeds current = settings;
         Route route = current.route(feed);
-        if (!route.enabled()) return;
+        if (!route.enabled()) {
+            debug("The " + feed.key() + " feed has no channel or webhook (discord.channels." + feed.key() + "), so a post was not sent.");
+            return;
+        }
         String footer = current.serverName().isEmpty() ? null : current.serverName();
         DiscordSrvRoute bot = discordSrv;
         if (!route.channel().isEmpty() && bot != null
                 && bot.send(route.channel(), post, footer, route.mentions(), reason -> warn(feed, "DiscordSRV could not post it: " + reason))) {
+            debug("A " + feed.key() + " post goes to channel " + route.channel() + " through DiscordSRV.");
             return;
         }
         if (!route.webhook().isEmpty()) {
+            debug("A " + feed.key() + " post goes to the feed's webhook" + (route.channel().isEmpty() ? "." : " (DiscordSRV could not take it)."));
             send(feed, route.webhook(), post.webhookPayload(current.webhookName(), current.webhookAvatar(), footer, route.mentions()), true);
         } else {
             warn(feed, bot == null ? "DiscordSRV is not running and the feed has no webhook"
@@ -113,6 +122,7 @@ public final class StaffFeeds {
                 return;
             }
             int status = response.statusCode();
+            debug("The " + feed.key() + " feed's webhook answered HTTP " + status + ".");
             if (status == 429 && retry) {
                 plugin.getScheduler().runAsyncLater(() -> send(feed, url, body, false), retryAfter(response.body()));
             } else if (status < 200 || status >= 300) {
@@ -141,6 +151,11 @@ public final class StaffFeeds {
             }
         }
         return 2_000L;
+    }
+
+    private void debug(String line) {
+        var log = plugin.logger();
+        if (log != null) log.debug(codes.castled.allium.util.AlliumLogger.DISCORD, line);
     }
 
     private void warn(Feed feed, String reason) {

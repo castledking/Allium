@@ -30,6 +30,17 @@ class AlliumLoggerDebugTest {
     }
 
     @Test
+    void channelDiscordAndFilterAreTypesOfTheirOwn() throws Exception {
+        assertEquals(List.of("general", "hide", "modguard", "chat", "channel", "discord", "filter"), AlliumLogger.DEBUG_TYPES);
+        var config = new YamlConfiguration();
+        config.loadFromString("settings:\n  debug-types: [filter, discord]\n");
+        assertTrue(AlliumLogger.debugging(config, AlliumLogger.FILTER));
+        assertTrue(AlliumLogger.debugging(config, AlliumLogger.DISCORD));
+        assertFalse(AlliumLogger.debugging(config, AlliumLogger.CHANNEL));
+        assertFalse(AlliumLogger.debugging(config, AlliumLogger.CHAT), "chat lines are separate from channel lines");
+    }
+
+    @Test
     void settingATypeKeepsTheOthers() {
         var config = new YamlConfiguration();
         AlliumLogger.setDebugging(config, AlliumLogger.CHAT, true);

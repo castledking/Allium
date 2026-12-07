@@ -305,6 +305,9 @@ settings:
   #             tip, and every command Hide refuses and why
   #   modguard  what each client reports (brand, channels, mods) and every translation probe result
   #   chat      how each chat line is delivered (signed or as a server message) and deleted
+  #   channel   which channel each chat line goes to and how many players see it, and writes refused
+  #   discord   each chat line and staff post sent to Discord or not (and why), and lines from Discord
+  #   filter    why each chat line passed the chat filter, skipped it, or had its capitals lowered
   debug-types: []
   locale: en_US
   # Colour Allium's console lines where the console shows colour (Paper on a terminal); the log

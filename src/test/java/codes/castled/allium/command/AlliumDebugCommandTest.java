@@ -134,7 +134,7 @@ class AlliumDebugCommandTest {
         run("debug", "chat", "on");
         run("debug", "all");
         assertTrue(live.getBoolean("settings.debug"));
-        assertEquals(List.of("chat", "hide", "modguard"), live.getStringList("settings.debug-types"));
+        assertEquals(List.of("chat", "hide", "modguard", "channel", "discord", "filter"), live.getStringList("settings.debug-types"));
         run("debug", "all");
         assertFalse(live.getBoolean("settings.debug"));
         assertEquals(List.of(), live.getStringList("settings.debug-types"));

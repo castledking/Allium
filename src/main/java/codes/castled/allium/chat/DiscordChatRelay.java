@@ -239,7 +239,11 @@ public final class DiscordChatRelay implements ChatRelay {
                 .findFirst().orElse(null);
         if (channel == null) return;
         event.setCancelled(true);
-        if (event.getAuthor().isBot() || event.getMessage().isWebhookMessage()) return;
+        if (event.getAuthor().isBot() || event.getMessage().isWebhookMessage()) {
+            debug("A bot or webhook message in #" + event.getChannel().getName() + " was not relayed into " + channel.id() + ".");
+            return;
+        }
+        debug("A message from " + event.getAuthor().getName() + " in #" + event.getChannel().getName() + " goes into " + channel.id() + ".");
         service.inbound(
                 event.getMessage().getId(),
                 event.getChannel().getId(),
@@ -254,6 +258,7 @@ public final class DiscordChatRelay implements ChatRelay {
         boolean explicitDestination = !channel.discordId().isEmpty();
         var jda = backend.jda();
         if (jda == null) {
+            debug("Line " + message.id() + " in " + channel.id() + " was not relayed: DiscordSRV is not connected to Discord.");
             if (explicitDestination) failed(message.id());
             return;
         }
@@ -261,6 +266,9 @@ public final class DiscordChatRelay implements ChatRelay {
                 ? jda.getTextChannelById(channel.discordId())
                 : backend.mappedChannel(channel, service.settings().defaultChannel());
         if (destination == null) {
+            debug("Line " + message.id() + " in " + channel.id() + " was not relayed: " + (explicitDestination
+                    ? "Discord channel " + channel.discordId() + " (discord-channel-id) was not found."
+                    : "it has no discord-channel-id and DiscordSRV has no channel for it."));
             if (explicitDestination) failed(message.id());
             return;
         }
@@ -269,6 +277,8 @@ public final class DiscordChatRelay implements ChatRelay {
         if (capturedDisplay == null || capturedDisplay.isEmpty()) capturedDisplay = player;
 
         boolean useWebhook = channel.webhook() || backend.webhookDeliveryEnabled();
+        debug("Line " + message.id() + " from " + player + " in " + channel.id() + " goes to #" + destination.getName()
+                + (useWebhook ? " through a webhook." : " as DiscordSRV's bot."));
         if (!useWebhook) {
             String content = channel.discordOut()
                     .replace("{player}", player)
@@ -300,6 +310,7 @@ public final class DiscordChatRelay implements ChatRelay {
                         payload = defaultWebhookPayload(player, frozenDisplay, channel, body);
                     }
                     if (payload.filtered() || payload.content() == null || payload.content().isBlank()) {
+                        debug("Line " + message.id() + " was not relayed: DiscordSRV's webhook format left nothing to send.");
                         return;
                     }
                     var json = new JSONObject();
@@ -461,6 +472,11 @@ public final class DiscordChatRelay implements ChatRelay {
 
     private void failed(String id) {
         plugin.logger().warning("Discord chat relay operation unavailable for " + id + "; no automatic resend.");
+    }
+
+    private void debug(String line) {
+        var log = plugin.logger();
+        if (log != null) log.debug(codes.castled.allium.util.AlliumLogger.DISCORD, line);
     }
 
     @Override

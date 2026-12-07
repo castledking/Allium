@@ -484,7 +484,7 @@ public final class ChatService implements Listener,AutoCloseable {
         String target=!settings.channelsEnabled()?settings.defaultChannel():explicit==null?s.write:explicit;
         if(settings.channelsEnabled()&&explicit==null&&target.equals(settings.staffChannel())&&raw.startsWith(">")){target=settings.defaultChannel();raw=raw.substring(1).strip();}
         else if(settings.channelsEnabled()&&explicit==null&&raw.startsWith("#")&&!raw.matches("^#[0-9a-fA-F]{6}.*")){target=settings.staffChannel();raw=raw.substring(1);}
-        var c=settings.resolve(target);if(c==null||!canWrite(p,c)){tell(p,Messages.CHAT_CHANNEL_WRITE_DENIED);return;}
+        var c=settings.resolve(target);if(c==null||!canWrite(p,c)){channelDebug(p.getName()+" may not write in "+target+(c==null?", which is not a channel":"")+"; the line was not sent.");tell(p,Messages.CHAT_CHANNEL_WRITE_DENIED);return;}
         boolean question=false;
         if(settings.channelsEnabled()&&explicit==null&&c.local()&&settings.questionEnabled()
                 &&raw.startsWith(settings.questionPrefix())&&raw.length()>settings.questionPrefix().length()){
@@ -592,6 +592,8 @@ public final class ChatService implements Listener,AutoCloseable {
             render.put(viewer.player.getUniqueId(),rendered.forViewer(viewer.player));
         }
         var message=history.add(id,p.getUniqueId(),p.getName(),c.id(),System.currentTimeMillis(),render);
+        channelDebug(p.getName()+" wrote in "+c.id()+(question?" (a question)":"")+(c.local()?" (local, "+c.radius()+" blocks)":"")+": "
+                +render.size()+" of "+sessions.size()+" player(s) see line "+id+(c.excludeFromDiscord()?"; this channel is not relayed to Discord.":"."));
         if(route!=null){
             // Paper delivers the signed copy. A viewer mid re-sync gets this line from the re-sync instead.
             var delivered=new HashMap<UUID,String>();
@@ -930,15 +932,17 @@ public final class ChatService implements Listener,AutoCloseable {
         if(!fs.enabled()||!fs.caps().enabled())return raw;
         if(fs.exemptStaffChannel()&&channelId.equals(settings.staffChannel()))return raw;
         if(sender.hasPermission(PERM_FILTER_BYPASS))return raw;
-        return filterPolicy.lowerCaps(raw,fs);
+        String lowered=filterPolicy.lowerCaps(raw,fs);
+        if(!lowered.equals(raw))filterDebug(sender.getName()+"'s line in "+channelId+" had too many capitals, so it was lowered.");
+        return lowered;
     }
     private boolean checkFilter(Player sender,String channelId,String raw){
         ChatFilterSettings fs=settings.filter();
         if(!fs.enabled())return true;
-        if(fs.exemptStaffChannel()&&channelId.equals(settings.staffChannel()))return true;
-        if(sender.hasPermission(PERM_FILTER_BYPASS))return true;
+        if(fs.exemptStaffChannel()&&channelId.equals(settings.staffChannel())){filterDebug(sender.getName()+"'s line in "+channelId+" skips the filter: chat.filter.exempt-staff-channel.");return true;}
+        if(sender.hasPermission(PERM_FILTER_BYPASS)){filterDebug(sender.getName()+"'s line in "+channelId+" skips the filter: "+PERM_FILTER_BYPASS+".");return true;}
         ChatFilterPolicy.Decision d=filterPolicy.evaluate(sender.getUniqueId(),raw,fs);
-        if(!d.alerted())return true;
+        if(!d.alerted()){filterDebug(sender.getName()+"'s line in "+channelId+" passed the filter.");return true;}
         if(d.blocked()){
             switch(d.kind()){
                 case PHRASE -> tell(sender,Messages.CHAT_FILTER_PHRASE_BLOCKED);
@@ -1353,6 +1357,8 @@ public final class ChatService implements Listener,AutoCloseable {
     private void logInfo(String line){plugin.logger().info(line);}
     /** {@code /core debug chat}: how each line is delivered and deleted. */
     private void chatDebug(String line){var log=plugin.logger();if(log!=null)log.debug(codes.castled.allium.util.AlliumLogger.CHAT,line);}
+    private void channelDebug(String line){var log=plugin.logger();if(log!=null)log.debug(codes.castled.allium.util.AlliumLogger.CHANNEL,line);}
+    private void filterDebug(String line){var log=plugin.logger();if(log!=null)log.debug(codes.castled.allium.util.AlliumLogger.FILTER,line);}
     private void logWarning(String line){plugin.logger().warning(line);}
     private void auditDeletion(CommandSender sender,List<String> ids){plugin.logger().info("Chat deletion actor="+(sender instanceof Player p?p.getUniqueId():"CONSOLE")+" messages="+String.join(",",ids));}
     private void tell(CommandSender sender,Messages message,String... args){

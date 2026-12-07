@@ -14,8 +14,9 @@ public final class AlliumLogger {
      * Debug line types, each turned on with {@code /core debug <type>}. {@code general} is
      * {@code settings.debug}; the others are listed in {@code settings.debug-types}.
      */
-    public static final String GENERAL = "general", HIDE = "hide", MODGUARD = "modguard", CHAT = "chat";
-    public static final List<String> DEBUG_TYPES = List.of(GENERAL, HIDE, MODGUARD, CHAT);
+    public static final String GENERAL = "general", HIDE = "hide", MODGUARD = "modguard", CHAT = "chat",
+            CHANNEL = "channel", DISCORD = "discord", FILTER = "filter";
+    public static final List<String> DEBUG_TYPES = List.of(GENERAL, HIDE, MODGUARD, CHAT, CHANNEL, DISCORD, FILTER);
 
     private final Logger logger;
     private final PluginStart plugin;

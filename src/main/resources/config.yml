@@ -819,6 +819,15 @@ chat:
     cooldown-seconds: 0
     # Most players one message can alert (0 = no limit); names after that stay plain.
     max-per-message: 0
+    # @<group> mentions every player who sees the message and has the group's members permission
+    # (empty = everyone who can be mentioned). Writing @<group> needs allium.chat.mention.group.<group>
+    # (default op). A group wins over a player with the same name, and max-per-message does not
+    # count its members. Names are up to 16 letters, digits or underscores.
+    groups:
+      everyone:
+        members: ''
+      staff:
+        members: allium.staffchat
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

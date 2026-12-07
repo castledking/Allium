@@ -1195,6 +1195,7 @@ permissions:
       allium.chat.url: true
       allium.chat.filter.bypass: true
       allium.chat.mention.bypass: true
+      allium.chat.mention.group.*: true
       allium.chat.filter.alerts: true
       allium.commandspy: true
       allium.spy: true
@@ -2877,6 +2878,18 @@ permissions:
     default: op
   allium.chat.mention.bypass:
     description: Skips the mention cooldown and the per-message mention limit
+    default: op
+  allium.chat.mention.group.*:
+    description: Allows every @<group> mention in chat.mentions.groups
+    default: op
+    children:
+      allium.chat.mention.group.everyone: true
+      allium.chat.mention.group.staff: true
+  allium.chat.mention.group.everyone:
+    description: Allows @everyone, which mentions everyone who sees the message
+    default: op
+  allium.chat.mention.group.staff:
+    description: Allows @staff, which mentions the staff (allium.staffchat) who see the message
     default: op
   allium.chat.filter.alerts:
     description: Receives staff alerts when the chat filter blocks or flags a message

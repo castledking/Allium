@@ -65,6 +65,7 @@ class ChatMentionAlertsTest {
 
     private final YamlConfiguration config = new YamlConfiguration();
     private final AtomicLong clock = new AtomicLong(1_000_000L);
+    private final Set<String> carolPerms = new HashSet<>(RECEIVER);
     private final Set<String> alicePerms = new HashSet<>(Set.of(
             "allium.channel.join.default.read", "allium.channel.join.default.write", ChatService.PERM_MENTION));
     private PluginStart plugin;
@@ -83,6 +84,8 @@ class ChatMentionAlertsTest {
         config.set("chat.mentions.enabled", true);
         config.set("chat.mentions.color", "&e");
         config.set("chat.mentions.sound", "minecraft:entity.experience_orb.pickup");
+        config.set("chat.mentions.groups.everyone.members", "");
+        config.set("chat.mentions.groups.staff.members", "allium.staffchat");
         when(plugin.getConfig()).thenReturn(config);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("ChatMentionAlertsTest"));
         AlliumLogger log = new AlliumLogger(plugin);
@@ -104,7 +107,7 @@ class ChatMentionAlertsTest {
         World world = mock(World.class);
         alice = player("Alice", alicePerms, world);
         bob = player("Bob", RECEIVER, world);
-        carol = player("Carol", RECEIVER, world);
+        carol = player("Carol", carolPerms, world);
         when(server.getOnlinePlayers()).thenAnswer(inv -> List.of(alice, bob, carol));
         for (Player p : List.of(alice, bob, carol)) when(server.getPlayer(p.getUniqueId())).thenReturn(p);
 
@@ -268,8 +271,11 @@ class ChatMentionAlertsTest {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         MentionSettings settings = MentionSettings.read(shipped);
-        assertEquals(new MentionSettings("", "", "", 5, 40, 10, 0, 0), settings);
+        assertEquals(new MentionSettings("", "", "", 5, 40, 10, 0, 0, Map.of(
+                "everyone", new MentionSettings.Group("everyone", ""),
+                "staff", new MentionSettings.Group("staff", "allium.staffchat"))), settings);
         assertFalse(settings.titled());
+        assertEquals("allium.chat.mention.group.staff", settings.group("STAFF").permission());
 
         YamlConfiguration odd = new YamlConfiguration();
         odd.set("chat.mentions.cooldown-seconds", -5);
@@ -281,5 +287,85 @@ class ChatMentionAlertsTest {
         assertEquals(100, bounded.maxPerMessage());
         assertEquals(200, bounded.fadeIn());
         assertTrue(bounded.titled(), "a subtitle alone shows a title");
+
+        YamlConfiguration named = new YamlConfiguration();
+        named.set("chat.mentions.groups.Builders", "group.builder");
+        named.set("chat.mentions.groups.builders.members", "group.other");
+        named.set("chat.mentions.groups.no-dashes.members", "");
+        named.set("chat.mentions.groups.a_name_longer_than_16", "");
+        List<String> warnings = new java.util.ArrayList<>();
+        MentionSettings groups = MentionSettings.read(named, warnings::add);
+        assertEquals(Map.of("builders", new MentionSettings.Group("Builders", "group.builder")), groups.groups(),
+                "a plain value is the members permission, and a second spelling of a name is skipped");
+        assertEquals(3, warnings.size(), String.join(" | ", warnings));
+        assertTrue(warnings.get(0).contains("Builders already uses that name"), warnings.get(0));
+    }
+
+    @Test
+    void aGroupMentionAlertsItsMembersWhoSeeTheMessage() throws Exception {
+        config.set("chat.mentions.alert.action-bar", "&e{player} mentioned you");
+        carolPerms.add("allium.staffchat");
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "hi @everyone", null);
+        pinged(bob, 0);
+        pinged(carol, 0);
+        assertFalse(lastLineFor(chat, bob).contains("yellow"), "without allium.chat.mention.group.everyone it is plain text");
+
+        alicePerms.add("allium.chat.mention.group.everyone");
+        alicePerms.add("allium.chat.mention.group.staff");
+        chat.send(alice, "default", "hi @EVERYONE and @bob", null);
+        pinged(bob, 1);
+        pinged(carol, 1);
+        verify(messages, never()).playMessageSound(eq(alice), any(MessageSoundSpec.class));
+        verify(alice.spigot(), never()).sendMessage(eq(ChatMessageType.ACTION_BAR), any(BaseComponent[].class));
+        String line = lastLineFor(chat, bob);
+        assertTrue(line.contains("\"color\":\"yellow\",\"text\":\"@everyone\""), "shown as configured: " + line);
+        assertTrue(line.contains("\"color\":\"yellow\",\"text\":\"@Bob\""), line);
+
+        chat.send(alice, "default", "meeting @staff", null);
+        pinged(bob, 1);
+        pinged(carol, 2);
+        chat.close();
+    }
+
+    @Test
+    void groupsRespectMentionsOffAndTheCooldownButNotTheLimit() throws Exception {
+        config.set("chat.mentions.cooldown-seconds", 30);
+        config.set("chat.mentions.max-per-message", 1);
+        alicePerms.add("allium.chat.mention.group.everyone");
+        PreferencesModule preferences = mock(PreferencesModule.class);
+        PreferenceSessions sessions = mock(PreferenceSessions.class);
+        when(modules.getModule("preferences")).thenReturn(preferences);
+        when(preferences.isEnabled()).thenReturn(true);
+        when(preferences.sessions()).thenReturn(sessions);
+        when(sessions.confirmed(any(UUID.class))).thenAnswer(inv -> Optional.of(StoredPreferences.empty(inv.getArgument(0))));
+        ChatService chat = chat();
+
+        chat.send(alice, "default", "all of you @everyone", null);
+        pinged(bob, 1);
+        pinged(carol, 1);
+        verify(messages, never()).send(eq(alice), eq(Messages.CHAT_MENTION_LIMIT), any(String[].class));
+
+        clock.addAndGet(5_000);
+        chat.send(alice, "default", "again @everyone", null);
+        pinged(bob, 1);
+        verify(messages).send(eq(alice), eq(Messages.CHAT_MENTION_COOLDOWN), eq("{time}"), eq("25"));
+
+        clock.addAndGet(30_000);
+        UUID bobId = bob.getUniqueId();
+        StoredPreferences off = new StoredPreferences(bobId,
+                null, null, null, null, null, null, null, null, null, 1L, Map.of(BukkitToggleRegistry.MENTIONS, false));
+        when(sessions.confirmed(bobId)).thenReturn(Optional.of(off));
+        chat.send(alice, "default", "later @everyone", null);
+        pinged(bob, 1);
+        pinged(carol, 2);
+
+        clock.addAndGet(30_000);
+        carolPerms.remove(ChatService.RECEIVE_MENTION);
+        chat.send(alice, "default", "nobody @everyone", null);
+        chat.send(alice, "default", "still nobody @everyone", null);
+        verify(messages, times(1)).send(eq(alice), eq(Messages.CHAT_MENTION_COOLDOWN), any(String[].class));
+        chat.close();
     }
 }

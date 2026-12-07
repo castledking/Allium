@@ -136,7 +136,7 @@ public final class ChatService implements Listener,AutoCloseable {
                 java.util.function.LongSupplier clock, java.util.function.LongSupplier animationClock){
         this.plugin=plugin;this.repository=repository;this.io=io;
         settings=ChatSettings.read(plugin.getConfig());
-        mentionSettings=MentionSettings.read(plugin.getConfig());
+        mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);
         this.mentionClock=clock!=null?clock:System::currentTimeMillis;
         decorations=new ChatDecorations(plugin);
         this.decorQuery=decorQuery!=null?decorQuery:decorations::query;
@@ -158,13 +158,14 @@ public final class ChatService implements Listener,AutoCloseable {
     public boolean ready(UUID id){var session=sessions.get(id);return !closed&&session!=null&&session.ready;}
     public ChatHistory history(){return history;}
     public ChatSettings settings(){return settings;}
+    private void warnSetting(String message){var log=plugin.logger();if(log!=null)log.warning(message);}
     public boolean ownsChat(){return !closed&&settings.enabled();}
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration candidateRoot) {
         ChatSettings replacement = ChatSettings.read(candidateRoot);
-        MentionSettings mentions = MentionSettings.read(candidateRoot);
+        MentionSettings mentions = MentionSettings.read(candidateRoot, this::warnSetting);
         return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; applySettings(replacement); });
     }
-    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig());applySettings(ChatSettings.read(plugin.getConfig()));}
+    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);applySettings(ChatSettings.read(plugin.getConfig()));}
     private void applySettings(ChatSettings replacement){settings=replacement;for(Session s:sessions.values()){s.decorationsAt=0;if(!replacement.channels().containsKey(s.write))tell(s.player,Messages.CHAT_WRITE_CHANNEL_REMOVED);}}
     @EventHandler(priority=EventPriority.MONITOR)
     public void preLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent e){
@@ -626,38 +627,55 @@ public final class ChatService implements Listener,AutoCloseable {
         long now=mentionClock.getAsLong();
         Matcher matcher=MENTION_PATTERN.matcher(raw);
         List<FormattedText.StyledGlyph> glyphs=new ArrayList<>();
-        int last=0;boolean matchedAny=false;int others=0;
+        // others: players named one by one, for the limit; alerted: anyone else this message alerts.
+        int last=0;boolean matchedAny=false;int others=0;boolean alerted=false;
         while(matcher.find()){
-            Player target=visibleByName.get(matcher.group(1).toLowerCase(Locale.ROOT));
-            if(target==null)continue;
-            boolean self=target.getUniqueId().equals(sender.getUniqueId());
-            if(!self&&!mentioned.contains(target)&&!bypass){
-                if(others==0&&rules.cooldownMillis()>0){
-                    // Too soon after this player's last mention: the message goes out without any.
-                    Long previous=lastMention.get(sender.getUniqueId());
-                    if(previous!=null&&now-previous<rules.cooldownMillis()){
-                        mentioned.clear();
-                        check.waitMillis=rules.cooldownMillis()-(now-previous);
-                        return UntrustedText.parse(raw,allow);
-                    }
+            String shown;
+            MentionSettings.Group group=rules.group(matcher.group(1));
+            if(group!=null&&sender.hasPermission(group.permission())){
+                // @<group>: everyone in this line who belongs to it. Groups have their own permission, so the limit leaves them alone.
+                List<Player> members=new ArrayList<>();
+                for(Player r:visibleByName.values()){
+                    if(!r.getUniqueId().equals(sender.getUniqueId())&&!mentioned.contains(r)
+                            &&(group.members().isEmpty()||r.hasPermission(group.members())))members.add(r);
                 }
-                if(rules.maxPerMessage()>0&&others>=rules.maxPerMessage()){check.limit=rules.maxPerMessage();continue;}
+                if(!members.isEmpty()&&!bypass&&!alerted&&coolingDown(sender,rules,now,check)){mentioned.clear();return UntrustedText.parse(raw,allow);}
+                if(!members.isEmpty())alerted=true;
+                mentioned.addAll(members);
+                shown=group.name();
+            }else{
+                Player target=visibleByName.get(matcher.group(1).toLowerCase(Locale.ROOT));
+                if(target==null)continue;
+                boolean fresh=!target.getUniqueId().equals(sender.getUniqueId())&&!mentioned.contains(target);
+                if(fresh&&!bypass){
+                    if(!alerted&&coolingDown(sender,rules,now,check)){mentioned.clear();return UntrustedText.parse(raw,allow);}
+                    if(rules.maxPerMessage()>0&&others>=rules.maxPerMessage()){check.limit=rules.maxPerMessage();continue;}
+                }
+                if(fresh){others++;alerted=true;}
+                mentioned.add(target);
+                shown=target.getName();
             }
-            if(!self&&!mentioned.contains(target))others++;
             matchedAny=true;
-            mentioned.add(target);
             if(matcher.start()>last){
                 glyphs.addAll(UntrustedText.parse(raw.substring(last,matcher.start()),allow).glyphs());
             }
-            glyphs.addAll(TextFormatter.parse(settings.mentionColor()+"@"+target.getName()).glyphs());
+            glyphs.addAll(TextFormatter.parse(settings.mentionColor()+"@"+shown).glyphs());
             last=matcher.end();
         }
-        if(others>0&&!bypass)lastMention.put(sender.getUniqueId(),now);
+        if(alerted&&!bypass)lastMention.put(sender.getUniqueId(),now);
         if(!matchedAny)return UntrustedText.parse(raw,allow);
         if(last<raw.length()){
             glyphs.addAll(UntrustedText.parse(raw.substring(last),allow).glyphs());
         }
         return new FormattedText(glyphs);
+    }
+    /** Whether {@code sender} mentioned someone too recently; if so, how long is left goes in {@code check}. */
+    private boolean coolingDown(Player sender,MentionSettings rules,long now,MentionCheck check){
+        if(rules.cooldownMillis()<=0)return false;
+        Long previous=lastMention.get(sender.getUniqueId());
+        if(previous==null||now-previous>=rules.cooldownMillis())return false;
+        check.waitMillis=rules.cooldownMillis()-(now-previous);
+        return true;
     }
     /** Longest {message} an alert shows; the chat line itself carries the rest. */
     static final int ALERT_MESSAGE_GLYPHS=80;

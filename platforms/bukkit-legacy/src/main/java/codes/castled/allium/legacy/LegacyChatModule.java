@@ -427,6 +427,7 @@ final class LegacyChatModule implements Listener {
         if (!checkFilter(sender, channel.id, body, s)) {
             return;
         }
+        body = lowerCaps(sender, channel.id, body, s);
 
         boolean shout = !question && explicitChannel != null && channel.id.equals(s.defaultChannel);
         String receivePerm = question ? RECEIVE_QUESTION : (shout ? RECEIVE_SHOUT : (channel.local() ? RECEIVE_LOCAL : null));
@@ -623,6 +624,7 @@ final class LegacyChatModule implements Listener {
             if (!checkFilter(player, "action", body, s)) {
                 return true;
             }
+            body = lowerCaps(player, "action", body, s);
             String formattedBody = sanitizePlayerMessage(player, body);
             VaultDecor decor = queryVault(player);
             String rendered = renderChatLine(s.actionFormat, player, decor, formattedBody);
@@ -655,6 +657,15 @@ final class LegacyChatModule implements Listener {
     }
 
     // ==================== Chat Filter ====================
+
+    /** chat.filter.caps: the body in small letters when it shouts, unless the filter leaves this player or channel alone. */
+    private String lowerCaps(Player sender, String channelId, String body, Settings s) {
+        ChatFilterEngine.Config fs = s.filter;
+        if (!fs.enabled() || !fs.caps().enabled()) return body;
+        if (fs.exemptStaffChannel() && channelId.equals(s.staffChannel)) return body;
+        if (sender.hasPermission(PERM_FILTER_BYPASS)) return body;
+        return ChatFilterEngine.lowerCaps(body, fs);
+    }
 
     private boolean checkFilter(Player sender, String channelId, String raw, Settings s) {
         ChatFilterEngine.Config fs = s.filter;
@@ -1278,7 +1289,14 @@ final class LegacyChatModule implements Listener {
                     minInterval, burstMax, burstWindow);
         }
 
-        return new ChatFilterEngine.Config(enabled, mode, exemptStaff, notifyStaff, audit, phrases, repeat, rateLimit);
+        ConfigurationSection capsSec = section.getConfigurationSection("caps");
+        ChatFilterEngine.CapsConfig caps = capsSec == null ? ChatFilterEngine.CapsConfig.defaults()
+                : new ChatFilterEngine.CapsConfig(
+                        capsSec.getBoolean("enabled", false),
+                        clampInt(capsSec.getInt("min-length", 8), 1, 256),
+                        clampInt(capsSec.getInt("percent", 70), 1, 100));
+
+        return new ChatFilterEngine.Config(enabled, mode, exemptStaff, notifyStaff, audit, phrases, repeat, rateLimit, caps);
     }
 
     private static int clampInt(int value, int min, int max) {

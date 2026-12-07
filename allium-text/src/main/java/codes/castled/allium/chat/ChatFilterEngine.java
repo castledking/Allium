@@ -30,6 +30,9 @@ public final class ChatFilterEngine {
             "(?i)(?:\u00a7x(?:\u00a7[0-9a-f]){6}|&#[0-9a-f]{6}|[\u00a7&][0-9a-fk-or])");
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[\\p{L}\\p{N}'@$]+(?:![\\p{L}\\p{N}'@$]+)*");
     private static final Pattern SPACES = Pattern.compile("\\s+");
+    private static final Pattern WORD = Pattern.compile("\\S+");
+    /** MiniMessage-style tags such as {@code <RED>}, which are formatting, not shouting. */
+    private static final Pattern TAGS = Pattern.compile("<[^<>\\s]{1,64}>");
     private static final List<String> DEFAULT_REPEAT_WHITELIST = Collections.unmodifiableList(
             Arrays.asList("gg", "wb", "ty", "welcome"));
 
@@ -282,6 +285,46 @@ public final class ChatFilterEngine {
         }
     }
 
+    /**
+     * {@code chat.filter.caps}: a message is lowered to small letters when at least {@code minLetters}
+     * of its letters count and {@code percent} of those are capitals. Off unless enabled.
+     */
+    public static final class CapsConfig {
+        private static final CapsConfig DEFAULTS = new CapsConfig(false, 8, 70);
+
+        private final boolean enabled;
+        private final int minLetters;
+        private final int percent;
+
+        public CapsConfig(boolean enabled, int minLetters, int percent) {
+            if (minLetters < 1 || minLetters > 256) {
+                throw new IllegalArgumentException("invalid chat.filter.caps.min-length (must be 1..256)");
+            }
+            if (percent < 1 || percent > 100) {
+                throw new IllegalArgumentException("invalid chat.filter.caps.percent (must be 1..100)");
+            }
+            this.enabled = enabled;
+            this.minLetters = minLetters;
+            this.percent = percent;
+        }
+
+        public static CapsConfig defaults() {
+            return DEFAULTS;
+        }
+
+        public boolean enabled() {
+            return enabled;
+        }
+
+        public int minLetters() {
+            return minLetters;
+        }
+
+        public int percent() {
+            return percent;
+        }
+    }
+
     public static final class Config {
         private static final Config DISABLED = new Config(
                 false, Mode.BLOCK, true, true, true,
@@ -295,6 +338,7 @@ public final class ChatFilterEngine {
         private final PhraseConfig phrases;
         private final RepeatConfig repeat;
         private final RateLimitConfig rateLimit;
+        private final CapsConfig caps;
 
         public Config(
                 boolean enabled,
@@ -306,6 +350,20 @@ public final class ChatFilterEngine {
                 RepeatConfig repeat,
                 RateLimitConfig rateLimit
         ) {
+            this(enabled, mode, exemptStaffChannel, notifyStaff, auditToModeration, phrases, repeat, rateLimit, CapsConfig.defaults());
+        }
+
+        public Config(
+                boolean enabled,
+                Mode mode,
+                boolean exemptStaffChannel,
+                boolean notifyStaff,
+                boolean auditToModeration,
+                PhraseConfig phrases,
+                RepeatConfig repeat,
+                RateLimitConfig rateLimit,
+                CapsConfig caps
+        ) {
             this.enabled = enabled;
             this.mode = mode == null ? Mode.BLOCK : mode;
             this.exemptStaffChannel = exemptStaffChannel;
@@ -314,6 +372,7 @@ public final class ChatFilterEngine {
             this.phrases = phrases == null ? PhraseConfig.defaults() : phrases;
             this.repeat = repeat == null ? RepeatConfig.defaults() : repeat;
             this.rateLimit = rateLimit == null ? RateLimitConfig.defaults() : rateLimit;
+            this.caps = caps == null ? CapsConfig.defaults() : caps;
         }
 
         public static Config disabled() {
@@ -350,6 +409,10 @@ public final class ChatFilterEngine {
 
         public RateLimitConfig rateLimit() {
             return rateLimit;
+        }
+
+        public CapsConfig caps() {
+            return caps;
         }
     }
 
@@ -444,6 +507,49 @@ public final class ChatFilterEngine {
         long tenths = (millis + 99L) / 100L;
         if (tenths % 10L == 0L) return Long.toString(tenths / 10L);
         return (tenths / 10L) + "." + (tenths % 10L);
+    }
+
+    /**
+     * {@code raw} in small letters when it has too many capitals ({@code chat.filter.caps}), else {@code raw}
+     * itself. Links and {@code @names} are neither counted nor changed, and colour codes and tags are not
+     * counted, so only what reads as shouting is lowered.
+     */
+    public static String lowerCaps(String raw, Config settings) {
+        if (raw == null || settings == null || !settings.enabled() || !settings.caps().enabled()) return raw;
+        CapsConfig caps = settings.caps();
+        int letters = 0;
+        int capitals = 0;
+        Matcher words = WORD.matcher(raw);
+        while (words.find()) {
+            String word = words.group();
+            if (keepsCase(word)) continue;
+            String plain = TAGS.matcher(stripFormatting(word)).replaceAll("");
+            for (int i = 0; i < plain.length(); ) {
+                int cp = plain.codePointAt(i);
+                if (Character.isLetter(cp)) {
+                    letters++;
+                    if (Character.isUpperCase(cp)) capitals++;
+                }
+                i += Character.charCount(cp);
+            }
+        }
+        if (letters < caps.minLetters() || capitals * 100L < (long) caps.percent() * letters) return raw;
+        StringBuilder out = new StringBuilder(raw.length());
+        int last = 0;
+        words.reset();
+        while (words.find()) {
+            out.append(raw, last, words.start());
+            String word = words.group();
+            out.append(keepsCase(word) ? word : word.toLowerCase(Locale.ROOT));
+            last = words.end();
+        }
+        return out.append(raw, last, raw.length()).toString();
+    }
+
+    /** A link (its path may care about case) or an {@code @name}. */
+    private static boolean keepsCase(String word) {
+        return word.startsWith("@") || word.contains("://") || word.regionMatches(true, 0, "www.", 0, 4)
+                || word.indexOf('.') >= 0 && word.indexOf('/') >= 0;
     }
 
     public static String stripFormatting(String input) {

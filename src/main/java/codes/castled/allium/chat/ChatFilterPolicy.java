@@ -85,6 +85,12 @@ public final class ChatFilterPolicy {
         engine.clear();
     }
 
+    /** {@code raw} in small letters when chat.filter.caps finds too many capitals, else {@code raw} itself. */
+    public String lowerCaps(String raw, ChatFilterSettings settings) {
+        if (settings == null || !settings.enabled() || !settings.caps().enabled()) return raw;
+        return ChatFilterEngine.lowerCaps(raw, toEngineConfig(settings));
+    }
+
     static String stripFormatting(String input) {
         return ChatFilterEngine.stripFormatting(input);
     }
@@ -116,7 +122,8 @@ public final class ChatFilterPolicy {
                         r.enabled(), r.windowSeconds(), r.maxSimilar(),
                         r.similarityThreshold(), r.stripFloodSuffix(), r.whitelist()),
                 new ChatFilterEngine.RateLimitConfig(
-                        rl.enabled(), rl.minIntervalMillis(), rl.burstMax(), rl.burstWindowSeconds())
+                        rl.enabled(), rl.minIntervalMillis(), rl.burstMax(), rl.burstWindowSeconds()),
+                new ChatFilterEngine.CapsConfig(settings.caps().enabled(), settings.caps().minLength(), settings.caps().percent())
         );
         cachedConfig = new CachedConfig(settings, converted);
         return converted;

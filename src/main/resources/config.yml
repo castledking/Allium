@@ -879,7 +879,9 @@ chat:
   # Require allium.chat.url (default op) to post links in chat.
   urls:
     enabled: true
-  # Opt-in chat phrase, repeat-similarity, and rate-limit filter with auditable staff alerts.
+    # Links in chat and /me open when clicked (the client asks first). One without https:// opens as https.
+    clickable: true
+  # Opt-in chat phrase, repeat-similarity, rate-limit and caps filter with auditable staff alerts.
   # Staff with allium.chat.filter.bypass are exempt; staff with allium.chat.filter.alerts receive notices.
   filter:
     enabled: false
@@ -909,6 +911,12 @@ chat:
       min-interval-millis: 1000
       burst-max: 5
       burst-window-seconds: 10
+    # Lowers a message to small letters when it has at least min-length letters and percent of them
+    # are capitals. Links, @names and colour codes are left as written. Off unless enabled.
+    caps:
+      enabled: false
+      min-length: 8
+      percent: 70
 
 # UUID:rank entries are one-time claims. The console runs the selected rank's commands in order.
 # Commands can use {player} and {uuid}. The claimed list is maintained by Allium.

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Opt-in chat phrase, repeat-similarity, and rate-limit filter policy ({@code chat.filter.*}).
+ * Opt-in chat phrase, repeat-similarity, rate-limit and caps filter policy ({@code chat.filter.*}).
  *
  * <p>Disabled by default ({@code chat.filter.enabled: false}). Validated eagerly during
  * {@link ChatSettings#read(ConfigurationSection)} so invalid settings abort reload before mutating
@@ -21,8 +21,18 @@ public record ChatFilterSettings(
         boolean auditToModeration,
         PhraseSettings phrases,
         RepeatSettings repeat,
-        RateLimitSettings rateLimit
+        RateLimitSettings rateLimit,
+        CapsSettings caps
 ) {
+    public ChatFilterSettings {
+        caps = caps == null ? CapsSettings.defaults() : caps;
+    }
+
+    public ChatFilterSettings(boolean enabled, Mode mode, boolean exemptStaffChannel, boolean notifyStaff, boolean auditToModeration,
+                              PhraseSettings phrases, RepeatSettings repeat, RateLimitSettings rateLimit) {
+        this(enabled, mode, exemptStaffChannel, notifyStaff, auditToModeration, phrases, repeat, rateLimit, CapsSettings.defaults());
+    }
+
     public enum Mode {
         BLOCK,
         ALERT_ONLY;
@@ -107,6 +117,22 @@ public record ChatFilterSettings(
         }
     }
 
+    /** {@code chat.filter.caps}: lowers a message with too many capitals; off unless enabled. */
+    public record CapsSettings(boolean enabled, int minLength, int percent) {
+        public CapsSettings {
+            if (minLength < 1 || minLength > 256) {
+                throw new IllegalArgumentException("invalid chat.filter.caps.min-length (must be 1..256)");
+            }
+            if (percent < 1 || percent > 100) {
+                throw new IllegalArgumentException("invalid chat.filter.caps.percent (must be 1..100)");
+            }
+        }
+
+        public static CapsSettings defaults() {
+            return new CapsSettings(false, 8, 70);
+        }
+    }
+
     public static ChatFilterSettings disabled() {
         return new ChatFilterSettings(false, Mode.BLOCK, true, true, true,
                 PhraseSettings.defaults(), RepeatSettings.defaults(), RateLimitSettings.defaults());
@@ -152,7 +178,14 @@ public record ChatFilterSettings(
                 rateSec.getInt("burst-window-seconds", 10)
         );
 
-        return new ChatFilterSettings(enabled, mode, exemptStaff, notifyStaff, audit, phrases, repeat, rateLimit);
+        ConfigurationSection capsSec = section.getConfigurationSection("caps");
+        CapsSettings caps = capsSec == null ? CapsSettings.defaults() : new CapsSettings(
+                capsSec.getBoolean("enabled", false),
+                capsSec.getInt("min-length", 8),
+                capsSec.getInt("percent", 70)
+        );
+
+        return new ChatFilterSettings(enabled, mode, exemptStaff, notifyStaff, audit, phrases, repeat, rateLimit, caps);
     }
 
     private static List<String> cleanList(List<String> raw) {

@@ -61,6 +61,8 @@ public final class ChatService implements Listener,AutoCloseable {
     private final Map<UUID,Long> lastMention=new ConcurrentHashMap<>();
     private volatile ChatItemSettings itemSettings=ChatItemSettings.NONE;
     private volatile ChatTokenSettings tokenSettings=ChatTokenSettings.NONE;
+    /** chat.urls.clickable: links in chat and /me open when clicked. */
+    private volatile boolean clickableLinks=true;
     private final Map<UUID,Long> lastItem=new ConcurrentHashMap<>();
     private final java.util.function.LongSupplier mentionClock;
     private volatile boolean closed;
@@ -142,6 +144,7 @@ public final class ChatService implements Listener,AutoCloseable {
         mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);
         itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);
         tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);
+        clickableLinks=plugin.getConfig().getBoolean("chat.urls.clickable",true);
         this.mentionClock=clock!=null?clock:System::currentTimeMillis;
         decorations=new ChatDecorations(plugin);
         this.decorQuery=decorQuery!=null?decorQuery:decorations::query;
@@ -170,9 +173,10 @@ public final class ChatService implements Listener,AutoCloseable {
         MentionSettings mentions = MentionSettings.read(candidateRoot, this::warnSetting);
         ChatItemSettings items = ChatItemSettings.read(candidateRoot, this::warnSetting);
         ChatTokenSettings tokens = ChatTokenSettings.read(candidateRoot, this::warnSetting);
-        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; itemSettings = items; tokenSettings = tokens; applySettings(replacement); });
+        boolean links = candidateRoot.getBoolean("chat.urls.clickable", true);
+        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { mentionSettings = mentions; itemSettings = items; tokenSettings = tokens; clickableLinks = links; applySettings(replacement); });
     }
-    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);applySettings(ChatSettings.read(plugin.getConfig()));}
+    public void reload(){mentionSettings=MentionSettings.read(plugin.getConfig(),this::warnSetting);itemSettings=ChatItemSettings.read(plugin.getConfig(),this::warnSetting);tokenSettings=ChatTokenSettings.read(plugin.getConfig(),this::warnSetting);clickableLinks=plugin.getConfig().getBoolean("chat.urls.clickable",true);applySettings(ChatSettings.read(plugin.getConfig()));}
     private void applySettings(ChatSettings replacement){settings=replacement;for(Session s:sessions.values()){s.decorationsAt=0;if(!replacement.channels().containsKey(s.write))tell(s.player,Messages.CHAT_WRITE_CHANNEL_REMOVED);}}
     @EventHandler(priority=EventPriority.MONITOR)
     public void preLogin(org.bukkit.event.player.AsyncPlayerPreLoginEvent e){
@@ -480,6 +484,7 @@ public final class ChatService implements Listener,AutoCloseable {
         if(raw.isBlank()||raw.length()>settings.maxBody()){tell(p,Messages.CHAT_MESSAGE_LENGTH_INVALID);return;}
         if(settings.urlsRequirePermission()&&!p.hasPermission(PERM_URL)&&containsUrl(raw)){tell(p,Messages.CHAT_URL_DENIED);return;}
         if(!checkFilter(p,c.id(),raw))return;
+        raw=lowerCaps(p,c.id(),raw);
         var allow=new UntrustedText.Allow(p.hasPermission("allium.chat.color"),p.hasPermission("allium.chat.hex"),p.hasPermission("allium.chat.gradient"));
         var origin=p.getLocation();
         // /g and /shout with a message are shouts; a ?question from local chat is a question.
@@ -736,7 +741,7 @@ public final class ChatService implements Listener,AutoCloseable {
                     SpigotComponents.of(hoverText(sender,token.hover())));
             swaps.add(new Swap(at[0],at[1],label,hover));
         }
-        if(swaps.isEmpty())return new Shown(body,List.of());
+        if(swaps.isEmpty())return linked(new Shown(body,List.of()));
         swaps.sort(Comparator.comparingInt(Swap::start));
         var glyphs=body.glyphs();
         var out=new ArrayList<FormattedText.StyledGlyph>(glyphs.size());
@@ -749,7 +754,36 @@ public final class ChatService implements Listener,AutoCloseable {
             last=swap.end();
         }
         out.addAll(glyphs.subList(last,glyphs.size()));
-        return new Shown(new FormattedText(out),List.copyOf(spans));
+        return linked(new Shown(new FormattedText(out),List.copyOf(spans)));
+    }
+    /** Trailing characters that end a sentence rather than a link. */
+    private static final String LINK_TAIL=".,;:!?)]}'\"";
+    /**
+     * {@code shown} with each link in it opening when clicked (chat.urls.clickable). A link without a scheme opens
+     * as https; one inside a token's or item's text is left alone. Whoever wrote it was allowed to post it.
+     */
+    private Shown linked(Shown shown){
+        if(!clickableLinks)return shown;
+        String plain=shown.body().toPlainText();
+        Matcher matcher=URL_PATTERN.matcher(plain);
+        List<ChatOutput.Span> spans=new ArrayList<>(shown.spans());
+        boolean found=false;
+        while(matcher.find()){
+            int startChar=matcher.start(),endChar=matcher.end();
+            while(endChar>startChar&&LINK_TAIL.indexOf(plain.charAt(endChar-1))>=0)endChar--;
+            String url=plain.substring(startChar,endChar);
+            if(url.isEmpty())continue;
+            if(!url.regionMatches(true,0,"http://",0,7)&&!url.regionMatches(true,0,"https://",0,8))url="https://"+url;
+            int start=plain.codePointCount(0,startChar),end=start+plain.codePointCount(startChar,endChar);
+            boolean free=true;
+            for(ChatOutput.Span span:shown.spans())if(start<span.end()&&span.start()<end){free=false;break;}
+            if(!free)continue;
+            spans.add(new ChatOutput.Span(start,end,null,new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.OPEN_URL,url)));
+            found=true;
+        }
+        if(!found)return shown;
+        spans.sort(Comparator.comparingInt(ChatOutput.Span::start));
+        return new Shown(shown.body(),List.copyOf(spans));
     }
     /** The held item in place of the first chat.item token, or null: no token, nothing held, or the cooldown (which the sender is told). */
     private Swap itemSwap(Player sender,FormattedText body){
@@ -853,6 +887,14 @@ public final class ChatService implements Listener,AutoCloseable {
         }
         return new FormattedText(glyphs);
     }
+    /** chat.filter.caps: {@code raw} in small letters when it shouts, unless the filter leaves this player or channel alone. */
+    private String lowerCaps(Player sender,String channelId,String raw){
+        ChatFilterSettings fs=settings.filter();
+        if(!fs.enabled()||!fs.caps().enabled())return raw;
+        if(fs.exemptStaffChannel()&&channelId.equals(settings.staffChannel()))return raw;
+        if(sender.hasPermission(PERM_FILTER_BYPASS))return raw;
+        return filterPolicy.lowerCaps(raw,fs);
+    }
     private boolean checkFilter(Player sender,String channelId,String raw){
         ChatFilterSettings fs=settings.filter();
         if(!fs.enabled())return true;
@@ -932,6 +974,7 @@ public final class ChatService implements Listener,AutoCloseable {
         String raw=String.join(" ",args);if(raw.isBlank()||raw.length()>settings.maxBody()){tell(p,Messages.CHAT_MESSAGE_LENGTH_INVALID);return;}
         if(settings.urlsRequirePermission()&&!p.hasPermission(PERM_URL)&&containsUrl(raw)){tell(p,Messages.CHAT_URL_DENIED);return;}
         if(!checkFilter(p,"action",raw))return;
+        raw=lowerCaps(p,"action",raw);
         Session s=sessions.get(p.getUniqueId());
         Shown shown=showTokens(p,UntrustedText.parse(raw,new UntrustedText.Allow(p.hasPermission("allium.chat.color"),p.hasPermission("allium.chat.hex"),p.hasPermission("allium.chat.gradient"))));
         FormattedText body=shown.body();

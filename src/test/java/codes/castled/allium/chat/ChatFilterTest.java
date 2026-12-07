@@ -138,6 +138,33 @@ class ChatFilterTest {
     }
 
     @Test
+    void capsLowersShoutingButNotLinksNamesFormattingOrShortMessages() {
+        ChatFilterPolicy policy = new ChatFilterPolicy();
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("chat.filter.enabled", true);
+        config.set("chat.filter.caps.enabled", true);
+        ChatFilterSettings settings = ChatFilterSettings.read(config);
+        assertEquals(new ChatFilterSettings.CapsSettings(true, 8, 70), settings.caps());
+
+        assertEquals("hello everyone how are you?!", policy.lowerCaps("HELLO EVERYONE HOW ARE YOU?!", settings));
+        assertEquals("OK FINE", policy.lowerCaps("OK FINE", settings), "fewer than 8 letters");
+        assertEquals("Hello Everyone, I am Back", policy.lowerCaps("Hello Everyone, I am Back", settings));
+        assertEquals("look at https://Example.com/AbC @Bob now please",
+                policy.lowerCaps("LOOK AT https://Example.com/AbC @Bob NOW PLEASE", settings), "links and names keep their case");
+        assertEquals("&c<red>&lstop spamming", policy.lowerCaps("&C<RED>&LSTOP SPAMMING", settings));
+        assertEquals("<RED>&Lhello there friend", policy.lowerCaps("<RED>&Lhello there friend", settings), "formatting is not shouting");
+        assertEquals("ÉCOUTEZ TOUS", policy.lowerCaps("ÉCOUTEZ TOUS", ChatFilterSettings.read(new YamlConfiguration())),
+                "off with the filter off");
+        assertEquals("écoutez tous", policy.lowerCaps("ÉCOUTEZ TOUS", settings));
+
+        config.set("chat.filter.caps.percent", 101);
+        assertThrows(IllegalArgumentException.class, () -> ChatFilterSettings.read(config));
+        config.set("chat.filter.caps.percent", 50);
+        config.set("chat.filter.caps.enabled", false);
+        assertEquals("HELLO EVERYONE", policy.lowerCaps("HELLO EVERYONE", ChatFilterSettings.read(config)), "off unless enabled");
+    }
+
+    @Test
     void settingsValidateBoundsAndDefaultDisabled() {
         ChatFilterSettings defaults = ChatFilterSettings.read(new YamlConfiguration());
         assertFalse(defaults.enabled());
@@ -216,6 +243,57 @@ class ChatFilterTest {
         assertTrue(h.staffAlerts.size() > alertsBefore);
         verify(h.modRepo).recordAudit(eq("CHAT_FILTER"), eq("ChatFilter"),
                 eq(aliceId), eq("Alice"), contains("action=ALERT_ONLY"));
+    }
+
+    @Test
+    void chatServiceLowersShoutingAndMakesLinksClickable() throws Exception {
+        Harness h = new Harness();
+        h.config.set("chat.filter.enabled", true);
+        h.config.set("chat.filter.repeat.enabled", false);
+        h.config.set("chat.filter.rate-limit.enabled", false);
+        h.config.set("chat.filter.caps.enabled", true);
+        h.config.set("chat.urls.enabled", false);
+        h.service.reload();
+
+        h.service.send(h.alice, null, "SEE https://Example.com/AbC. AND www.TEST.org! NOW", null);
+        String line = h.lastFor(h.bob);
+        assertTrue(plain(line).endsWith("see https://Example.com/AbC. and www.TEST.org! now"), "shouting is lowered, links are not: " + plain(line));
+        assertEquals(List.of("https://Example.com/AbC", "https://www.TEST.org"), clicks(line), "each link opens, without its full stop: " + line);
+
+        h.service.send(h.alice, null, "visit example.com/shop, it is open", null);
+        line = h.lastFor(h.bob);
+        assertTrue(plain(line).endsWith("visit example.com/shop, it is open"), plain(line));
+        assertEquals(List.of("https://example.com/shop"), clicks(line));
+
+        h.command(h.alice, "action", "me", "SHOUTS", "VERY", "LOUDLY");
+        assertTrue(plain(h.lastFor(h.bob)).endsWith("shouts very loudly"), "/me too: " + plain(h.lastFor(h.bob)));
+
+        h.grants.get(h.alice).add(ChatService.PERM_FILTER_BYPASS);
+        h.service.send(h.alice, null, "STAFF MAY SHOUT", null);
+        assertTrue(plain(h.lastFor(h.bob)).endsWith("STAFF MAY SHOUT"), "the filter bypass keeps capitals");
+
+        h.config.set("chat.urls.clickable", false);
+        h.service.reload();
+        h.service.send(h.alice, null, "plain https://example.com", null);
+        assertEquals(List.of(), clicks(h.lastFor(h.bob)), "chat.urls.clickable: false");
+    }
+
+    private static String plain(String json) {
+        return net.md_5.bungee.api.chat.BaseComponent.toPlainText(net.md_5.bungee.chat.ComponentSerializer.parse(json));
+    }
+
+    /** Every open_url target in a rendered line, in order, each once per run of text it covers. */
+    private static List<String> clicks(String json) {
+        List<String> out = new ArrayList<>();
+        List<net.md_5.bungee.api.chat.BaseComponent> all = new ArrayList<>(List.of(net.md_5.bungee.chat.ComponentSerializer.parse(json)));
+        for (int i = 0; i < all.size(); i++) {
+            var node = all.get(i);
+            if (node.getExtra() != null) all.addAll(i + 1, node.getExtra());
+            var click = node.getClickEvent();
+            if (click != null && click.getAction() == net.md_5.bungee.api.chat.ClickEvent.Action.OPEN_URL
+                    && (out.isEmpty() || !out.get(out.size() - 1).equals(click.getValue()))) out.add(click.getValue());
+        }
+        return out;
     }
 
     private static final class Harness {
@@ -317,6 +395,12 @@ class ChatFilterTest {
                 if (!callbacks.isEmpty()) callbacks.remove().run();
             }
             assertTrue(budget > 0);
+        }
+
+        String lastFor(Player p) {
+            flush();
+            var lines = history(p);
+            return lines.get(lines.size() - 1).rendered().get(p.getUniqueId());
         }
 
         List<ChatHistory.Message> history(Player p) {

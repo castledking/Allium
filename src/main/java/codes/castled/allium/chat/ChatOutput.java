@@ -33,7 +33,12 @@ public final class ChatOutput {
         }
     }
     /** Glyphs {@code [start, end)} of {message} carry this hover, such as the tooltip of an item shown with [item]. */
-    record Span(int start, int end, HoverEvent hover) {}
+    /** Glyphs {@code [start,end)} of {@code {message}} with a hover and a click, either of which may be null. */
+    record Span(int start, int end, HoverEvent hover, ClickEvent click) {
+        Span(int start, int end, HoverEvent hover) {
+            this(start, end, hover, null);
+        }
+    }
     private record Decoration(HoverEvent hover, ClickEvent click) {
         void apply(BaseComponent component) {
             component.setHoverEvent(hover);
@@ -218,7 +223,7 @@ public final class ChatOutput {
         return components.toArray(BaseComponent[]::new);
     }
 
-    /** {@code text} as components, with each span's glyphs carrying its hover. Spans are in order and do not overlap. */
+    /** {@code text} as components, with each span's glyphs carrying its hover and click. Spans are in order and do not overlap. */
     static BaseComponent[] spanned(FormattedText text, List<Span> spans) {
         var glyphs = text.glyphs();
         var out = new ArrayList<BaseComponent>();
@@ -228,7 +233,8 @@ public final class ChatOutput {
             int end = Math.max(start, Math.min(span.end(), glyphs.size()));
             if (start > at) out.addAll(Arrays.asList(SpigotComponents.of(new FormattedText(glyphs.subList(at, start)))));
             for (var node : SpigotComponents.of(new FormattedText(glyphs.subList(start, end)))) {
-                node.setHoverEvent(span.hover());
+                if (span.hover() != null) node.setHoverEvent(span.hover());
+                if (span.click() != null) node.setClickEvent(span.click());
                 out.add(node);
             }
             at = end;

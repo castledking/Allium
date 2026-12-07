@@ -7,12 +7,16 @@ import codes.castled.allium.util.AlliumLogger;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.BaseComponent;
 import org.bukkit.Server;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
+import org.bukkit.boss.BossBar;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,15 +24,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -139,6 +147,90 @@ class TextAnimatorTest {
         assertEquals(2, clocks.size(), "showing something starts it again");
         when(steve.isOnline()).thenReturn(false);
         assertFalse(tickAt(START + 200), "a player who left is dropped");
+    }
+
+    private BossBar[] stubBars(int count) {
+        BossBar[] bars = new BossBar[count];
+        for (int i = 0; i < count; i++) bars[i] = mock(BossBar.class);
+        var stub = when(plugin.getServer().createBossBar(anyString(), any(BarColor.class), any(BarStyle.class)));
+        stub.thenReturn(bars[0], java.util.Arrays.copyOfRange(bars, 1, count));
+        return bars;
+    }
+
+    @Test
+    void aBossBarShowsItsTextAndFillBeforeThePlayerSeesItAndAnimates() {
+        TextAnimator animator = new TextAnimator(plugin, now::get);
+        animator.start();
+        BossBar bar = stubBars(1)[0];
+        Player steve = player("Steve");
+        AtomicReference<Double> fill = new AtomicReference<>(1.0);
+        animator.showBar(steve, "warmup", "{player} leaves in 3s{animation:dots}",
+                new TextAnimator.Bar(BarColor.BLUE, BarStyle.SEGMENTED_10, fill::get));
+        verify(plugin.getServer()).createBossBar("", BarColor.BLUE, BarStyle.SEGMENTED_10);
+        InOrder order = inOrder(bar);
+        order.verify(bar).setTitle("Steve leaves in 3s");
+        order.verify(bar).setProgress(1.0);
+        order.verify(bar).addPlayer(steve);
+        assertTrue(animator.showingBar(steve, "warmup"));
+        assertFalse(animator.showing(steve, TextAnimator.Slot.ACTION_BAR), "a boss bar is not the action bar");
+        assertEquals(1, clocks.size());
+
+        fill.set(0.9995);
+        assertTrue(tickAt(START + 100));
+        verify(bar, never()).setProgress(0.9995);
+        fill.set(0.5);
+        tickAt(START + 200);
+        verify(bar).setProgress(0.5);
+        verify(bar, times(1)).setTitle(anyString());
+        tickAt(START + 500);
+        verify(bar).setTitle("Steve leaves in 3s.");
+
+        animator.showBar(steve, "warmup", "{player} leaves in 2s", new TextAnimator.Bar(BarColor.RED, BarStyle.SEGMENTED_10, fill::get));
+        verify(plugin.getServer(), times(1)).createBossBar(anyString(), any(BarColor.class), any(BarStyle.class));
+        verify(bar).setColor(BarColor.RED);
+        verify(bar).setTitle("Steve leaves in 2s");
+        verify(bar, times(1)).addPlayer(steve);
+        fill.set(0.0);
+        tickAt(START + 600);
+        verify(bar).setProgress(0.0);
+    }
+
+    @Test
+    void aBossBarLeavesTheScreenWhenClearedWhenThePlayerLeavesAndWhenAlliumStops() {
+        TextAnimator animator = new TextAnimator(plugin, now::get);
+        animator.start();
+        BossBar[] bars = stubBars(3);
+        Player steve = player("Steve");
+        Player alex = player("Alex");
+        Player sam = player("Sam");
+        TextAnimator.Bar look = new TextAnimator.Bar(BarColor.YELLOW, BarStyle.SOLID, () -> 1);
+        animator.show(steve, TextAnimator.Slot.ACTION_BAR, "Away");
+        animator.showBar(steve, "warmup", "Leaving", look);
+        animator.showBar(alex, "warmup", "Leaving", look);
+
+        animator.clear(steve, TextAnimator.Slot.ACTION_BAR);
+        assertTrue(animator.showingBar(steve, "warmup"), "clearing the action bar keeps the boss bar");
+        verify(bars[0], never()).removeAll();
+        animator.clearBar(steve, "warmup");
+        verify(bars[0]).removeAll();
+        assertFalse(animator.showingBar(steve, "warmup"));
+
+        when(alex.isOnline()).thenReturn(false);
+        assertFalse(tickAt(START + 100), "nothing is left once Alex leaves");
+        verify(bars[1]).removeAll();
+
+        animator.showBar(sam, "warmup", "Leaving", look);
+        animator.stop();
+        verify(bars[2]).removeAll();
+        assertFalse(animator.showingBar(sam, "warmup"));
+    }
+
+    @Test
+    void aBrokenFillShowsAFullBar() {
+        assertEquals(1, TextAnimator.progress(new TextAnimator.Bar(BarColor.RED, BarStyle.SOLID, () -> Double.NaN)));
+        assertEquals(1, TextAnimator.progress(new TextAnimator.Bar(BarColor.RED, BarStyle.SOLID, () -> { throw new IllegalStateException(); })));
+        assertEquals(1, TextAnimator.progress(new TextAnimator.Bar(BarColor.RED, BarStyle.SOLID, () -> 1.7)));
+        assertEquals(0, TextAnimator.progress(new TextAnimator.Bar(BarColor.RED, BarStyle.SOLID, () -> -0.2)));
     }
 
     @Test

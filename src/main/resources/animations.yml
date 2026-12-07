@@ -1,5 +1,5 @@
 # Frame animations. Write {animation:<name>} in text that stays on screen, such as
-# info.afk.action-bar in config.yml, to show the frame for that moment. interval is the
+# info.afk.action-bar or teleport.warmup-bar.text in config.yml, to show the frame for that moment. interval is the
 # milliseconds each frame shows (50-3600000); frames are the texts, in order, and loop.
 # Frames take colours, gradients, placeholders, {player} and the animated tags:
 #   <shift:#55ffff:#5555ff:#aa00aa>text</shift>   the colours march along the text

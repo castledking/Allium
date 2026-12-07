@@ -368,6 +368,19 @@ teleport:
     tp: -1
     tphere: -1
     rtp: -1
+  # A boss bar while a teleport warms up, emptying as the time runs out; empty text shows none.
+  # {time} is the seconds left. Placeholders, {player}, {animation:<name>} and the animated tags
+  # work as in info.afk.action-bar. The action bar countdown is the [actionbar] line of
+  # teleport.warmup in the language file. For example:
+  #   text: '&eTeleporting in &f{time}s'
+  warmup-bar:
+    text: ''
+    # pink, blue, red, green, yellow, purple or white
+    color: yellow
+    # solid, segmented-6, segmented-10, segmented-12 or segmented-20
+    style: solid
+    # drain (full to empty) or fill (empty to full)
+    progress: drain
   movement-tolerance: 0.1
   request-expiry-seconds: 60
   # Opt-in inbound and outbound PvP grace window in seconds after a teleport completes (0 = disabled).

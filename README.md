@@ -80,7 +80,7 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).
 
-  On Paper, text shown on screen can animate. `<shift>`, `<pulse>`, `<sparkle>` and `<gradient:#a:#b:scroll>` move their colours. `{animation:<name>}` steps through frames you set in `animations.yml`. The first place this shows up is the optional AFK action bar, set with `info.afk.action-bar`.
+  On Paper, text shown on screen can animate. `<shift>`, `<pulse>`, `<sparkle>` and `<gradient:#a:#b:scroll>` move their colours. `{animation:<name>}` steps through frames you set in `animations.yml`. It shows up in the optional AFK action bar (`info.afk.action-bar`) and the optional teleport warmup boss bar (`teleport.warmup-bar`), which empties as the warmup runs out.
 ####
 - **Moderation, Discord Feeds, `/restore` & ModGuard**
   - Persistent discipline commands (`/ban`, `/tempban`, `/ipban`, `/mute`, `/jail`, `/freeze`, `/warn`, `/notes`, `/vanish`, `/invsee`, `/enderchest`) with `/report` and `/escalate` Discord webhook/DiscordSRV feeds.

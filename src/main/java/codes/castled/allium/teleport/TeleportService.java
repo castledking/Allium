@@ -63,6 +63,7 @@ public final class TeleportService implements Listener {
     private final Map<UUID,OfflineLookup> offlineLookups=new ConcurrentHashMap<>();
     private final Set<UUID> committing=ConcurrentHashMap.newKeySet();
     private volatile TeleportSettings settings;
+    private volatile WarmupBar warmupBar=WarmupBar.NONE;
     private final Map<UUID,SelectorConfirmation> selectorConfirmations=new ConcurrentHashMap<>();
     private final Map<UUID,Long> arrivalPvpGraceUntil=new ConcurrentHashMap<>();
     private volatile SavedLocation spawn;
@@ -89,6 +90,8 @@ public final class TeleportService implements Listener {
         long due;
         long lastSecond;
         boolean shown;
+        /** The boss bar shown for this warmup, or null; a reload doesn't change it. */
+        @Nullable WarmupBar bar;
     }
     private record Operation(Session session,CommandSender actor,String command,Supplier<Location> destination,
                              @Nullable Player anchor,@Nullable RequestTracker.Request request,boolean force,
@@ -115,7 +118,9 @@ public final class TeleportService implements Listener {
         this.regionalArrival=regionalArrival;
         this.gatewayReturn = new EndGatewayReturn(safety);
         settings=TeleportSettings.read(plugin.getConfig());
+        warmupBar=WarmupBar.read(plugin.getConfig(),this::warnSetting);
     }
+    private void warnSetting(String problem){if(plugin.logger()!=null)plugin.logger().warning(problem);}
     public void enable() {
         synchronized(OWNERS) {
             TeleportService previous=OWNERS.get(plugin);
@@ -161,10 +166,11 @@ public final class TeleportService implements Listener {
     }
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration candidateRoot) {
         TeleportSettings next = TeleportSettings.read(candidateRoot);
-        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> settings = next);
+        WarmupBar nextBar = WarmupBar.read(candidateRoot, this::warnSetting);
+        return codes.castled.allium.config.ReloadCoordinator.Prepared.of(() -> { settings = next; warmupBar = nextBar; });
     }
     public boolean reloadSettings() {
-        try { settings=TeleportSettings.read(plugin.getConfig());return true; }
+        try { settings=TeleportSettings.read(plugin.getConfig());warmupBar=WarmupBar.read(plugin.getConfig(),this::warnSetting);return true; }
         catch(IllegalArgumentException e){plugin.logger().warning("Kept previous teleport settings: "+e.getMessage());return false;}
     }
     public TeleportSettings settings(){return settings;}
@@ -870,6 +876,11 @@ public final class TeleportService implements Listener {
         if(mayTellMover(operation)){
             operation.warmup().shown=true;
             send(mover,Messages.TELEPORT_WARMUP,"{warmup}",seconds,"{time}",seconds);
+            WarmupBar bar=warmupBar;
+            if(bar.enabled()&&plugin.getTextAnimator()!=null){
+                operation.warmup().bar=bar;
+                showWarmupBar(operation,operation.warmup().lastSecond);
+            }
         }
         if(regional)plugin.getScheduler().repeatOn(BukkitServerThread.entity(plugin,mover),()->{
             if(!active(operation))return false;
@@ -890,7 +901,21 @@ public final class TeleportService implements Listener {
             operation.warmup().shown=true;
             String formatted=Long.toString(seconds);
             plugin.getMessageManager().sendActionBarUpdate(mover,Messages.TELEPORT_WARMUP,"{warmup}",formatted,"{time}",formatted);
+            if(operation.warmup().bar!=null)showWarmupBar(operation,seconds);
         }
+    }
+    /** Shows or updates the warmup's boss bar; the animator reads its fill every frame. */
+    private void showWarmupBar(Operation operation,long secondsLeft) {
+        WarmupBar bar=operation.warmup().bar;
+        var animator=plugin.getTextAnimator();
+        if(bar==null||animator==null)return;
+        long due=operation.warmup().due,total=operation.delay();
+        animator.showBar(operation.session().player,WarmupBar.ID,bar.text(secondsLeft),new codes.castled.allium.text.TextAnimator.Bar(
+                bar.color(),bar.style(),()->bar.progress(due-System.currentTimeMillis(),total)));
+    }
+    private void clearWarmupBar(Operation operation) {
+        var animator=plugin.getTextAnimator();
+        if(operation.warmup().bar!=null&&animator!=null)animator.clearBar(operation.session().player,WarmupBar.ID);
     }
     private boolean active(Operation operation) {
         return !closed&&operations.get(operation.session().player.getUniqueId())==operation;
@@ -1001,6 +1026,7 @@ public final class TeleportService implements Listener {
         if(!operations.remove(id,operation))return false;
         offlineLookups.remove(id);
         if(operation.warmup().shown&&samePlayer(mover))plugin.getMessageManager().clearActionBarIfPresent(mover,Messages.TELEPORT_WARMUP);
+        clearWarmupBar(operation);
         finish(operation,false);
         return true;
     }
@@ -1012,6 +1038,7 @@ public final class TeleportService implements Listener {
         if(!regional){operations.remove(id);offlineLookups.remove(id);}
         committing.add(id);
         if(operation.warmup().shown&&samePlayer(mover))plugin.getMessageManager().clearActionBarIfPresent(mover,Messages.TELEPORT_WARMUP);
+        clearWarmupBar(operation);
         if(regional){
             try {
                 BukkitServerThread.teleportRegional(mover,destination,PlayerTeleportEvent.TeleportCause.PLUGIN)

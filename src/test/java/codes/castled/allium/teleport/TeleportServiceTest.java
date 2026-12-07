@@ -16,10 +16,13 @@ import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.ServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.scheduler.TaskScheduler;
+import codes.castled.allium.text.TextAnimator;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -206,6 +209,58 @@ class TeleportServiceTest {
             assertEquals(List.of(true, false), outcomes);
             assertFalse(service.warming(mover.getUniqueId()));
         }
+    }
+
+    @Test
+    void theWarmupBarCountsDownWithTheWarmupAndLeavesOnArrival() throws Exception {
+        config.set("teleport.warmup-seconds", 1.05);
+        config.set("teleport.warmup-bar.text", "&eTeleporting in &f{time}s");
+        config.set("teleport.warmup-bar.color", "blue");
+        config.set("teleport.warmup-bar.style", "segmented-10");
+        TextAnimator animator = mock(TextAnimator.class);
+        when(plugin.getTextAnimator()).thenReturn(animator);
+        enable();
+        assertTrue(service.teleport(mover, destination(), "home"));
+        ArgumentCaptor<TextAnimator.Bar> look = ArgumentCaptor.forClass(TextAnimator.Bar.class);
+        verify(animator).showBar(eq(mover), eq(WarmupBar.ID), eq("&eTeleporting in &f2s"), look.capture());
+        assertEquals(BarColor.BLUE, look.getValue().color());
+        assertEquals(BarStyle.SEGMENTED_10, look.getValue().style());
+        assertTrue(look.getValue().progress().getAsDouble() > 0.9, "a draining bar starts full");
+
+        Thread.sleep(150);
+        assertTrue(tick.getAsBoolean());
+        verify(animator).showBar(eq(mover), eq(WarmupBar.ID), eq("&eTeleporting in &f1s"), any(TextAnimator.Bar.class));
+        assertTrue(look.getValue().progress().getAsDouble() < 0.9, "and empties as the time runs out");
+        verify(animator, never()).clearBar(any(), anyString());
+
+        Thread.sleep(950);
+        assertTrue(tick.getAsBoolean());
+        verify(mover).teleport(any(Location.class), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        verify(animator).clearBar(mover, WarmupBar.ID);
+    }
+
+    @Test
+    void theWarmupBarNeedsTextAndLeavesWhenTheWarmupIsInterrupted() throws Exception {
+        config.set("teleport.warmup-seconds", 5);
+        TextAnimator animator = mock(TextAnimator.class);
+        when(plugin.getTextAnimator()).thenReturn(animator);
+        enable();
+        assertTrue(service.teleport(mover, destination(), "home"));
+        verify(animator, never()).showBar(any(), anyString(), anyString(), any());
+        service.move(new org.bukkit.event.player.PlayerMoveEvent(mover, mover.getLocation(), destination()));
+        assertFalse(service.warming(mover.getUniqueId()));
+        verify(animator, never()).clearBar(any(), anyString());
+
+        config.set("teleport.warmup-bar.text", "Leaving in {time}");
+        config.set("teleport.warmup-bar.progress", "fill");
+        assertTrue(service.reloadSettings());
+        assertTrue(service.teleport(mover, destination(), "home"));
+        ArgumentCaptor<TextAnimator.Bar> look = ArgumentCaptor.forClass(TextAnimator.Bar.class);
+        verify(animator).showBar(eq(mover), eq(WarmupBar.ID), eq("Leaving in 5"), look.capture());
+        assertTrue(look.getValue().progress().getAsDouble() < 0.1, "a filling bar starts empty");
+        service.move(new org.bukkit.event.player.PlayerMoveEvent(mover, mover.getLocation(), destination()));
+        assertFalse(service.warming(mover.getUniqueId()));
+        verify(animator).clearBar(mover, WarmupBar.ID);
     }
 
     @Test

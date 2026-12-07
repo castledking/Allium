@@ -1,6 +1,8 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.portable.CustomTextFolder;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -46,6 +48,12 @@ final class LegacyConfigManager {
         for (String res : DEFAULT_RESOURCES) {
             ensureResource(res);
         }
+        // Chat, moderation and the creative manager live in modules/ since 1.1: move them out of an
+        // older config.yml once, then write any module file that is missing.
+        Set<String> unmoved = moveModuleSettings(dataFolder);
+        for (String module : ConfigLayout.files()) {
+            if (!unmoved.contains(module)) ensureResource(ConfigLayout.path(module));
+        }
         // Text pages live in customtext/ since 1.1; move the old ones, then write any that are missing.
         java.nio.file.Path data = dataFolder.toPath();
         CustomTextFolder.migrate(data, plugin.getLogger()::info, plugin.getLogger()::warning);
@@ -77,7 +85,107 @@ final class LegacyConfigManager {
                 try { bundledStream.close(); } catch (IOException ignored) {}
             }
         }
+        mergeModules(loaded, dataFolder, unmoved);
         this.config = loaded;
+    }
+
+    private Set<String> moveModuleSettings(File dataFolder) {
+        try {
+            ConfigLayout.Migration migration = ConfigLayout.migrate(dataFolder.toPath(), this::bundledLines, lines -> {
+                YamlConfiguration yaml = new YamlConfiguration();
+                StringBuilder text = new StringBuilder();
+                for (String line : lines) text.append(line).append('\n');
+                yaml.loadFromString(text.toString());
+                java.util.Map<String, Object> top = new java.util.LinkedHashMap<String, Object>();
+                for (String key : yaml.getKeys(false)) top.put(key, plain(yaml.get(key)));
+                return top;
+            }, plugin.getLogger()::info, plugin.getLogger()::warning);
+            return migration.skipped;
+        } catch (IOException error) {
+            plugin.getLogger().warning("Could not move settings into modules/ (" + error.getMessage() + "); they stay in config.yml.");
+            return new LinkedHashSet<String>(ConfigLayout.files());
+        }
+    }
+
+    private static String firstLine(Exception failure) {
+        String message = failure.getMessage();
+        if (message == null || message.trim().isEmpty()) return failure.getClass().getSimpleName();
+        for (String line : message.split("\n")) {
+            if (!line.trim().isEmpty()) return line.trim();
+        }
+        return message.trim();
+    }
+
+    /** Reads modules/*.yml into {@code config}, and the bundled ones into its defaults, adding missing keys to each file. */
+    private void mergeModules(YamlConfiguration config, File dataFolder, Set<String> unmoved) {
+        for (String module : ConfigLayout.files()) {
+            YamlConfiguration bundled = null;
+            InputStream in = plugin.getResource(ConfigLayout.path(module));
+            if (in != null) {
+                try {
+                    bundled = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
+                } finally {
+                    try { in.close(); } catch (IOException ignored) {}
+                }
+            }
+            if (bundled != null && config.getDefaults() != null) {
+                for (String key : ConfigLayout.sections(module)) {
+                    if (bundled.isSet(key)) copy(bundled.get(key), key, config.getDefaults());
+                }
+            }
+            if (unmoved.contains(module)) continue;
+            File file = new File(dataFolder, ConfigLayout.path(module));
+            if (!file.isFile()) continue;
+            YamlConfiguration installed = new YamlConfiguration();
+            try {
+                installed.load(file);
+            } catch (Exception unreadable) {
+                plugin.getLogger().severe("Could not read " + ConfigLayout.path(module) + " (" + firstLine(unreadable)
+                        + "); Allium uses the defaults for those settings until it is fixed.");
+                continue;
+            }
+            if (bundled != null) {
+                int added = syncMissingKeys(installed, bundled);
+                if (added > 0) {
+                    try {
+                        installed.save(file);
+                        plugin.getLogger().info("Synced " + added + " missing key(s) into " + ConfigLayout.path(module));
+                    } catch (IOException e) {
+                        plugin.getLogger().warning("Could not save synced " + ConfigLayout.path(module) + ": " + e.getMessage());
+                    }
+                }
+            }
+            for (String key : ConfigLayout.sections(module)) {
+                if (installed.isSet(key)) copy(installed.get(key), key, config);
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void copy(Object value, String key, ConfigurationSection to) {
+        Object plain = plain(value);
+        if (plain instanceof java.util.Map) to.createSection(key, (java.util.Map<String, Object>) plain);
+        else to.set(key, plain);
+    }
+
+    private static Object plain(Object value) {
+        if (!(value instanceof ConfigurationSection)) return value;
+        ConfigurationSection section = (ConfigurationSection) value;
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+        for (String key : section.getKeys(false)) out.put(key, plain(section.get(key)));
+        return out;
+    }
+
+    private List<String> bundledLines(String name) {
+        InputStream in = plugin.getResource(name);
+        List<String> lines = new java.util.ArrayList<String>();
+        if (in == null) return lines;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) lines.add(line);
+        } catch (IOException ignored) {
+        }
+        return lines;
     }
 
     void reloadAll() {

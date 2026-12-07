@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 
 public final class ConfigVersionManager {
 
-    public static final int CURRENT_VERSION = 3;
+    public static final int CURRENT_VERSION = 4;
 
     private final PluginStart plugin;
     private final BackupManager backupManager;
@@ -37,6 +37,8 @@ public final class ConfigVersionManager {
                     config.isList(option) ? config.getStringList(option) : null, switches));
         });
         register(2, 3, config -> config.set("resource-pack.legacy-tool-models", null));
+        // 4: chat, moderation and the creative manager live in modules/*.yml (ModuleFiles moves them first).
+        register(3, 4, config -> { });
     }
 
     public void register(int fromVersion, int toVersion, Consumer<FileConfiguration> action) {

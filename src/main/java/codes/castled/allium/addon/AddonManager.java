@@ -579,7 +579,7 @@ public final class AddonManager {
             if (Files.isRegularFile(configPath)) {
                 yaml.load(configPath.toFile());
             } else {
-                yaml.loadFromString(plugin.getConfig().saveToString());
+                yaml = codes.castled.allium.config.ModuleFiles.configYml(plugin.getConfig(), plugin.getDataFolder().toPath());
             }
             yaml.set("addons.enabled." + key, enabled);
             Files.createDirectories(configPath.getParent());

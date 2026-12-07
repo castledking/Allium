@@ -178,6 +178,6 @@ class CoreLabelClaimTest {
         assertFalse(config.contains("force-register-god-command"));
         assertEquals("rpm-export", config.getString("resource-pack.owner"));
         assertFalse(config.contains("resource-pack.legacy-tool-models"));
-        assertEquals(3, config.getInt("config-version"));
+        assertEquals(codes.castled.allium.config.ConfigVersionManager.CURRENT_VERSION, config.getInt("config-version"));
     }
 }

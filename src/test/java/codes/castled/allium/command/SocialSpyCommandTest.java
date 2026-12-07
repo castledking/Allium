@@ -80,7 +80,7 @@ class SocialSpyCommandTest {
         assertEquals("op", plugin.getString("permissions.allium.socialspy.default"));
         assertFalse(plugin.getBoolean("permissions.allium.socialspy.exempt.default"));
         assertFalse(plugin.contains("permissions.allium.*.children.allium.socialspy.exempt"));
-        assertFalse(resource("config.yml").getBoolean("messaging.socialspy.log-to-console", true));
+        assertFalse(resource("modules/chat.yml").getBoolean("messaging.socialspy.log-to-console", true));
         for (String language : new String[]{"en_US", "es_ES"}) {
             YamlConfiguration lang = resource("lang/" + language + ".yml");
             assertTrue(codes.castled.allium.message.LanguageEntry.read(lang.get(Messages.SOCIALSPY_MESSAGE.getKey())).text().contains("{message}"));

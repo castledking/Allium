@@ -47,6 +47,7 @@ tasks.jar {
         include(
             "config.yml",
             "lang/*.yml",
+            "modules/*.yml",
             "info.txt",
             "rules.txt",
             "motd.txt",

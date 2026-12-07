@@ -216,7 +216,7 @@ class LegacyConfigMigrationTest {
     }
 
     @Test void chatFormatGroupsCommentsSurviveYamlSaveAndMigration() throws Exception {
-        YamlConfiguration target = bundled();
+        YamlConfiguration target = resource("modules/chat.yml");
         YamlConfiguration legacy = yaml("""
                 chat-format:
                   default: '<prefix><display_name>&7: &f<message>'
@@ -262,10 +262,15 @@ class LegacyConfigMigrationTest {
         assertTrue(LegacyConfigMigration.leftovers(current, defaults).isEmpty());
     }
 
+    /** Every bundled default: config.yml with the module files' sections, as Allium reads them. */
     private static YamlConfiguration bundled() throws Exception {
+        return ModuleFiles.bundledAll(LegacyConfigMigrationTest.class.getClassLoader()::getResourceAsStream);
+    }
+
+    private static YamlConfiguration resource(String name) throws Exception {
         var config = new YamlConfiguration();
         try (var reader = new InputStreamReader(Objects.requireNonNull(
-                LegacyConfigMigrationTest.class.getClassLoader().getResourceAsStream("config.yml")), StandardCharsets.UTF_8)) {
+                LegacyConfigMigrationTest.class.getClassLoader().getResourceAsStream(name)), StandardCharsets.UTF_8)) {
             config.load(reader);
         }
         return config;

@@ -1,0 +1,74 @@
+# Allium's creative manager (modules.creative). Until Allium 1.1 this was in config.yml, which
+# moves it here once. /allium reload applies changes.
+
+# Creative manager (modules.creative). In creative mode, each action needs
+# allium.gamemode.creative.<place|break|interact|use|drop|pickup|container|spawn> (op by default).
+creative-manager:
+  # Keep creative and survival/adventure inventories apart. The inventory not in use is stored in
+  # the player's own data file. Holders of allium.gamemode.creative.inventory keep one shared
+  # inventory.
+  separate-inventories: true
+  # Put staff back into creative or spectator on join when the server reset their gamemode
+  # (force-gamemode), if they still hold allium.gamemode.<mode>.
+  restore-gamemode-on-join: true
+  # Tell holders of allium.alerts when someone is in creative or spectator without that mode's node.
+  audit: true
+  # Seconds between two "not allowed" messages to one player.
+  message-cooldown-seconds: 10
+  # Creative players cannot light TNT (flint and steel, fire charges, burning arrows...) unless they
+  # hold allium.gamemode.creative.blacklist.
+  protect-tnt: true
+  # Refused in creative mode unless the player holds allium.gamemode.creative.blacklist. Names as in
+  # Bukkit, e.g. TNT, WITHER.
+  blacklist:
+    # Blocks that cannot be placed, broken or right-clicked.
+    blocks: []
+    # Entities: spawn eggs, armor stands, paintings, minecarts...
+    entities: []
+    # Items that cannot be used (right-clicked, emptied) or taken from the creative menu.
+    items: [FLINT_AND_STEEL, FIRE_CHARGE, LAVA_BUCKET]
+    # Commands: a command (give), or one with its first arguments (gamemode survival).
+    commands: []
+  # Blocks placed in creative mode are remembered (in each chunk's own data), so they never become
+  # survival loot. Holders of allium.gamemode.creative.loot get the normal drops.
+  placed-blocks:
+    enabled: true
+    # When a player who is not in creative breaks one: no-drops (it breaks and drops nothing) or deny.
+    # Explosions, liquids and leaf decay remove them without drops; pistons and falling keep the mark,
+    # and plants and trees grown from them are marked too.
+    survival-break: no-drops
+    # Iron golems, snow golems and withers built from them are not spawned.
+    prevent-mob-builds: true
+  # Lore added to items taken from the creative menu ({item}, {player}, {uuid}), so they can always be
+  # told apart. Holders of allium.gamemode.creative.untagged take items without it.
+  item-lore:
+    enabled: true
+    lines:
+      - '&5Creative {item}'
+      - '&7Taken by {player}'
+  # Items taken from the creative menu. Holders of allium.gamemode.creative.any-item are exempt.
+  menu-items:
+    # Remove custom (plugin) data, attribute modifiers, the unbreakable flag and enchantments above
+    # their highest level, which only modified clients put on creative items.
+    sanitize: true
+    refuse-enchanted: true
+    # Potions, splash and lingering potions, tipped arrows and stews with an effect.
+    refuse-potions: true
+  # Clear potion effects when a player enters or leaves creative (allium.gamemode.creative.keep-effects
+  # keeps them).
+  clear-effects-on-switch: true
+  # Players in restricted creative (creative without allium.gamemode.creative.bypass) glow in this
+  # colour (light_purple, red, gold... or rainbow), over any /glow they set, unless they hold
+  # allium.gamemode.creative.own-glow. Coloured glow needs PacketEvents; without it the glow is white.
+  glow:
+    enabled: false
+    color: light_purple
+  # Issue locked armour in restricted creative. The own-armor and bypass permissions under
+  # allium.gamemode.creative exempt a player. With a shared inventory, exempt players and players
+  # leaving creative get their saved armour back.
+  armor:
+    enabled: true
+    helmet: {material: LEATHER_HELMET, name: '&6Creative Helmet', lore: ['&7Worn while in creative mode'], color: '#FF55FF'}
+    chestplate: {material: LEATHER_CHESTPLATE, name: '&6Creative Chestplate', lore: ['&7Worn while in creative mode'], color: '#FF55FF'}
+    leggings: {material: LEATHER_LEGGINGS, name: '&6Creative Leggings', lore: ['&7Worn while in creative mode'], color: '#FF55FF'}
+    boots: {material: LEATHER_BOOTS, name: '&6Creative Boots', lore: ['&7Worn while in creative mode'], color: '#FF55FF'}

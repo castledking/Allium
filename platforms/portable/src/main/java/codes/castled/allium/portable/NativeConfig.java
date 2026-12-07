@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Loads {@code plugins/Allium/config.yml} and {@code plugins/Allium/lang/<locale>.yml} on native
@@ -45,8 +46,21 @@ public final class NativeConfig {
 
     public synchronized void reload() {
         extractDefaults();
+        // Chat, moderation and the creative manager live in modules/ since 1.1: move them out of an
+        // older config.yml once, write any module file that is missing, and read them with config.yml.
+        Set<String> unmoved = moveModuleSettings();
+        for (String module : ConfigLayout.files()) {
+            if (!unmoved.contains(module)) extract(ConfigLayout.path(module), dataDirectory.resolve(ConfigLayout.path(module)));
+        }
         try {
-            config = NativeYaml.load(dataDirectory.resolve("config.yml"));
+            List<String> lines = new ArrayList<String>(Files.readAllLines(dataDirectory.resolve("config.yml"), StandardCharsets.UTF_8));
+            for (String module : ConfigLayout.files()) {
+                Path file = dataDirectory.resolve(ConfigLayout.path(module));
+                if (unmoved.contains(module) || !Files.isRegularFile(file)) continue;
+                lines.add("");
+                lines.addAll(Files.readAllLines(file, StandardCharsets.UTF_8));
+            }
+            config = NativeYaml.parse(lines);
         } catch (IOException ignored) {
             config = NativeYaml.empty();
         }
@@ -211,31 +225,9 @@ public final class NativeConfig {
         for (String page : CustomTextFolder.DEFAULTS) {
             if (!(oldCustom && "custom.txt".equals(page))) files.add(page);
         }
-        ClassLoader cl = NativeConfig.class.getClassLoader();
         for (String rel : files) {
             Path target = CustomTextFolder.isPage(rel) ? CustomTextFolder.file(dataDirectory, rel) : dataDirectory.resolve(rel);
-            // A placeholder this class wrote when its JAR had no defaults is replaced; anything else is the admin's.
-            if (Files.exists(target) && !isPlaceholder(target)) continue;
-            InputStream in = cl == null ? null : cl.getResourceAsStream(RESOURCE_PREFIX + rel);
-            if (in == null && cl != null) {
-                in = cl.getResourceAsStream(rel);
-            }
-            if (in == null) continue;
-            try {
-                try {
-                    Files.createDirectories(target.getParent());
-                    Path tmp = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
-                    try {
-                        Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
-                        Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                    } finally {
-                        Files.deleteIfExists(tmp);
-                    }
-                } finally {
-                    in.close();
-                }
-            } catch (IOException ignored) {
-            }
+            extract(rel, target);
         }
         // Fallback minimal config.yml if running in an environment without bundled resources (e.g. unit tests)
         Path cfgFile = dataDirectory.resolve("config.yml");
@@ -245,6 +237,57 @@ public final class NativeConfig {
         Path enLang = dataDirectory.resolve("lang").resolve("en_US.yml");
         if (!Files.exists(enLang)) {
             writeFallback(enLang, LANG_PLACEHOLDER);
+        }
+    }
+
+    /** Writes the bundled {@code rel} to {@code target} unless the admin already has that file. */
+    private void extract(String rel, Path target) {
+        // A placeholder this class wrote when its JAR had no defaults is replaced; anything else is the admin's.
+        if (Files.exists(target) && !isPlaceholder(target)) return;
+        InputStream in = bundled(rel);
+        if (in == null) return;
+        try {
+            try {
+                Files.createDirectories(target.getParent());
+                Path tmp = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".tmp");
+                try {
+                    Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tmp);
+                }
+            } finally {
+                in.close();
+            }
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static InputStream bundled(String rel) {
+        ClassLoader cl = NativeConfig.class.getClassLoader();
+        if (cl == null) return null;
+        InputStream in = cl.getResourceAsStream(RESOURCE_PREFIX + rel);
+        return in != null ? in : cl.getResourceAsStream(rel);
+    }
+
+    private Set<String> moveModuleSettings() {
+        try {
+            ConfigLayout.Migration migration = ConfigLayout.migrate(dataDirectory, rel -> {
+                List<String> lines = new ArrayList<String>();
+                InputStream in = bundled(rel);
+                if (in == null) return lines;
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.InputStreamReader(in, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) lines.add(line);
+                } catch (IOException ignored) {
+                }
+                return lines;
+            }, lines -> NativeYaml.parse(lines).root().toMap(),
+                    line -> System.out.println("[Allium] " + line), line -> System.err.println("[Allium] " + line));
+            return migration.skipped;
+        } catch (IOException error) {
+            System.err.println("[Allium] Could not move settings into modules/ (" + error.getMessage() + "); they stay in config.yml.");
+            return new java.util.LinkedHashSet<String>(ConfigLayout.files());
         }
     }
 

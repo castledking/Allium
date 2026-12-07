@@ -23,6 +23,8 @@ public final class ConfigManager {
     private BackupManager backupManager;
     private ConfigVersionManager versionManager;
     private ResourceSyncManager syncManager;
+    /** Module files whose settings are still read from config.yml because they could not be moved. */
+    private java.util.Set<String> unmovedModules = java.util.Set.of();
 
     public ConfigManager(PluginStart plugin) {
         this.plugin = plugin;
@@ -31,6 +33,7 @@ public final class ConfigManager {
     public void loadAll() {
         plugin.saveDefaultConfig();
         migrateInstalledLegacyConfig();
+        moveModuleSettings();
         plugin.reloadConfig();
         configs.put("config", plugin.getConfig());
 
@@ -39,12 +42,43 @@ public final class ConfigManager {
         versionManager = new ConfigVersionManager(plugin, backupManager);
 
         syncManager.syncResource("config.yml");
+        for (String module : codes.castled.allium.portable.ConfigLayout.files()) {
+            if (!unmovedModules.contains(module)) syncManager.syncResource(codes.castled.allium.portable.ConfigLayout.path(module));
+        }
         plugin.reloadConfig();
+        mergeModuleSettings(plugin.getConfig());
         configs.put("config", plugin.getConfig());
 
         versionManager.migrate();
 
         backupManager.pruneOldBackups(10);
+    }
+
+    /** Moves chat, moderation and creative manager settings out of an older config.yml into modules/, once. */
+    private void moveModuleSettings() {
+        try {
+            var moved = ModuleFiles.migrate(plugin.getDataFolder().toPath(), plugin::getResource,
+                    line -> plugin.logger().info(line), line -> plugin.logger().warning(line));
+            unmovedModules = moved.skipped();
+        } catch (IOException error) {
+            unmovedModules = new java.util.LinkedHashSet<>(codes.castled.allium.portable.ConfigLayout.files());
+            plugin.logger().warning("Could not move settings into modules/ (" + error.getMessage() + "); they stay in config.yml.");
+        }
+    }
+
+    /** Reads modules/*.yml into {@code config} (and the bundled ones into its defaults). */
+    private void mergeModuleSettings(FileConfiguration config) {
+        try {
+            ModuleFiles.merge(config, plugin.getDataFolder().toPath(), plugin::getResource, unmovedModules);
+        } catch (IOException | InvalidConfigurationException error) {
+            plugin.logger().severe("Could not read " + error.getMessage() + "; Allium uses the defaults for those settings"
+                    + " until the file is fixed and /allium reload is run.");
+        }
+    }
+
+    /** Module files whose settings are still in config.yml (they could not be moved). */
+    public java.util.Set<String> unmovedModules() {
+        return unmovedModules;
     }
 
     /**
@@ -57,7 +91,7 @@ public final class ConfigManager {
         Path file = folder.resolve("config.yml");
         try {
             var current = LegacyConfigMigration.read(file);
-            var defaults = bundled("config.yml");
+            var defaults = ModuleFiles.bundledAll(plugin::getResource);
             boolean firstLoad = LegacyConfigMigration.legacy(current);
             var leftovers = firstLoad ? java.util.List.<String>of() : LegacyConfigMigration.leftovers(current, defaults);
             if (!firstLoad && leftovers.isEmpty()) return;
@@ -97,6 +131,7 @@ public final class ConfigManager {
                 conflictCount += result.kept().size();
                 if (!result.changed().isEmpty()) YamlFiles.replace(otherFile, otherConfig);
             }
+            ModuleFiles.route(target, folder, plugin::getResource);
             YamlFiles.replace(file, target);
             Path report = folder.resolve(LegacyConfigMigration.REPORT);
             Files.createDirectories(report.getParent());
@@ -127,9 +162,10 @@ public final class ConfigManager {
             reply.accept("&cPut the pre-recode settings in plugins/Allium/" + LegacyConfigMigration.SOURCE + " first.");
             return;
         }
-        var defaults = bundled("config.yml");
+        var defaults = ModuleFiles.bundledAll(plugin::getResource);
         var plan = LegacyConfigMigration.plan(LegacyConfigMigration.read(sourceFile), defaults);
         var target = LegacyConfigMigration.read(file);
+        ModuleFiles.restore(target, moduleSettings(folder));
         var result = LegacyConfigMigration.apply(plan.into("config.yml"), target, defaults);
         Map<String, YamlConfiguration> others = new java.util.LinkedHashMap<>();
         Map<String, LegacyConfigMigration.Result> otherResults = new java.util.LinkedHashMap<>();
@@ -151,7 +187,14 @@ public final class ConfigManager {
                 + "; " + otherResults);
         if (!apply || changed == 0) return;
         LegacyConfigMigration.backup(file, file.resolveSibling("config.yml.before-legacy-import"));
-        if (!result.changed().isEmpty()) YamlFiles.normalize(file, target);
+        if (!result.changed().isEmpty()) {
+            for (String module : codes.castled.allium.portable.ConfigLayout.files()) {
+                Path moduleFile = folder.resolve(codes.castled.allium.portable.ConfigLayout.FOLDER).resolve(module);
+                if (Files.exists(moduleFile)) LegacyConfigMigration.backup(moduleFile, moduleFile.resolveSibling(module + ".before-legacy-import"));
+            }
+            ModuleFiles.route(target, folder, plugin::getResource);
+            YamlFiles.normalize(file, target);
+        }
         for (var entry : others.entrySet()) {
             if (otherResults.get(entry.getKey()).changed().isEmpty()) continue;
             Path otherFile = folder.resolve(entry.getKey());
@@ -163,6 +206,15 @@ public final class ConfigManager {
             YamlFiles.normalize(otherFile, entry.getValue());
         }
         reply.accept("&aSaved legacy settings. Restart Allium's server to activate the imported configuration.");
+    }
+
+    /** The settings in modules/*.yml as they are on disk, keyed by top-level key. */
+    private Map<String, Object> moduleSettings(Path folder) throws IOException, InvalidConfigurationException {
+        YamlConfiguration merged = new YamlConfiguration();
+        ModuleFiles.merge(merged, folder, name -> null, unmovedModules);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        for (String key : merged.getKeys(false)) out.put(key, ModuleFiles.plain(merged, key));
+        return out;
     }
 
     private YamlConfiguration bundled(String name) throws IOException, InvalidConfigurationException {
@@ -218,6 +270,7 @@ public final class ConfigManager {
         if (plugin.getResource("config.yml") != null) {
             candidate.setDefaults(bundled("config.yml"));
         }
+        ModuleFiles.merge(candidate, plugin.getDataFolder().toPath(), plugin::getResource, unmovedModules);
         return candidate;
     }
 

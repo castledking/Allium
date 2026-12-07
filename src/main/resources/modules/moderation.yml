@@ -1,0 +1,99 @@
+# Allium's moderation settings: discipline, reports, vanish and mutes, and the staff feeds in
+# Discord. Until Allium 1.1 these were in config.yml, which moves them here once. /allium reload
+# applies changes.
+
+# Moderation, discipline, vanish, and mute settings.
+moderation:
+  discipline:
+    # DENY keeps known bans effective and refuses new logins when authoritative data is unavailable.
+    # ALLOW trades that protection for availability; already-loaded active bans still refuse login.
+    ban-load-failure-policy: DENY
+    # IP bans can affect other people sharing an address; never enabled implicitly.
+    ip-ban-enabled: false
+    exempt-permission: allium.moderation.exempt
+    # Console and an explicitly granted allium.moderation.bypass may override the hierarchy.
+    # Ordinary staff cannot act on a target with equal or higher action privileges.
+    rate-limit-millis: 1000
+    # Ascending ranks; holding any permission in a row grants that rank. Bypass stays explicit.
+    staff-rank-permissions:
+      - allium.mute,allium.unmute,allium.warn,allium.notes
+      - allium.freeze,allium.kick
+      - allium.jail,allium.tempban
+      - allium.ban,allium.ipban
+  # /report: staff online with allium.report.receive see each report; it also goes to the reports
+  # feed (discord.channels.reports). A player may report once per cooldown
+  # (allium.report.cooldown.bypass skips it).
+  reports:
+    cooldown-seconds: 60
+  # How long login waits (off the server thread) for vanish and mute state to load (0-10000 ms).
+  preload-wait-millis: 2000
+  load-retry:
+    retries: 4
+    first-delay-millis: 1000
+    max-delay-millis: 15000
+  vanish:
+    # Block public chat while vanished so staff cannot accidentally reveal themselves.
+    allow-public-chat: false
+  mute:
+    # When true (default), speech is blocked while a joining player's mute state is still loading
+    # or failed to load. Outage cost: during a DB outage, unmuted joining players cannot chat or
+    # use muted-commands until background retries succeed (or this switch is disabled and reloaded).
+    fail-closed: true
+    # Canonical commands blocked while muted (resolved through Bukkit's CommandMap by identity,
+    # automatically covering aliases and namespaced forms such as /w, /tm, /minecraft:tell,
+    # /minecraft:me, /minecraft:say, and /minecraft:teammsg).
+    muted-commands:
+      - /me
+      - /say
+      - /tell
+      - /minecraft:msg
+      - /teammsg
+      - /msg
+      - /allium:msg
+      - /reply
+      - /allium:reply
+      - /mail send
+      - /allium:mail send
+      - /mail gift
+      - /allium:mail gift
+
+# Staff feeds in Discord: moderation actions, staff notes, /report and /escalate.
+# Each feed posts to its "channel" through DiscordSRV when DiscordSRV is running (a channel ID, or
+# the name of a channel in DiscordSRV's own Channels setting, such as "staff"), else to its
+# "webhook" (a Discord webhook URL). A feed with neither is off. "mentions" are role IDs pinged
+# with each post; nothing a player or staff member types can ping anyone.
+discord:
+  # Shown under each post; empty for none.
+  server-name: ''
+  # The name and avatar of webhook posts.
+  webhook-name: Allium
+  webhook-avatar: ''
+  channels:
+    # Bans, temporary and IP bans, unbans, mutes, unmutes, kicks, warnings, jails, freezes.
+    moderation:
+      channel: ''
+      webhook: ''
+      mentions: []
+      # Which actions post: ban, tempban, ipban, unban, mute, unmute, kick, warn, jail, unjail,
+      # freeze, unfreeze.
+      actions: [ban, tempban, ipban, unban, mute, unmute, kick, warn, jail, unjail, freeze, unfreeze]
+    # /notes <player> add <note>
+    notes:
+      channel: ''
+      webhook: ''
+      mentions: []
+    # /report
+    reports:
+      channel: ''
+      webhook: ''
+      mentions: []
+    # /escalate and /allium escalate
+    escalations:
+      channel: ''
+      webhook: ''
+      mentions: []
+    # Xray ore discoveries and rapid-find alerts.
+    xray:
+      channel: ''
+      webhook: ''
+      mentions: []

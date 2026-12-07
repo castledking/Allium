@@ -1381,10 +1381,8 @@ class LegacyModulesTest {
         onChat.invoke(chatListener, new AsyncPlayerChatEvent(false, staff, "badword test", new HashSet<>(h.onlinePlayers())));
         verify(listener).sendMessage(argThat((String msg) -> msg.contains("badword test")));
 
-        // 7. Alert-only mode delivers message AND alerts staff after reload
-        Files.writeString(tempDir.resolve("config.yml"), String.join("\n",
-                "modules:",
-                "  chat: true",
+        // 7. Alert-only mode delivers message AND alerts staff after reload (chat settings live in modules/chat.yml)
+        Files.writeString(tempDir.resolve("modules").resolve("chat.yml"), String.join("\n",
                 "chat:",
                 "  filter:",
                 "    enabled: true",

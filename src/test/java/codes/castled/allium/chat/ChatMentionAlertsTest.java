@@ -270,7 +270,7 @@ class ChatMentionAlertsTest {
     @Test
     void theShippedSettingsAlertNobodyAndValuesAreKeptInRange() throws Exception {
         YamlConfiguration shipped = new YamlConfiguration();
-        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream("modules/chat.yml")) {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         MentionSettings settings = MentionSettings.read(shipped);

@@ -645,7 +645,14 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
     @Override
     public void saveConfig() {
-        host.saveConfig();
+        // Chat, moderation and the creative manager are merged in from modules/*.yml: save config.yml without them.
+        FileConfiguration config = host.getConfig();
+        var lifted = codes.castled.allium.config.ModuleFiles.lift(config, getDataFolder().toPath());
+        try {
+            host.saveConfig();
+        } finally {
+            codes.castled.allium.config.ModuleFiles.restore(config, lifted);
+        }
     }
 
     @Override

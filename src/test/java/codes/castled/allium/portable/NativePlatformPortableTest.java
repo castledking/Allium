@@ -472,15 +472,19 @@ class NativePlatformPortableTest {
         assertEquals("en_US", cfg.activeLocale());
 
         // Write custom config and Spanish lang override, then reload without overwriting
+        assertTrue(java.nio.file.Files.isRegularFile(pluginDir.resolve("modules").resolve("chat.yml")));
+        assertTrue(java.nio.file.Files.isRegularFile(pluginDir.resolve("modules").resolve("moderation.yml")));
         java.nio.file.Files.writeString(pluginDir.resolve("config.yml"),
                 "settings:\n"
-                        + "  locale: es_ES\n"
-                        + "chat:\n"
+                        + "  locale: es_ES\n");
+        java.nio.file.Files.writeString(pluginDir.resolve("modules").resolve("chat.yml"),
+                "chat:\n"
                         + "  channels:\n"
                         + "    enabled: true\n"
                         + "    local-channel:\n"
-                        + "      radius: 150\n"
-                        + "discord:\n"
+                        + "      radius: 150\n");
+        java.nio.file.Files.writeString(pluginDir.resolve("modules").resolve("moderation.yml"),
+                "discord:\n"
                         + "  channels:\n"
                         + "    moderation:\n"
                         + "      actions: [mute, warn, jail]\n"

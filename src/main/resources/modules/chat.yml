@@ -1,0 +1,227 @@
+# Allium's chat settings: formats and hovers, channels and their Discord relays, mentions, [item],
+# [inv] and other tokens, links, questions, the filter (phrases, repeats, rate and caps), join and
+# quit lines, and private-message spying. Until Allium 1.1 these were in config.yml, which moves
+# them here once. /allium reload applies changes.
+
+# Static safe public chat; formatting does not require Vault. Optional peers supply decorations.
+enable-chat-formatting: true
+
+chat-format:
+  default: '<prefix><display_name>&f: <message>'
+  # Per-group chat formats (matched against the player's primary group).
+  # Replace 'groups: {}' with 'groups:' and uncomment entries to customize per group:
+  #   owner: '&c[Owner] <prefix><display_name>&f: <message>'
+  #   admin: '&4[Admin] <prefix><display_name>&f: <message>'
+  #   default: '<prefix><display_name>&7: <message>'
+  groups: {}
+
+chat-hover:
+  # Staff see the deletion hint and ID at the bottom of the selected hover.
+  delete-hover-mode: prefix
+  # A button in front of every chat line, shown only to staff who may delete (allium.delmsg).
+  # Clicking it deletes that message at once. Set text to '' to hide it.
+  delete-button:
+    text: '&c[X] '
+    hover: '&cClick to delete this message'
+  groups: {}
+
+# Players with allium.silentjoin or allium.silentquit (never given to ops; grant it) join or leave
+# with no line at all, this one or the server's. Vanished players never get one.
+join-and-quit-messages:
+  join:
+    enabled: true
+    format: '&e%name% &7has joined the server'
+  quit:
+    enabled: true
+    format: '&e%name% &7has left the server'
+  # Opt-in once-only welcome broadcast for brand-new players (suppressed when vanished or jailed).
+  first-join:
+    enabled: false
+    format: '&dWelcome &f%name% &dto the server for the first time!'
+  broadcast-scope: server
+
+chat:
+  max-message-length: 512
+  # On Paper, deliver a player's chat as their own signed message (as vanilla does) with Allium's
+  # formatting, so deleting it removes just that line for everyone, with no clear and re-send.
+  # Signed chat can be reported to Mojang through the game's chat reports, and players see a small
+  # (?) on hover when the formatting changes what they typed. Lines that are not signed (offline
+  # mode, Bedrock, clients that do not sign, /me, Discord) and Folia still clear and re-send.
+  # Leaf's network.chat-message-signature: false, InteractiveChat's ForceUnsignedChatPackets: true and
+  # plugins such as FreedomChat or AntiPopup remove every signature, so all chat clears and re-sends;
+  # the console names them at startup, and names the likely cause the first time a player's chat
+  # arrives unsigned.
+  # false sends all chat as server messages, which cannot be reported or deleted in place.
+  signed-chat: true
+  replay-packets-per-tick: 64
+  deletion_resend:
+    clear_lines: 500
+    header_enabled: false
+    header: '&8&oChat re-synced by staff; a message was deleted'
+  channels:
+    enabled: true
+    default-write-channel: default
+    staff-channel: staff-chat
+    local-channel:
+      radius: 100
+      format: '&8[Local] <display_name>&f: <message>'
+      # Keep local proximity chat out of Discord by default; set false + discord-channel-id to opt in.
+      exclude-from-discord: true
+    list:
+      default:
+        display-name: Global
+        aliases: [g, global, shout]
+        format: '<prefix><display_name>&f: <message>'
+        discord-channel-id: ''
+        discord-out-format: '{player}: {message}'
+        discord-in-format: '&8[Discord] &f{discord_username}: {message}'
+      staff-chat:
+        display-name: Staff
+        aliases: [a, ac, amsg, staffchat]
+        format: '&8[Staff] <prefix><display_name>&f: <message>'
+        discord-channel-id: ''
+        discord-out-format: '{message}'
+        webhook-delivery: true
+  # /me (/action): sent to everyone online like chat; deletable with /delmsg, never relayed to Discord.
+  action-format: '&5* <display_name> &5<message>'
+  # @<player> mentions in chat (requires allium.chat.mention, default true). Players turn their own
+  # highlights and alerts off with /mentions off or /toggle mentions off.
+  mentions:
+    enabled: true
+    color: '&e'
+    sound: 'minecraft:entity.experience_orb.pickup'
+    volume: 0.8
+    pitch: 1.5
+    # Shown to the mentioned player; empty shows nothing. {player} is who wrote the message and
+    # {message} the message as it appeared in chat. Placeholders are filled for the mentioned player.
+    # For example: title: '&e{player}', subtitle: '&7mentioned you', action-bar: '&e{player}&7: {message}'
+    alert:
+      title: ''
+      subtitle: ''
+      action-bar: ''
+      # Title fade in, stay and fade out, in ticks (20 ticks = 1 second).
+      fade-in: 5
+      stay: 40
+      fade-out: 10
+    # Seconds before a player's mentions alert anyone again (0 = no wait). A message sent sooner still
+    # goes out, without highlights or alerts. allium.chat.mention.bypass skips this and the limit.
+    cooldown-seconds: 0
+    # Most players one message can alert (0 = no limit); names after that stay plain.
+    max-per-message: 0
+    # @<group> mentions every player who sees the message and has the group's members permission
+    # (empty = everyone who can be mentioned). Writing @<group> needs allium.chat.mention.group.<group>
+    # (default op). A group wins over a player with the same name, and max-per-message does not
+    # count its members. Names are up to 16 letters, digits or underscores.
+    groups:
+      everyone:
+        members: ''
+      staff:
+        members: allium.staffchat
+    # Console commands run once for each player a message alerts, for example to ping AFK staff
+    # elsewhere. {player} is the writer and {target} the mentioned player; the message itself is
+    # never put into a command. At most 20.
+    commands: []
+    # While the mentioned player is AFK, each value set here replaces the one above (empty keeps it),
+    # for example a louder sound: 'minecraft:block.note_block.bell'.
+    afk:
+      sound: ''
+      title: ''
+      subtitle: ''
+      action-bar: ''
+      commands: []
+  # [item] or [i] in chat or /me shows the item in your hand (allium.chat.item, default true). Hover
+  # over it for its name, enchantments, durability and lore. Only the first one in a message is replaced.
+  item:
+    enabled: true
+    tokens: ['[item]', '[i]']
+    # {item} is the item's name, with its own colours; {amount} is " x<count>" for a stack.
+    format: '&7[&f{item}{amount}&7]'
+    # Longest item name shown before it is cut short with "…".
+    max-name-length: 40
+    # Seconds before a player can show an item again (0 = no wait). allium.chat.item.bypass skips it.
+    cooldown-seconds: 0
+  # [inv] or [ender] in chat or /me shares a copy of your inventory or ender chest, taken as you send it:
+  # others click it to look inside (read-only). allium.chat.inventory and allium.chat.enderchest (default
+  # true) allow sharing; copies are kept keep-minutes, in memory. {player} is the writer's name.
+  inventory:
+    enabled: true
+    inventory-tokens: ['[inv]', '[inventory]']
+    ender-tokens: ['[ender]', '[enderchest]', '[ec]']
+    inventory-format: '&7[&f{player}''s Inventory&7]'
+    ender-format: '&7[&f{player}''s Ender Chest&7]'
+    hover: '&7Click to look inside'
+    keep-minutes: 15
+  # Words in chat or /me that become text, filled with the writer's placeholders (%allium_...% and,
+  # with PlaceholderAPI, any other). Each needs allium.chat.token.<name>: the four here are allowed for
+  # everyone, a new one only for ops until it is granted. match lists what to write (default [<name>]);
+  # hover, one line or a list, is shown over the text. Only the first of each in a message is replaced,
+  # and one whose placeholder has no value yet (a balance just after joining) stays as written.
+  tokens:
+    ping:
+      match: ['[ping]']
+      text: '&7[&f%allium_ping%ms&7]'
+    pos:
+      match: ['[pos]', '[loc]']
+      text: '&7[&f%allium_x%, %allium_y%, %allium_z%&7]'
+      hover: '&7World: &f%allium_world%'
+    money:
+      match: ['[money]', '[bal]']
+      text: '&7[&f%allium_balance_display%&7]'
+    playtime:
+      match: ['[playtime]']
+      text: '&7[&f%allium_playtime_short%&7]'
+      hover: '&7Played for &f%allium_playtime%'
+  # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
+  question:
+    enabled: true
+    prefix: '?'
+    format: '&e[Question] &r<prefix><display_name>&f: <message>'
+  # Require allium.chat.url (default op) to post links in chat.
+  urls:
+    enabled: true
+    # Links in chat and /me open when clicked (the client asks first). One without https:// opens as https.
+    clickable: true
+  # Opt-in chat phrase, repeat-similarity, rate-limit and caps filter with auditable staff alerts.
+  # Staff with allium.chat.filter.bypass are exempt; staff with allium.chat.filter.alerts receive notices.
+  filter:
+    enabled: false
+    # block = stop message delivery/relay; alert-only = log & alert staff without blocking (staging/tuning).
+    mode: block
+    exempt-staff-channel: true
+    notify-staff: true
+    # Records CHAT_FILTER entries in the moderation audit log when the moderation module is enabled.
+    audit-to-moderation: true
+    phrases:
+      enabled: true
+      normalize-substitutions: true
+      join-split-letters: true
+      tokens: []
+      phrases: []
+      substrings: []
+      exceptions: []
+    repeat:
+      enabled: true
+      window-seconds: 15
+      max-similar: 2
+      similarity-threshold: 0.85
+      strip-flood-suffix: true
+      whitelist: [gg, wb, ty, welcome]
+    rate-limit:
+      enabled: true
+      min-interval-millis: 1000
+      burst-max: 5
+      burst-window-seconds: 10
+    # Lowers a message to small letters when it has at least min-length letters and percent of them
+    # are capitals. Links, @names and colour codes are left as written. Off unless enabled.
+    caps:
+      enabled: false
+      min-length: 8
+      percent: 70
+
+# Private-message observation. Player spies must explicitly opt in with /socialspy.
+messaging:
+  socialspy:
+    # PRIVACY: enabling this records delivered PM bodies in console/server logs.
+    # Blocked attempts, exempt traffic, and console's own PMs are never copied.
+    # Console can see vanished players. Log retention/access is the operator's responsibility.
+    log-to-console: false

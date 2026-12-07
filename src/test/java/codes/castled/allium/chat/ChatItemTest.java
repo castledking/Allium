@@ -340,7 +340,7 @@ class ChatItemTest {
     @Test
     void theShippedSettingsAndBadValues() throws Exception {
         YamlConfiguration shipped = new YamlConfiguration();
-        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream("modules/chat.yml")) {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         List<String> warnings = new ArrayList<>();
@@ -448,7 +448,7 @@ class ChatItemTest {
     @Test
     void theShippedTokensAndBadOnes() throws Exception {
         YamlConfiguration shipped = new YamlConfiguration();
-        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream("modules/chat.yml")) {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         List<String> warnings = new ArrayList<>();
@@ -550,7 +550,7 @@ class ChatItemTest {
         chat.close();
 
         YamlConfiguration shipped = new YamlConfiguration();
-        try (var in = getClass().getClassLoader().getResourceAsStream("config.yml")) {
+        try (var in = getClass().getClassLoader().getResourceAsStream("modules/chat.yml")) {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         List<String> warnings = new ArrayList<>();

@@ -181,10 +181,12 @@ public final class AlliumCommand implements SpecCommandHandler {
         java.nio.file.Path configPath = plugin.getDataFolder().toPath().resolve("config.yml");
         boolean enabled;
         try {
-            org.bukkit.configuration.file.YamlConfiguration yaml = new org.bukkit.configuration.file.YamlConfiguration();
+            org.bukkit.configuration.file.YamlConfiguration yaml;
             // Read the file first: a config.yml that does not parse is never overwritten.
-            if (java.nio.file.Files.isRegularFile(configPath)) yaml.load(configPath.toFile());
-            else yaml.loadFromString(plugin.getConfig().saveToString());
+            if (java.nio.file.Files.isRegularFile(configPath)) {
+                yaml = new org.bukkit.configuration.file.YamlConfiguration();
+                yaml.load(configPath.toFile());
+            } else yaml = codes.castled.allium.config.ModuleFiles.configYml(plugin.getConfig(), plugin.getDataFolder().toPath());
             enabled = state == null ? !types.stream().allMatch(one -> AlliumLogger.debugging(yaml, one)) : state.equals("on");
             for (String one : types) AlliumLogger.setDebugging(yaml, one, enabled);
             codes.castled.allium.config.YamlFiles.replace(configPath, yaml);

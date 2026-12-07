@@ -1209,6 +1209,7 @@ permissions:
       allium.homes.others: true
       allium.delhome.others: true
       allium.reload: true
+      allium.debug: true
       allium.import: true
       allium.update.notify: true
       allium.update.download: true
@@ -1224,6 +1225,9 @@ permissions:
     default: false
   allium.reload:
     description: Allows /allium reload
+    default: op
+  allium.debug:
+    description: Allows /allium debug [on|off], which sets settings.debug and reloads the configuration
     default: op
   allium.addon:
     description: Allows /allium addon <list|download|enable|disable>

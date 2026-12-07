@@ -304,8 +304,8 @@ public final class CoreCommandSpecs {
             "core",
             List.of("core"),
             "Allium administration",
-            "/allium <reload|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
-            "/allium <reload|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
+            "/allium <reload|debug|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
+            "/allium <reload|debug|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
             null,
             null,
             List.of(),
@@ -320,6 +320,9 @@ public final class CoreCommandSpecs {
                                     List.of(CommandArgSpec.required("addon", "allium.addon", SuggestionSpec.none())), List.of()))),
                     new CommandNodeSpec("hide", List.of(), "allium.hide.admin",
                             "/allium hide <status|reload|enabled|group|creategroup|removegroup|resolve|fix|unfix>", List.of(), List.of()),
+                    new CommandNodeSpec("debug", List.of(), "allium.debug", "/allium debug [on|off]",
+                            List.of(CommandArgSpec.optional("state", "allium.debug", SuggestionSpec.literals(List.of("on", "off"), null))),
+                            List.of()),
                     new CommandNodeSpec("modguard", List.of(), null, "/allium modguard <reload|alerts [on|off]>", List.of(), List.of(
                             new CommandNodeSpec("reload", List.of(), "allium.reload", "/allium modguard reload", List.of(), List.of()),
                             new CommandNodeSpec("alerts", List.of(), "modguard.notify", "/allium modguard alerts [on|off]",
@@ -373,6 +376,8 @@ public final class CoreCommandSpecs {
             CommandMessageKeys.ofOutcomes(Map.of(
                     "reloaded", "core.reload-success",
                     "reload-failed", "core.reload-failed",
+                    "debug-on", "core.debug-on",
+                    "debug-off", "core.debug-off",
                     "version", "core.version"
             ))
     );

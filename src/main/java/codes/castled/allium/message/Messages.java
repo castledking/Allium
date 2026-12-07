@@ -166,6 +166,8 @@ public enum Messages {
     PREFIX("prefix", "&7[&dAllium&7]"),
     RELOAD_SUCCESS("core.reload-success", "{prefix} &aConfiguration reloaded."),
     RELOAD_FAILED("core.reload-failed", "{prefix} &cReload failed. Check console for details."),
+    DEBUG_ON("core.debug-on", "{prefix} &aDebug logging on. Configuration reloaded."),
+    DEBUG_OFF("core.debug-off", "{prefix} &eDebug logging off. Configuration reloaded."),
     PLUGIN_VERSION("core.version", "{prefix} &fRunning Allium &dv{version}&f."),
     STARTUP_AUTHOR_TAG("core.startup.author-tag", "&7by castledking"),
     STARTUP_PLUGIN_TAG("core.startup.plugin-tag", "&dThe modern essentials suite for Minecraft servers"),

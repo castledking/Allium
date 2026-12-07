@@ -59,6 +59,7 @@ public final class CommandUsages {
                     u("<item> [amount] [key:value...]", "Gives you an item with a name, lore, enchantments or other properties")),
             e("allium", u("version", "Shows the Allium version"),
                     u("reload", "Reloads the configuration and language files", "allium.reload"),
+                    u("debug [on|off]", "Turns debug logging on or off (flips it without an argument) and reloads the configuration", "allium.debug"),
                     u("update", "Shows the running and newest Allium versions", "allium.update.notify"),
                     u("update check", "Checks GitHub for a new Allium release now", "allium.update.notify"),
                     u("update download", "Downloads the newest release for the next restart", "allium.update.download"),

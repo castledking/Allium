@@ -9,6 +9,12 @@ core:
   reload-failed:
     - "{prefix} &cFallo al recargar. Revisa la consola."
     - "[sound] block.note_block.bass 0.75"
+  debug-on:
+    - "{prefix} &aRegistro de depuracion activado. Configuracion recargada."
+    - "[sound] block.note_block.chime 1.35"
+  debug-off:
+    - "{prefix} &eRegistro de depuracion desactivado. Configuracion recargada."
+    - "[sound] block.note_block.chime 1.0"
   version:
     - "{prefix} &fEjecutando Allium &dv{version}&f."
     - "[sound] ui.button.click 1.25"

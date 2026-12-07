@@ -9,6 +9,12 @@ core:
   reload-failed:
     - "{prefix} &cReload failed. Check console for details."
     - "[sound] block.note_block.bass 0.75"
+  debug-on:
+    - "{prefix} &aDebug logging on. Configuration reloaded."
+    - "[sound] block.note_block.chime 1.35"
+  debug-off:
+    - "{prefix} &eDebug logging off. Configuration reloaded."
+    - "[sound] block.note_block.chime 1.0"
   version:
     - "{prefix} &fRunning Allium &dv{version}&f."
     - "[sound] ui.button.click 1.25"

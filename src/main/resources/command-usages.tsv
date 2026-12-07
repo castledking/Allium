@@ -8,6 +8,7 @@ U	<message>	Goes AFK with a message
 C	allium	core	Allium administration
 U	version	Shows the Allium version	
 U	reload	Reloads the configuration and language files	allium.reload
+U	debug [on|off]	Turns debug logging on or off (flips it without an argument) and reloads the configuration	allium.debug
 U	update	Shows the running and newest Allium versions	allium.update.notify
 U	update check	Checks GitHub for a new Allium release now	allium.update.notify
 U	update download	Downloads the newest release for the next restart	allium.update.download

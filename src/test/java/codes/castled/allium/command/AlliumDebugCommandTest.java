@@ -1,0 +1,133 @@
+package codes.castled.allium.command;
+
+import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.spec.CoreCommandSpecs;
+import codes.castled.allium.message.MessageManager;
+import codes.castled.allium.util.AlliumLogger;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** {@code /allium debug [on|off]} (and {@code /core debug}) sets settings.debug and reloads. */
+class AlliumDebugCommandTest {
+
+    @TempDir
+    Path dataFolder;
+
+    private PluginStart plugin;
+    private MessageManager messages;
+    private CommandSender sender;
+    private final YamlConfiguration live = new YamlConfiguration();
+    private final AtomicInteger reloads = new AtomicInteger();
+    private Path configFile;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        configFile = dataFolder.resolve("config.yml");
+        Files.writeString(configFile, """
+                # General settings
+                settings:
+                  # Extra console lines for troubleshooting.
+                  debug: false
+                  locale: en_US
+                """, StandardCharsets.UTF_8);
+        live.load(configFile.toFile());
+        plugin = mock(PluginStart.class);
+        messages = mock(MessageManager.class);
+        when(plugin.getDataFolder()).thenReturn(dataFolder.toFile());
+        when(plugin.getConfig()).thenReturn(live);
+        when(plugin.getMessageManager()).thenReturn(messages);
+        when(plugin.logger()).thenReturn(mock(AlliumLogger.class));
+        // A reload reads config.yml again, as PluginStart's does.
+        when(plugin.reloadConfiguration(isNull(), any())).thenAnswer(call -> {
+            reloads.incrementAndGet();
+            live.load(configFile.toFile());
+            return true;
+        });
+        sender = mock(CommandSender.class);
+        when(sender.hasPermission("allium.debug")).thenReturn(true);
+    }
+
+    private void run(String... args) {
+        new AlliumCommand(plugin).execute(new BukkitCommandContext(plugin, CoreCommandSpecs.ALLIUM, sender, "core", args));
+    }
+
+    @Test
+    void withoutAnArgumentItFlipsTheSettingAndReloads() throws Exception {
+        run("debug");
+        assertTrue(live.getBoolean("settings.debug"), "the reloaded config has debug on");
+        assertEquals(1, reloads.get());
+        verify(messages).sendByKey(eq(sender), eq("core.debug-on"));
+        String saved = Files.readString(configFile);
+        assertTrue(saved.contains("debug: true"), saved);
+        assertTrue(saved.contains("# Extra console lines for troubleshooting."), "comments survive: " + saved);
+
+        run("debug");
+        assertFalse(live.getBoolean("settings.debug"));
+        verify(messages).sendByKey(eq(sender), eq("core.debug-off"));
+    }
+
+    @Test
+    void onAndOffSetItWhateverItWas() throws Exception {
+        run("debug", "off");
+        assertFalse(live.getBoolean("settings.debug"));
+        run("debug", "ON");
+        run("debug", "on");
+        assertTrue(YamlConfiguration.loadConfiguration(configFile.toFile()).getBoolean("settings.debug"));
+        assertEquals(3, reloads.get());
+    }
+
+    @Test
+    void aBadArgumentOrMissingPermissionChangesNothing() throws Exception {
+        String before = Files.readString(configFile);
+        run("debug", "maybe");
+        when(sender.hasPermission("allium.debug")).thenReturn(false);
+        run("debug", "on");
+        assertEquals(before, Files.readString(configFile));
+        assertEquals(0, reloads.get());
+        verify(messages).sendByKey(eq(sender), eq(CoreCommandSpecs.ALLIUM.messageKeys().noPermissionKey()), eq("{cmd}"), eq("allium debug"));
+    }
+
+    @Test
+    void aConfigThatDoesNotParseIsNotOverwritten() throws Exception {
+        Files.writeString(configFile, "settings:\n  debug: [unclosed\n", StandardCharsets.UTF_8);
+        String before = Files.readString(configFile);
+        run("debug", "on");
+        assertEquals(before, Files.readString(configFile));
+        assertEquals(0, reloads.get());
+        verify(messages).sendByKey(eq(sender), eq("core.reload-failed"));
+        verify(messages, never()).sendByKey(eq(sender), eq("core.debug-on"));
+    }
+
+    @Test
+    void theDebugNodeIsInTheSpecWithOnAndOff() {
+        var node = CoreCommandSpecs.ALLIUM.children().stream().filter(n -> n.name().equals("debug")).findFirst().orElseThrow();
+        assertEquals("allium.debug", node.permissionNode());
+        assertEquals("/allium debug [on|off]", node.usage());
+        assertEquals("core.debug-on", CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey("debug-on"));
+        assertEquals("core.debug-off", CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey("debug-off"));
+        // MessageManager.sendByKey drops a key Messages does not know, so each outcome needs an entry.
+        for (String outcome : java.util.List.of("debug-on", "debug-off")) {
+            assertNotNull(codes.castled.allium.message.Messages.fromKey(CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey(outcome)), outcome);
+        }
+    }
+}

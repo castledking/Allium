@@ -132,6 +132,7 @@ public final class AlliumCommand implements SpecCommandHandler {
                 else plugin.getMessageManager().send(sender,Messages.MODULE_DISABLED);
             }
             case "modguard" -> modguard(context);
+            case "debug" -> debug(context);
             case "addon", "addons" -> addon(context);
             case "update", "updates" -> {
                 if (plugin.getUpdateManager() == null) plugin.getMessageManager().send(sender, Messages.MODULE_DISABLED);
@@ -143,6 +144,41 @@ public final class AlliumCommand implements SpecCommandHandler {
             }
             default -> context.sendInvalidArgs(spec().selfUsage());
         }
+    }
+
+    /**
+     * {@code /allium debug [on|off]}: sets {@code settings.debug} in config.yml (flips it without an
+     * argument) and reloads the configuration, so debug lines start or stop at once.
+     */
+    private void debug(BukkitCommandContext context) {
+        CommandSender sender = context.sender();
+        if (!sender.hasPermission("allium.debug")) {
+            plugin.getMessageManager().sendByKey(sender, spec().messageKeys().noPermissionKey(), "{cmd}", "allium debug");
+            return;
+        }
+        String[] args = context.args();
+        String state = args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : null;
+        if (args.length > 2 || (state != null && !List.of("on", "off").contains(state))) {
+            context.sendInvalidArgs("/allium debug [on|off]");
+            return;
+        }
+        java.nio.file.Path configPath = plugin.getDataFolder().toPath().resolve("config.yml");
+        boolean enabled;
+        try {
+            org.bukkit.configuration.file.YamlConfiguration yaml = new org.bukkit.configuration.file.YamlConfiguration();
+            // Read the file first: a config.yml that does not parse is never overwritten.
+            if (java.nio.file.Files.isRegularFile(configPath)) yaml.load(configPath.toFile());
+            else yaml.loadFromString(plugin.getConfig().saveToString());
+            enabled = state == null ? !yaml.getBoolean("settings.debug", false) : state.equals("on");
+            yaml.set("settings.debug", enabled);
+            codes.castled.allium.config.YamlFiles.replace(configPath, yaml);
+        } catch (java.io.IOException | org.bukkit.configuration.InvalidConfigurationException error) {
+            plugin.logger().warning("Could not set settings.debug in config.yml: " + error.getMessage());
+            context.sendOutcome(sender, "reload-failed");
+            return;
+        }
+        boolean ok = plugin.reloadConfiguration(null, line -> TextSender.send(sender, "&7" + line));
+        context.sendOutcome(sender, ok ? (enabled ? "debug-on" : "debug-off") : "reload-failed");
     }
 
     private void addon(BukkitCommandContext context) {

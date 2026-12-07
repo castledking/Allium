@@ -71,6 +71,33 @@ class AddonVerdictTest {
     }
 
     @Test
+    void thePreviousAlliumsClassesAreNotShadingButAnOwnCopyIs() throws Exception {
+        // After /sm pm reload Allium, a plugin that was not reloaded can still resolve the previous
+        // Allium's API classes. They differ from ours, but its own loader did not define them.
+        ClassLoader withoutAllium = new ClassLoader(AddonVerdictTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("codes.castled.allium.")) throw new ClassNotFoundException(name);
+                return super.loadClass(name, resolve);
+            }
+        };
+        java.util.Set<java.net.URL> locations = new java.util.LinkedHashSet<>();
+        for (Class<?> probe : AlliumApiService.API_PROBES) locations.add(probe.getProtectionDomain().getCodeSource().getLocation());
+        try (java.net.URLClassLoader previousAllium = new java.net.URLClassLoader(locations.toArray(new java.net.URL[0]), withoutAllium)) {
+            ClassLoader otherPlugin = new ClassLoader(withoutAllium) {
+                @Override
+                protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                    return name.startsWith("codes.castled.allium.") ? previousAllium.loadClass(name) : super.loadClass(name, resolve);
+                }
+            };
+            assertNotSame(AlliumApiService.API_PROBES.get(0), Class.forName(AlliumApiService.API_PROBES.get(0).getName(), false, otherPlugin));
+            assertEquals(List.of(), AlliumApiService.shadedApiClasses(otherPlugin));
+            assertEquals(AlliumApiService.API_PROBES.size(), AlliumApiService.shadedApiClasses(previousAllium).size(),
+                    "a loader that defines its own copy has shaded them");
+        }
+    }
+
+    @Test
     void theProvidedApiVersionMatchesTheBuildsApiVersion() throws Exception {
         Properties gradle = new Properties();
         try (var in = Files.newInputStream(Path.of("gradle.properties"))) {

@@ -136,7 +136,13 @@ public final class AlliumApiService implements AlliumApi, Listener {
     }
 
     private final PluginStart allium;
-    private final Map<String, AddonVerdict> verdicts = new ConcurrentHashMap<>();
+    /**
+     * The verdict for each plugin name and the instance it was reached for. A plugin manager can
+     * reload a plugin from a different JAR under the same name, so a new instance is checked again.
+     * A JAR refused before it ever loaded has no instance.
+     */
+    private record CachedVerdict(@Nullable Plugin plugin, AddonVerdict verdict) {}
+    private final Map<String, CachedVerdict> verdicts = new ConcurrentHashMap<>();
     private final Map<String, AddonSession> sessions = new ConcurrentHashMap<>();
     private final Set<String> managedAddonNames = ConcurrentHashMap.newKeySet();
     private final List<Plugin> managedAddons = new ArrayList<>();
@@ -188,7 +194,7 @@ public final class AlliumApiService implements AlliumApi, Listener {
         for (AddonInventory.RejectedAddon rejected : inventory.rejected()) {
             String fileName = rejected.jarPath().getFileName().toString();
             if (rejected.verdict() != null && rejected.verdict().refused() && rejected.name() != null) {
-                verdicts.putIfAbsent(rejected.name(), rejected.verdict());
+                verdicts.putIfAbsent(rejected.name(), new CachedVerdict(null, rejected.verdict()));
                 allium.logger().severe("Refusing addon " + rejected.name() + " (" + fileName + "): " + rejected.detail());
             } else if (rejected.reason() == AddonInventory.RejectionReason.DUPLICATE
                     || rejected.reason() == AddonInventory.RejectionReason.MISSING_PACK) {
@@ -248,7 +254,9 @@ public final class AlliumApiService implements AlliumApi, Listener {
                 continue;
             }
             if (loaded.isEnabled()) {
-                managedAddons.add(loaded);
+                synchronized (managedAddons) {
+                    if (!managedAddons.contains(loaded)) managedAddons.add(loaded);
+                }
                 accepted.add(loaded.getName() + " (" + verdict.declared() + ")");
             } else {
                 allium.logger().warning("Addon " + loaded.getName() + " (" + fileName + ") did not stay enabled.");
@@ -293,15 +301,18 @@ public final class AlliumApiService implements AlliumApi, Listener {
     }
 
     private AddonVerdict check(Plugin plugin) {
-        return verdicts.computeIfAbsent(plugin.getName(), name -> {
-            YamlConfiguration yml = readPluginYml(plugin);
-            String declared = yml == null ? null : trimToNull(yml.getString("allium-api"));
-            boolean requiresAddonDir = yml != null && yml.getBoolean("allium-addon-dir", false);
-            boolean wrongDir = requiresAddonDir
-                    && !managedAddonNames.contains(name)
-                    && !isJarInside(plugin, addonsDirectory());
-            return AddonVerdict.evaluate(name, declared, API_VERSION, shadedApiClasses(plugin), wrongDir);
-        });
+        return verdicts.compute(plugin.getName(), (name, cached) -> cached != null && cached.plugin() == plugin
+                ? cached : new CachedVerdict(plugin, evaluate(name, plugin))).verdict();
+    }
+
+    private AddonVerdict evaluate(String name, Plugin plugin) {
+        YamlConfiguration yml = readPluginYml(plugin);
+        String declared = yml == null ? null : trimToNull(yml.getString("allium-api"));
+        boolean requiresAddonDir = yml != null && yml.getBoolean("allium-addon-dir", false);
+        boolean wrongDir = requiresAddonDir
+                && !managedAddonNames.contains(name)
+                && !isJarInside(plugin, addonsDirectory());
+        return AddonVerdict.evaluate(name, declared, API_VERSION, shadedApiClasses(plugin), wrongDir);
     }
 
     @Nullable
@@ -359,7 +370,10 @@ public final class AlliumApiService implements AlliumApi, Listener {
         for (Class<?> ours : API_PROBES) {
             try {
                 Class<?> theirs = Class.forName(ours.getName(), false, loader);
-                if (theirs != ours) {
+                // Only a copy the plugin's own loader defined is shaded. After Allium itself is
+                // reloaded at runtime, another plugin's loader can still hand back the previous
+                // Allium's classes, which differ from ours but belong to neither plugin.
+                if (theirs != ours && theirs.getClassLoader() == loader) {
                     shaded.add(ours.getName());
                 }
             } catch (ClassNotFoundException | LinkageError e) {
@@ -395,8 +409,21 @@ public final class AlliumApiService implements AlliumApi, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEnable(PluginEnableEvent event) {
-        AddonVerdict verdict = verdicts.get(event.getPlugin().getName());
-        if (verdict == null || !verdict.refused()) {
+        Plugin plugin = event.getPlugin();
+        if (plugin == PluginStart.bukkitPlugin(allium)) {
+            return;
+        }
+        if (managedAddonNames.contains(plugin.getName())) {
+            // A plugin manager reloaded one of Allium's addons: track the new instance, not the old one.
+            synchronized (managedAddons) {
+                managedAddons.removeIf(old -> old != plugin && old.getName().equals(plugin.getName()));
+                if (plugin.isEnabled() && !managedAddons.contains(plugin)) {
+                    managedAddons.add(plugin);
+                }
+            }
+        }
+        AddonVerdict verdict = check(plugin);
+        if (!verdict.refused()) {
             return;
         }
         if (event.getPlugin().isEnabled()) {
@@ -447,6 +474,8 @@ public final class AlliumApiService implements AlliumApi, Listener {
     }
 
     public Map<String, AddonVerdict> verdicts() {
-        return Map.copyOf(verdicts);
+        Map<String, AddonVerdict> copy = new java.util.HashMap<>();
+        verdicts.forEach((name, cached) -> copy.put(name, cached.verdict()));
+        return Map.copyOf(copy);
     }
 }

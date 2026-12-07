@@ -4,6 +4,7 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.api.AddonRefusedException;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.Server;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.ServicesManager;
@@ -84,6 +85,67 @@ class AlliumAddonDirectoryTest {
 
         service.closeAll();
         verify(pm).disablePlugin(curios);
+    }
+
+    private static Plugin addon(String name, String yml) {
+        Plugin plugin = mock(Plugin.class);
+        when(plugin.getName()).thenReturn(name);
+        when(plugin.getResource("plugin.yml")).thenAnswer(inv -> new ByteArrayInputStream(yml.getBytes(StandardCharsets.UTF_8)));
+        when(plugin.isEnabled()).thenReturn(true);
+        return plugin;
+    }
+
+    @Test
+    void aPluginManagerReloadOfADirectoryAddonIsTrackedByItsNewInstance() throws Exception {
+        Path dataFolder = tempDir.resolve("Allium");
+        String curiosYml = """
+                name: Curios
+                main: codes.castled.curios.CuriosPlugin
+                version: '1.0.0'
+                depend: [Allium]
+                allium-api: '^1.1'
+                allium-addon-dir: true
+                """;
+        Path jar = writePluginJar(dataFolder.resolve("addons").resolve("Addon-Curios.jar"), curiosYml);
+        PluginManager pm = mock(PluginManager.class);
+        PluginStart allium = mockAllium(dataFolder, pm);
+        Plugin first = addon("Curios", curiosYml);
+        when(pm.loadPlugin(jar.toFile())).thenReturn(first);
+        AlliumApiService service = new AlliumApiService(allium);
+        service.install();
+
+        // ServerManager's /sm pm reload Curios: the old instance is gone and the same JAR loads again.
+        when(first.isEnabled()).thenReturn(false);
+        Plugin second = addon("Curios", curiosYml);
+        service.onEnable(new PluginEnableEvent(second));
+
+        verify(pm, never()).disablePlugin(second);
+        assertEquals(AddonVerdict.Status.ACCEPTED, service.verdicts().get("Curios").status());
+        assertTrue(service.isLoaded("Curios"));
+        service.closeAll();
+        verify(pm).disablePlugin(second);
+        verify(pm, never()).disablePlugin(first);
+    }
+
+    @Test
+    void aReloadedJarIsJudgedByItsOwnPluginYml() throws Exception {
+        PluginManager pm = mock(PluginManager.class);
+        PluginStart allium = mockAllium(tempDir.resolve("Allium"), pm);
+        Plugin future = addon("Arena", "name: Arena\nmain: a.Arena\nversion: '1'\nallium-api: '^2.0'\n");
+        when(pm.getPlugins()).thenReturn(new Plugin[]{allium, future});
+        AlliumApiService service = new AlliumApiService(allium);
+        service.install();
+        assertEquals(AddonVerdict.Status.VERSION_MISMATCH, service.verdicts().get("Arena").status());
+
+        // The server owner fixes the JAR and reloads it: the new instance is not refused by the old verdict.
+        Plugin fixed = addon("Arena", "name: Arena\nmain: a.Arena\nversion: '2'\nallium-api: '^1.1'\n");
+        service.onEnable(new PluginEnableEvent(fixed));
+        verify(pm, never()).disablePlugin(fixed);
+        assertEquals(AddonVerdict.Status.ACCEPTED, service.verdicts().get("Arena").status());
+
+        Plugin broken = addon("Arena", "name: Arena\nmain: a.Arena\nversion: '3'\nallium-api: '^2.0'\n");
+        service.onEnable(new PluginEnableEvent(broken));
+        verify(pm).disablePlugin(broken);
     }
 
     @Test

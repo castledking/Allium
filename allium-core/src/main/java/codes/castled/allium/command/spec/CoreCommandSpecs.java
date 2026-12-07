@@ -420,7 +420,15 @@ public final class CoreCommandSpecs {
             "Change a player setting", "/toggle <setting> [on|off]", "/toggle <setting> [on|off]",
             "allium.toggles", null, List.of(), List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
 
-    public static final List<CommandSpec> CORE_SPECS = List.of(ALLIUM, HELP, REDEEM, AUTORESTART, VOTERESTART, TOGGLE, TOGGLES);
+    /** {@code /mentions [on|off]}: the mentions control in {@code /toggles}. */
+    public static final CommandSpec MENTIONS = new CommandSpec(
+            "mentions", CommandSpec.DEFAULT_NAMESPACE, "core", List.of(),
+            "Turn chat mention alerts on or off", "/mentions [on|off]", "/mentions [on|off]",
+            "allium.toggle.mentions", null,
+            List.of(CommandArgSpec.optional("state", null, SuggestionSpec.literals(List.of("on", "off"), null))),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
+
+    public static final List<CommandSpec> CORE_SPECS = List.of(ALLIUM, HELP, REDEEM, AUTORESTART, VOTERESTART, TOGGLE, TOGGLES, MENTIONS);
 
     /** {@code /msg} with Essentials' aliases. */
     public static final CommandSpec MSG = new CommandSpec(

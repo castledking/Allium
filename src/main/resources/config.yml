@@ -795,13 +795,30 @@ chat:
         webhook-delivery: true
   # /me (/action): sent to everyone online like chat; deletable with /delmsg, never relayed to Discord.
   action-format: '&5* <display_name> &5<message>'
-  # @<player> mentions in chat (requires allium.chat.mention, default true).
+  # @<player> mentions in chat (requires allium.chat.mention, default true). Players turn their own
+  # highlights and alerts off with /mentions off or /toggle mentions off.
   mentions:
     enabled: true
     color: '&e'
     sound: 'minecraft:entity.experience_orb.pickup'
     volume: 0.8
     pitch: 1.5
+    # Shown to the mentioned player; empty shows nothing. {player} is who wrote the message and
+    # {message} the message as it appeared in chat. Placeholders are filled for the mentioned player.
+    # For example: title: '&e{player}', subtitle: '&7mentioned you', action-bar: '&e{player}&7: {message}'
+    alert:
+      title: ''
+      subtitle: ''
+      action-bar: ''
+      # Title fade in, stay and fade out, in ticks (20 ticks = 1 second).
+      fade-in: 5
+      stay: 40
+      fade-out: 10
+    # Seconds before a player's mentions alert anyone again (0 = no wait). A message sent sooner still
+    # goes out, without highlights or alerts. allium.chat.mention.bypass skips this and the limit.
+    cooldown-seconds: 0
+    # Most players one message can alert (0 = no limit); names after that stay plain.
+    max-per-message: 0
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

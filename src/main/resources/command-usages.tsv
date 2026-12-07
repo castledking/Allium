@@ -309,6 +309,9 @@ U	gift <player> [amount] [note]		allium.mail.gift
 U	claim <id|all>		allium.mail
 U	delete <id>		allium.mail
 U	clear		allium.mail
+C	mentions		Turn chat mention alerts on or off
+U		Flips your mention highlights and alerts	
+U	<on|off>	Turns your mention highlights and alerts on or off	
 C	messagesounds	msounds,mfx	Your private-message sound volume
 U		Shows your private-message sound volume	
 U	volume <0-1>	Sets your private-message sound volume	

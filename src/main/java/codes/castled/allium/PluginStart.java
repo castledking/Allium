@@ -211,6 +211,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
         listenerManager.register(toggles);
         commandManager.register(new codes.castled.allium.command.SettingsCommand(this, toggles, true));
         commandManager.register(new codes.castled.allium.command.SettingsCommand(this, toggles, false));
+        commandManager.register(new codes.castled.allium.command.MentionsCommand(this, toggles));
         var redeem = new codes.castled.allium.command.RedeemCommand(this);
         commandManager.register(redeem);
         listenerManager.register(redeem);

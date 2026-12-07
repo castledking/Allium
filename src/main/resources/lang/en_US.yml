@@ -997,6 +997,11 @@ chat:
   url-denied:
     - "{prefix} &cYou don't have permission to send links in chat."
     - "[sound] entity.villager.no 0.9"
+  mention-cooldown:
+    - "{prefix} &eYour message was sent without mentions. You can mention players again in {time}s."
+    - "[sound] block.note_block.bass 0.8"
+  mention-limit:
+    - "{prefix} &eOnly the first {count} players you mentioned were alerted."
   filter:
     phrase-blocked:
       - "{prefix} &cYour message was blocked by the chat filter."
@@ -2628,6 +2633,10 @@ preferences:
       - "&fFlight"
     flight-help:
       - "&7Fly in survival. Timed flight spends your banked time."
+    mentions:
+      - "&fMentions"
+    mentions-help:
+      - "&7Highlight your name and alert you when someone writes @<your name> in chat."
     status-on:
       - "&a[On]"
     status-off:

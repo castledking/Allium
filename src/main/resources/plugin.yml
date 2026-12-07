@@ -318,6 +318,10 @@ commands:
     description: Change a player setting
     usage: /<command> <setting> [on|off]
     permission: allium.toggles
+  mentions:
+    description: Turn chat mention alerts on or off
+    usage: /<command> [on|off]
+    permission: allium.toggle.mentions
 
   rename:
     description: Rename the item in your hand
@@ -1190,6 +1194,7 @@ permissions:
       allium.chat.question: true
       allium.chat.url: true
       allium.chat.filter.bypass: true
+      allium.chat.mention.bypass: true
       allium.chat.filter.alerts: true
       allium.commandspy: true
       allium.spy: true
@@ -2544,6 +2549,9 @@ permissions:
   allium.toggle.broadcast:
     description: Manage your timed broadcast preference
     default: true
+  allium.toggle.mentions:
+    description: Turn your own mention highlights and alerts on or off (/mentions, /toggle mentions)
+    default: true
   allium.toggle.flight:
     description: Turn your own flight on or off from /toggles (it does not grant flight)
     default: false
@@ -2866,6 +2874,9 @@ permissions:
     default: op
   allium.chat.filter.bypass:
     description: Exempts a player from chat phrase, repeat, and rate-limit filtering
+    default: op
+  allium.chat.mention.bypass:
+    description: Skips the mention cooldown and the per-message mention limit
     default: op
   allium.chat.filter.alerts:
     description: Receives staff alerts when the chat filter blocks or flags a message

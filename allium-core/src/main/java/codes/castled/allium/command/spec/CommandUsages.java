@@ -45,6 +45,8 @@ public final class CommandUsages {
                     u("<player> set <time>", "Sets a player's timed flight", "allium.tfly.set"),
                     u("<player> reset", "Removes all of a player's timed flight", "allium.tfly.reset")),
             e("god", u("", "Toggles your god mode"), u("<player>", "Toggles another player's god mode", "allium.god.others")),
+            e("mentions", u("", "Flips your mention highlights and alerts"),
+                    u("<on|off>", "Turns your mention highlights and alerts on or off")),
             e("toggleslowfall", u("", "Toggles slow falling when you lose flight"),
                     u("<on|off>", "Turns slow falling on flight loss on or off"),
                     u("status", "Shows whether it is on")),

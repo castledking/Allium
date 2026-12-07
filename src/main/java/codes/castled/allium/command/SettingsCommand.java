@@ -51,24 +51,29 @@ public record SettingsCommand(PluginStart plugin, BukkitToggleRegistry toggles, 
         if (changes && args.length >= 1 && args.length <= 2
                 && (args.length == 1 || args[1].equalsIgnoreCase("on") || args[1].equalsIgnoreCase("off"))) {
             Boolean requested = args.length == 1 ? null : Boolean.valueOf(args[1].equalsIgnoreCase("on"));
-            toggles.set(player, args[0], requested).thenAccept(result ->
-                    BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> {
-                        if (!player.isOnline()) return;
-                        var messages = plugin.getMessageManager();
-                        switch (result.outcome()) {
-                            case DENIED -> messages.send(player, Messages.NO_PERMISSION, "{cmd}", "toggle " + args[0]);
-                            case UNAVAILABLE -> messages.send(player, Messages.PREFERENCES_UNAVAILABLE, "{player}", player.getName());
-                            case FAILED -> messages.send(player, Messages.TOGGLE_FAILED);
-                            case APPLIED, UNCHANGED -> {
-                                String title = toggles.label(player, args[0]).orElse(args[0]);
-                                messages.send(player, Boolean.TRUE.equals(result.enabled()) ? Messages.TOGGLE_ON : Messages.TOGGLE_OFF,
-                                        "{setting}", title);
-                            }
-                        }
-                    }, () -> {}, 0));
+            change(plugin, toggles, player, args[0], requested, "toggle " + args[0]);
             return;
         }
         context.sendInvalidArgs(spec().selfUsage());
+    }
+
+    /** Changes one of {@code player}'s settings ({@code requested} null flips it) and says how it went. */
+    static void change(PluginStart plugin, BukkitToggleRegistry toggles, Player player, String key, Boolean requested, String command) {
+        toggles.set(player, key, requested).thenAccept(result ->
+                BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> {
+                    if (!player.isOnline()) return;
+                    var messages = plugin.getMessageManager();
+                    switch (result.outcome()) {
+                        case DENIED -> messages.send(player, Messages.NO_PERMISSION, "{cmd}", command);
+                        case UNAVAILABLE -> messages.send(player, Messages.PREFERENCES_UNAVAILABLE, "{player}", player.getName());
+                        case FAILED -> messages.send(player, Messages.TOGGLE_FAILED);
+                        case APPLIED, UNCHANGED -> {
+                            String title = toggles.label(player, key).orElse(key);
+                            messages.send(player, Boolean.TRUE.equals(result.enabled()) ? Messages.TOGGLE_ON : Messages.TOGGLE_OFF,
+                                    "{setting}", title);
+                        }
+                    }
+                }, () -> {}, 0));
     }
 
     private void show(Player player) {

@@ -32,6 +32,7 @@ import java.util.function.Supplier;
 public final class BukkitToggleRegistry implements PlayerToggles, Listener {
     public static final String BROADCAST = "allium:broadcast";
     public static final String FLIGHT = "allium:flight";
+    public static final String MENTIONS = "allium:mentions";
     /** Managing flight from /toggles; it never grants flight itself. */
     public static final String FLIGHT_PERMISSION = "allium.toggle.flight";
 
@@ -63,6 +64,8 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
                 player -> player.hasPermission(BroadcastService.PERMISSION_RECEIVE),
                 () -> message(Messages.TOGGLE_BROADCAST), () -> message(Messages.TOGGLE_BROADCAST_HELP),
                 () -> preferences().map(PreferencesModule::broadcastDefault).orElse(true), null));
+        controls.add(new Control(MENTIONS, "mentions", "allium.toggle.mentions", null, null, this::mentionsAvailable,
+                () -> message(Messages.TOGGLE_MENTIONS), () -> message(Messages.TOGGLE_MENTIONS_HELP), () -> true, null));
         controls.add(new Control(FLIGHT, "flight", FLIGHT_PERMISSION, null, null, this::flightAvailable,
                 () -> message(Messages.TOGGLE_FLIGHT), () -> message(Messages.TOGGLE_FLIGHT_HELP), () -> false,
                 new Live(this::flying, this::setFlight)));
@@ -195,6 +198,14 @@ public final class BukkitToggleRegistry implements PlayerToggles, Listener {
             return error == null ? new Result(saved.changed() ? Outcome.APPLIED : Outcome.UNCHANGED, saved.value())
                     : new Result(Outcome.FAILED, null);
         });
+    }
+
+    /** Shown while chat mentions are on and the player can be mentioned. */
+    private boolean mentionsAvailable(Player player) {
+        return player.hasPermission(codes.castled.allium.chat.ChatService.RECEIVE_MENTION)
+                && plugin.getModuleManager() != null
+                && plugin.getModuleManager().getModule("chat") instanceof codes.castled.allium.module.ChatModule chat
+                && chat.isEnabled() && chat.chat() != null && chat.chat().settings().mentionsEnabled();
     }
 
     // -- Flight: Allium's own flight, unlimited (allium.fly) or timed (banked time) -------------------

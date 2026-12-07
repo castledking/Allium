@@ -340,7 +340,8 @@ final class LegacyChatModule implements Listener {
         Player player = event.getPlayer();
         ensureSession(player);
         handleJoinQuitMessage(player, "join", event.getJoinMessage() != null, event::setJoinMessage);
-        if (!player.hasPlayedBefore() && !isPlayerVanished(player) && !moderation.isJailed(player.getUniqueId())) {
+        if (!player.hasPlayedBefore() && !isPlayerVanished(player) && !player.hasPermission("allium.silentjoin")
+                && !moderation.isJailed(player.getUniqueId())) {
             ConfigurationSection firstJoin = configManager.raw().getConfigurationSection("join-and-quit-messages.first-join");
             if (firstJoin != null && firstJoin.getBoolean("enabled", false)) {
                 String template = firstJoin.getString("format", "&dWelcome &f%name% &dto the server for the first time!");
@@ -726,7 +727,7 @@ final class LegacyChatModule implements Listener {
     private void handleJoinQuitMessage(Player player, String kind, boolean hasVanillaMessage,
                                        java.util.function.Consumer<String> setter) {
         if (!hasVanillaMessage) return;
-        if (isPlayerVanished(player)) {
+        if (isPlayerVanished(player) || player.hasPermission("join".equals(kind) ? "allium.silentjoin" : "allium.silentquit")) {
             setter.accept(null);
             return;
         }

@@ -1258,6 +1258,12 @@ permissions:
   allium.silent.bypass:
     description: Still tells this player about a -s action on them, naming the staff member
     default: op
+  allium.silentjoin:
+    description: Joins with no join message (Allium's or the server's) and no first-join welcome. Not given to ops or by allium.*
+    default: false
+  allium.silentquit:
+    description: Leaves with no quit message (Allium's or the server's). Not given to ops or by allium.*
+    default: false
   allium.import:
     description: Allows /allium import (import legacy Allium, Essentials, or language data; dry run unless 'apply')
     default: op

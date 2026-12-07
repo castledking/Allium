@@ -739,6 +739,8 @@ chat-hover:
     text: '&c[X] '
     hover: '&cClick to delete this message'
   groups: {}
+# Players with allium.silentjoin or allium.silentquit (never given to ops; grant it) join or leave
+# with no line at all, this one or the server's. Vanished players never get one.
 join-and-quit-messages:
   join:
     enabled: true

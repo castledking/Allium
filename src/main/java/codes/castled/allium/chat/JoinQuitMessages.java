@@ -26,6 +26,10 @@ import java.util.function.Consumer;
 
 public final class JoinQuitMessages implements Listener {
     static final long JOIN_IDENTITY_WAIT_MILLIS = 500L;
+    /** Joins with no join line, Allium's or the server's; not given to ops. */
+    public static final String SILENT_JOIN = "allium.silentjoin";
+    /** Leaves with no quit line, Allium's or the server's; not given to ops. */
+    public static final String SILENT_QUIT = "allium.silentquit";
 
     private final PluginStart plugin;
     private final ChatDecorations decorations;
@@ -56,6 +60,10 @@ public final class JoinQuitMessages implements Listener {
                 || (plugin.getModuleManager() != null
                 && plugin.getModuleManager().getModule("moderation") instanceof ModerationModule module
                 && module.isEnabled() && module.moderation().isVanished(player))) {
+            setMessage.accept(null);
+            return;
+        }
+        if (player.hasPermission("join".equals(kind) ? SILENT_JOIN : SILENT_QUIT)) {
             setMessage.accept(null);
             return;
         }

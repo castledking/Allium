@@ -141,7 +141,8 @@ public final class OnboardingService implements Listener {
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
         boolean bukkitFirstJoin = !player.hasPlayedBefore();
-        boolean vanished = isVanished(player);
+        // A vanished newcomer, or one with allium.silentjoin, gets no welcome broadcast.
+        boolean quiet = isVanished(player) || player.hasPermission(codes.castled.allium.chat.JoinQuitMessages.SILENT_JOIN);
 
         // Quick join-policy evaluation on the join thread (captures world, jail, and group/default spawn).
         SpawnRespawnResolver.JoinResolution initialResolution = SpawnRespawnResolver.evaluateJoin(
@@ -201,7 +202,7 @@ public final class OnboardingService implements Listener {
                             firstJoinResolution,
                             announceEnabled,
                             announceFormat,
-                            vanished
+                            quiet
                     );
                 } catch (SQLException | RuntimeException failure) {
                     active.remove(playerId);
@@ -228,12 +229,12 @@ public final class OnboardingService implements Listener {
             SpawnRespawnResolver.JoinResolution resolution,
             boolean announceEnabled,
             @Nullable String announceFormat,
-            boolean vanished
+            boolean quiet
     ) throws SQLException {
         UUID playerId = player.getUniqueId();
         SpawnRespawnPolicy.JoinDecision decision = resolution.decision();
 
-        boolean needAnnounce = announceEnabled && !vanished && announceFormat != null && !announceFormat.isBlank();
+        boolean needAnnounce = announceEnabled && !quiet && announceFormat != null && !announceFormat.isBlank();
         boolean needSpawnMove = decision.primary() == SpawnRespawnPolicy.JoinTarget.GROUP_SPAWN
                 || decision.primary() == SpawnRespawnPolicy.JoinTarget.DEFAULT_SPAWN;
         boolean needKit = decision.grantsFirstJoinKit();

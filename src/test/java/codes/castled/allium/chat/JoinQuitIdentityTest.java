@@ -195,6 +195,62 @@ class JoinQuitIdentityTest {
         assertTrue(sentToViewer.get(0).contains("§x"), "deferred join broadcast must include gradient codes: " + sentToViewer.get(0));
     }
 
+    @Test
+    void silentJoinAndQuitHideTheLineEvenWhereAlliumLeavesTheServersAlone() throws Exception {
+        YamlConfiguration config = new YamlConfiguration();
+        config.loadFromString("""
+                join-and-quit-messages:
+                  join:
+                    enabled: true
+                    format: '&e%name% joined'
+                  quit:
+                    enabled: false
+                """);
+        JoinQuitMessages joinQuit = new JoinQuitMessages(mockPlugin(config, List.of()), (p, key) -> null);
+
+        Player alice = mockPlayer(UUID.randomUUID(), "Alice");
+        var join = new PlayerJoinEvent(alice, "Alice joined the game");
+        joinQuit.onJoin(join);
+        assertEquals("Alice joined", TextFormatter.parse(join.getJoinMessage()).toPlainText());
+        var quit = new PlayerQuitEvent(alice, "Alice left the game");
+        joinQuit.onQuit(quit);
+        assertEquals("Alice left the game", quit.getQuitMessage(), "with quit off, the server's line stays");
+
+        Player bob = mockPlayer(UUID.randomUUID(), "Bob");
+        when(bob.hasPermission(JoinQuitMessages.SILENT_JOIN)).thenReturn(true);
+        when(bob.hasPermission(JoinQuitMessages.SILENT_QUIT)).thenReturn(true);
+        join = new PlayerJoinEvent(bob, "Bob joined the game");
+        joinQuit.onJoin(join);
+        assertNull(join.getJoinMessage());
+        quit = new PlayerQuitEvent(bob, "Bob left the game");
+        joinQuit.onQuit(quit);
+        assertNull(quit.getQuitMessage(), "a silent quit hides the server's line too");
+
+        Player carol = mockPlayer(UUID.randomUUID(), "Carol");
+        when(carol.hasPermission(JoinQuitMessages.SILENT_QUIT)).thenReturn(true);
+        join = new PlayerJoinEvent(carol, "Carol joined the game");
+        joinQuit.onJoin(join);
+        assertEquals("Carol joined", TextFormatter.parse(join.getJoinMessage()).toPlainText(), "each permission covers one line");
+        quit = new PlayerQuitEvent(carol, "Carol left the game");
+        joinQuit.onQuit(quit);
+        assertNull(quit.getQuitMessage());
+    }
+
+    @Test
+    void silentJoinIsNotGivenToOps() throws Exception {
+        var pluginYml = new YamlConfiguration();
+        pluginYml.options().pathSeparator('/');
+        try (var stream = JoinQuitIdentityTest.class.getClassLoader().getResourceAsStream("plugin.yml")) {
+            assertNotNull(stream);
+            pluginYml.load(new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8));
+        }
+        var wildcard = pluginYml.getConfigurationSection("permissions/allium.*/children");
+        for (String node : List.of(JoinQuitMessages.SILENT_JOIN, JoinQuitMessages.SILENT_QUIT)) {
+            assertEquals("false", pluginYml.getString("permissions/" + node + "/default"), node);
+            assertFalse(wildcard.contains(node), node + " stays out of allium.*");
+        }
+    }
+
     private static Player mockPlayer(UUID id, String name) {
         Player player = mock(Player.class);
         PermissionAttachmentInfo joinPerm = mock(PermissionAttachmentInfo.class);

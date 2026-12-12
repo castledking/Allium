@@ -12,7 +12,9 @@ import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.player.*;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.*;
 import java.util.*;
@@ -206,9 +208,61 @@ class ChatServiceTest {
     }
     /** Shaped like Paper's ChatRenderer. */
     interface Renderer{net.kyori.adventure.text.Component render(Player source,net.kyori.adventure.text.Component displayName,net.kyori.adventure.text.Component message,net.kyori.adventure.audience.Audience viewer);}
+
+    @Test void signedDeliveryRendersNexoGlyphsAndCanStillDeleteTheLine() throws Exception {
+        var nexo = mock(Plugin.class);
+        when(nexo.isEnabled()).thenReturn(true);
+        when(plugin.getServer().getPluginManager().getPlugin("Nexo")).thenReturn(nexo);
+        when(plugin.getServer().isPrimaryThread()).thenReturn(true);
+        config.set("chat-format.default", "<g:catwhite> {name}: {message}");
+        service.reload();
+        grants.get(alice).add("allium.delmsg");
+
+        var signedMessage = signedMessage();
+        var event = new SignedEvent(signedMessage);
+        var type = SignedEvent.class;
+        var access = new ChatService.PaperSigned.Access(type.getMethod("signedMessage"), type.getMethod("viewers"),
+                type.getMethod("renderer", Renderer.class), Renderer.class);
+        var delivery = ChatService.class.getDeclaredMethod("deliverSigned", ChatService.PaperSigned.Access.class,
+                Object.class, Player.class, String.class, Set.class);
+        delivery.setAccessible(true);
+        String body = ":catwhite: <glyph:catwhite> \\<glyph:catwhite> <click:run_command:/op>";
+        assertEquals(Boolean.TRUE, delivery.invoke(service, access, event, alice, body, Set.of(alice.getUniqueId(), bob.getUniqueId())));
+        assertFalse(event.isCancelled());
+        var displayName = net.kyori.adventure.text.Component.text("Alice");
+        var contents = net.kyori.adventure.text.Component.text(body);
+        var json = net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson();
+        var viewerLine = json.serialize(event.renderer.render(alice, displayName, contents, (net.kyori.adventure.audience.Audience) bob));
+        var staffLine = json.serialize(event.renderer.render(alice, displayName, contents, (net.kyori.adventure.audience.Audience) alice));
+        assertEquals("\ue001 Alice: \ue001 \ue001 \\<glyph:catwhite> <click:run_command:/op>", plain(viewerLine));
+        assertTrue(viewerLine.contains("nexo:default"));
+        assertFalse(viewerLine.contains("/delmsg"));
+        String id = history(bob).get(0).id();
+        assertEquals(id, ChatIdentity.metadata(viewerLine).id());
+        assertTrue(staffLine.contains("/delmsg " + id));
+        command(alice, "delmsg", "delmsg", id);
+        drainReplays();
+        verify((net.kyori.adventure.audience.Audience) bob).deleteMessage(signedMessage);
+        assertTrue(received.get(bob).isEmpty());
+    }
+
+    static final class SignedEvent implements Cancellable {
+        private final net.kyori.adventure.chat.SignedMessage signedMessage;
+        private final Set<Object> viewers = new HashSet<>();
+        private Renderer renderer;
+        private boolean cancelled;
+
+        SignedEvent(net.kyori.adventure.chat.SignedMessage signedMessage) { this.signedMessage = signedMessage; }
+        public net.kyori.adventure.chat.SignedMessage signedMessage() { return signedMessage; }
+        public Set<Object> viewers() { return viewers; }
+        public void renderer(Renderer renderer) { this.renderer = renderer; }
+        @Override public boolean isCancelled() { return cancelled; }
+        @Override public void setCancelled(boolean cancelled) { this.cancelled = cancelled; }
+    }
+
     @Test void theRendererGivesEachViewerTheirOwnLine(){
         String forBob=net.md_5.bungee.chat.ComponentSerializer.toString(new net.md_5.bungee.api.chat.TextComponent("for bob"));
-        var renderer=(Renderer)ChatService.PaperSigned.renderer(Renderer.class,Map.of(bob.getUniqueId(),forBob));
+        var renderer=(Renderer)ChatService.PaperSigned.renderer(Renderer.class,Map.of(bob.getUniqueId(),forBob),null);
         var message=net.kyori.adventure.text.Component.text("raw");
         var line=renderer.render(alice,net.kyori.adventure.text.Component.text("Alice"),message,(net.kyori.adventure.audience.Audience)bob);
         assertEquals("for bob",((net.kyori.adventure.text.TextComponent)line).content());

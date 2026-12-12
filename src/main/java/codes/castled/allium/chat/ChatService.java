@@ -14,16 +14,19 @@ import codes.castled.allium.placeholder.PlayerPlaceholders;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.text.*;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.player.*;
+import org.bukkit.plugin.Plugin;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -380,7 +383,10 @@ public final class ChatService implements Listener,AutoCloseable {
         }
         if(route.message==null||route.render.isEmpty()){((Cancellable)event).setCancelled(true);return true;}
         Object renderer;
-        try{renderer=PaperSigned.renderer(access.rendererType(),route.render);}
+        try{
+            Plugin nexo=plugin.getServer().getPluginManager().getPlugin("Nexo");
+            renderer=PaperSigned.renderer(access.rendererType(),route.render,nexo);
+        }
         catch(LinkageError|RuntimeException unavailable){
             // This Paper cannot read the line back: deliver it the ordinary way, it is already routed.
             ((Cancellable)event).setCancelled(true);
@@ -428,10 +434,11 @@ public final class ChatService implements Listener,AutoCloseable {
             if(viewer instanceof net.kyori.adventure.audience.Audience audience&&message instanceof net.kyori.adventure.chat.SignedMessage signedMessage)audience.deleteMessage(signedMessage);
         }
         /** A ChatRenderer giving each viewer the line Allium rendered for them. */
-        static Object renderer(Class<?> type,Map<UUID,String> render){
+        static Object renderer(Class<?> type,Map<UUID,String> render,Plugin nexo){
             var json=net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json();
-            var parsed=new HashMap<String,net.kyori.adventure.text.Component>();var lines=new HashMap<UUID,net.kyori.adventure.text.Component>();
-            render.forEach((viewer,line)->lines.put(viewer,parsed.computeIfAbsent(line,json::deserialize)));
+            var glyphs=nexoGlyphs(nexo);
+            var parsed=new HashMap<String,Component>();var lines=new HashMap<UUID,Component>();
+            render.forEach((viewer,line)->lines.put(viewer,parsed.computeIfAbsent(line,value->glyphs.apply(json.deserialize(value)))));
             return java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(),new Class<?>[]{type},(proxy,method,args)->switch(method.getName()){
                 case "render"->{Object line=args[3] instanceof Player viewer?lines.get(viewer.getUniqueId()):null;yield line!=null?line:args[2];}
                 case "equals"->proxy==args[0];
@@ -442,6 +449,25 @@ public final class ChatService implements Listener,AutoCloseable {
                     throw new UnsupportedOperationException(method.getName());
                 }
             });
+        }
+
+        private static UnaryOperator<Component> nexoGlyphs(Plugin nexo) {
+            if (nexo == null || !nexo.isEnabled()) return UnaryOperator.identity();
+            try {
+                var handlers = Class.forName("com.nexomc.nexo.nms.GlyphHandlers", false, nexo.getClass().getClassLoader());
+                var transform = handlers.getMethod("transformGlyphs", Component.class, Locale.class);
+                return line -> {
+                    try {
+                        // Nexo's chat decorator already escaped glyphs the sender cannot use.
+                        // Merge adjacent styled text so Nexo can recognize tags in Allium's template.
+                        return (Component) transform.invoke(null, line.compact(), null);
+                    } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+                        return line;
+                    }
+                };
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+                return UnaryOperator.identity();
+            }
         }
     }
     private boolean allowed(Player p){
@@ -1244,7 +1270,7 @@ public final class ChatService implements Listener,AutoCloseable {
         }
         Player target = viewer;
         if (args.length == 1) {
-            if (!viewer.hasPermission("allium.nick.others") && !viewer.hasPermission("allium.nick.other")) {
+            if (!viewer.hasPermission("allium.nick.others")) {
                 tell(viewer, Messages.NO_PERMISSION);
                 return;
             }

@@ -2883,11 +2883,6 @@ permissions:
     default: op
   allium.nick.others:
     default: op
-  allium.nick.other:
-    description: Alias for allium.nick.others
-    default: op
-    children:
-      allium.nick.others: true
   allium.nick.color:
     default: op
   allium.nick.hex:

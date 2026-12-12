@@ -137,7 +137,7 @@ final class LegacyNicknameEditor implements Listener {
         Player viewer = (Player) sender;
         Player target = viewer;
         if (args.length == 1) {
-            if (!viewer.hasPermission("allium.nick.others") && !viewer.hasPermission("allium.nick.other")) {
+            if (!viewer.hasPermission("allium.nick.others")) {
                 messages.send(sender, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
                 return true;
             }

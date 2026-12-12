@@ -279,6 +279,22 @@ C	i	item	Give items to yourself
 U	<item> [amount]	Gives you an item	
 U	<item,item...> [amount]	Gives you several items at once	
 U	<item> [amount] [key:value...]	Gives you an item with a name, lore, enchantments or other properties	
+C	ic		Create and bind interactive commands
+U	list	List saved interactive commands	allium.ic
+U	new <name>	Create a private action list	allium.ic
+U	edit <name>	Open the editor for a saved list	allium.ic
+U	add <action>	Append a tagged action	allium.ic
+U	set <number> <action>	Replace an action	allium.ic
+U	remove <number>	Remove one action	allium.ic
+U	line <1-4> [text]	Set or clear a public sign display line	allium.ic
+U	public <on|off>	Allow players with permission to create signs for this list	allium.ic
+U	permission <node|none>	Require a permission to use this list	allium.ic
+U	cooldown <ticks>	Set a per-player cooldown	allium.ic
+U	save [name]	Save the current list	allium.ic
+U	bind [block|entity]	Attach the saved list to the target	allium.ic
+U	unbind [block|entity]	Remove the interaction from the target	allium.ic
+U	cancel	Discard unsaved changes	allium.ic
+U	delete <name>	Delete a list and deactivate its bindings	allium.ic
 C	ignore		Ignore a player's private messages, or list who you ignore
 U		Lists the players you ignore	
 U	<player>	Ignores a player's private messages	

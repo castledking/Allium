@@ -1453,6 +1453,15 @@ public final class CoreCommandSpecs {
             CommandMessageKeys.ofOutcomes(Map.of())
     );
 
+    public static final CommandSpec IC = new CommandSpec(
+            "ic", CommandSpec.DEFAULT_NAMESPACE, "signs", List.of(), "Create and bind interactive commands",
+            "/ic [new|edit|list|save|bind|unbind|delete]", "/ic [new|edit|list|save|bind|unbind|delete]",
+            "allium.ic", null,
+            List.of(CommandArgSpec.optional("action", null, SuggestionSpec.literals(
+                    List.of("new", "edit", "list", "add", "set", "remove", "line", "public", "permission",
+                            "cooldown", "save", "cancel", "bind", "unbind", "delete"), null))),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
+
     public static final CommandSpec DSIGN = new CommandSpec(
             "dsign", CommandSpec.DEFAULT_NAMESPACE, "signs", List.of(), "Create or edit a dynamic sign",
             "/dsign <create|edit|remove|line|interval|range|mode>", "/dsign <create|edit|remove|line|interval|range|mode>",

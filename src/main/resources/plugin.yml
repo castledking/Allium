@@ -85,6 +85,10 @@ commands:
     usage: /<command> <set|clear|copy|paste> [line] [text]
     permission: allium.editsign
     aliases: [sign]
+  ic:
+    description: Create and bind interactive commands
+    usage: /<command> [new|edit|list|save|bind|unbind|delete]
+    permission: allium.ic
   dsign:
     description: Create or edit a dynamic sign
     usage: /<command> <create|edit|remove>
@@ -1137,6 +1141,10 @@ permissions:
       allium.anvil.color: true
       allium.anvil.format: true
       allium.anvil.minimessage.*: true
+      allium.ic: true
+      allium.ic.console: true
+      allium.ic.use: true
+      allium.interactivesign: true
       allium.dsign: true
       allium.sign.placeholderapi: true
       allium.info: true
@@ -2485,6 +2493,18 @@ permissions:
   allium.editsign:
     default: op
   allium.editsign.color:
+    default: op
+  allium.ic:
+    description: Edit and bind interactive commands
+    default: op
+  allium.ic.console:
+    description: Manage interactive commands that run as console
+    default: op
+  allium.ic.use:
+    description: Use interactive commands
+    default: true
+  allium.interactivesign:
+    description: Place signs for any public interactive command
     default: op
   allium.dsign:
     description: Create and manage dynamic signs

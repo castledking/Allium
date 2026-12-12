@@ -43,10 +43,15 @@ public final class SignService implements Listener,AutoCloseable {
     private final PaidRepairService paidRepairs;
     private final PaidSignService paidSigns;
     private final TradeSignService tradeSigns;
+    private final InteractiveTargets interactive;
     public SignService(PluginStart plugin){this(plugin,null,null,null);}
     public SignService(PluginStart plugin,PaidRepairService paidRepairs){this(plugin,paidRepairs,null,null);}
     public SignService(PluginStart plugin,PaidRepairService paidRepairs,PaidSignService paidSigns){this(plugin,paidRepairs,paidSigns,null);}
     public SignService(PluginStart plugin,PaidRepairService paidRepairs,PaidSignService paidSigns,TradeSignService tradeSigns){
+        this(plugin,paidRepairs,paidSigns,tradeSigns,null);
+    }
+    public SignService(PluginStart plugin,PaidRepairService paidRepairs,PaidSignService paidSigns,TradeSignService tradeSigns,InteractiveCommands commands){
+        interactive = commands == null ? null : commands.targets;
         this.plugin=plugin;this.paidRepairs=paidRepairs;this.paidSigns=paidSigns;this.tradeSigns=tradeSigns;
         for(String raw:plugin.getConfig().getStringList("enabledSigns"))enabled.add(SignIdentity.Type.parse(raw));
         limit=plugin.getConfig().getInt("sign-use-per-second",4);if(limit<1||limit>100)throw new IllegalArgumentException("sign-use-per-second must be 1..100");
@@ -84,6 +89,7 @@ public final class SignService implements Listener,AutoCloseable {
             event.setCancelled(true);
             return;
         }
+        if (interactive != null && interactive.changing(event, sign)) return;
         Side side=event.getSide();var old=identity(sign,side);var type=header(event.getLine(0));
         if(old.isPresent()&&!permission(event.getPlayer(),"break",old.get().type())){event.setCancelled(true);return;}
         if (type == null || !enabled.contains(type)) {
@@ -346,8 +352,11 @@ public final class SignService implements Listener,AutoCloseable {
             current.update(false,false);
         });
     }
+    private boolean managedDisplay(Sign sign, Side side) {
+        return DynamicSigns.managed(plugin, sign, side) || interactive != null && interactive.managed(sign, side);
+    }
     public boolean blocksEditor(Sign sign,Side side,String cause){
-        return !closed&&"INTERACT".equals(cause)&&(DynamicSigns.managed(plugin,sign,side)
+        return !closed&&"INTERACT".equals(cause)&&(managedDisplay(sign,side)
                 ||identity(sign,side).filter(id->id.type()!=SignIdentity.Type.COLOR&&enabled.contains(id.type())).isPresent());
     }
     private void disabled(Player player,SignIdentity.Type type){UtilitySupport.send(plugin,player,Messages.SIGN_DISABLED,"{type}",type.key());}
@@ -757,7 +766,7 @@ public final class SignService implements Listener,AutoCloseable {
                 for(BlockState state:chunk.getTileEntities()){
                     if(state instanceof Sign sign){
                         for(Side side:Side.values()){
-                            if(!DynamicSigns.managed(plugin,sign,side)&&identity(sign,side).isEmpty()
+                            if(!managedDisplay(sign,side)&&identity(sign,side).isEmpty()
                                     &&parseEssentialsFace(sign.getSide(side).getLines()).isPresent())count++;
                         }
                     }
@@ -769,7 +778,7 @@ public final class SignService implements Listener,AutoCloseable {
 
     /** Converts one un-migrated Essentials dark-blue sign face into an Allium sign PDC identity. */
     public boolean adoptEssentialsSign(Sign sign,Side side){
-        if(DynamicSigns.managed(plugin,sign,side)||identity(sign,side).isPresent())return false;
+        if(managedDisplay(sign,side)||identity(sign,side).isPresent())return false;
         var parsed=parseEssentialsFace(sign.getSide(side).getLines());
         if(parsed.isEmpty())return false;
         sign.getPersistentDataContainer().set(key(side),PersistentDataType.STRING,parsed.get().encode());

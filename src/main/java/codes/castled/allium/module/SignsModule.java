@@ -2,6 +2,7 @@ package codes.castled.allium.module;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.core.AbstractModule;
 import codes.castled.allium.sign.DynamicSigns;
+import codes.castled.allium.sign.InteractiveCommands;
 import codes.castled.allium.sign.PaidSignService;
 import codes.castled.allium.sign.SignService;
 import codes.castled.allium.sign.TradeSignRepository;
@@ -9,6 +10,7 @@ import codes.castled.allium.sign.TradeSignService;
 public final class SignsModule extends AbstractModule {
     private SignService signs;
     private DynamicSigns dynamicSigns;
+    private InteractiveCommands interactive;
     /** Survives /allium reload so an in-flight paid repair always settles. */
     private codes.castled.allium.sign.PaidRepairService paidRepairs;
     private PaidSignService paidSigns;
@@ -20,7 +22,10 @@ public final class SignsModule extends AbstractModule {
         catch(IllegalStateException unavailable){paidRepairs=null;plugin.logger().warning("Paid repair signs are unavailable: "+unavailable.getMessage());}
         paidSigns=new PaidSignService(plugin);
         tradeSigns=startTradeSigns();
-        signs=new SignService(plugin,paidRepairs,paidSigns,tradeSigns);signs.enable();
+        interactive = new InteractiveCommands(plugin);
+        interactive.enable();
+        plugin.getCommandManager().register(interactive);
+        signs=new SignService(plugin,paidRepairs,paidSigns,tradeSigns,interactive);signs.enable();
         dynamicSigns = new DynamicSigns(plugin);
         dynamicSigns.enable();
         plugin.getCommandManager().register(dynamicSigns);
@@ -37,8 +42,15 @@ public final class SignsModule extends AbstractModule {
             return null;
         }
     }
-    public void reloadSettings(){var replacement=new SignService(plugin,paidRepairs,paidSigns,tradeSigns);if(signs!=null)signs.close();signs=replacement;signs.enable();}
+    public void reloadSettings() {
+        var replacement = new SignService(plugin, paidRepairs, paidSigns, tradeSigns, interactive);
+        if (signs != null) signs.close();
+        signs = replacement;
+        signs.enable();
+        if (interactive != null) interactive.reload();
+    }
     @Override public void onDisable(){
+        if(interactive!=null){interactive.close();interactive=null;}
         if(dynamicSigns!=null){dynamicSigns.close();dynamicSigns=null;}
         if(signs!=null)signs.close();
         if(tradeSigns!=null){tradeSigns.close();tradeSigns=null;}

@@ -4,6 +4,9 @@ The Fabric (`1.14`, `1.20.1`, `1.21.11`, `26.1–26.4`) and NeoForge (`1.20.2`, 
 
 ## Native Fabric & NeoForge commands
 
+On 26.x, the native JAR includes [Voting](../addons/voting/README.md). Set `addons.enabled.voting` to true in `plugins/Allium/config.yml`, restart, then configure `addons/Voting/config.yml`. The listener stays off until Voting is enabled there.
+
+
 The mod JAR stays in `mods/`, while all configuration, language files, text pages, and persisted data live under `<serverRoot>/plugins/Allium/` (matching the Bukkit/Paper layout). On first start, Allium extracts bundled default `config.yml`, `lang/en_US.yml`, `lang/es_ES.yml`, `modules/worth.yml`, `modules/rtp.yml`, and `modules/hide.yml` into `plugins/Allium/`, and the text pages `info.txt`, `rules.txt`, `motd.txt`, `custom.txt` and `broadcasts.txt` into `plugins/Allium/customtext/`, without overwriting user edits; reload them anytime with `/allium reload` (gamemaster).
 
 - **Homes** (`homes/<uuid>.properties`): `/sethome [name]`, `/home [name]`, `/delhome [name]`, `/homes`, and `/renamehome <old> <new>`. Omitting the name uses `home`. Players start with 1 slot; gamemasters get up to 1,000 slots.

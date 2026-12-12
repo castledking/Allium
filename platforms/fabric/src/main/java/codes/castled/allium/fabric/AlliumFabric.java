@@ -20,6 +20,7 @@ public final class AlliumFabric implements DedicatedServerModInitializer {
                 && mod.getOrigin().getPaths().size() == 1 ? mod.getOrigin().getPaths().get(0) : null;
         MinecraftNativePlatform.configureUpdater(dataDir, origin, loader.getGameDir().resolve("mods"), version,
                 codes.castled.allium.portable.update.UpdatePlatform.FABRIC);
+        MinecraftNativePlatform.useVoting(new codes.castled.allium.minecraft.MinecraftVoting(dataDir));
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) ->
                 MinecraftCommands.register(dispatcher, "Fabric", version, dataDir));

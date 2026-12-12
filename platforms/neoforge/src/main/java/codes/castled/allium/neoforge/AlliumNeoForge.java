@@ -66,6 +66,7 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 .map(c -> c.getModInfo().getVersion().toString())
                 .orElse("unknown");
         Path dataDir = FMLPaths.GAMEDIR.get().resolve("plugins").resolve("Allium");
+        if (game.startsWith("26.")) MinecraftNativePlatform.useVoting(new codes.castled.allium.minecraft.MinecraftVoting(dataDir));
         MinecraftNativePlatform.configureUpdater(dataDir, origin, FMLPaths.GAMEDIR.get().resolve("mods"), version,
                 codes.castled.allium.portable.update.UpdatePlatform.NEOFORGE);
         try {

@@ -14,7 +14,7 @@ version = rootProject.version
 base.archivesName.set("Allium-NeoForge")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
 sourceSets.main {
-    java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java",
+    java.srcDirs("../../addons/voting/core/src/main/java", "../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java",
         "../minecraft-homes/src/main/java", "../minecraft-dialogs/src/main/java",
         "../neoforge-bootstrap/src/main/java", "../../allium-text/src/main/java")
 }
@@ -31,6 +31,7 @@ dependencies {
 }
 
 tasks.processResources {
+    from(rootProject.layout.projectDirectory.dir("addons/voting/core/src/main/resources"))
     val minecraft = supportedVersions.joinToString(",") { "[$it]" }
     val metadata = mapOf("version" to project.version, "minecraftVersions" to minecraft,
         "neoForgeVersion" to neoForgeVersion)

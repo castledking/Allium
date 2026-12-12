@@ -124,6 +124,7 @@ val prepareAdapters by tasks.registering {
 tasks.jar {
     dependsOn(prepareAdapters)
     from(prepareAdapters)
+    from(rootProject.layout.projectDirectory.dir("addons/voting/core/src/main/resources"))
     // The icon launchers and Mod Menu show for Allium.
     from(rootProject.layout.projectDirectory.dir("platforms/icon"))
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {

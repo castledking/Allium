@@ -128,6 +128,25 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final List<PrimedTnt> HARMLESS_TNT = new ArrayList<PrimedTnt>();
     private static volatile MinecraftNativePlatform active;
 
+    /** Optional server addon supplied by adapters that include Voting. One instance across command rebuilds. */
+    public interface Voting {
+        void register(CommandDispatcher<CommandSourceStack> dispatcher, MinecraftNativePlatform platform);
+        void tick(MinecraftServer server);
+        void join(ServerPlayer player);
+        void quit(ServerPlayer player);
+        void stop();
+    }
+
+    private static volatile Voting voting;
+
+    public static void useVoting(Voting addon) {
+        voting = addon;
+    }
+
+    boolean visible(CommandSourceStack source, ServerPlayer other) {
+        return isGamemaster(source) || other == playerOrNull(source) || !MOD_STATE.isVanished(other.getUUID());
+    }
+
     private static NativeUpdates<CommandSourceStack, ServerPlayer> updates;
     private static volatile BiConsumer<ServerPlayer, NativeUpdates.Changelog> updateDialog;
 
@@ -352,6 +371,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeCommands.register(dispatcher, instance, TELEPORTS, MESSAGES, PAY_CONFIRMATIONS,
                 PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
         registerKits(dispatcher, instance);
+        if (voting != null) voting.register(dispatcher, instance);
     }
 
     private static Component placeholderNickname(ServerPlayer player) {
@@ -380,6 +400,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         MinecraftNativePlatform current = active;
         if (current == null || server == null) return;
         TICK_RATE.tick(System.nanoTime());
+        if (voting != null) voting.tick(server);
         CommandSourceStack console = server.createCommandSourceStack();
         if (updates != null) updates.tick(current, console);
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
@@ -427,6 +448,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     /** Called by the loader as the server stops: Allium's TNT is removed so it never explodes unguarded after a restart. */
     public static void handleStopping() {
+        if (voting != null) voting.stop();
         BROADCASTS.reset();
         for (PrimedTnt tnt : HARMLESS_TNT) {
             if (!tnt.isRemoved()) tnt.discard();
@@ -452,6 +474,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeChatCommands.handleJoin(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
         if (updates != null) updates.join(current, player.createCommandSourceStack(), player);
+        if (voting != null) voting.join(player);
         GLOW.join(player);
     }
 
@@ -461,6 +484,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeChatCommands.handleQuit(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
         NativeRtpCommands.quit(current, player.createCommandSourceStack(), RTP, TELEPORTS, MOD_STATE, player);
+        if (voting != null) voting.quit(player);
         HIDE.forget(player.getUUID());
         codes.castled.allium.brigadier.NativeItemCommands.forget(player.getUUID());
         codes.castled.allium.brigadier.NativePreferenceCommands.forget(player.getUUID());

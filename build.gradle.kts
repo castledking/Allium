@@ -242,6 +242,8 @@ tasks {
     }
 
     processResources {
+        // Only the compressed item database is shipped.
+        exclude("itemdb.yml")
         // A plain token replace, not expand(): Groovy templates cap literal text at 65535 characters,
         // which plugin.yml has outgrown.
         val pluginVersion = project.version.toString()
@@ -263,7 +265,8 @@ tasks {
         ":addons:menus",
         ":addons:ores",
         ":addons:partylocator",
-        ":addons:spawnercraft"
+        ":addons:spawnercraft",
+        ":addons:voting"
     )
     officialAddonProjects.forEach { evaluationDependsOn(it) }
     val addonChecksums by registering {

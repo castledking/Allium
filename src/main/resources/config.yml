@@ -276,6 +276,7 @@ addons:
     ores: false
     partylocator: false
     spawnercraft: false
+    voting: false
 
 # Update checks. Allium reads its GitHub releases (no data about this server is sent) and tells
 # staff with allium.update.notify when a new release is out. After an update, staff with

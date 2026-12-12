@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{title}}</title>
+    <meta name="allium-base" content="{{base}}">
+    <link rel="stylesheet" href="assets/portal.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%235865F2'/><path d='M30 50 L45 65 L70 35' stroke='white' stroke-width='10' fill='none' stroke-linecap='round'/></svg>">
+</head>
+<body>
+    <div id="app" class="app-container">
+        <!-- Header -->
+        <header class="portal-header">
+            <div class="brand-section">
+                <div class="brand-logo">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <h1 id="server-title">{{server-name}}</h1>
+                    <span class="brand-subtitle">Vote Portal</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <div class="server-ip-box" id="server-ip-box" title="Click to copy server IP">
+                    <span class="ip-label">SERVER IP</span>
+                    <span class="ip-address" id="server-ip-text">{{server-ip}}</span>
+                    <span class="copy-badge" id="copy-badge">Copy</span>
+                </div>
+                <div id="auth-actions" class="auth-actions"></div>
+            </div>
+        </header>
+
+        <!-- Notification Toast Banner -->
+        <div id="toast-container" class="toast-container"></div>
+
+        <!-- Main Content Area -->
+        <main class="portal-main">
+            <!-- Loading State -->
+            <div id="loading-state" class="state-card loading-state">
+                <div class="spinner"></div>
+                <p>Loading voting portal...</p>
+            </div>
+
+            <!-- Error Banner -->
+            <div id="error-banner" class="error-banner hidden">
+                <span class="error-icon">⚠️</span>
+                <span id="error-message">Unable to communicate with the voting server. Please try again shortly.</span>
+            </div>
+
+            <!-- Authenticated Personalized Dashboard -->
+            <section id="personalized-dashboard" class="dashboard-section hidden">
+                <!-- Player Profile & Stats Card -->
+                <div class="player-card">
+                    <div class="player-avatar-wrapper">
+                        <img id="player-avatar" src="" alt="Player Avatar" class="player-avatar">
+                        <span class="live-dot" title="Live updates active"></span>
+                    </div>
+                    <div class="player-info">
+                        <div class="player-name-row">
+                            <h2 id="player-name" class="player-name">Player</h2>
+                            <span id="live-sync-badge" class="badge live-badge">● Live Sync</span>
+                        </div>
+                        <p class="player-welcome">Thank you for supporting {{server-name}}!</p>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-pill">
+                            <span class="stat-label">ALL-TIME VOTES</span>
+                            <span id="stat-total-votes" class="stat-value">0</span>
+                        </div>
+                        <div class="stat-pill highlight">
+                            <span class="stat-label">CURRENT STREAK</span>
+                            <span id="stat-current-streak" class="stat-value">0 <span class="streak-flame">🔥</span></span>
+                        </div>
+                        <div class="stat-pill">
+                            <span class="stat-label">BEST STREAK</span>
+                            <span id="stat-highest-streak" class="stat-value">0 Days</span>
+                        </div>
+                        <div class="stat-pill ready-pill">
+                            <span class="stat-label">AVAILABLE NOW</span>
+                            <span id="stat-available-sites" class="stat-value">0 / 0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sites Header & Filters -->
+                <div class="section-title-bar">
+                    <h3>Voting Sites</h3>
+                    <div class="title-meta">
+                        <span id="sites-summary-text" class="meta-highlight">Available sites are displayed first</span>
+                        <button id="refresh-button" class="btn btn-secondary btn-sm" title="Refresh status">
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+                            </svg>
+                            Refresh
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Cards Grid -->
+                <div id="sites-grid" class="sites-grid">
+                    <!-- Populated dynamically via portal.js -->
+                </div>
+            </section>
+
+            <!-- Public / Guest Section -->
+            <section id="public-dashboard" class="public-section hidden">
+                <div class="hero-card">
+                    <div class="hero-content">
+                        <h2>Vote and earn rewards in game</h2>
+                        <p>Vote for <strong>{{server-name}}</strong> on the server lists below to earn rewards in game. Voting every day builds your streak.</p>
+
+                        <div class="in-game-hint">
+                            <span class="hint-badge">PRO TIP</span>
+                            <span>Run <code class="cmd-code">/vote</code> in game for a personal link that shows when each site is ready again.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Public Sites Grid -->
+                <div class="section-title-bar">
+                    <h3>Official Voting Sites</h3>
+                    <span class="meta-highlight">Click any link below to cast your vote</span>
+                </div>
+
+                <div id="public-sites-grid" class="sites-grid">
+                    <!-- Populated dynamically via portal.js -->
+                </div>
+            </section>
+
+            <!-- Top voters this month, for the public and signed-in views alike -->
+            <section id="top-section" class="top-section hidden">
+                <div class="section-title-bar">
+                    <h3>Top Voters This Month</h3>
+                </div>
+                <ol id="top-list" class="top-list"></ol>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="portal-footer">
+            <div class="footer-content">
+                <p class="footer-subtext">Powered by Allium</p>
+            </div>
+        </footer>
+    </div>
+
+    <dialog id="vote-dialog" aria-labelledby="vote-dialog-title">
+        <form method="dialog">
+            <h3 id="vote-dialog-title"></h3>
+            <a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer">Open in new tab</a>
+            <button class="btn btn-primary btn-sm">Close</button>
+        </form>
+        <iframe title="Voting site" sandbox="allow-scripts allow-forms allow-same-origin allow-popups" referrerpolicy="no-referrer"></iframe>
+    </dialog>
+    <script src="assets/portal.js"></script>
+</body>
+</html>

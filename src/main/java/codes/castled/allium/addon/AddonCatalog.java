@@ -32,7 +32,8 @@ public final class AddonCatalog {
             new Entry("menus", "Menus", "Player settings, shop, travel menus & staff panels", List.of()),
             new Entry("ores", "Ores", "CraftEngine custom ore generation & /pregen", List.of()),
             new Entry("partylocator", "PartyLocator", "Parties & 1.21.6+ locator bar integration", List.of("party-locator", "party")),
-            new Entry("spawnercraft", "SpawnerCraft", "Mob head drops, spawner changers & recipe guides", List.of())
+            new Entry("spawnercraft", "SpawnerCraft", "Mob head drops, spawner changers & recipe guides", List.of()),
+            new Entry("voting", "Voting", "Votifier votes, rewards, delayed vote broadcasts & a live vote page", List.of("vote", "votifier"))
     );
 
     private static final Map<String, Entry> BY_TOKEN = new LinkedHashMap<>();

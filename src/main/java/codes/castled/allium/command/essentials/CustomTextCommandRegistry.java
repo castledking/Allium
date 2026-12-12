@@ -151,6 +151,10 @@ public final class CustomTextCommandRegistry {
                     break;
                 }
             }
+            // The bundled example is a fallback for servers without Allium's Voting addon.
+            if ("vote".equals(collidingLabel) && labels.equals(List.of("vote", "voting"))
+                    && collidingCommand instanceof PluginIdentifiableCommand owned
+                    && owned.getPlugin().getName().equals("Voting")) continue;
             if (collidingLabel != null) {
                 errorLogger.accept("Cannot register custom.txt command /" + collidingLabel + " (from !#"
                         + String.join(",", labels) + "): collides with existing command "

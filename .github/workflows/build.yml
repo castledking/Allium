@@ -39,6 +39,7 @@ jobs:
             :addons:ores:build \
             :addons:partylocator:build \
             :addons:spawnercraft:build \
+            :addons:voting:build \
             -PdistributablePack=true \
             -Dorg.gradle.java.installations.paths= \
             --no-daemon
@@ -56,6 +57,7 @@ jobs:
           cp "addons/ores/build/libs/Addon-Ores-${VERSION}.jar" dist/
           cp "addons/partylocator/build/libs/Addon-PartyLocator-${VERSION}.jar" dist/
           cp "addons/spawnercraft/build/libs/Addon-SpawnerCraft-${VERSION}.jar" dist/
+          cp "addons/voting/build/libs/Addon-Voting-${VERSION}.jar" dist/
           (cd dist && sha256sum *.jar | LC_ALL=C sort -k2 > SHA256SUMS.txt)
 
       - name: Upload Allium and Addon jars

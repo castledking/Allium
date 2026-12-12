@@ -1,0 +1,56 @@
+# What votes earn. Each reward is a list of actions:
+#   [console] <command>    run as the console (the default for a line without a tag)
+#   [player] <command>     run as the voter
+#   [message] <text>       tell the voter
+#   [broadcast] <text>     tell everyone (see also delayed-broadcast in config.yml)
+#   [sound] <sound key>    play to the voter, e.g. entity.player.levelup
+# Placeholders: %player% %site% %service% %total% %month% %week% %day% %streak% %best_streak%, and
+# PlaceholderAPI's on Paper. A voter who is offline gets theirs on their next login (config.yml).
+
+# Every vote, from any site.
+every-vote:
+  actions:
+    - '[message] &aThanks for voting on &e%site%&a! &7(%total% votes)'
+    - '[console] give %player% minecraft:emerald 2'
+    - '[sound] entity.player.levelup'
+  # A 1-in-N chance at more, rarest first. only-one-lucky stops at the first win.
+  only-one-lucky: true
+  lucky:
+    20:
+      actions:
+        - '[console] give %player% minecraft:diamond 1'
+        - '[message] &6Lucky! &eYou also found a diamond.'
+    100:
+      actions:
+        - '[console] give %player% minecraft:diamond 5'
+        - '[broadcast] &6%player% &egot lucky voting and found &b5 diamonds&e!'
+
+# Extra for one site, by its name in sites.yml.
+sites: {}
+
+# The first vote of the player's day.
+first-vote-of-day: {}
+
+# The vote that completes every enabled site (each voted within its cooldown).
+all-sites:
+  actions:
+    - '[message] &aYou voted on every site. Thank you!'
+    - '[console] give %player% minecraft:golden_apple 1'
+
+# When the all-time total reaches the number.
+milestones:
+  25:
+    actions:
+      - '[console] give %player% minecraft:diamond 3'
+      - '[broadcast] &6%player% &ereached &625 &evotes!'
+  100:
+    actions:
+      - '[console] give %player% minecraft:netherite_scrap 1'
+      - '[broadcast] &6%player% &ereached &6100 &evotes!'
+
+# When the streak (days in a row with a vote) reaches the number.
+streaks:
+  7:
+    actions:
+      - '[console] give %player% minecraft:diamond 2'
+      - '[message] &aSeven days in a row!'

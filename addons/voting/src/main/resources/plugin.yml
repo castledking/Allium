@@ -1,0 +1,31 @@
+name: Voting
+main: codes.castled.allium.voting.paper.VotingAddon
+version: '${version}'
+api-version: '1.20'
+depend: [Allium]
+softdepend: [PlaceholderAPI]
+allium-api: '^1.11'
+allium-addon-dir: true
+folia-supported: true
+commands:
+  vote:
+    description: List the server lists to vote on
+    usage: /vote
+    permission: allium.vote
+  votes:
+    description: Vote totals, the top voters and vote tools
+    usage: /votes [player|top|test|reload|status]
+    permission: allium.votes
+permissions:
+  allium.vote:
+    description: /vote
+    default: true
+  allium.votes:
+    description: /votes and /votes top
+    default: true
+  allium.votes.others:
+    description: /votes <player>
+    default: true
+  allium.votes.admin:
+    description: /votes test, reload and status
+    default: op

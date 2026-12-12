@@ -1,0 +1,41 @@
+# The server lists players vote on. Each list sends a service name with its votes; services lists
+# the names one list is known to send (several, because lists change them). url is your server's
+# own vote page on that list, which /vote and the vote page link to.
+#
+# cooldown: rolling waits so many hours after each vote; daily resets at reset-hour:reset-minute in
+# time-zone (empty: the server's), the way most lists reset.
+
+# A vote from a list not below: reject, or accept it under its own service name.
+unknown-services: reject
+
+sites:
+  minecraft-server-list:
+    name: Minecraft Server List
+    services: [Minecraft Server List, minecraft-server-list.com]
+    url: ''
+    cooldown:
+      type: rolling
+      hours: 24
+  minecraftservers-org:
+    name: MinecraftServers.org
+    services: [MinecraftServers.org, minecraftservers.org]
+    url: ''
+    cooldown:
+      type: daily
+      reset-hour: 0
+      reset-minute: 0
+      time-zone: ''
+  planetminecraft:
+    name: Planet Minecraft
+    services: [PlanetMinecraft.com, PlanetMinecraft, PMC]
+    url: ''
+    cooldown:
+      type: rolling
+      hours: 24
+  minecraft-mp:
+    name: Minecraft-MP
+    services: [Minecraft-MP.com, Minecraft-MP, minecraft-mp.com]
+    url: ''
+    cooldown:
+      type: rolling
+      hours: 24

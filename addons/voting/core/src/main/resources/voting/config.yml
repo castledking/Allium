@@ -1,0 +1,101 @@
+# Allium Voting. Server lists send votes over Votifier; players run /vote to see the lists, and the
+# rewards are in rewards.yml. Turn it on below, then /votes reload (or restart).
+enabled: false
+
+# The time zone for daily, weekly and monthly totals and for streaks. Empty uses the server's.
+time-zone: ''
+
+votifier:
+  enabled: true
+  # The address and port server lists send votes to. 8192 is Votifier's usual port; open it in the
+  # firewall. Turn NuVotifier off first, or give one of them another port.
+  host: 0.0.0.0
+  port: 8192
+  # Protocol v1 uses keys/public.key (copied from NuVotifier when it is installed). Protocol v2 uses
+  # a token per list; default is used for lists without their own. Allium fills in default on the
+  # first start (NuVotifier's, when it is installed).
+  protocol-v1: true
+  tokens:
+    default: ''
+  # Log every vote and dropped connection.
+  debug: false
+
+rewards:
+  # A vote from a player who is offline: queue keeps [console], [player] and [message] actions for
+  # their next login; run runs [console] actions at once. [broadcast] always runs at once.
+  when-offline: queue
+
+join:
+  # Seconds after joining before waiting rewards are given.
+  give-pending-after-seconds: 3
+  # Tell players on join how many sites they can vote on.
+  remind: true
+
+# One line per voter instead of one per vote: the first vote starts the wait, later votes in it are
+# added up, and the line goes out when it ends. %player%, %votecount% (or %votes%) and %times%.
+delayed-broadcast:
+  enabled: true
+  delay-seconds: 120
+  message: '&a⬆ &6%player% &ehas voted &6%votecount% &e%times%! &6/vote'
+  time-word: time
+  times-word: times
+
+top:
+  # How many players /votes top lists.
+  size: 10
+
+# The vote page: each player's lists with countdowns, live as votes arrive. /vote gives a one-time
+# link that signs the browser in. Put it behind your web server for HTTPS and set public-url.
+web:
+  enabled: false
+  bind: 0.0.0.0
+  port: 8080
+  # The address players open, e.g. https://example.com/vote (no trailing slash).
+  public-url: ''
+  # The path the page answers on; your web server should forward this path unchanged.
+  path: /vote
+  # How long a /vote link works, and how long it keeps the browser signed in.
+  link-minutes: 10
+  session-hours: 24
+  # Proxies whose X-Forwarded-For is believed (for the request limit).
+  trusted-proxies:
+    - 127.0.0.1
+    - '::1'
+  # Sites allowed to show the page in an iframe, e.g. https://example.com
+  embed-origins: []
+  # Site IDs to open inside the portal, e.g. [planetminecraft]. Only use this with sites that
+  # allow framing. Players always have a separate link for captchas and blocked frames.
+  embed-sites: []
+  branding:
+    server-name: ''
+    server-ip: ''
+    # The browser tab title. Empty: "Vote for <server-name>".
+    title: ''
+    primary-color: '#5865F2'
+    accent-color: '#57F287'
+    background-color: '#0f141c'
+    card-background: '#181f2a'
+    # %player% or %uuid%.
+    avatar: 'https://mc-heads.net/avatar/%player%/64'
+
+# Replies. {prefix} is the prefix below. Allium formatting: &a, &#RRGGBB, <gradient:...>.
+messages:
+  prefix: '&8[&6Vote&8] '
+  disabled: '{prefix}&cVoting is turned off.'
+  header: '{prefix}&eVote for us and earn rewards! &7({ready}/{total} ready)'
+  site-ready: ' &a● &f{site} &7- &avote now'
+  site-waiting: ' &8● &7{site} &8- &7ready in &e{time}'
+  site-no-link: ' &7(no link set)'
+  page: '{prefix}&7Your votes, live: '
+  page-link: '&b&nopen your vote page'
+  none: '{prefix}&7No voting sites are set up yet.'
+  stats: '{prefix}&6{player}&7: &f{total} &7votes (&f{month} &7this month), streak &f{streak} &7(best &f{best}&7)'
+  stats-none: '{prefix}&6{player} &7has not voted yet.'
+  top-header: '{prefix}&eTop voters ({period}):'
+  top-line: ' &6{rank}. &f{player} &7- &e{votes}'
+  top-empty: '{prefix}&7Nobody has voted in that period yet.'
+  pending-given: '{prefix}&aYou received the rewards from votes cast while you were away.'
+  join-reminder: '{prefix}&eYou can vote on &6{ready} &esite(s) today. &6/vote'
+  test-done: '{prefix}&aCounted a test vote for &f{player} &afrom &f{site}&a.'
+  test-failed: '{prefix}&cNo site named {site}; see sites.yml.'
+  reloaded: '{prefix}&aReloaded Voting.'

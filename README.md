@@ -65,6 +65,7 @@ Feature configuration lives under `plugins/Allium/modules/`. At startup, Allium 
   | **Menus** | `Addon-Menus-<version>.jar` | Player settings, homes, warps, shop, and staff panels with native dialogs and inventory fallbacks. |
   | **Ores** | `Addon-Ores-<version>.jar` | Deterministic CraftEngine custom ore generation, `/pregen`, and Jade ore overlays. |
   | **PartyLocator** | `Addon-PartyLocator-<version>.jar` | `/party` groups and vanilla `1.21.6+` locator bar integration. |
+  | **[Voting](addons/voting/README.md)** | `Addon-Voting-<version>.jar` | Votifier, reward queues, grouped broadcasts and an optional vote portal. Included in the 26.x Fabric and NeoForge builds. |
   | **SpawnerCraft** | `Addon-SpawnerCraft-<version>.jar` | 208+ signed mob head drops, Spawner Changers, and multi-recipe slideshow guides. |
 ####
 - **In-Game Updates & Changelog**

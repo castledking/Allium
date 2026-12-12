@@ -56,12 +56,18 @@ public final class UpdateStager {
         public final String message;
         public final File staged;
         public final List<String> extras;
+        final String sha256;
 
         Outcome(boolean ok, String message, File staged, List<String> extras) {
+            this(ok, message, staged, extras, null);
+        }
+
+        Outcome(boolean ok, String message, File staged, List<String> extras, String sha256) {
             this.ok = ok;
             this.message = message;
             this.staged = staged;
             this.extras = extras;
+            this.sha256 = sha256;
         }
 
         static Outcome failed(String message) {
@@ -127,7 +133,7 @@ public final class UpdateStager {
                 move(extraFiles.get(i), new File(extra.targetDir, extra.assetName));
                 staged.add(extra.assetName);
             }
-            return new Outcome(true, "staged " + mainName, target, staged);
+            return new Outcome(true, "staged " + mainName, target, staged, digests.get(mainName));
         } catch (IOException | RuntimeException failure) {
             String reason = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             return Outcome.failed(reason);
@@ -243,6 +249,12 @@ public final class UpdateStager {
                 Map<String, Object> mod = MiniJson.object(MiniJson.parse(readEntry(jar, "fabric.mod.json")));
                 expect(jar, "allium".equals(MiniJson.string(mod, "id")), "is not the Allium mod");
                 expectVersion(jar, MiniJson.string(mod, "version"), version);
+                String bootstrap = "codes.castled.allium.fabric.bootstrap.FabricBootstrap";
+                Map<String, Object> entrypoints = mod == null ? null : MiniJson.object(mod.get("entrypoints"));
+                List<Object> server = entrypoints == null ? null : MiniJson.array(entrypoints.get("server"));
+                expect(jar, server != null && server.contains(bootstrap), "has no Allium Fabric server entrypoint");
+                checkMainClass(jar, bootstrap);
+                if (mod.containsKey("jars")) checkFabricNestedJars(jar, MiniJson.array(mod.get("jars")));
                 return;
             }
             case NEOFORGE: {
@@ -262,10 +274,23 @@ public final class UpdateStager {
                 }
                 expect(jar, "allium".equals(id), "is not the Allium mod");
                 expectVersion(jar, declared, version);
+                checkMainClass(jar, "codes.castled.allium.neoforge.bootstrap.NeoForgeBootstrap");
                 return;
             }
             default:
                 throw new IOException("unknown platform");
+        }
+    }
+
+    private static void checkFabricNestedJars(File jar, List<Object> nested) throws IOException {
+        expect(jar, nested != null, "has an invalid Fabric nested JAR list");
+        try (ZipFile zip = new ZipFile(jar)) {
+            for (Object item : nested) {
+                String path = MiniJson.string(MiniJson.object(item), "file");
+                expect(jar, path != null && path.endsWith(".jar"), "has an invalid Fabric nested JAR declaration");
+                ZipEntry entry = zip.getEntry(path);
+                expect(jar, entry != null && !entry.isDirectory(), "is missing a declared nested JAR");
+            }
         }
     }
 
@@ -286,6 +311,10 @@ public final class UpdateStager {
         expect(jar, name != null && name.equalsIgnoreCase(pluginName), "declares plugin '" + name + "', not '" + pluginName + "'");
         expectVersion(jar, declared, version);
         expect(jar, main != null && !main.isEmpty(), "has no main class");
+        checkMainClass(jar, main);
+    }
+
+    private static void checkMainClass(File jar, String main) throws IOException {
         ZipFile zip = new ZipFile(jar);
         try {
             expect(jar, zip.getEntry(main.replace('.', '/') + ".class") != null, "is missing its main class");

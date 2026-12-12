@@ -61,6 +61,59 @@ class NativeMessagesTest {
     }
 
     @Test
+    void aNativeLocaleAddsThePaletteAndAppliesItBeforeMessageValues() throws Exception {
+        Files.createDirectories(folder.resolve("lang"));
+        Path file = folder.resolve("lang/en_US.yml");
+        String original = """
+                # Keep this comment
+                prefix: '&7[&dAllium&7]'
+                core:
+                  reload-success:
+                    - '{prefix} &aConfiguration reloaded.'
+                    - '[sound] block.note_block.chime 1.35'
+                  dump:
+                    failed: '{color:error}Could not write the dump ({error}).'
+                """;
+        Files.writeString(file, original);
+        NativeConfig config = new NativeConfig(folder);
+
+        String withColors = Files.readString(file);
+        assertTrue(withColors.startsWith("# Keep this comment\n"));
+        assertTrue(withColors.indexOf("colors:") < withColors.indexOf("prefix:"));
+        assertTrue(withColors.endsWith(original.substring(original.indexOf("prefix:"))));
+        Files.writeString(file, withColors.replace("success: '&a'", "success: '&2'")
+                .replace("accent: '&d'", "accent: '&9'").replace("error: '&c'", "error: '&4'"));
+        config.reload();
+
+        assertEquals("§7[§9Allium§7] §2Configuration reloaded.", config.format("core.reload-success", "fallback"));
+        assertEquals("§4Could not write the dump ({success}).", config.format("core.dump.failed", "fallback", "{error}", "{success}"));
+    }
+
+    @Test
+    void nativeActionBarsUseTheirOwnLocalizedLineAndPalette() throws Exception {
+        Files.createDirectories(folder.resolve("lang"));
+        Files.writeString(folder.resolve("lang/en_US.yml"), """
+                colors:
+                  warning: '<#FCD05C>'
+                  primary: '&#0192AB'
+                progress:
+                  - '{primary}Separate chat text'
+                  - '[actionbar] {warning}Downloaded {percent}%'
+                  - '[sound] none'
+                muted:
+                  - '[actionbar]'
+                """);
+        NativeConfig config = new NativeConfig(folder);
+
+        assertEquals("§x§0§1§9§2§a§bSeparate chat text", config.format("progress", "fallback"));
+        String progress = config.actionBar("progress", "fallback", "{percent}", "75");
+        assertEquals("§x§f§c§d§0§5§cDownloaded 75%", progress);
+        assertEquals("Downloaded 75%", NativeConfig.withoutRgb(progress));
+        assertEquals("", config.actionBar("muted", "fallback"));
+        assertEquals("§bFallback 5%", config.actionBar("absent", "&bFallback {percent}%", "{percent}", "5"));
+    }
+
+    @Test
     void homesKeepTheirPlainWordingWhileNamingLangKeys() {
         List<String> plain = new ArrayList<String>();
         List<String> keys = new ArrayList<String>();

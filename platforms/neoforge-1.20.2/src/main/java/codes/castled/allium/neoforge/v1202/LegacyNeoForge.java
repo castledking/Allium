@@ -40,9 +40,11 @@ import java.util.function.Function;
 
 public final class LegacyNeoForge implements NeoForgeAdapter {
     @Override
-    public void initialize(String version) {
+    public void initialize(String version, Path origin) {
         if (FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
             Path dataDir = FMLPaths.GAMEDIR.get().resolve("plugins").resolve("Allium");
+            MinecraftNativePlatform.configureUpdater(dataDir, origin, FMLPaths.GAMEDIR.get().resolve("mods"), version,
+                    codes.castled.allium.portable.update.UpdatePlatform.NEOFORGE);
             NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> registerCommands(event, version, dataDir));
             NeoForge.EVENT_BUS.addListener((ServerChatEvent event) -> {
                 if (MinecraftNativePlatform.handleChat(event.getPlayer(), event.getRawText())) {

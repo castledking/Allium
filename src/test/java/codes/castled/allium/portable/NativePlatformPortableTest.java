@@ -21,6 +21,28 @@ class NativePlatformPortableTest {
     Path tempDir;
 
     @Test
+    void afkActivityUsesPlayerActionsAndDoesNotCountTheToggleItself() {
+        var now = new java.util.concurrent.atomic.AtomicLong(1_000);
+        var sessions = new NativePlayerInfo.SessionState(now::get);
+        var player = UUID.randomUUID();
+        sessions.touchSession(player);
+        var presence = sessions.afkPresence(player);
+        assertFalse(presence.observeAction(now.get(), 3));
+        now.set(5_000);
+        assertEquals(4_000, presence.idleFor(now.get()));
+        assertTrue(sessions.toggleAfk(player, "away"));
+        presence.seedAction(4);
+        now.set(6_000);
+        assertFalse(presence.observeAction(now.get(), 4));
+        assertEquals(1_000, presence.awayFor(now.get()));
+        assertTrue(presence.observeAction(now.get(), 5));
+        assertEquals(0, presence.idleFor(now.get()));
+        assertFalse(sessions.isAfk(player));
+        sessions.finishSession(player);
+        assertEquals(0, sessions.afkPresence(player).idleFor(now.get()));
+    }
+
+    @Test
     void portableClassesTargetJava8() throws Exception {
         for (Class<?> type : new Class<?>[]{
                 Homes.class, Warps.class, Spawns.class, NativeSettings.class,
@@ -211,6 +233,40 @@ class NativePlatformPortableTest {
 
         assertEquals(NativeEconomy.ZERO, reloaded.resetBalance(alice, "Alice"));
         assertEquals(NativeEconomy.ZERO, reloaded.balance(alice));
+    }
+
+    @Test
+    void vanillaTeleportAndWeatherUseConfiguredAlliumFeedback() throws Exception {
+        var lang = java.nio.file.Files.createDirectories(tempDir.resolve("lang")).resolve("en_US.yml");
+        java.nio.file.Files.writeString(lang, """
+                teleport:
+                  success: 'Arrived at {target}'
+                  moved: 'Moved {player} to {target}'
+                utility:
+                  weather-set: '{world} now has {weather}'
+                """);
+        NativeConfig config = new NativeConfig(tempDir);
+        java.util.function.UnaryOperator<String> unchanged = java.util.function.UnaryOperator.identity();
+        String[] players = {"Alex", "Steve"};
+        assertEquals("Arrived at Steve", NativeCommandFeedback.format(config,
+                "commands.teleport.success.entity.single", players, "Alex", "overworld", unchanged));
+        assertEquals("Moved Alex to Steve", NativeCommandFeedback.format(config,
+                "commands.teleport.success.entity.single", players, "Console", "overworld", unchanged));
+        assertEquals("overworld now has rain", NativeCommandFeedback.format(config,
+                "commands.weather.set.rain", new String[0], "Alex", "overworld", unchanged));
+        assertNull(NativeCommandFeedback.format(config, "commands.teleport.invalidPosition", new String[0],
+                "Alex", "overworld", unchanged));
+    }
+
+    @Test
+    void chatRendersLuckPermsDecorationsAndKeepsMessageTokensLiteral() throws Exception {
+        java.nio.file.Files.writeString(tempDir.resolve("config.yml"), "chat:\n  channels:\n    list:\n"
+                + "      default:\n        format: '<prefix><player>{suffix}: <message>'\n");
+        NativeConfig config = new NativeConfig(tempDir);
+        NativeChatChannels.RoutedMessage routed = new NativeChatChannels.RoutedMessage(
+                NativeChatChannels.Channel.GLOBAL, "&c<suffix>", false);
+        assertEquals("§6[Rank] Alex §b[Suffix]: &c<suffix>", NativeChatChannels.formatChat(
+                config, routed, "Alex", "Alex", false, new NativePermissions.ChatMeta("&6[Rank] ", " &b[Suffix]")));
     }
 
     @Test

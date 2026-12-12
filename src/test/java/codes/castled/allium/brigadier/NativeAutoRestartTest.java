@@ -56,7 +56,7 @@ class NativeAutoRestartTest {
 
     @Test
     void restartsAtTheConfiguredTimeAfterTheCountdownAndPreCommands() throws Exception {
-        Files.writeString(folder.resolve("autorestart.yml"), "enabled: true\ntimezone: UTC\ntimes: ['04:00', '12:00']\n"
+        Files.writeString(folder.resolve("modules/autorestart.yml"), "enabled: true\ntimezone: UTC\ntimes: ['04:00', '12:00']\n"
                 + "pre-commands: ['say bye']\ncommand-delay: 30\ncountdown-times: [60, 30, 10, 1]\n"
                 + "save-before-restart: true\nsend-final-server-stopped-message: true\n");
         restart.tick(platform, platform.consoleSource());
@@ -78,7 +78,7 @@ class NativeAutoRestartTest {
 
     @Test
     void offByDefaultAndManualRestartsCanBeCancelled() throws Exception {
-        Files.writeString(folder.resolve("autorestart.yml"), "enabled: false\ntimes: ['04:00']\ncountdown-times: [5]\n");
+        Files.writeString(folder.resolve("modules/autorestart.yml"), "enabled: false\ntimes: ['04:00']\ncountdown-times: [5]\n");
         assertEquals(0, run(admin, "ar time"));
         assertTrue(last(admin).contains("No restart is scheduled"), admin.text().toString());
         assertEquals(0, run(admin, "ar now soon"));
@@ -99,7 +99,7 @@ class NativeAutoRestartTest {
 
     @Test
     void aPassedVoteRestartsWithinTwoMinutes() throws Exception {
-        Files.writeString(folder.resolve("autorestart.yml"), "enabled: false\n");
+        Files.writeString(folder.resolve("modules/autorestart.yml"), "enabled: false\n");
         assertEquals(0, run(alex, "voterestart yes"));
         assertTrue(last(alex).contains("No restart vote is active"), alex.text().toString());
         assertEquals(0, run(alex, "voterestart start"));

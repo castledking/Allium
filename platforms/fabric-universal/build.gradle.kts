@@ -113,7 +113,7 @@ val prepareAdapters by tasks.registering {
             "icon" to "assets/allium/icon.png",
             "environment" to "server",
             "entrypoints" to mapOf("server" to listOf(bootstrap)),
-            "depends" to mapOf("fabricloader" to ">=$loaderVersion", "minecraft" to ">=1.14 <26.4-", "java" to ">=8"),
+            "depends" to mapOf("fabricloader" to ">=$loaderVersion", "minecraft" to ">=1.14 <26.5-", "java" to ">=8"),
             "jars" to nested,
             "custom" to mapOf("allium:adapters" to versions)
         )
@@ -136,10 +136,6 @@ tasks.jar {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml",
-            "rtp.yml",
-            "hide.yml",
-            "autorestart.yml",
             "kits/starter.yml"
         )
         into("allium-defaults")
@@ -168,5 +164,5 @@ tasks.jar {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(tasks.jar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("platforms"))
+    into(rootProject.layout.buildDirectory.dir("platforms/fabric"))
 }

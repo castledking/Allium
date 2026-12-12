@@ -6,8 +6,10 @@ import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.brigadier.NativeRtpCommands;
 import codes.castled.allium.brigadier.NativeTextCommands;
+import codes.castled.allium.brigadier.NativeUpdates;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.NativeBan;
+import codes.castled.allium.portable.NativeCommandFeedback;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
@@ -22,12 +24,18 @@ import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.UtilityMessages;
 import codes.castled.allium.xp.Experience;
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -84,6 +92,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
@@ -119,8 +128,39 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final List<PrimedTnt> HARMLESS_TNT = new ArrayList<PrimedTnt>();
     private static volatile MinecraftNativePlatform active;
 
+    private static NativeUpdates<CommandSourceStack, ServerPlayer> updates;
+    private static volatile BiConsumer<ServerPlayer, NativeUpdates.Changelog> updateDialog;
+
+    public static void configureUpdater(Path dataFolder, Path origin, Path mods, String version,
+                                        codes.castled.allium.portable.update.UpdatePlatform platform) {
+        updates = new NativeUpdates<>(dataFolder, mods, origin, version, platform);
+    }
+
+    @Override
+    public NativeUpdates<CommandSourceStack, ServerPlayer> updates() {
+        return updates;
+    }
+
+    public static void useUpdateDialog(BiConsumer<ServerPlayer, NativeUpdates.Changelog> renderer) {
+        updateDialog = renderer;
+    }
+
+    @Override
+    public boolean showUpdateChangelog(ServerPlayer player, NativeUpdates.Changelog changelog) {
+        BiConsumer<ServerPlayer, NativeUpdates.Changelog> renderer = updateDialog;
+        if (renderer == null) return false;
+        try {
+            renderer.accept(player, changelog);
+            return true;
+        } catch (LinkageError unavailable) {
+            updateDialog = null;
+            return false;
+        }
+    }
+
     private final Path dataDirectory;
     private final NativeConfig config;
+    private final NativePlayerInfo playerInfo;
     private final Predicate<CommandSourceStack> gamemaster;
     private final Function<ServerPlayer, ServerLevel> levelOf;
     private final Function<ServerLevel, String> worldId;
@@ -190,6 +230,83 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         itemText = text;
     }
 
+    /**
+     * Game members that moved after the version these sources are compiled against. The remapped
+     * Fabric adapters keep the direct calls below; the 26.x adapters, which one JAR runs on 26.1 to
+     * 26.4, replace them with lookups that follow the renames.
+     */
+    public interface GameCompat {
+        /** Called with the dispatcher Allium registers into, each time commands are rebuilt. */
+        void registered(CommandDispatcher<CommandSourceStack> dispatcher);
+
+        /** The server's full command tree. */
+        CommandDispatcher<CommandSourceStack> dispatcher(MinecraftServer server);
+
+        /** Runs a command line as the source right away and returns its result. */
+        default int execute(MinecraftServer server, CommandSourceStack source, String command)
+                throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+            return dispatcher(server).execute(command, source);
+        }
+
+        /** Whether a command line parses completely for the source and ends at a command. */
+        default boolean parses(MinecraftServer server, CommandSourceStack source, String command) {
+            com.mojang.brigadier.ParseResults<CommandSourceStack> parsed = dispatcher(server).parse(command, source);
+            return parsed.getExceptions().isEmpty() && !parsed.getReader().canRead() && parsed.getContext().getCommand() != null;
+        }
+
+        /** The lightning bolt entity type. */
+        EntityType<?> lightningBolt();
+
+        /** Colours a team by a chat colour name such as {@code dark_aqua}. */
+        void teamColor(net.minecraft.world.scores.PlayerTeam team, String colour);
+    }
+
+    /** The direct calls, for game versions that have these members under these names. */
+    static final class DirectCompat implements GameCompat {
+        @Override
+        public void registered(CommandDispatcher<CommandSourceStack> dispatcher) {
+        }
+
+        @Override
+        public CommandDispatcher<CommandSourceStack> dispatcher(MinecraftServer server) {
+            return server.getCommands().getDispatcher();
+        }
+
+        @Override
+        public EntityType<?> lightningBolt() {
+            return EntityType.LIGHTNING_BOLT;
+        }
+
+        @Override
+        public void teamColor(net.minecraft.world.scores.PlayerTeam team, String colour) {
+            net.minecraft.ChatFormatting format = net.minecraft.ChatFormatting.getByName(colour);
+            if (format != null) team.setColor(format);
+        }
+    }
+
+    private static volatile GameCompat gameCompat = new DirectCompat();
+
+    /** Set once by the loader adapter, before commands are registered. */
+    public static void useGameCompat(GameCompat compat) {
+        gameCompat = compat;
+    }
+
+    static GameCompat gameCompat() {
+        return gameCompat;
+    }
+
+    /** Builds the /invsee menu; the 26.x adapters subclass {@link InvseeMenu} to guard its locked cells. */
+    public interface InvseeMenus {
+        InvseeMenu create(int id, Inventory viewerInventory, SimpleContainer view, ServerPlayer owner);
+    }
+
+    private static volatile InvseeMenus invseeMenus = InvseeMenu::new;
+
+    /** Set once by the loader adapter, before players join. */
+    public static void useInvseeMenus(InvseeMenus menus) {
+        invseeMenus = menus;
+    }
+
     public MinecraftNativePlatform(String about, Path dataDirectory,
                                    Predicate<CommandSourceStack> gamemaster,
                                    Function<ServerPlayer, ServerLevel> levelOf,
@@ -201,6 +318,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         this.dataDirectory = (dataDirectory != null ? dataDirectory : Paths.get("plugins", "Allium"))
                 .toAbsolutePath().normalize();
         this.config = new NativeConfig(this.dataDirectory);
+        this.playerInfo = new NativePlayerInfo(this.dataDirectory);
         UtilityMessages.useLang(this.config);
         this.gamemaster = gamemaster;
         this.levelOf = levelOf;
@@ -225,12 +343,20 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                                 ToIntFunction<ServerPlayer> latencyOf,
                                 Function<Item, String> itemIdOf,
                                 MinecraftHomes.Teleport teleport) {
+        gameCompat.registered(dispatcher);
         MinecraftNativePlatform instance = new MinecraftNativePlatform(
                 about, dataDirectory, gamemaster, levelOf, worldId, spawnPos, latencyOf, itemIdOf, teleport);
+        if (updates != null) updates.configure(instance.config);
         active = instance;
+        MinecraftPlaceholders.registerNickname(MinecraftNativePlatform::placeholderNickname);
         NativeCommands.register(dispatcher, instance, TELEPORTS, MESSAGES, PAY_CONFIRMATIONS,
                 PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
         registerKits(dispatcher, instance);
+    }
+
+    private static Component placeholderNickname(ServerPlayer player) {
+        String nickname = PLAYER_SESSIONS.nicknameForPlaceholder(active.playerInfo, player.getUUID(), player.getScoreboardName());
+        return MinecraftLanguageText.component(NativePlayerInfo.translateColorCodes(nickname));
     }
 
     /**
@@ -255,8 +381,10 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (current == null || server == null) return;
         TICK_RATE.tick(System.nanoTime());
         CommandSourceStack console = server.createCommandSourceStack();
+        if (updates != null) updates.tick(current, console);
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
-        NativeTextCommands.tick(current, console, BROADCASTS, MOD_STATE);
+        NativeTextCommands.tick(current, console, BROADCASTS, PLAYER_SESSIONS, MOD_STATE);
+        codes.castled.allium.brigadier.NativeAfk.tick(current, console, PLAYER_SESSIONS, MOD_STATE);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -323,6 +451,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (current == null || player == null) return;
         NativeChatCommands.handleJoin(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
+        if (updates != null) updates.join(current, player.createCommandSourceStack(), player);
         GLOW.join(player);
     }
 
@@ -588,12 +717,62 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     @Override
     public void reply(CommandSourceStack source, String message) {
-        source.sendSuccess(() -> Component.literal(message), false);
+        source.sendSuccess(() -> MinecraftLanguageText.component(message), false);
+    }
+
+    @Override
+    public String expandPlaceholders(CommandSourceStack source, String template) {
+        return MinecraftPlaceholders.expand(source, template);
+    }
+
+    @Override
+    public int runWithCommandFeedback(Command<CommandSourceStack> command, CommandContext<CommandSourceStack> context)
+            throws CommandSyntaxException {
+        CommandSourceStack source = context.getSource();
+        CommandSource output = new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                Component localized = commandFeedback(source, message);
+                source.sendSuccess(() -> localized, true);
+            }
+
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        };
+        return command.run(context.copyFor(source.withSource(output)));
+    }
+
+    private Component commandFeedback(CommandSourceStack source, Component message) {
+        if (!(message.getContents() instanceof TranslatableContents)) return message;
+        TranslatableContents content = (TranslatableContents) message.getContents();
+        String key = content.getKey();
+        Object[] input = content.getArgs();
+        String[] args = new String[input.length];
+        for (int index = 0; index < input.length; index++) {
+            args[index] = input[index] instanceof Component ? ((Component) input[index]).getString() : String.valueOf(input[index]);
+        }
+        ServerLevel level = key.startsWith("commands.weather.") ? source.getServer().overworld() : source.getLevel();
+        String actor = source.getEntity() == null ? null : source.getDisplayName().getString();
+        String localized = NativeCommandFeedback.format(config, key, args, actor, NativeRtp.label(worldId.apply(level)),
+                template -> expandPlaceholders(source, template));
+        return localized == null ? message : MinecraftLanguageText.component(localized);
+    }
+
+
+    @Override
+    public CommandSourceStack consoleSource(CommandSourceStack source) {
+        return source.getServer().createCommandSourceStack();
     }
 
     @Override
     public void send(ServerPlayer player, String message) {
-        player.sendSystemMessage(Component.literal(message));
+        player.sendSystemMessage(MinecraftLanguageText.component(message));
+    }
+
+    @Override
+    public void sendActionBar(ServerPlayer player, String message) {
+        player.connection.send(new ClientboundSetActionBarTextPacket(MinecraftLanguageText.component(message)));
     }
 
     @Override
@@ -601,9 +780,9 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         ClickStyler styler = clickStyler;
         MutableComponent out = Component.literal("");
         for (NativeText.Part part : line.parts()) {
-            MutableComponent piece = Component.literal(part.text);
+            MutableComponent piece = MinecraftLanguageText.component(part.text);
             if (styler != null && part.interactive()) {
-                piece = styler.style(piece, part.command, part.run, part.hover == null ? null : Component.literal(part.hover));
+                piece = styler.style(piece, part.command, part.run, part.hover == null ? null : MinecraftLanguageText.component(part.hover));
             }
             out.append(piece);
         }
@@ -622,7 +801,18 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     @Override
     public CommandDispatcher<CommandSourceStack> commandDispatcher(CommandSourceStack source) {
-        return source.getServer().getCommands().getDispatcher();
+        return gameCompat.dispatcher(source.getServer());
+    }
+
+    @Override
+    public int runCommand(CommandSourceStack source, String command)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        return gameCompat.execute(source.getServer(), source, command);
+    }
+
+    @Override
+    public boolean parses(CommandSourceStack source, String command) {
+        return gameCompat.parses(source.getServer(), source, command);
     }
 
     @Override
@@ -677,12 +867,12 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     @Override
     public void broadcast(CommandSourceStack source, String message) {
-        source.getServer().getPlayerList().broadcastSystemMessage(Component.literal(message), false);
+        source.getServer().getPlayerList().broadcastSystemMessage(MinecraftLanguageText.component(message), false);
     }
 
     @Override
     public void kick(ServerPlayer player, String reason) {
-        player.connection.disconnect(Component.literal(reason));
+        player.connection.disconnect(MinecraftLanguageText.component(reason));
     }
 
     @Override
@@ -708,6 +898,16 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         }
         player.onUpdateAbilities();
         return next;
+    }
+
+    @Override
+    public long lastActionStamp(ServerPlayer player) {
+        return player.getLastActionTime();
+    }
+
+    @Override
+    public String gameMode(ServerPlayer player) {
+        return player.gameMode.getGameModeForPlayer().getName();
     }
 
     @Override
@@ -1068,32 +1268,63 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     /** Five rows over {@code view}; the four cells after the off-hand take nothing and give nothing. */
-    private static ChestMenu invseeMenu(int id, Inventory viewerInventory, final SimpleContainer view, final ServerPlayer owner) {
-        ChestMenu menu = new ChestMenu(MenuType.GENERIC_9x5, id, viewerInventory, view, 5) {
-            @Override
-            public boolean stillValid(Player player) {
-                return !owner.isRemoved();
-            }
+    private static ChestMenu invseeMenu(int id, Inventory viewerInventory, SimpleContainer view, ServerPlayer owner) {
+        InvseeMenu menu = invseeMenus.create(id, viewerInventory, view, owner);
+        try {
+            lockInvseeCells(menu, view);
+        } catch (NoSuchMethodError newerSlot) {
+            // 26.4 slots take a section; the 26.x adapter's InvseeMenu refuses clicks on those cells.
+        }
+        return menu;
+    }
 
-            @Override
-            public boolean canDragTo(net.minecraft.world.inventory.Slot slot) {
-                return slot.container != view || invseeSlot(slot.getContainerSlot()) >= 0;
-            }
+    /** The /invsee menu over an online player's inventory. */
+    public static class InvseeMenu extends ChestMenu {
+        protected final SimpleContainer view;
+        private final ServerPlayer owner;
 
-            @Override
-            public ItemStack quickMoveStack(Player player, int index) {
-                if (index < INVSEE_SIZE) return invseeSlot(index) < 0 ? ItemStack.EMPTY : super.quickMoveStack(player, index);
-                // From the viewer's own inventory: into the owner's storage, never the locked cells.
-                net.minecraft.world.inventory.Slot from = this.slots.get(index);
-                if (!from.hasItem()) return ItemStack.EMPTY;
-                ItemStack moving = from.getItem();
-                ItemStack before = moving.copy();
-                if (!this.moveItemStackTo(moving, 0, 36, false)) return ItemStack.EMPTY;
-                if (moving.isEmpty()) from.set(ItemStack.EMPTY);
-                else from.setChanged();
-                return before;
-            }
-        };
+        public InvseeMenu(int id, Inventory viewerInventory, SimpleContainer view, ServerPlayer owner) {
+            super(MenuType.GENERIC_9x5, id, viewerInventory, view, 5);
+            this.view = view;
+            this.owner = owner;
+        }
+
+        /** Whether menu slot {@code slot} is one of the cells after the off-hand. */
+        public static boolean lockedCell(int slot) {
+            return slot >= INVSEE_LOCKED && slot < INVSEE_SIZE;
+        }
+
+        @Override
+        public boolean stillValid(Player player) {
+            return !owner.isRemoved();
+        }
+
+        @Override
+        public boolean canDragTo(net.minecraft.world.inventory.Slot slot) {
+            return slot.container != view || invseeSlot(slot.getContainerSlot()) >= 0;
+        }
+
+        @Override
+        public boolean canTakeItemForPickAll(ItemStack stack, net.minecraft.world.inventory.Slot slot) {
+            return (slot.container != view || invseeSlot(slot.getContainerSlot()) >= 0) && super.canTakeItemForPickAll(stack, slot);
+        }
+
+        @Override
+        public ItemStack quickMoveStack(Player player, int index) {
+            if (index < INVSEE_SIZE) return invseeSlot(index) < 0 ? ItemStack.EMPTY : super.quickMoveStack(player, index);
+            // From the viewer's own inventory: into the owner's storage, never the locked cells.
+            net.minecraft.world.inventory.Slot from = this.slots.get(index);
+            if (!from.hasItem()) return ItemStack.EMPTY;
+            ItemStack moving = from.getItem();
+            ItemStack before = moving.copy();
+            if (!this.moveItemStackTo(moving, 0, 36, false)) return ItemStack.EMPTY;
+            if (moving.isEmpty()) from.set(ItemStack.EMPTY);
+            else from.setChanged();
+            return before;
+        }
+    }
+
+    private static void lockInvseeCells(ChestMenu menu, SimpleContainer view) {
         for (int cell = INVSEE_LOCKED; cell < INVSEE_SIZE; cell++) {
             net.minecraft.world.inventory.Slot shown = menu.slots.get(cell);
             net.minecraft.world.inventory.Slot locked = new net.minecraft.world.inventory.Slot(view, cell, shown.x, shown.y) {
@@ -1110,7 +1341,6 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             locked.index = cell;
             menu.slots.set(cell, locked);
         }
-        return menu;
     }
 
     @Override
@@ -1177,7 +1407,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             CommandSourceStack at = server.createCommandSourceStack().withLevel(level)
                     .withPosition(new net.minecraft.world.phys.Vec3(x, y, z)).withSuppressedOutput();
             try {
-                return server.getCommands().getDispatcher().execute(command, at);
+                return gameCompat.execute(server, at, command);
             } catch (com.mojang.brigadier.exceptions.CommandSyntaxException refused) {
                 throw new IllegalArgumentException(refused.getMessage(), refused);
             }
@@ -1482,9 +1712,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public Boolean canRun(CommandSourceStack source, String command) {
         MinecraftServer server = source.getServer();
-        com.mojang.brigadier.ParseResults<CommandSourceStack> parsed = server.getCommands().getDispatcher()
-                .parse(command, server.createCommandSourceStack().withSuppressedOutput());
-        return parsed.getExceptions().isEmpty() && !parsed.getReader().canRead() && parsed.getContext().getCommand() != null;
+        return gameCompat.parses(server, server.createCommandSourceStack().withSuppressedOutput(), command);
     }
 
     @Override
@@ -1543,7 +1771,9 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public boolean lightning(CommandSourceStack source, String id, double x, double y, double z) {
         ServerLevel level = level(source, id);
         if (level == null) return false;
-        LightningBolt bolt = new LightningBolt(EntityType.LIGHTNING_BOLT, level);
+        @SuppressWarnings("unchecked")
+        EntityType<LightningBolt> type = (EntityType<LightningBolt>) gameCompat.lightningBolt();
+        LightningBolt bolt = new LightningBolt(type, level);
         bolt.setPos(x, y, z);
         bolt.setVisualOnly(true);
         return level.addFreshEntity(bolt);

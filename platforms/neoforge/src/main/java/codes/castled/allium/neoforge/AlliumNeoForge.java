@@ -4,6 +4,7 @@ import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.minecraft.MinecraftNativePlatform;
+import codes.castled.allium.minecraft.MinecraftUpdateDialog;
 import codes.castled.allium.neoforge.bootstrap.NeoForgeAdapter;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.UtilityMessages;
@@ -57,7 +58,7 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
     private static final Method REGISTRY_GET_KEY = resolveRegistryGetKeyMethod();
 
     @Override
-    public void initialize(String version) {
+    public void initialize(String version, Path origin) {
         if (!isDedicatedServer()) {
             return;
         }
@@ -65,6 +66,14 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 .map(c -> c.getModInfo().getVersion().toString())
                 .orElse("unknown");
         Path dataDir = FMLPaths.GAMEDIR.get().resolve("plugins").resolve("Allium");
+        MinecraftNativePlatform.configureUpdater(dataDir, origin, FMLPaths.GAMEDIR.get().resolve("mods"), version,
+                codes.castled.allium.portable.update.UpdatePlatform.NEOFORGE);
+        try {
+            Class.forName("net.minecraft.server.dialog.Dialog", false, AlliumNeoForge.class.getClassLoader());
+            MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
+        } catch (ClassNotFoundException | LinkageError unsupportedGame) {
+            // Older versions keep the updater's chat renderer.
+        }
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) ->
                 registerCommands(event.getDispatcher(), version, game, dataDir));
         NeoForge.EVENT_BUS.addListener((ServerChatEvent event) -> {
@@ -94,6 +103,8 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher,
                                          String version, String game, Path dataDir) {
+        MinecraftNativePlatform.useGameCompat(codes.castled.allium.minecraft.MinecraftCompat.INSTANCE);
+        MinecraftNativePlatform.useInvseeMenus(codes.castled.allium.minecraft.MinecraftInvseeMenu::new);
         MinecraftNativePlatform.useClickEvents(Clicks.forThisVersion());
         MinecraftNativePlatform.useItemText(new codes.castled.allium.minecraft.MinecraftItemText());
         MinecraftNativePlatform.usePlayerClock(new codes.castled.allium.minecraft.MinecraftPlayerClock());
@@ -111,13 +122,14 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
             return UtilityMessages.coordinates(player.getScoreboardName(), pos.getX(), pos.getY(), pos.getZ(),
                     worldId(levelOf(player)));
         });
+        codes.castled.allium.minecraft.MinecraftCommandBoxes.prepare(dispatcher);
     }
 
     private static void playerUtility(CommandDispatcher<CommandSourceStack> dispatcher, CommandSpec spec,
                                       Function<ServerPlayer, String> message) {
         register(dispatcher, spec, root -> root
                 .executes(ctx -> reply(ctx.getSource(), message.apply(ctx.getSource().getPlayerOrException())))
-                .then(Commands.argument("player", EntityArgument.player())
+                .then(Commands.argument("player", codes.castled.allium.minecraft.MinecraftCompat.playerArgument())
                         .requires(GAMEMASTER)
                         .executes(ctx -> reply(ctx.getSource(), message.apply(EntityArgument.getPlayer(ctx, "player"))))));
     }
@@ -209,6 +221,9 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
 
     @SuppressWarnings("unchecked")
     private static Predicate<CommandSourceStack> resolveGamemasterPredicate() {
+        // 26.1 and newer, including 26.4, which has no Commands.LEVEL_GAMEMASTERS.
+        Predicate<CommandSourceStack> modern = codes.castled.allium.minecraft.MinecraftCompat.gamemaster();
+        if (modern != null) return modern;
         try {
             Field levelField = Commands.class.getField("LEVEL_GAMEMASTERS");
             Object level = levelField.get(null);

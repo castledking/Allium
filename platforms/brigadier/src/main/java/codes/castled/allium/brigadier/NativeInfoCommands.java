@@ -90,7 +90,7 @@ public final class NativeInfoCommands {
         registerSeen(dispatcher, platform, sessions, knownPlayers);
         registerWhois(dispatcher, platform, sessions, knownPlayers);
         registerPlaytime(dispatcher, platform, sessions, knownPlayers);
-        registerAfk(dispatcher, platform, sessions);
+        registerAfk(dispatcher, platform, sessions, modState);
         registerNickAndRealname(dispatcher, platform, sessions, onlinePlayers);
         registerNear(dispatcher, platform, sessions, modState);
     }
@@ -345,32 +345,26 @@ public final class NativeInfoCommands {
     // ==================== /afk ====================
 
     private static <S, P> void registerAfk(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
-                                           NativePlayerInfo.SessionState sessions) {
+                                           NativePlayerInfo.SessionState sessions, NativeModeration.SessionState moderation) {
         LiteralArgumentBuilder<S> afk = LiteralArgumentBuilder.<S>literal("allium:afk")
-                .executes(ctx -> toggleAfk(platform, sessions, ctx.getSource(), null))
+                .requires(NativeCommandTree.permission(platform, "allium.afk", true))
+                .executes(ctx -> toggleAfk(platform, sessions, moderation, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
-                        .executes(ctx -> toggleAfk(platform, sessions, ctx.getSource(),
+                        .executes(ctx -> toggleAfk(platform, sessions, moderation, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "reason"))));
         registerAliases(dispatcher, afk, "afk", "away");
     }
 
     private static <S, P> int toggleAfk(NativePlatform<S, P> platform, NativePlayerInfo.SessionState sessions,
-                                        S source, String reason) {
+                                        NativeModeration.SessionState moderation, S source, String reason) {
         P player = requirePlayer(platform, source);
         if (player == null) return 0;
         touch(platform, sessions, source, player);
-        boolean nowAfk = sessions.toggleAfk(platform.id(player), reason);
-        String name = platform.name(player);
-        if (nowAfk) {
-            String trimmed = reason == null ? "" : reason.trim();
-            platform.broadcast(source, trimmed.isEmpty()
-                    ? NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.", "{player}", name, "{state}", "now")
-                    : NativeMessages.text(platform, source, "player.afk-reason", "{prefix} &f{player} &7is now AFK: &f{reason}",
-                            "{player}", name, "{reason}", trimmed));
-        } else {
-            platform.broadcast(source, NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.",
-                    "{player}", name, "{state}", "no longer"));
-        }
+        UUID id = platform.id(player);
+        boolean nowAfk = sessions.toggleAfk(id, reason);
+        sessions.afkPresence(id).seedAction(platform.lastActionStamp(player));
+        sessions.seedAfkPosition(id, platform.positionOf(player));
+        NativeAfk.announce(platform, source, player, nowAfk, reason == null ? "" : reason.trim(), moderation);
         return 1;
     }
 
@@ -380,15 +374,16 @@ public final class NativeInfoCommands {
                                                        NativePlayerInfo.SessionState sessions,
                                                        SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> nick = LiteralArgumentBuilder.<S>literal("allium:nick")
-                .then(RequiredArgumentBuilder.<S, String>argument("nickname", StringArgumentType.word())
+                .then(RequiredArgumentBuilder.<S, String>argument("nickname-or-player", StringArgumentType.string())
+                        .suggests((ctx, builder) -> NativeHelpCommands.permitted(platform, ctx.getSource(), "allium.nick.others")
+                                ? onlinePlayers.getSuggestions(ctx, builder) : builder.buildFuture())
                         .executes(ctx -> applyNick(platform, sessions, ctx.getSource(),
-                                StringArgumentType.getString(ctx, "nickname"), null))
-                        .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                                .requires(platform::isGamemaster)
-                                .suggests(onlinePlayers)
+                                StringArgumentType.getString(ctx, "nickname-or-player"), null))
+                        .then(RequiredArgumentBuilder.<S, String>argument("nickname", StringArgumentType.greedyString())
+                                .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.nick.others"))
                                 .executes(ctx -> applyNick(platform, sessions, ctx.getSource(),
                                         StringArgumentType.getString(ctx, "nickname"),
-                                        StringArgumentType.getString(ctx, "player")))));
+                                        StringArgumentType.getString(ctx, "nickname-or-player")))));
         registerAliases(dispatcher, nick, "nick", "nickname");
 
         LiteralArgumentBuilder<S> realname = LiteralArgumentBuilder.<S>literal("allium:realname")
@@ -431,22 +426,28 @@ public final class NativeInfoCommands {
         }
         touch(platform, sessions, source, target);
         NativePlayerInfo info = new NativePlayerInfo(platform.dataDirectory(source));
-        if ("off".equalsIgnoreCase(rawNick) || "reset".equalsIgnoreCase(rawNick)) {
-            info.setNickname(platform.id(target), platform.name(target), null);
-            say(platform, source, "chat.nick-reset", "{prefix} &aReset the nickname of &f{player}&a.", "{player}", platform.name(target));
-            return 1;
+        boolean reset = "off".equalsIgnoreCase(rawNick) || "reset".equalsIgnoreCase(rawNick);
+        if (!reset) {
+            String plain = NativePlayerInfo.stripColorCodes(rawNick).trim();
+            if (plain.isEmpty() || plain.length() > 32) {
+                say(platform, source, "chat.nick-invalid", "{prefix} &cInvalid nickname or formatting permission.");
+                return 0;
+            }
         }
-        String plain = NativePlayerInfo.stripColorCodes(rawNick).trim();
-        if (plain.isEmpty() || plain.length() > 32) {
-            say(platform, source, "chat.nick-invalid", "{prefix} &cInvalid nickname or formatting permission.");
-            return 0;
-        }
-        if (!info.setNickname(platform.id(target), platform.name(target), rawNick)) {
+        UUID targetId = platform.id(target);
+        String username = platform.name(target);
+        String nickname = reset ? null : rawNick;
+        if (!info.setNickname(targetId, username, nickname)) {
             say(platform, source, "chat.nick-save-failed", "{prefix} &cNickname could not be saved.");
             return 0;
         }
-        say(platform, source, "chat.nick-set", "{prefix} &aSet the nickname of &f{player} &ato &f{nickname}&a.",
-                "{player}", platform.name(target), "{nickname}", NativePlayerInfo.translateColorCodes(rawNick));
+        sessions.nicknameChanged(targetId, nickname);
+        if (reset) {
+            say(platform, source, "chat.nick-reset", "{prefix} &aReset the nickname of &f{player}&a.", "{player}", username);
+        } else {
+            say(platform, source, "chat.nick-set", "{prefix} &aSet the nickname of &f{player} &ato &f{nickname}&a.",
+                    "{player}", username, "{nickname}", NativePlayerInfo.translateColorCodes(nickname));
+        }
         return 1;
     }
 

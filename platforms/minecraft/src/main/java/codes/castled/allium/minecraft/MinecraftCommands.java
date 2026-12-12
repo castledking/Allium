@@ -33,11 +33,13 @@ public final class MinecraftCommands {
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, String platform, String version,
                                 Path dataDirectory) {
         String game = SharedConstants.getCurrentVersion().name();
+        MinecraftNativePlatform.useGameCompat(MinecraftCompat.INSTANCE);
+        MinecraftNativePlatform.useInvseeMenus(MinecraftInvseeMenu::new);
         MinecraftNativePlatform.useClickEvents(MinecraftCommands::clickable);
         MinecraftNativePlatform.useItemText(new MinecraftItemText());
         MinecraftNativePlatform.usePlayerClock(new MinecraftPlayerClock());
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, platform, game), dataDirectory,
-                Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
+                MinecraftCompat.gamemaster(),
                 ServerPlayer::level,
                 level -> level.dimension().identifier().toString(),
                 level -> level.getRespawnData().pos(),
@@ -52,14 +54,15 @@ public final class MinecraftCommands {
             return UtilityMessages.coordinates(player.getScoreboardName(), position.getX(), position.getY(),
                     position.getZ(), player.level().dimension().identifier().toString());
         });
+        MinecraftCommandBoxes.prepare(dispatcher);
     }
 
     private static void playerUtility(CommandDispatcher<CommandSourceStack> dispatcher, CommandSpec spec,
                                       Function<ServerPlayer, String> message) {
         register(dispatcher, spec, root -> root
                 .executes(ctx -> reply(ctx.getSource(), message.apply(ctx.getSource().getPlayerOrException())))
-                .then(Commands.argument("player", EntityArgument.player())
-                        .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .then(Commands.argument("player", MinecraftCompat.playerArgument())
+                        .requires(MinecraftCompat.gamemaster())
                         .executes(ctx -> reply(ctx.getSource(), message.apply(EntityArgument.getPlayer(ctx, "player"))))));
     }
 

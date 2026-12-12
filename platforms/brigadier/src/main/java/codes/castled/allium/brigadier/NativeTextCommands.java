@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.condition.Condition;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativePlayerInfo;
@@ -36,52 +37,28 @@ public final class NativeTextCommands {
     }
 
     public static <S, P> void tick(NativePlatform<S, P> platform, S console, BroadcastState broadcastState,
-                                   NativeModeration.SessionState moderation) {
-        tick(platform, console, broadcastState, moderation, System.nanoTime());
+                                   NativePlayerInfo.SessionState players, NativeModeration.SessionState moderation) {
+        tick(platform, console, broadcastState, players, moderation, System.nanoTime());
     }
 
     static <S, P> void tick(NativePlatform<S, P> platform, S console, BroadcastState broadcastState,
-                           NativeModeration.SessionState moderation, long nowNanos) {
+                           NativePlayerInfo.SessionState players, NativeModeration.SessionState moderation, long nowNanos) {
         NativeYaml config = platform.config(console).raw();
         if (!broadcastState.due(platform.serverHandle(console), config, nowNanos)) return;
 
-        List<P> online = new ArrayList<P>(platform.onlinePlayers(console));
-        int visible = 0;
-        for (P player : online) {
-            if (!moderation.isVanished(platform.id(player))) visible++;
-        }
-        if (visible < BroadcastState.minimumPlayers(config)) return;
+        BroadcastAudience<S, P> audience = new BroadcastAudience<>(platform, console, players, moderation);
+        if (audience.visible < BroadcastState.minimumPlayers(config)) return;
 
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(console));
         NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
         if (doc == null) return;
         String section = broadcastState.next(config, doc.nonEmptyPrimarySections());
-        if (section == null) return;
-
-        boolean preferences = config.getBoolean("modules.preferences", true);
-        NativeSettings.BroadcastPreferences saved = preferences ? new NativeSettings(platform.dataDirectory(console))
-                .broadcasts(config.getBoolean("preferences.defaults.receive-broadcasts", true)).orElse(null) : null;
-        List<String> lines = doc.section(section);
-        int maximum = platform.maxPlayers(console);
-        String server = platform.serverName(console);
-        for (P player : online) {
-            UUID id = platform.id(player);
-            if (!canReceiveBroadcasts(id) || preferences && (saved == null || !saved.enabled(id).orElse(false))) continue;
-            String name = platform.name(player);
-            String displayName = resolveDisplayName(platform, console, player);
-            int playerCount = NativePermissions.has(id, "allium.vanish.see", platform.isGamemasterPlayer(player))
-                    ? online.size() : visible;
-            for (String raw : lines) {
-                platform.send(player, NativeTextPages.renderLine(raw, name, displayName, playerCount, maximum, server));
-            }
-        }
-        for (String raw : lines) {
-            platform.reply(console, NativeTextPages.renderLine(raw, "Console", "Console", online.size(), maximum, server));
-        }
+        if (section != null) audience.send(doc.section(section), broadcastState.condition(config, section), config, true);
     }
 
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
-                                       BroadcastState broadcastState,
+                                       BroadcastState broadcastState, NativePlayerInfo.SessionState players,
+                                       NativeModeration.SessionState moderation,
                                        SuggestionProvider<S> onlinePlayers) {
         registerPageCommand(dispatcher, platform, "info", "info.txt", "info");
         registerPageCommand(dispatcher, platform, "rules", "rules.txt", "rules");
@@ -129,11 +106,11 @@ public final class NativeTextCommands {
                 .requires(platform::isGamemaster)
                 .executes(ctx -> listBroadcasts(platform, ctx.getSource()))
                 .then(LiteralArgumentBuilder.<S>literal("next")
-                        .executes(ctx -> sendNextBroadcast(platform, broadcastState, ctx.getSource())))
+                        .executes(ctx -> sendBroadcast(platform, ctx.getSource(), broadcastState, players, moderation, null)))
                 .then(LiteralArgumentBuilder.<S>literal("send")
                         .then(RequiredArgumentBuilder.<S, String>argument("section", StringArgumentType.word())
                                 .suggests(broadcastSections)
-                                .executes(ctx -> sendNamedBroadcast(platform, ctx.getSource(),
+                                .executes(ctx -> sendBroadcast(platform, ctx.getSource(), broadcastState, players, moderation,
                                         StringArgumentType.getString(ctx, "section")))));
         registerAliases(dispatcher, broadcasts, "broadcasts");
     }
@@ -205,8 +182,10 @@ public final class NativeTextCommands {
         int online = platform.onlinePlayers(sender).size();
         int max = platform.maxPlayers(sender);
         String serverName = platform.serverName(sender);
+        S context = viewer == null ? sender : platform.sourceOf(viewer);
         for (String raw : shown.lines) {
-            String rendered = NativeTextPages.renderLine(raw, viewerName, displayName, online, max, serverName);
+            String rendered = NativeTextPages.renderLine(platform.expandPlaceholders(context, raw),
+                    viewerName, displayName, online, max, serverName);
             deliver(platform, sender, viewer, rendered);
         }
         if (shown.pages > 1) {
@@ -234,52 +213,82 @@ public final class NativeTextCommands {
         return 1;
     }
 
-    private static <S, P> int sendNextBroadcast(NativePlatform<S, P> platform,
-                                                BroadcastState state, S source) {
+    private static <S, P> int sendBroadcast(NativePlatform<S, P> platform, S source, BroadcastState state,
+                                            NativePlayerInfo.SessionState players, NativeModeration.SessionState moderation,
+                                            String requested) {
         NativeTextPages pages = new NativeTextPages(platform.dataDirectory(source));
         NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
         if (doc == null) {
             say(platform, source, "customtext.failed", "{prefix} &f{file} &ccould not be read. Check the console.", "{file}", "broadcasts.txt");
             return 0;
         }
-        String name = state.next(platform.config(source).raw(), doc.nonEmptyPrimarySections());
-        if (name == null) {
-            say(platform, source, "customtext.empty", "{prefix} &f{file} &7has nothing to show yet.", "{file}", "broadcasts.txt");
+        NativeYaml config = platform.config(source).raw();
+        String name = requested == null ? state.next(config, doc.nonEmptyPrimarySections()) : doc.primaryName(requested);
+        if (name == null && requested != null) {
+            say(platform, source, "broadcasts.unknown", "{prefix} &cThere is no broadcast called &f{name}&c.", "{name}", requested);
             return 0;
         }
-        return announceSection(platform, source, doc, name);
-    }
-
-    private static <S, P> int sendNamedBroadcast(NativePlatform<S, P> platform, S source, String section) {
-        NativeTextPages pages = new NativeTextPages(platform.dataDirectory(source));
-        NativeTextPages.Document doc = pages.read("broadcasts.txt", null);
-        if (doc == null) {
-            say(platform, source, "customtext.failed", "{prefix} &f{file} &ccould not be read. Check the console.", "{file}", "broadcasts.txt");
-            return 0;
-        }
-        String primary = doc.primaryName(section);
-        if (primary == null) {
-            say(platform, source, "broadcasts.unknown", "{prefix} &cThere is no broadcast called &f{name}&c.", "{name}", section);
-            return 0;
-        }
-        return announceSection(platform, source, doc, primary);
-    }
-
-    private static <S, P> int announceSection(NativePlatform<S, P> platform, S source,
-                                              NativeTextPages.Document doc, String name) {
-        List<String> lines = doc.section(name);
+        List<String> lines = name == null ? null : doc.section(name);
         if (lines == null || lines.isEmpty()) {
-            say(platform, source, "customtext.empty", "{prefix} &f{file} &7has nothing to show yet.", "{file}", name);
+            say(platform, source, "customtext.empty", "{prefix} &f{file} &7has nothing to show yet.",
+                    "{file}", name == null ? "broadcasts.txt" : name);
             return 0;
         }
-        int online = platform.onlinePlayers(source).size();
-        int max = platform.maxPlayers(source);
-        String serverName = platform.serverName(source);
-        for (String line : lines) {
-            platform.broadcast(source, NativeTextPages.renderLine(line, "Everyone", "Everyone", online, max, serverName));
-        }
+        new BroadcastAudience<>(platform, source, players, moderation).send(lines, state.condition(config, name), config, false);
         say(platform, source, "broadcasts.sent", "{prefix} &aSent the broadcast &f{name}&a.", "{name}", name);
         return 1;
+    }
+
+    private static final class BroadcastAudience<S, P> {
+        private final NativePlatform<S, P> platform;
+        private final S source;
+        private final NativePlayerInfo.SessionState players;
+        private final NativeModeration.SessionState moderation;
+        private final List<P> online;
+        private final int visible;
+
+        BroadcastAudience(NativePlatform<S, P> platform, S source, NativePlayerInfo.SessionState players,
+                          NativeModeration.SessionState moderation) {
+            this.platform = platform;
+            this.source = source;
+            this.players = players;
+            this.moderation = moderation;
+            this.online = new ArrayList<>(platform.onlinePlayers(source));
+            int count = 0;
+            for (P player : online) {
+                if (!moderation.isVanished(platform.id(player))) count++;
+            }
+            this.visible = count;
+        }
+
+        void send(List<String> lines, Condition condition, NativeYaml config, boolean timed) {
+            boolean optOut = timed && config.getBoolean("modules.preferences", true);
+            NativeSettings.BroadcastPreferences preferences = optOut ? new NativeSettings(platform.dataDirectory(source))
+                    .broadcasts(config.getBoolean("preferences.defaults.receive-broadcasts", true)).orElse(null) : null;
+            int maximum = platform.maxPlayers(source);
+            String server = platform.serverName(source);
+            for (P player : online) {
+                UUID id = platform.id(player);
+                if (!canReceiveBroadcasts(id) || optOut && (preferences == null || !preferences.enabled(id).orElse(false))) continue;
+                if (condition != Condition.ALWAYS && !condition.test(new NativeConditionContext<>(platform, player, id, players, moderation))) continue;
+                String name = platform.name(player);
+                String displayName = resolveDisplayName(platform, source, player);
+                int playerCount = NativePermissions.has(id, "allium.vanish.see", platform.isGamemasterPlayer(player))
+                        ? online.size() : visible;
+                S context = platform.sourceOf(player);
+                for (String line : lines) {
+                    platform.send(player, NativeTextPages.renderLine(platform.expandPlaceholders(context, line),
+                            name, displayName, playerCount, maximum, server));
+                }
+            }
+            S console = platform.consoleSource(source);
+            if (console != null) {
+                for (String line : lines) {
+                    platform.reply(console, NativeTextPages.renderLine(platform.expandPlaceholders(console, line),
+                            "Console", "Console", online.size(), maximum, server));
+                }
+            }
+        }
     }
 
     private static <S, P> String resolveDisplayName(NativePlatform<S, P> platform, S source, P viewer) {

@@ -37,6 +37,11 @@ public interface NativePlatform<S, P> {
 
     Collection<P> onlinePlayers(S source);
 
+    /** Opaque vanilla last-action timestamp, or Long.MIN_VALUE where activity is not available. */
+    default long lastActionStamp(P player) {
+        return Long.MIN_VALUE;
+    }
+
     Homes.Position positionOf(P player);
 
     Homes.Position defaultSpawn(S source);
@@ -44,6 +49,24 @@ public interface NativePlatform<S, P> {
     boolean teleport(S source, P player, Homes.Position destination);
 
     void reply(S source, String message);
+
+    /** Expands external placeholders in administrator-authored text. */
+    default String expandPlaceholders(S source, String template) {
+        return template;
+    }
+
+    /** Executes a Minecraft handler with Allium's native feedback where the loader can adapt it. */
+    default int runWithCommandFeedback(com.mojang.brigadier.Command<S> command,
+                                       com.mojang.brigadier.context.CommandContext<S> context)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        return command.run(context);
+    }
+
+
+    /** The server's console, for output independent of the command's caller. */
+    default S consoleSource(S source) {
+        return playerOrNull(source) == null ? source : null;
+    }
 
     void send(P player, String message);
 
@@ -56,6 +79,11 @@ public interface NativePlatform<S, P> {
     boolean toggleFly(P player);
 
     boolean setGameMode(P player, String mode);
+
+    /** Vanilla game mode id, or null when unavailable. */
+    default String gameMode(P player) {
+        return null;
+    }
 
     int seaLevel(P player);
 
@@ -93,6 +121,17 @@ public interface NativePlatform<S, P> {
         config(source).reload();
     }
 
+    default NativeUpdates<S, P> updates() {
+        return null;
+    }
+
+    /** Opens the vanilla changelog dialog when this game version supports it. */
+    default boolean showUpdateChangelog(P player, NativeUpdates.Changelog changelog) {
+        return false;
+    }
+
+    default void sendActionBar(P player, String message) {}
+
     /** Reloads everything {@code /allium reload} covers on this loader and returns the reply to show. */
     default String reloadAll(S source) {
         reloadConfig(source);
@@ -118,6 +157,24 @@ public interface NativePlatform<S, P> {
 
     /** Sends the player their command list again, after what they may use has changed. */
     default void refreshCommands(P player) {
+    }
+
+    /**
+     * Runs a command line as the source, for lines that reach other mods' or vanilla's commands. From
+     * 26.4 the game parses and runs commands from its own copy of the tree, so loaders send these there.
+     */
+    default int runCommand(S source, String command) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        CommandDispatcher<S> dispatcher = commandDispatcher(source);
+        if (dispatcher == null) throw new IllegalStateException("No command tree on this loader");
+        return dispatcher.execute(command, source);
+    }
+
+    /** Whether a command line parses completely for the source, without errors. */
+    default boolean parses(S source, String command) {
+        CommandDispatcher<S> dispatcher = commandDispatcher(source);
+        if (dispatcher == null) return false;
+        com.mojang.brigadier.ParseResults<S> parsed = dispatcher.parse(command, source);
+        return !parsed.getReader().canRead() && parsed.getExceptions().isEmpty();
     }
 
     /**

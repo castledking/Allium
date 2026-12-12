@@ -70,6 +70,18 @@ class NativeHelpHideTest {
         return node != null && node.canUse(player.source());
     }
 
+    @Test
+    void hideResolveReportsTheDefaultAfkPermissionForNonOperators() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player member = platform.join("Member", false);
+        assertEquals(1, run(member, "afk"));
+        assertEquals(1, run(admin, "core hide resolve Member afk"));
+        String resolution = admin.text().get(admin.text().size() - 1);
+        assertTrue(resolution.contains("allowed yes"), resolution);
+        assertTrue(resolution.contains("allium.afk"), resolution);
+        assertTrue(resolution.contains("default allow"), resolution);
+    }
+
     // -- Usage cards --
 
     @Test
@@ -150,7 +162,7 @@ class NativeHelpHideTest {
     // -- hide.yml --
 
     private void writeHide(String... lines) throws IOException {
-        Files.write(folder.resolve("hide.yml"), Arrays.asList(lines), StandardCharsets.UTF_8);
+        Files.write(folder.resolve("modules/hide.yml"), Arrays.asList(lines), StandardCharsets.UTF_8);
         hide.reload(folder);
         hide.tick(platform, platform.consoleSource());
     }
@@ -211,7 +223,7 @@ class NativeHelpHideTest {
 
     @Test
     void hideCommandEditsTheFileAndAppliesIt() throws Exception {
-        Files.copy(Paths.get("src/main/resources/hide.yml"), folder.resolve("hide.yml"),
+        Files.copy(Paths.get("src/main/resources/modules/hide.yml"), folder.resolve("modules/hide.yml"),
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         hide.reload(folder);
         TestPlatform.Player op = platform.join("Admin", true);
@@ -223,10 +235,10 @@ class NativeHelpHideTest {
         assertTrue(usable(player, "probe"));
         assertFalse(usable(player, "gamemode"));
 
-        List<String> file = Files.readAllLines(folder.resolve("hide.yml"));
+        List<String> file = Files.readAllLines(folder.resolve("modules/hide.yml"));
         assertTrue(file.get(0).startsWith("#"), "comments are kept");
         assertTrue(file.contains("  enabled: true"), "booleans stay booleans: " + file);
-        assertTrue(Files.exists(folder.resolve("hide.yml.before-edit")));
+        assertTrue(Files.exists(folder.resolve("modules/hide.yml.before-edit")));
         assertTrue(NativeHideConfig.read(file).policy.select(Arrays.asList("default")).get(0).commands().contains("probe"));
         assertTrue(op.text().contains("[Allium] Hide configuration updated.") || op.text().stream().anyMatch(l -> l.endsWith("Hide configuration updated.")),
                 op.text().toString());
@@ -240,10 +252,16 @@ class NativeHelpHideTest {
         assertThrows(CommandSyntaxException.class, () -> run(player, "core hide creategroup blocked"));
         assertEquals(1, run(op, "core hide creategroup Builders"));
         assertEquals(1, run(op, "core hide group Builders add home"));
+        assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("core hide group default inherit bu", op.source()))
+                .get().getList().stream().anyMatch(suggestion -> suggestion.getText().equals("builders")));
+        assertEquals(1, run(op, "core hide group default inherit Builders"));
+        assertTrue(hide.config().policy.select(List.of("default")).get(0).allows("home", false));
+        assertTrue(hide.config().policy.select(List.of("default")).get(0).allows("home", true));
+        assertEquals(0, run(op, "core hide group Builders inherit default"), "cycles are refused");
         assertEquals(1, run(op, "core hide group default inherit commands BUILDERS"));
         assertEquals(1, run(op, "core hide group default inherit tabcompletes Builders"));
 
-        Path file = folder.resolve("hide.yml");
+        Path file = folder.resolve("modules/hide.yml");
         NativeHideConfig before = NativeHideConfig.load(file);
         assertTrue(before.policy.select(List.of("builders")).get(0).whitelist());
         assertTrue(before.policy.select(List.of("default")).get(0).allows("home", false));
@@ -259,7 +277,7 @@ class NativeHelpHideTest {
         assertEquals(List.of("default"), after.groupNames());
         assertFalse(after.policy.select(List.of("default")).get(0).allows("home", false));
         assertFalse(after.policy.select(List.of("default")).get(0).allows("home", true));
-        assertEquals(original, Files.readString(folder.resolve("hide.yml.before-edit")));
+        assertEquals(original, Files.readString(folder.resolve("modules/hide.yml.before-edit")));
     }
 
     // -- Shared pieces --

@@ -107,7 +107,7 @@ public final class NativeEconomyCommands {
                                     "{player}", target.name, "{amount}", eco.formatMoney(eco.balance(target.id)));
                             return 1;
                         }));
-        registerAliases(dispatcher, root, "balance", "bal", "money");
+        registerAliases(dispatcher, root, "balance", "bal");
     }
 
     // ==================== /pay ====================
@@ -299,7 +299,7 @@ public final class NativeEconomyCommands {
                                 .suggests(knownPlayers)
                                 .executes(ctx -> executeEco(platform, ctx.getSource(), "reset",
                                         StringArgumentType.getString(ctx, "player"), null))));
-        registerAliases(dispatcher, eco, "eco", "economy");
+        registerAliases(dispatcher, eco, "eco", "economy", "money");
     }
 
     private static <S, P> LiteralArgumentBuilder<S> ecoAmountBranch(NativePlatform<S, P> platform,

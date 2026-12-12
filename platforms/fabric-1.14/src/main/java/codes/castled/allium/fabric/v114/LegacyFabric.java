@@ -10,11 +10,13 @@ import codes.castled.allium.brigadier.NativeTextCommands;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeBan;
+import codes.castled.allium.portable.NativeCommandFeedback;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeTextPages;
@@ -23,13 +25,16 @@ import codes.castled.allium.portable.UtilityMessages;
 import codes.castled.allium.xp.Experience;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.event.server.ServerTickCallback;
 import net.fabricmc.fabric.api.registry.CommandRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.command.arguments.EntityArgumentType;
+import net.minecraft.client.network.packet.TitleS2CPacket;
 import net.minecraft.container.Container;
 import net.minecraft.container.ContainerProvider;
 import net.minecraft.container.ContainerType;
@@ -47,12 +52,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.server.BannedIpEntry;
 import net.minecraft.server.BannedIpList;
 import net.minecraft.server.BannedPlayerEntry;
 import net.minecraft.server.BannedPlayerList;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.CommandManager;
+import net.minecraft.server.command.CommandOutput;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.network.packet.ChatMessageC2SPacket;
@@ -98,13 +105,20 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
         FabricLoader loader = FabricLoader.getInstance();
-        String version = loader.getModContainer("allium").get().getMetadata().getVersion().getFriendlyString();
+        net.fabricmc.loader.api.ModContainer mod = loader.getModContainer("allium").get();
+        String version = mod.getMetadata().getVersion().getFriendlyString();
         Path dataDir = loader.getGameDirectory().toPath().resolve("plugins").resolve("Allium").toAbsolutePath().normalize();
-        final Fabric114Platform platform = new Fabric114Platform(dataDir, UtilityMessages.version(version, "Fabric", "1.14"));
+        Path origin = mod.getOrigin().getKind() == net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH
+                && mod.getOrigin().getPaths().size() == 1 ? mod.getOrigin().getPaths().get(0) : null;
+        final Fabric114Platform platform = new Fabric114Platform(dataDir, UtilityMessages.version(version, "Fabric", "1.14"),
+                new codes.castled.allium.brigadier.NativeUpdates<>(dataDir, loader.getGameDirectory().toPath().resolve("mods"),
+                        origin, version, codes.castled.allium.portable.update.UpdatePlatform.FABRIC));
         // Fabric API for 1.14 has no join or quit event: compare the player list every tick instead.
         ServerTickCallback.EVENT.register(server -> {
+            platform.updates().tick(platform, server.getCommandSource());
             watchConnections(platform, server);
-            NativeTextCommands.tick(platform, server.getCommandSource(), BROADCASTS, MOD_STATE);
+            NativeTextCommands.tick(platform, server.getCommandSource(), BROADCASTS, PLAYER_SESSIONS, MOD_STATE);
+            codes.castled.allium.brigadier.NativeAfk.tick(platform, server.getCommandSource(), PLAYER_SESSIONS, MOD_STATE);
             try {
                 HIDE.tick(platform, server.getCommandSource());
             } catch (RuntimeException failure) {
@@ -149,6 +163,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
             if (ONLINE.containsKey(player.getUuid())) continue;
             ONLINE.put(player.getUuid(), player);
             run(() -> NativeChatCommands.handleJoin(platform, console, player, PLAYER_SESSIONS, MOD_STATE, DISCORD));
+            run(() -> platform.updates().join(platform, player.getCommandSource(), player));
         }
     }
 
@@ -164,12 +179,21 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         private final Path dataDirectory;
         private final NativeConfig config;
         private final String about;
+        private final codes.castled.allium.brigadier.NativeUpdates<ServerCommandSource, ServerPlayerEntity> updates;
 
-        Fabric114Platform(Path dataDirectory, String about) {
+        Fabric114Platform(Path dataDirectory, String about,
+                          codes.castled.allium.brigadier.NativeUpdates<ServerCommandSource, ServerPlayerEntity> updates) {
             this.dataDirectory = dataDirectory;
             this.about = about;
+            this.updates = updates;
             this.config = new NativeConfig(dataDirectory);
+            updates.configure(config);
             UtilityMessages.useLang(this.config);
+        }
+
+        @Override
+        public codes.castled.allium.brigadier.NativeUpdates<ServerCommandSource, ServerPlayerEntity> updates() {
+            return updates;
         }
 
         @Override
@@ -199,7 +223,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
 
         @Override
         public void kick(ServerPlayerEntity player, String reason) {
-            player.networkHandler.disconnect(new TextComponent(reason));
+            player.networkHandler.disconnect(new TextComponent(NativeConfig.withoutRgb(reason)));
         }
 
         @Override
@@ -248,17 +272,67 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
 
         @Override
         public void reply(ServerCommandSource source, String message) {
-            source.sendFeedback(new TextComponent(message), false);
+            source.sendFeedback(new TextComponent(NativeConfig.withoutRgb(message)), false);
+        }
+
+        @Override
+        public int runWithCommandFeedback(Command<ServerCommandSource> command, CommandContext<ServerCommandSource> context)
+                throws CommandSyntaxException {
+            ServerCommandSource source = context.getSource();
+            CommandOutput output = new CommandOutput() {
+                @Override
+                public void sendMessage(Component message) {
+                    source.sendFeedback(commandFeedback(source, message), true);
+                }
+
+                @Override public boolean sendCommandFeedback() { return true; }
+                @Override public boolean shouldTrackOutput() { return true; }
+                @Override public boolean shouldBroadcastConsoleToOps() { return false; }
+            };
+            int level = 4;
+            while (level > 0 && !source.hasPermissionLevel(level)) level--;
+            ServerCommandSource forwarding = new ServerCommandSource(output, source.getPosition(), source.getRotation(),
+                    source.getWorld(), level, source.getName(), source.getDisplayName(), source.getMinecraftServer(),
+                    source.getEntity()).withEntityAnchor(source.getEntityAnchor());
+            return command.run(context.copyFor(forwarding));
+        }
+
+        private Component commandFeedback(ServerCommandSource source, Component message) {
+            if (!(message instanceof TranslatableComponent)) return message;
+            TranslatableComponent component = (TranslatableComponent) message;
+            String key = component.getKey();
+            Object[] input = component.getParams();
+            String[] args = new String[input.length];
+            for (int index = 0; index < input.length; index++) {
+                args[index] = input[index] instanceof Component ? ((Component) input[index]).getString() : String.valueOf(input[index]);
+            }
+            DimensionType dimension = key.startsWith("commands.weather.") ? DimensionType.OVERWORLD
+                    : source.getWorld().getDimension().getType();
+            String actor = source.getEntity() == null ? null : source.getDisplayName().getString();
+            String localized = NativeCommandFeedback.format(config, key, args, actor,
+                    NativeRtp.label(DimensionType.getId(dimension).toString()), java.util.function.UnaryOperator.identity());
+            return localized == null ? message : new TextComponent(NativeConfig.withoutRgb(localized));
+        }
+
+        @Override
+        public ServerCommandSource consoleSource(ServerCommandSource source) {
+            return source.getMinecraftServer().getCommandSource();
         }
 
         @Override
         public void send(ServerPlayerEntity player, String message) {
-            player.sendMessage(new TextComponent(message));
+            player.sendMessage(new TextComponent(NativeConfig.withoutRgb(message)));
+        }
+
+        @Override
+        public void sendActionBar(ServerPlayerEntity player, String message) {
+            player.networkHandler.sendPacket(new TitleS2CPacket(TitleS2CPacket.Action.ACTIONBAR,
+                    new TextComponent(NativeConfig.withoutRgb(message))));
         }
 
         @Override
         public void broadcast(ServerCommandSource source, String message) {
-            source.getMinecraftServer().getPlayerManager().sendToAll(new TextComponent(message));
+            source.getMinecraftServer().getPlayerManager().sendToAll(new TextComponent(NativeConfig.withoutRgb(message)));
         }
 
         @Override
@@ -284,6 +358,16 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
             }
             player.sendAbilitiesUpdate();
             return next;
+        }
+
+        @Override
+        public long lastActionStamp(ServerPlayerEntity player) {
+            return player.getLastActionTime();
+        }
+
+        @Override
+        public String gameMode(ServerPlayerEntity player) {
+            return player.interactionManager.getGameMode().getName();
         }
 
         @Override
@@ -677,7 +761,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         public void send(ServerPlayerEntity player, NativeText line) {
             Component out = new TextComponent("");
             for (NativeText.Part part : line.parts()) {
-                Component piece = new TextComponent(part.text);
+                Component piece = new TextComponent(NativeConfig.withoutRgb(part.text));
                 if (part.interactive()) {
                     Style style = new Style();
                     if (part.command != null) {
@@ -685,7 +769,7 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
                                 : ClickEvent.Action.SUGGEST_COMMAND, part.command));
                     }
                     if (part.hover != null) {
-                        style.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(part.hover)));
+                        style.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(NativeConfig.withoutRgb(part.hover))));
                     }
                     piece.setStyle(style);
                 }

@@ -20,6 +20,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         final UUID id = UUID.randomUUID();
         final String name;
         boolean op;
+        String gameMode = "survival";
         int treeRefreshes;
         Homes.Position position = new Homes.Position("minecraft:overworld", 0.5, 64, 0.5, 0F, 0F);
         String address;
@@ -134,6 +135,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean ignite(Player player, int seconds) { player.fireSeconds = seconds; return true; }
     @Override public void feed(Player player) { }
     @Override public boolean toggleFly(Player player) { return false; }
+    @Override public String gameMode(Player player) { return player.gameMode; }
     @Override public boolean setGameMode(Player player, String mode) { return false; }
     @Override public int seaLevel(Player player) { return 63; }
     @Override public int ping(Player player) { return 0; }

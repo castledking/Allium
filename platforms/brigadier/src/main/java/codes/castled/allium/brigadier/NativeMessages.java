@@ -24,7 +24,8 @@ final class NativeMessages {
 
     /** Answers the command's sender: a player hears the sound too, the console gets plain text. */
     static <S, P> void say(NativePlatform<S, P> platform, S source, String key, String fallback, String... placeholders) {
-        NativeConfig.Message message = platform.config(source).message(key, fallback, placeholders);
+        NativeConfig.Message message = platform.config(source).messageExpanded(key, fallback,
+                template -> platform.expandPlaceholders(source, template), placeholders);
         P player = platform.playerOrNull(source);
         if (player != null) {
             platform.tell(player, message);
@@ -37,7 +38,9 @@ final class NativeMessages {
     static <S, P> void tell(NativePlatform<S, P> platform, S source, P player, String key, String fallback,
                             String... placeholders) {
         if (player == null) return;
-        platform.tell(player, platform.config(source).message(key, fallback, placeholders));
+        S context = platform.sourceOf(player);
+        platform.tell(player, platform.config(source).messageExpanded(key, fallback,
+                template -> platform.expandPlaceholders(context, template), placeholders));
     }
 
     /**
@@ -102,6 +105,7 @@ final class NativeMessages {
 
     /** The text of a localized message, for lines that are assembled further. */
     static <S, P> String text(NativePlatform<S, P> platform, S source, String key, String fallback, String... placeholders) {
-        return platform.config(source).message(key, fallback, placeholders).text;
+        return platform.config(source).messageExpanded(key, fallback,
+                template -> platform.expandPlaceholders(source, template), placeholders).text;
     }
 }

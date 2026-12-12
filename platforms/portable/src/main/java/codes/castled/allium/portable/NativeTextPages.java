@@ -1,6 +1,8 @@
 package codes.castled.allium.portable;
 
+import codes.castled.allium.broadcast.BroadcastConditions;
 import codes.castled.allium.broadcast.BroadcastRotation;
+import codes.castled.allium.condition.Condition;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -137,6 +139,7 @@ public final class NativeTextPages {
         private Object server;
         private NativeYaml config;
         private BroadcastRotation rotation;
+        private BroadcastConditions conditions = BroadcastConditions.NONE;
         private long intervalNanos;
         private long deadline;
         private boolean armed;
@@ -144,6 +147,11 @@ public final class NativeTextPages {
         public synchronized String next(NativeYaml settings, List<String> names) {
             configure(settings);
             return rotation.next(names).orElse(null);
+        }
+
+        public synchronized Condition condition(NativeYaml settings, String name) {
+            configure(settings);
+            return conditions.condition(name);
         }
 
         /** Skips missed intervals and starts a fresh schedule after a reload or server replacement. */
@@ -170,12 +178,17 @@ public final class NativeTextPages {
             armed = false;
             intervalNanos = enabled(settings) ? TimeUnit.SECONDS.toNanos(intervalSeconds(settings)) : 0;
             rotation = new BroadcastRotation(order(settings), ThreadLocalRandom.current());
+            NativeYaml.Section broadcasts = settings.root().section("broadcasts");
+            NativeYaml.Section audience = broadcasts == null ? null : broadcasts.section("conditions");
+            conditions = BroadcastConditions.read(audience == null ? null : audience.toMap(),
+                    warning -> System.err.println("[Allium] " + warning));
         }
 
         public synchronized void reset() {
             server = null;
             config = null;
             rotation = null;
+            conditions = BroadcastConditions.NONE;
             armed = false;
         }
 

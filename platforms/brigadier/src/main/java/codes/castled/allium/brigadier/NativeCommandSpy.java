@@ -50,6 +50,10 @@ public final class NativeCommandSpy {
         lastTick.remove(player);
     }
 
+    static Class<?> implementation(Command<?> command) {
+        return command instanceof Spying ? ((Spying<?, ?>) command).delegate.getClass() : command.getClass();
+    }
+
     @SuppressWarnings("unchecked")
     private <S, P> void wrap(CommandNode<S> node, NativePlatform<S, P> platform, S console, Set<CommandNode<S>> seen) {
         if (!seen.add(node)) return;

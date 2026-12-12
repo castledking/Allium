@@ -34,9 +34,14 @@ public final class FabricUtilityCommands {
                                   MinecraftHomes.Teleport teleport,
                                   MinecraftNativePlatform.ClickStyler clicks) {
         FabricLoader loader = FabricLoader.getInstance();
-        String version = loader.getModContainer("allium").orElseThrow().getMetadata().getVersion().getFriendlyString();
+        var mod = loader.getModContainer("allium").orElseThrow();
+        String version = mod.getMetadata().getVersion().getFriendlyString();
         String game = loader.getModContainer("minecraft").orElseThrow().getMetadata().getVersion().getFriendlyString();
         Path dataDir = loader.getGameDir().resolve("plugins").resolve("Allium");
+        Path origin = mod.getOrigin().getKind() == net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH
+                && mod.getOrigin().getPaths().size() == 1 ? mod.getOrigin().getPaths().get(0) : null;
+        MinecraftNativePlatform.configureUpdater(dataDir, origin, loader.getGameDir().resolve("mods"), version,
+                codes.castled.allium.portable.update.UpdatePlatform.FABRIC);
         MinecraftNativePlatform.useClickEvents(clicks);
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> {
             MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "Fabric", game), dataDir,

@@ -13,6 +13,8 @@
 
 Every major system can be toggled independently in `config.yml`. Allium integrates with Vault, LuckPerms, PlaceholderAPI, PacketEvents, DiscordSRV, Nexo, CraftEngine, Oraxen, GriefPrevention / GriefPrevention3D, and ResourcePackManager.
 
+Feature configuration lives under `plugins/Allium/modules/`. At startup, Allium moves existing standalone feature files there with their settings and comments intact. If both copies exist, Allium uses the one under `modules/`.
+
 ---
 
 ## Key Features
@@ -66,12 +68,13 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
   | **SpawnerCraft** | `Addon-SpawnerCraft-<version>.jar` | 208+ signed mob head drops, Spawner Changers, and multi-recipe slideshow guides. |
 ####
 - **In-Game Updates & Changelog**
-  On Paper, Spigot and Legacy (1.12.2–1.19.4), staff with `allium.update.notify` hear when a new Allium release is out. After an update, staff with `allium.update.changelog` see what changed once: a dialog on 1.21.6+ clients, otherwise a book, or chat on Legacy. One click downloads the new JAR and, on Paper and Spigot, your installed official addons. Each file is checked against the release's SHA-256 sums and staged for the next restart, so nothing is replaced while the server runs.
+  Staff with `allium.update.notify` hear when a new Allium release is out. After an update, staff with `allium.update.changelog` see what changed in a dialog on supported Paper, Fabric and NeoForge versions. Older Paper and Spigot use a book. Legacy and older Fabric and NeoForge use chat. One click downloads the new JAR and, on Paper and Spigot, your installed official addons. Allium checks each file against the release's SHA-256 sums and stages it for the next restart.
   ```
   /allium update [status|check|download|rollback]
   /allium changelog [new|<version>]
   ```
   Set `updates.check: false` in `config.yml` to turn the checks off, or `updates.channel: beta` to be offered pre-releases.
+  On Fabric and NeoForge, Allium keeps the running JAR's filename and installs the verified update at shutdown on Linux and macOS. On Windows, stop the server and replace the running JAR with the staged file at the path printed by the update command.
 ####
 - **Debug Lines**
   `/core debug` lists the types of debug lines and which are on, and `/core debug <type> [on|off]` turns one on or off without a restart. `hide` reports each command Hide cannot find a permission for, with the `/core hide fix` line that names one, and every command it refuses and why. `chat` shows how each line is delivered and how `/delmsg` deletes it. `modguard` shows what each client reports. `general` covers config keys, backups and the resource pack.
@@ -83,18 +86,19 @@ Every major system can be toggled independently in `config.yml`. Allium integrat
 - **Chat, Hover Tooltips, Message Deletion & Offline Mail**
   Static RGB/MiniMessage chat formatting with per-group `chat-format.groups`, hover tooltips, packet-level `/deletemsg` resync, `@mentions` (optional title and action-bar alerts with AFK variants, `@everyone`, `@staff` and custom groups, console commands on mention, a cooldown and per-message limit, and `/mentions [on|off]` per player), `[item]` to show the held item with its tooltip, `[inv]` and `[ender]` to share a read-only copy of an inventory or ender chest, `[ping]`, `[pos]`, `[money]`, `[playtime]` and custom chat tokens, clickable links, an opt-in caps filter, silent join and quit for `allium.silentjoin` and `allium.silentquit`, persistent `/nick`, private messaging (`/msg`, `/reply`, `/ignore`, `/msgtoggle`, `/messagesounds`, `/socialspy`), and offline text mail & atomic item gifts (`/mail`).
 
-  On Paper, text shown on screen can animate. `<shift>`, `<pulse>`, `<sparkle>` and `<gradient:#a:#b:scroll>` move their colours. `{animation:<name>}` steps through frames you set in `animations.yml`. It shows up in the optional AFK action bar (`info.afk.action-bar`) and the optional teleport warmup boss bar (`teleport.warmup-bar`), which empties as the warmup runs out.
+  On Paper, text shown on screen can animate. `<shift>`, `<pulse>`, `<sparkle>` and `<gradient:#a:#b:scroll>` move their colours. `{animation:<name>}` steps through frames you set in `modules/animations.yml`. It shows up in the optional AFK action bar (`info.afk.action-bar`) and the optional teleport warmup boss bar (`teleport.warmup-bar`), which empties as the warmup runs out.
 ####
 - **Moderation, Discord Feeds, `/restore` & ModGuard**
   - Persistent discipline commands (`/ban`, `/tempban`, `/ipban`, `/mute`, `/jail`, `/freeze`, `/warn`, `/notes`, `/vanish`, `/invsee`, `/enderchest`) with `/report` and `/escalate` Discord webhook/DiscordSRV feeds.
   - Interactive `/restore` inventory & ender chest snapshot editor with retention pruning.
-  - **ModGuard** (`modguard.yml`): client brand, plugin channel, Forge/Lunar mod list, and PacketEvents sign translation probe detection with `/allium modguard <reload|alerts [on|off]>`.
-  - **Xray** (`xray.yml`, Bukkit 1.20–26.3) records mined blocks and newly discovered veins in Allium's database. `/xray alerts [on|off]` controls your alerts, `/xray blocks [ore]` shows tracked groups, `/xray log [ore] [page]` and `/xray log player <player> [ore] [page]` show discoveries with coordinates, `/xray stats [player]` shows totals, and `/xray top [mined|found] [ore] [page]` shows rankings. Each subcommand has an `allium.xray.<subcommand>` permission. `/xray reload` applies ore rules and Discord settings.
+  - **ModGuard** (`modules/modguard.yml`): client brand, plugin channel, Forge/Lunar mod list, and PacketEvents sign translation probe detection with `/allium modguard <reload|alerts [on|off]>`.
+  - **Xray** (`modules/xray.yml`, Bukkit 1.20–26.3) records mined blocks and newly discovered veins in Allium's database. `/xray alerts [on|off]` controls your alerts, `/xray blocks [ore]` shows tracked groups, `/xray log [ore] [page]` and `/xray log player <player> [ore] [page]` show discoveries with coordinates, `/xray stats [player]` shows totals, and `/xray top [mined|found] [ore] [page]` shows rankings. Each subcommand has an `allium.xray.<subcommand>` permission. `/xray reload` applies ore rules and Discord settings.
     `discord.channels.xray.channel` takes a DiscordSRV channel name or ID. Set `.webhook` for webhook delivery when the bot route is unavailable. `allium.xray.bypass` exempts a player from ore tracking. The bundled rules group normal and deepslate variants and track player-attributed TNT mining for ancient debris.
-  - Command hiding (`hide.yml`) and alt-account detection (`/altexempt`).
+  - Command hiding (`modules/hide.yml`) and alt-account detection (`/altexempt`).
+    Use `/core hide fix <command> <permission>` to map a command whose native permission is unnamed and `/core hide resolve <player> <command>` to check a player's access. `/core hide group <group> inherit <parent>` adds the parent's command and completion rules to the group.
 ####
 - **Signed Privileged Tools & Regenerating Explosions**
-  HMAC-signed `Mob Disarmer`, `Phantom Obliterator`, `Lazy Axe`, `Handcuffs`, `Claim Handcuffs`, and configurable `/powertool` definitions under `plugins/Allium/tools/*.yml`, plus bottom-up crash-safe regenerating explosions (`explosions.yml`).
+  HMAC-signed `Mob Disarmer`, `Phantom Obliterator`, `Lazy Axe`, `Handcuffs`, `Claim Handcuffs`, and configurable `/powertool` definitions under `plugins/Allium/tools/*.yml`, plus bottom-up crash-safe regenerating explosions (`modules/explosions.yml`).
 ####
 - **Built-in Resource Pack Delivery**
   Bundles the hide hint, Invsee icons, and legacy tool models. Standalone delivery can include enabled addon packs in the download. ResourcePackManager receives the core and addon ZIPs separately.
@@ -149,7 +153,9 @@ Requires JDK 17 and JDK 21:
 ./gradlew check paperPlatformJar legacyPlatformJar -PdistributablePack=true
 ```
 
-The native port provides the shared essentials suite (homes, warps, teleports, `/rtp` with portals, economy, chat, moderation, mail, text pages, and gameplay commands such as `/god`, `/speed`, `/top`, `/hat`, `/repair` and the crafting-station menus) on supported dedicated servers. The Fabric jar covers Minecraft `1.14`, `1.20.1`, `1.21.11`, and `26.1` through `26.3`. The NeoForge jar covers `1.20.2` and `26.1` through `26.3`. On Fabric `1.20.1` and newer, install Fabric API for your server version. [Native platform build and compatibility targets](platforms/README.md)
+The Bukkit builds are staged in `build/platforms/paper/` and `build/platforms/legacy/`.
+
+The native port provides the shared essentials suite (homes, warps, teleports, `/rtp` with portals, economy, chat, moderation, mail, text pages, and gameplay commands such as `/god`, `/speed`, `/top`, `/hat`, `/repair` and the crafting-station menus) on supported dedicated servers. The Fabric jar covers Minecraft `1.14`, `1.20.1`, `1.21.11`, and `26.1` through `26.4`. The NeoForge jar covers `1.20.2`, `1.21.11` and `26.1` through `26.4`. On Fabric `1.20.1` and newer, install Fabric API for your server version. [Native platform build and compatibility targets](platforms/README.md)
 
 ## Support
 - [📖 Documentation Wiki](https://github.com/castledking/Allium/wiki) — Setup guides, commands, permissions, and configuration reference.

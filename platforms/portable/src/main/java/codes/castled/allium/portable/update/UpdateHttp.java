@@ -40,9 +40,15 @@ public class UpdateHttp {
     private static final int MAX_REDIRECTS = 5;
 
     private final String userAgent;
+    private final boolean githubOnly;
 
     public UpdateHttp(String userAgent) {
+        this(userAgent, false);
+    }
+
+    public UpdateHttp(String userAgent, boolean githubOnly) {
         this.userAgent = userAgent;
+        this.githubOnly = githubOnly;
     }
 
     /** GETs text, sending {@code If-None-Match} when an ETag is known. */
@@ -84,7 +90,7 @@ public class UpdateHttp {
     protected HttpURLConnection open(String url, String accept, String etag) throws IOException {
         String current = url;
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
-            URL checked = checkedUrl(current);
+            URL checked = checkedUrl(current, githubOnly);
             HttpURLConnection connection = (HttpURLConnection) checked.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setUseCaches(false);
@@ -112,6 +118,10 @@ public class UpdateHttp {
 
     /** HTTPS, or HTTP to the loopback address only. */
     static URL checkedUrl(String url) throws IOException {
+        return checkedUrl(url, false);
+    }
+
+    static URL checkedUrl(String url, boolean githubOnly) throws IOException {
         URI uri;
         try {
             uri = new URI(url);
@@ -121,9 +131,15 @@ public class UpdateHttp {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
         String host = uri.getHost();
         if (host == null || host.isEmpty()) throw new IOException("the URL has no host: " + url);
+        host = host.toLowerCase(java.util.Locale.ROOT);
         boolean loopback = host.equals("127.0.0.1") || host.equals("localhost") || host.equals("[::1]") || host.equals("::1");
         if (!scheme.equals("https") && !(scheme.equals("http") && loopback)) {
             throw new IOException("updates are only fetched over HTTPS (got " + url + ")");
+        }
+        if (githubOnly && !loopback && !host.equals("api.github.com") && !host.equals("github.com")
+                && !host.equals("release-assets.githubusercontent.com") && !host.equals("objects.githubusercontent.com")
+                && !host.equals("github-releases.githubusercontent.com")) {
+            throw new IOException("the native updater does not fetch releases from " + host);
         }
         return uri.toURL();
     }

@@ -4,7 +4,10 @@ import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeChatChannels;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
+import codes.castled.allium.portable.NativeEconomy;
+import codes.castled.allium.portable.NativeEconomyBackend;
 import codes.castled.allium.portable.NativeModeration;
+import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativePlayerInfo;
 import codes.castled.allium.portable.NativeSettings;
 import codes.castled.allium.portable.NativeTextPages;
@@ -113,11 +116,7 @@ public final class NativeChatCommands {
 
         if (playerSessions != null) {
             playerSessions.touchSession(playerId);
-            if (playerSessions.isAfk(playerId)) {
-                playerSessions.clearAfk(playerId);
-                platform.broadcast(source, NativeMessages.text(platform, source, "player.afk-toggle", "{prefix} &f{player} &7is {state} AFK.",
-                        "{player}", playerName, "{state}", "no longer"));
-            }
+            NativeAfk.active(platform, source, player, playerSessions, modState);
         }
 
         // Mute check
@@ -166,6 +165,7 @@ public final class NativeChatCommands {
         String playerName = platform.name(player);
         long now = playerSessions != null ? playerSessions.now() : System.currentTimeMillis();
 
+        NativePermissions.discoverBuiltInPermissions(playerId);
         if (playerSessions != null) {
             playerSessions.touchSession(playerId);
         }
@@ -173,6 +173,12 @@ public final class NativeChatCommands {
         info.recordPresence(playerId, playerName, platform.positionOf(player), now);
 
         NativeConfig cfg = platform.config(source);
+        if (cfg.isModuleEnabled("economy")) {
+            NativeEconomyBackend economy = platform.economyBackend(source);
+            if (economy instanceof NativeEconomy) {
+                ((NativeEconomy) economy).openAccount(playerId, playerName);
+            }
+        }
         // Re-enforce active jail on login
         NativeModeration mod = new NativeModeration(dir);
         NativeModeration.JailRecord jail = mod.activeJail(playerId, now);
@@ -196,7 +202,8 @@ public final class NativeChatCommands {
                 int max = platform.maxPlayers(source);
                 String serverName = platform.serverName(source);
                 for (String line : doc.index()) {
-                    platform.send(player, NativeTextPages.renderLine(line, playerName, display, online, max, serverName));
+                    platform.send(player, NativeTextPages.renderLine(platform.expandPlaceholders(source, line),
+                            playerName, display, online, max, serverName));
                 }
             }
         }
@@ -300,7 +307,8 @@ public final class NativeChatCommands {
         NativeChatChannels.RoutedMessage routed = new NativeChatChannels.RoutedMessage(channel, message, false);
         deliverRouted(platform, source, sender, senderId, senderName, displayName, isStaff, cfg, routed, discord);
         if (sender == null) {
-            platform.reply(source, NativeChatChannels.formatChat(cfg, routed, senderName, displayName, true));
+            platform.reply(source, NativeChatChannels.formatChat(cfg, routed, senderName, displayName, true,
+                    NativePermissions.ChatMeta.EMPTY, template -> platform.expandPlaceholders(source, template)));
         }
         return 1;
     }
@@ -326,7 +334,8 @@ public final class NativeChatCommands {
         String displayName = sender == null ? "Console" : displayNameOf(dir, senderId, senderName);
         boolean isStaff = sender == null || platform.isGamemasterPlayer(sender);
         NativeConfig cfg = platform.config(source);
-        String formatted = NativeChatChannels.formatAction(cfg, senderName, displayName, action, isStaff);
+        String formatted = NativeChatChannels.formatAction(cfg, senderName, displayName, action, isStaff,
+                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template));
         NativeSettings settings = new NativeSettings(dir);
         for (P recipient : platform.onlinePlayers(source)) {
             if (senderId != null && !isStaff && settings.isIgnoring(platform.id(recipient), senderId)) {
@@ -345,7 +354,8 @@ public final class NativeChatCommands {
                                              boolean isStaff, NativeConfig cfg,
                                              NativeChatChannels.RoutedMessage routed,
                                              NativeDiscordRelay discord) {
-        String formatted = NativeChatChannels.formatChat(cfg, routed, senderName, displayName, isStaff);
+        String formatted = NativeChatChannels.formatChat(cfg, routed, senderName, displayName, isStaff,
+                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template));
         Path dir = platform.dataDirectory(source);
 
         if (routed.channel == NativeChatChannels.Channel.STAFF) {

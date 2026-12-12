@@ -1,14 +1,11 @@
 package codes.castled.allium.minecraft;
 
-import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentPatch;
-import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.level.ServerPlayer;
-import java.util.Map;
 import java.util.Optional;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -17,6 +14,7 @@ import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeSet;
 
 /** Item names and lore from 1.20.5: the custom_name and lore data components. */
 public final class MinecraftItemText implements MinecraftNativePlatform.ItemText {
@@ -48,18 +46,16 @@ public final class MinecraftItemText implements MinecraftNativePlatform.ItemText
     public String rawData(ItemStack stack, ServerPlayer holder) {
         DataComponentPatch patch = stack.getComponentsPatch();
         if (patch.isEmpty()) return "";
-        RegistryOps<Tag> ops = RegistryOps.create(NbtOps.INSTANCE, holder.level().registryAccess());
+        // The patch's own codec writes {"minecraft:lore": [...], "!minecraft:food": {}}: one key per
+        // changed component, removed ones marked with '!'. It reads the same on every version.
+        RegistryOps<Tag> ops = holder.level().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        Optional<Tag> encoded = DataComponentPatch.CODEC.encodeStart(ops, patch).result();
+        if (!encoded.isPresent() || !(encoded.get() instanceof CompoundTag)) return "";
+        CompoundTag components = (CompoundTag) encoded.get();
         List<String> parts = new ArrayList<>();
-        for (Map.Entry<DataComponentType<?>, Optional<?>> entry : patch.entrySet()) {
-            String key = String.valueOf(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(entry.getKey()));
-            if (entry.getValue().isEmpty()) {
-                parts.add("!" + key);
-                continue;
-            }
-            @SuppressWarnings("unchecked")
-            Codec<Object> codec = (Codec<Object>) entry.getKey().codec();
-            if (codec == null) continue; // kept only in memory, never saved
-            codec.encodeStart(ops, entry.getValue().get()).result().ifPresent(tag -> parts.add(key + "=" + tag));
+        for (String key : new TreeSet<>(components.keySet())) {
+            if (key.startsWith("!")) parts.add(key);
+            else parts.add(key + "=" + components.get(key));
         }
         return parts.isEmpty() ? "" : "[" + String.join(",", parts) + "]";
     }

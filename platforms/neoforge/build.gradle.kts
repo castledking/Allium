@@ -15,7 +15,8 @@ base.archivesName.set("Allium-NeoForge")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
 sourceSets.main {
     java.srcDirs("../minecraft/src/main/java", "../portable/src/main/java", "../brigadier/src/main/java",
-        "../minecraft-homes/src/main/java", "../neoforge-bootstrap/src/main/java", "../../allium-text/src/main/java")
+        "../minecraft-homes/src/main/java", "../minecraft-dialogs/src/main/java",
+        "../neoforge-bootstrap/src/main/java", "../../allium-text/src/main/java")
 }
 // NeoForge 20.2 scans every class in the combined mod with an older ASM version.
 tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
@@ -53,10 +54,6 @@ tasks.jar {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "worth.yml",
-            "rtp.yml",
-            "hide.yml",
-            "autorestart.yml",
             "kits/starter.yml"
         )
         into("allium-defaults")
@@ -106,6 +103,6 @@ val universalJar = tasks.register<Jar>("universalJar") {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(universalJar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("platforms"))
+    into(rootProject.layout.buildDirectory.dir("platforms/neoforge"))
     rename { "Allium-NeoForge-${project.version}.jar" }
 }

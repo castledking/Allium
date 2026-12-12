@@ -33,6 +33,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     public void onInitializeServer() {
         MinecraftNativePlatform.useItemText(new ComponentItemText());
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
+        MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
                     var pos = player.blockPosition();

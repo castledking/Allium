@@ -41,8 +41,7 @@ tasks.processResources {
     from(rootProject.layout.projectDirectory.dir("platforms/icon"))
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
-        include("config.yml", "modules/*.yml", "lang/*.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt", "broadcasts.txt",
-            "worth.yml", "rtp.yml", "hide.yml", "autorestart.yml")
+        include("config.yml", "modules/*.yml", "lang/*.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt", "broadcasts.txt")
         into("allium-defaults")
     }
     // Command and usage-line descriptions for /help and usage cards.
@@ -51,5 +50,5 @@ tasks.processResources {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(tasks.remapJar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("platforms"))
+    into(rootProject.layout.buildDirectory.dir("platforms/adapters/fabric"))
 }

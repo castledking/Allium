@@ -1,10 +1,12 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.NativeConfig;
+import codes.castled.allium.portable.NativeMods;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeUsageTable;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -43,13 +45,19 @@ final class NativeHelpCommands {
     static final class Entry<S> {
         final String path;
         final String owner;
+        final String ownerId;
         final String description;
         final CommandNode<S> node;
         final NativeUsageTable.Family family;
 
         Entry(String path, String owner, String description, CommandNode<S> node, NativeUsageTable.Family family) {
+            this(path, owner, owner, description, node, family);
+        }
+
+        Entry(String path, String owner, String ownerId, String description, CommandNode<S> node, NativeUsageTable.Family family) {
             this.path = path;
             this.owner = owner;
+            this.ownerId = ownerId;
             this.description = description;
             this.node = node;
             this.family = family;
@@ -83,6 +91,25 @@ final class NativeHelpCommands {
                         .executes(ctx -> run(platform, tree, ctx.getSource(), StringArgumentType.getString(ctx, "command")))));
         tree.claim("help", "allium:help");
         tree.claim("help", "help");
+        NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:mods")
+                .requires(source -> permitted(platform, source, "allium.mods"))
+                .executes(ctx -> showMods(platform, ctx.getSource(), 1))
+                .then(RequiredArgumentBuilder.<S, Integer>argument("page", IntegerArgumentType.integer(1))
+                        .executes(ctx -> showMods(platform, ctx.getSource(), IntegerArgumentType.getInteger(ctx, "page")))), "mods");
+    }
+
+    private static <S, P> int showMods(NativePlatform<S, P> platform, S source, int requested) {
+        List<NativeMods.Mod> mods = NativeMods.loaded().installed();
+        int pages = Math.max(1, (mods.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = Math.min(requested, pages);
+        NativeMessages.say(platform, source, "help.mods-header", "{prefix} &fInstalled mods &7({count})",
+                "{count}", Integer.toString(mods.size()));
+        for (NativeMods.Mod mod : mods.subList((page - 1) * PAGE_SIZE, Math.min(page * PAGE_SIZE, mods.size()))) {
+            NativeMessages.say(platform, source, "help.mods-entry", "&e{mod} &7({id}) &f{version}",
+                    "{mod}", mod.name, "{id}", mod.id, "{version}", mod.version);
+        }
+        if (pages > 1) footer(platform, source, page, pages, "/mods ");
+        return 1;
     }
 
     /** {@code /allium help [page]}: Allium's own commands. */
@@ -179,7 +206,7 @@ final class NativeHelpCommands {
 
     /**
      * The commands {@code source} may use, one entry per command: an Allium command under its first
-     * plain label, everything else under each plain root label. Namespaced labels are left out.
+     * plain label, other commands under each usable root label. Mirrored namespaced labels are skipped.
      */
     static <S, P> List<Entry<S>> entries(NativeCommandTree<S> tree, NativePlatform<S, P> platform, S source) {
         Collection<CommandNode<S>> roots = tree.dispatcher().getRoot().getChildren();
@@ -193,6 +220,7 @@ final class NativeHelpCommands {
             }
         }
         NativeUsageTable table = NativeUsageTable.bundled();
+        NativeMods mods = NativeMods.loaded();
         NativeConfig config = platform.config(source);
         String noDescription = config.format("help.no-description", "&7No description");
         TreeMap<String, Entry<S>> out = new TreeMap<String, Entry<S>>(String.CASE_INSENSITIVE_ORDER);
@@ -200,21 +228,50 @@ final class NativeHelpCommands {
         for (CommandNode<S> root : roots) {
             if (!(root instanceof LiteralCommandNode)) continue;
             String label = root.getName();
-            if (label.contains(":") || !root.canUse(source)) continue;
+            if (!root.canUse(source)) continue;
+            int colon = label.indexOf(':');
             String canonical = tree.canonicalOf(label);
             if (canonical != null) {
+                if (colon >= 0) continue;
                 if (!listed.add(canonical)) continue;
                 NativeUsageTable.Family family = table.family(canonical);
                 if (family == null) family = table.family(label);
-                String description = family == null || family.description.isEmpty() ? noDescription : family.description;
+                String description = family == null || family.description.isEmpty()
+                        ? ("mods".equals(canonical) ? config.format("help.mods-description", "Lists the mods loaded on the server") : noDescription)
+                        : family.description;
                 out.put(label, new Entry<S>(label, ALLIUM, description, root, family));
             } else {
-                String namespace = namespaces.get(label.toLowerCase(Locale.ROOT));
-                String owner = namespace == null ? "Minecraft" : capitalize(namespace);
-                out.put(label, new Entry<S>(label, owner, noDescription, root, null));
+                String ownerId = colon >= 0 ? label.substring(0, colon) : registeredOwner(mods, root, source);
+                if (ownerId.isEmpty()) ownerId = namespaces.getOrDefault(label.toLowerCase(Locale.ROOT), "minecraft");
+                if (colon >= 0) {
+                    CommandNode<S> plain = tree.dispatcher().getRoot().getChild(label.substring(colon + 1));
+                    if (plain != null && plain.canUse(source) && (ownerId.equals(registeredOwner(mods, plain, source))
+                            || plain.getRedirect() == root || root.getRedirect() == plain)) continue;
+                }
+                NativeMods.Mod mod = mods.byId(ownerId);
+                String owner = mod == null ? capitalize(ownerId) : mod.name;
+                out.put(label, new Entry<S>(label, owner, ownerId, noDescription, root, null));
             }
         }
         return new ArrayList<Entry<S>>(out.values());
+    }
+
+    private static <S> String registeredOwner(NativeMods mods, CommandNode<S> root, S source) {
+        if (root.getCommand() != null) {
+            String id = mods.ownerOf(NativeCommandSpy.implementation(root.getCommand()));
+            if (!id.isEmpty() && !"allium".equals(id)) return id;
+        }
+        CommandNode<S> redirect = root.getRedirect();
+        if (redirect != null && redirect.getCommand() != null) {
+            String id = mods.ownerOf(NativeCommandSpy.implementation(redirect.getCommand()));
+            if (!id.isEmpty()) return id;
+        }
+        for (CommandNode<S> child : root.getChildren()) {
+            if (!child.canUse(source)) continue;
+            String id = registeredOwner(mods, child, source);
+            if (!id.isEmpty()) return id;
+        }
+        return "";
     }
 
     // -- Rendering, as on Paper --
@@ -338,7 +395,7 @@ final class NativeHelpCommands {
     }
 
     private static <S, P> void pluginRow(NativePlatform<S, P> platform, S source, String owner) {
-        String text = platform.config(source).format("help.plugin-entry", "&c▪ [Plugin] &e{plugin}", "{plugin}", owner);
+        String text = platform.config(source).format("help.mod-entry", "&c▪ [Mod] &e{mod}", "{mod}", owner);
         NativeMessages.line(platform, source, NativeText.running(text, "/help plugin:" + owner,
                 "§7Click to view commands for §e" + owner));
     }
@@ -403,7 +460,9 @@ final class NativeHelpCommands {
 
     private static <S> List<Entry<S>> byOwner(List<Entry<S>> entries, String owner) {
         List<Entry<S>> out = new ArrayList<Entry<S>>();
-        for (Entry<S> entry : entries) if (entry.owner.equalsIgnoreCase(owner)) out.add(entry);
+        for (Entry<S> entry : entries) {
+            if (entry.owner.equalsIgnoreCase(owner) || entry.ownerId.equalsIgnoreCase(owner)) out.add(entry);
+        }
         return out;
     }
 

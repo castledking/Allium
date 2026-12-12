@@ -19,7 +19,9 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.tree.CommandNode;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -146,7 +148,7 @@ public final class NativeCommands {
         registerSocial(dispatcher, platform, messages, modState, onlinePlayers, onOff);
         NativeEconomyCommands.register(dispatcher, platform, payConfirmations, onlinePlayers, onOff);
         NativeInfoCommands.register(dispatcher, platform, playerSessions, modState, onlinePlayers);
-        NativeTextCommands.register(dispatcher, platform, broadcastState, onlinePlayers);
+        NativeTextCommands.register(dispatcher, platform, broadcastState, playerSessions, modState, onlinePlayers);
         NativeModerationCommands.register(dispatcher, platform, modState, discord, onlinePlayers);
         NativeChatCommands.register(dispatcher, platform, playerSessions, modState, discord);
         NativeRtpCommands.register(dispatcher, platform, rtp, teleports, modState, onlinePlayers);
@@ -184,6 +186,7 @@ public final class NativeCommands {
                 .then(LiteralArgumentBuilder.<S>literal("reload").requires(platform::isGamemaster).executes(ctx -> {
                     S source = ctx.getSource();
                     String reply = platform.reloadAll(source);
+                    if (platform.updates() != null) platform.updates().configure(platform.config(source));
                     String hideProblem = hide.reload(platform.dataDirectory(source));
                     NativeMessages.line(platform, source, reply);
                     if (hideProblem != null) {
@@ -193,6 +196,7 @@ public final class NativeCommands {
                     return 1;
                 }))
                 .then(hide.adminCommand(platform));
+        if (platform.updates() != null) platform.updates().register(allium, platform);
         registerAliases(dispatcher, allium, "allium", "core");
     }
 
@@ -861,6 +865,75 @@ public final class NativeCommands {
         registerWeatherShortcut(dispatcher, platform, "sun", "clear", "sun", "clearweather");
         registerWeatherShortcut(dispatcher, platform, "rain", "rain", "rain");
         registerWeatherShortcut(dispatcher, platform, "storm", "thunder", "storm", "thunder");
+        extendVanillaWorldCommands(dispatcher, platform);
+    }
+
+    private static <S, P> void extendVanillaWorldCommands(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform) {
+        CommandNode<S> time = dispatcher.getRoot().getChild("time");
+        if (time != null) {
+            CommandNode<S> query = time.getChild("query");
+            CommandNode<S> queryTime = query == null ? null : query.getChild("daytime");
+            if (queryTime == null && query != null) queryTime = query.getChild("time");
+            CommandNode<S> clock = queryTime;
+            if (time.getCommand() == null && clock != null && clock.getCommand() != null) {
+                dispatcher.register(LiteralArgumentBuilder.<S>literal("time").executes(context -> {
+                    if (!query.canUse(context.getSource()) || !clock.canUse(context.getSource())) {
+                        throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
+                    }
+                    return clock.getCommand().run(context);
+                }));
+            }
+            CommandNode<S> set = time.getChild("set");
+            if (set != null) {
+                addVanillaTimePreset(platform, time, set, "day", 1000);
+                addVanillaTimePreset(platform, time, set, "noon", 6000);
+                addVanillaTimePreset(platform, time, set, "night", 13000);
+                addVanillaTimePreset(platform, time, set, "midnight", 18000);
+            }
+        }
+        CommandNode<S> weather = dispatcher.getRoot().getChild("weather");
+        if (weather != null) {
+            localizeCommandFeedback(platform, weather);
+            addVanillaAlias(weather, weather, "sun", "clear");
+            addVanillaAlias(weather, weather, "sky", "clear");
+            addVanillaAlias(weather, weather, "storm", "rain");
+        }
+    }
+
+    /** Decorates existing handlers so Minecraft still owns argument parsing and execution. */
+    static <S, P> void localizeCommandFeedback(NativePlatform<S, P> platform, CommandNode<S> parent) {
+        for (CommandNode<S> child : parent.getChildren()) {
+            com.mojang.brigadier.Command<S> command = child.getCommand();
+            if (command != null) {
+                parent.addChild(child.createBuilder()
+                        .executes(context -> platform.runWithCommandFeedback(command, context)).build());
+            }
+            localizeCommandFeedback(platform, child);
+        }
+    }
+
+    private static <S> void addVanillaTimePreset(NativePlatform<S, ?> platform, CommandNode<S> time,
+                                                CommandNode<S> set, String name, int ticks) {
+        if (time.getChild(name) != null) return;
+        if (set.getChild(name) != null) {
+            addVanillaAlias(time, set, name, name);
+        } else if (set.getChild("time") != null) {
+            // Newer Minecraft versions use world clocks and accept ticks in place of the old literals.
+            time.addChild(LiteralArgumentBuilder.<S>literal(name).requires(set.getRequirement())
+                    .executes(context -> platform.runCommand(context.getSource(), "time set " + ticks)).build());
+        }
+    }
+
+    /** Reuse the vanilla syntax tree, including the weather duration argument and its client serializer. */
+    private static <S> void addVanillaAlias(CommandNode<S> parent, CommandNode<S> originalParent,
+                                           String alias, String originalName) {
+        CommandNode<S> original = originalParent.getChild(originalName);
+        if (original == null || original.getCommand() == null || parent.getChild(alias) != null) return;
+        LiteralArgumentBuilder<S> alternative = LiteralArgumentBuilder.<S>literal(alias)
+                .requires(source -> originalParent.canUse(source) && original.canUse(source))
+                .executes(original.getCommand());
+        for (CommandNode<S> child : original.getChildren()) alternative.then(child);
+        parent.addChild(alternative.build());
     }
 
     private interface PlayerAction<S, P> {

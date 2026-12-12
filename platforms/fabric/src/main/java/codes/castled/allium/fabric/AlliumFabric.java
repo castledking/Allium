@@ -2,6 +2,7 @@ package codes.castled.allium.fabric;
 
 import codes.castled.allium.minecraft.MinecraftCommands;
 import codes.castled.allium.minecraft.MinecraftNativePlatform;
+import codes.castled.allium.minecraft.MinecraftUpdateDialog;
 import net.fabricmc.api.DedicatedServerModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
@@ -15,6 +16,11 @@ public final class AlliumFabric implements DedicatedServerModInitializer {
         var mod = loader.getModContainer("allium").orElseThrow();
         String version = mod.getMetadata().getVersion().getFriendlyString();
         Path dataDir = loader.getGameDir().resolve("plugins").resolve("Allium");
+        Path origin = mod.getOrigin().getKind() == net.fabricmc.loader.api.metadata.ModOrigin.Kind.PATH
+                && mod.getOrigin().getPaths().size() == 1 ? mod.getOrigin().getPaths().get(0) : null;
+        MinecraftNativePlatform.configureUpdater(dataDir, origin, loader.getGameDir().resolve("mods"), version,
+                codes.castled.allium.portable.update.UpdatePlatform.FABRIC);
+        MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) ->
                 MinecraftCommands.register(dispatcher, "Fabric", version, dataDir));
         try {

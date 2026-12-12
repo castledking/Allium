@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * {@code plugins/Allium/hide.yml} on Fabric and NeoForge: the same file, keys and validation as the
+ * {@code plugins/Allium/modules/hide.yml} on Fabric and NeoForge: the same file, keys and validation as the
  * Paper plugin, read into an immutable snapshot. The static edit methods return the file's new
  * lines with one section rewritten and everything else (comments included) kept, so
  * {@code /allium hide} edits leave the file readable by every platform.
@@ -204,12 +204,33 @@ public final class NativeHideConfig {
         if (!"commands".equals(scope) && !"tabcompletes".equals(scope)) throw new IllegalArgumentException("scope");
         Map<String, Object> groups = groups(lines);
         Map<String, Object> group = group(groups, name);
-        Object current = group.get("inherits");
-        @SuppressWarnings("unchecked")
-        Map<String, Object> inherits = current instanceof Map ? (Map<String, Object>) current : new LinkedHashMap<String, Object>();
-        inherits.put(scope, new ArrayList<String>(parents));
-        group.put("inherits", inherits);
+        inherits(group).put(scope, new ArrayList<String>(parents));
         return writeGroups(lines, groups);
+    }
+
+    public static List<String> addParent(List<String> lines, String name, String parent) {
+        String key = groupName(parent);
+        Map<String, Object> groups = groups(lines);
+        group(groups, key);
+        Map<String, Object> existing = inherits(group(groups, name));
+        for (String scope : Arrays.asList("commands", "tabcompletes")) {
+            Object raw = existing.get(scope);
+            List<Object> parents = raw instanceof List ? new ArrayList<Object>((List<?>) raw) : new ArrayList<Object>();
+            if (parents.stream().noneMatch(value -> value instanceof String && key.equalsIgnoreCase((String) value))) {
+                parents.add(key);
+                existing.put(scope, parents);
+            }
+        }
+        return writeGroups(lines, groups);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> inherits(Map<String, Object> group) {
+        Object current = group.get("inherits");
+        if (current instanceof Map) return (Map<String, Object>) current;
+        Map<String, Object> replacement = new LinkedHashMap<String, Object>();
+        group.put("inherits", replacement);
+        return replacement;
     }
 
     /** Adds or removes rules in a group's {@code scopes} ({@code commands}, {@code tabcompletes}). */

@@ -13,7 +13,8 @@ public final class NeoForgeBootstrap {
                 ? "codes.castled.allium.neoforge.v1202.LegacyNeoForge"
                 : "codes.castled.allium.neoforge.AlliumNeoForge";
         try {
-            Class.forName(entrypoint).asSubclass(NeoForgeAdapter.class).getConstructor().newInstance().initialize(version);
+            Class.forName(entrypoint).asSubclass(NeoForgeAdapter.class).getConstructor().newInstance()
+                    .initialize(version, mods.getModFileById("allium").getFile().getFilePath());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Could not initialize Allium's NeoForge adapter for Minecraft " + game, e);
         }

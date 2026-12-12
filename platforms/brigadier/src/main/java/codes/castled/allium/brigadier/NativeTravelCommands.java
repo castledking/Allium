@@ -7,11 +7,17 @@ import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeSettings;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.Warps;
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.context.ParsedCommandNode;
+import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.tree.CommandNode;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -20,7 +26,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
+import static codes.castled.allium.brigadier.NativeCommands.findPlayerSilently;
 import static codes.castled.allium.brigadier.NativeCommands.requirePlayer;
 import static codes.castled.allium.brigadier.NativeCommands.resolvePlayer;
 import static codes.castled.allium.brigadier.NativeCommands.teleportWithBack;
@@ -37,12 +45,20 @@ import static codes.castled.allium.brigadier.NativeMessages.tell;
 public final class NativeTravelCommands {
     /** How many columns around a world's spawn {@code /world} searches for a safe spot. */
     static final int WORLD_SPAWN_SEARCH_RADIUS = 16;
+    private static final Pattern PLAYER_NAME = Pattern.compile("[a-zA-Z0-9_]{1,16}");
 
     private NativeTravelCommands() {}
 
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                        TeleportRequests teleports, NativeModeration.SessionState modState,
                                        SuggestionProvider<S> onlinePlayers, SuggestionProvider<S> warpNames) {
+        CommandNode<S> teleport = dispatcher.getRoot().getChild("teleport");
+        if (teleport != null) {
+            NativeCommands.localizeCommandFeedback(platform, teleport);
+            addFuzzyDestination(dispatcher, platform, teleport);
+            addFuzzyDestination(dispatcher, platform, teleport.getChild("targets"));
+        }
+
         LiteralArgumentBuilder<S> tpo = LiteralArgumentBuilder.<S>literal("allium:tpo")
                 .requires(platform::isGamemaster)
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
@@ -130,6 +146,45 @@ public final class NativeTravelCommands {
                         .suggests(warpNames)
                         .executes(ctx -> warpInfo(platform, ctx.getSource(), StringArgumentType.getString(ctx, "name"))));
         NativeCommandTree.register(dispatcher, warpInfo, "warpinfo");
+    }
+
+    /** Keep vanilla's permissions and parsing on both /teleport and its /tp redirect. */
+    private static <S, P> void addFuzzyDestination(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                                   CommandNode<S> parent) {
+        if (parent == null) return;
+        CommandNode<S> destination = parent.getChild("destination");
+        if (destination == null || destination.getCommand() == null) return;
+        Command<S> original = destination.getCommand();
+        parent.addChild(destination.createBuilder().executes(context -> {
+            try {
+                return original.run(context);
+            } catch (CommandSyntaxException failure) {
+                String corrected = correctTeleportNames(platform, context);
+                if (corrected == null) throw failure;
+                return platform.runCommand(context.getSource(), corrected);
+            }
+        }).build());
+    }
+
+    private static <S, P> String correctTeleportNames(NativePlatform<S, P> platform, CommandContext<S> context) {
+        String input = context.getInput();
+        StringBuilder arguments = new StringBuilder();
+        boolean changed = false;
+        for (ParsedCommandNode<S> node : context.getNodes()) {
+            String label = node.getNode().getName();
+            if (!"targets".equals(label) && !"destination".equals(label)) continue;
+            StringRange range = node.getRange();
+            String value = range.get(input);
+            if (PLAYER_NAME.matcher(value).matches()) {
+                P match = findPlayerSilently(platform, context.getSource(), value);
+                if (match != null && !value.equalsIgnoreCase(platform.name(match))) {
+                    value = platform.name(match);
+                    changed = true;
+                }
+            }
+            arguments.append(' ').append(value);
+        }
+        return changed ? "teleport" + arguments : null;
     }
 
     // -- /tpo, /tpohere, /tpall ---------------------------------------------------------------------

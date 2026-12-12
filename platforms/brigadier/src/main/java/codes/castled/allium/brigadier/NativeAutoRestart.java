@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.portable.NativeYaml;
 import codes.castled.allium.restart.RestartTiming;
 import com.mojang.brigadier.CommandDispatcher;
@@ -344,7 +345,7 @@ public final class NativeAutoRestart {
     <S, P> boolean load(NativePlatform<S, P> platform, S source) {
         loaded = true;
         try {
-            settings = Settings.read(NativeYaml.load(platform.dataDirectory(source).resolve("autorestart.yml")));
+            settings = Settings.read(NativeYaml.load(ConfigLayout.featureFile(platform.dataDirectory(source), "autorestart.yml")));
         } catch (IOException | RuntimeException unreadable) {
             System.err.println("[Allium] Could not load autorestart.yml: " + unreadable.getMessage());
             return false;

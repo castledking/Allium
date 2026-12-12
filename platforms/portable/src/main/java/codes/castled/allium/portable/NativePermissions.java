@@ -13,13 +13,40 @@ import java.util.UUID;
  */
 public final class NativePermissions {
     private static final Object LOCK = new Object();
+    private static final String[] BUILT_IN_PERMISSIONS = {
+            "allium.afk", "allium.afk.auto", "allium.afk.kick.exempt",
+            "allium.anvil.others", "allium.back.others", "allium.broadcasts.receive",
+            "allium.help", "allium.help.info", "allium.help.plugins",
+            "allium.hide.admin", "allium.hide.bypass", "allium.kits.*", "allium.mods", "allium.nick.others",
+            "allium.paytoggle", "allium.msgtoggle", "allium.tptoggle", "allium.pvp",
+            SilentActions.PERMISSION, SilentActions.BYPASS, "allium.sudo.exempt",
+            "allium.toggle.broadcast", "allium.toggle.msg", "allium.toggle.pay", "allium.toggle.pvp",
+            "allium.toggle.tpa", "allium.toggles",
+            "allium.update.changelog", "allium.update.download", "allium.update.notify", "allium.vanish.see"
+    };
     private static volatile boolean missing;
+    private static Object discoveredWith;
     private static Method provider;
     private static Method userManager;
     private static Method getUser;
     private static Method cachedData;
     private static Method permissionData;
     private static Method checkPermission;
+    private static Method metaData;
+    private static Method getPrefix;
+    private static Method getSuffix;
+
+    public static final class ChatMeta {
+        public static final ChatMeta EMPTY = new ChatMeta(null, null);
+
+        public final String prefix;
+        public final String suffix;
+
+        public ChatMeta(String prefix, String suffix) {
+            this.prefix = prefix == null ? "" : prefix;
+            this.suffix = suffix == null ? "" : suffix;
+        }
+    }
 
     private NativePermissions() {}
 
@@ -29,18 +56,36 @@ public final class NativePermissions {
     }
 
     /**
+     * LuckPerms' native completion catalog learns names from permission checks. Warm the checks for
+     * built-in nodes when the first cached user joins so administrators can discover them right away.
+     */
+    public static void discoverBuiltInPermissions(UUID player) {
+        Object api = api();
+        if (api == null) return;
+        synchronized (LOCK) {
+            if (discoveredWith == api) return;
+            try {
+                Object cached = cachedData(api, player);
+                if (cached == null) return;
+                Object data = permissionData.invoke(cached);
+                for (String permission : BUILT_IN_PERMISSIONS) checkPermission.invoke(data, permission);
+                discoveredWith = api;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                // Optional integration. If the cache is still loading, try another login.
+            }
+        }
+    }
+
+    /**
      * LuckPerms' verdict on {@code permission} for an online player: true or false when LuckPerms
      * sets it, null when it is undefined there or LuckPerms is not installed.
      */
     public static Boolean check(UUID player, String permission) {
         if (player == null || permission == null || permission.isEmpty()) return null;
-        Object api = api();
-        if (api == null) return null;
         try {
-            Object users = userManager.invoke(api);
-            Object user = getUser.invoke(users, player);
-            if (user == null) return null;
-            Object data = permissionData.invoke(cachedData.invoke(user));
+            Object cached = cachedData(player);
+            if (cached == null) return null;
+            Object data = permissionData.invoke(cached);
             Object verdict = checkPermission.invoke(data, permission);
             String name = verdict == null ? "" : ((Enum<?>) verdict).name();
             if ("TRUE".equals(name)) return Boolean.TRUE;
@@ -49,6 +94,29 @@ public final class NativePermissions {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return null;
         }
+    }
+
+    /** Online LuckPerms metadata, using the player's current query options. */
+    public static ChatMeta chatMeta(UUID player) {
+        if (player == null) return ChatMeta.EMPTY;
+        try {
+            Object cached = cachedData(player);
+            if (cached == null) return ChatMeta.EMPTY;
+            Object metadata = metaData.invoke(cached);
+            return new ChatMeta((String) getPrefix.invoke(metadata), (String) getSuffix.invoke(metadata));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return ChatMeta.EMPTY;
+        }
+    }
+
+    private static Object cachedData(UUID player) throws ReflectiveOperationException {
+        Object api = api();
+        return api == null ? null : cachedData(api, player);
+    }
+
+    private static Object cachedData(Object api, UUID player) throws ReflectiveOperationException {
+        Object user = getUser.invoke(userManager.invoke(api), player);
+        return user == null ? null : cachedData.invoke(user);
     }
 
     /** {@link #check}, with {@code fallback} when LuckPerms has no say. */
@@ -69,11 +137,15 @@ public final class NativePermissions {
                     Class<?> userType = Class.forName("net.luckperms.api.model.user.User", false, loader);
                     Class<?> cacheType = Class.forName("net.luckperms.api.cacheddata.CachedDataManager", false, loader);
                     Class<?> dataType = Class.forName("net.luckperms.api.cacheddata.CachedPermissionData", false, loader);
+                    Class<?> metaType = Class.forName("net.luckperms.api.cacheddata.CachedMetaData", false, loader);
                     userManager = apiType.getMethod("getUserManager");
                     getUser = usersType.getMethod("getUser", UUID.class);
                     cachedData = userType.getMethod("getCachedData");
                     permissionData = cacheType.getMethod("getPermissionData");
                     checkPermission = dataType.getMethod("checkPermission", String.class);
+                    metaData = cacheType.getMethod("getMetaData");
+                    getPrefix = metaType.getMethod("getPrefix");
+                    getSuffix = metaType.getMethod("getSuffix");
                     provider = providerType.getMethod("get");
                 }
             }

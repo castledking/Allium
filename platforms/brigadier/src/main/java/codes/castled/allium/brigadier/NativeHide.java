@@ -1,11 +1,11 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.hide.HidePolicyEngine;
 import codes.castled.allium.portable.NativeHideConfig;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeYaml;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -116,6 +116,12 @@ public final class NativeHide {
         boolean allows(Rule<S> rule, S source);
     }
 
+    /** The requirement a hide rule wraps, or the requirement itself when hide.yml has not wrapped it. */
+    @SuppressWarnings("unchecked")
+    public static <S> Predicate<S> unwrap(Predicate<S> requirement) {
+        return requirement instanceof Rule ? ((Rule<S>) requirement).original : requirement;
+    }
+
     // -- Settings --
 
     public NativeHideConfig config() {
@@ -127,7 +133,7 @@ public final class NativeHide {
         String problem = null;
         NativeHideConfig next;
         try {
-            next = NativeHideConfig.load(dataDirectory.resolve(NativeHideConfig.FILE));
+            next = NativeHideConfig.load(ConfigLayout.featureFile(dataDirectory, NativeHideConfig.FILE));
         } catch (IOException | RuntimeException invalid) {
             problem = invalid.getMessage() == null ? invalid.getClass().getSimpleName() : invalid.getMessage();
             System.err.println("[Allium] Invalid hide.yml (" + problem + "); only players with " + BYPASS
@@ -392,8 +398,11 @@ public final class NativeHide {
             for (String label : config.overrides.keySet()) if (label.startsWith(builder.getRemaining())) builder.suggest(label);
             return builder.buildFuture();
         };
-        SuggestionProvider<S> scopes = (ctx, builder) -> {
-            for (String scope : Arrays.asList("commands", "tabcompletes")) if (scope.startsWith(builder.getRemaining())) builder.suggest(scope);
+        SuggestionProvider<S> inheritanceTargets = (ctx, builder) -> {
+            Set<String> choices = new LinkedHashSet<String>(Arrays.asList("commands", "tabcompletes"));
+            for (String candidate : config.groupNames()) if (!candidate.equals(group(ctx))) choices.add(candidate);
+            String prefix = builder.getRemaining().toLowerCase(Locale.ROOT);
+            for (String choice : choices) if (choice.startsWith(prefix)) builder.suggest(choice);
             return builder.buildFuture();
         };
         return LiteralArgumentBuilder.<S>literal("hide").requires(admin)
@@ -439,13 +448,16 @@ public final class NativeHide {
                                         .then(LiteralArgumentBuilder.<S>literal("false").executes(ctx -> edit(platform, ctx.getSource(),
                                                 "group-mode", lines -> NativeHideConfig.setWhitelist(lines, group(ctx), false)))))
                                 .then(LiteralArgumentBuilder.<S>literal("inherit")
-                                        .then(RequiredArgumentBuilder.<S, String>argument("commands|tabcompletes", StringArgumentType.word())
-                                                .suggests(scopes)
-                                                .then(RequiredArgumentBuilder.<S, String>argument("groups", StringArgumentType.word())
+                                        .then(RequiredArgumentBuilder.<S, String>argument("parentOrScope", StringArgumentType.word())
+                                                .suggests(inheritanceTargets)
+                                                .executes(ctx -> edit(platform, ctx.getSource(), "group-inherit",
+                                                        lines -> NativeHideConfig.addParent(lines, group(ctx),
+                                                                StringArgumentType.getString(ctx, "parentOrScope"))))
+                                                .then(RequiredArgumentBuilder.<S, String>argument("groups", StringArgumentType.greedyString())
                                                         .suggests(groups)
                                                         .executes(ctx -> edit(platform, ctx.getSource(), "group-inherit",
                                                                 lines -> NativeHideConfig.setInherits(lines, group(ctx),
-                                                                        StringArgumentType.getString(ctx, "commands|tabcompletes"),
+                                                                        StringArgumentType.getString(ctx, "parentOrScope"),
                                                                         commaList(StringArgumentType.getString(ctx, "groups"))))))))
                                 .then(LiteralArgumentBuilder.<S>literal("add")
                                         .then(RequiredArgumentBuilder.<S, String>argument("rules", StringArgumentType.greedyString())
@@ -493,7 +505,7 @@ public final class NativeHide {
 
     /** Applies an edit to hide.yml if the result is valid, keeping the old file as hide.yml.before-edit. */
     private <S, P> int edit(NativePlatform<S, P> platform, S source, String action, Edit edit) {
-        Path file = platform.dataDirectory(source).resolve(NativeHideConfig.FILE);
+        Path file = ConfigLayout.featureFile(platform.dataDirectory(source), NativeHideConfig.FILE);
         try {
             List<String> before = Files.isRegularFile(file)
                     ? Files.readAllLines(file, StandardCharsets.UTF_8) : new ArrayList<String>();
@@ -599,20 +611,29 @@ public final class NativeHide {
         String label = HidePolicyEngine.rootOfPath(command);
         CommandNode<S> root = dispatcher.getRoot().getChild(label);
         String decidedBy = "native";
-        String permission = "operator level";
+        String permission = root == null ? "unknown command" : "command requirement";
+        NativeCommandTree<S> tree = NativeCommandTree.of(dispatcher);
+        NativeCommandTree.Permission<S> named = tree == null ? null : tree.permissionOf(label);
+        if (named != null) {
+            permission = named.node;
+            decidedBy = NativePermissions.check(platform.id(target), named.node) != null
+                    ? "LuckPerms" : named.defaultAllowed ? "default allow" : "default deny";
+        }
         if (root != null && root.getRequirement() instanceof Rule && config.enabled) {
             Rule<S> rule = (Rule<S>) root.getRequirement();
             String override = config.useResolver ? override(config, rule) : null;
-            if (override != null) permission = override;
             Viewer viewer = viewer(platform, target, config, true);
             boolean gamemaster = platform.isGamemaster(as);
             boolean bypass = viewer.bypass != null ? viewer.bypass : gamemaster;
             if (!bypass && !groupsAllow(viewer.groups, rule.paths)) decidedBy = "hide";
-            else if (override != null) decidedBy = "override";
-            else if (bypass) decidedBy = "bypass";
+            else if (!bypass && override != null) {
+                permission = override;
+                decidedBy = "override";
+            } else if (bypass && named == null) {
+                decidedBy = "bypass";
+            }
         }
-        ParseResults<S> parsed = dispatcher.parse(line.startsWith("/") ? line.substring(1) : line, as);
-        boolean allowed = root != null && root.canUse(as) && !parsed.getReader().canRead() && parsed.getExceptions().isEmpty();
+        boolean allowed = root != null && root.canUse(as) && platform.parses(as, line.startsWith("/") ? line.substring(1) : line);
         NativeMessages.say(platform, source, "hide.permission",
                 "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)",
                 "{player}", platform.name(target), "{command}", "/" + label, "{source}", decidedBy,

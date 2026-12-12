@@ -23,7 +23,7 @@ public final class MinecraftPlayerClock implements MinecraftNativePlatform.Playe
     public long dayTime(ServerLevel level) {
         if (hasClocks()) {
             Optional<Holder<WorldClock>> clock = level.dimensionType().defaultClock();
-            return clock.isPresent() ? level.clockManager().getTotalTicks(clock.get()) : -1L;
+            return clock.isPresent() ? totalTicks(level.clockManager(), clock.get()) : -1L;
         }
         return DayTime.dayTime(level);
     }
@@ -42,6 +42,31 @@ public final class MinecraftPlayerClock implements MinecraftNativePlatform.Playe
     @Override
     public Packet<?> worldTime(ServerLevel level) {
         return hasClocks() ? level.clockManager().createFullSyncPacket() : null;
+    }
+
+    private static Method managerTotalTicks;
+    private static Method managerInstance;
+    private static Method instanceTotalTicks;
+
+    /** A clock's ticks: read from the manager until 26.2, from the clock's instance from 26.3. */
+    private static long totalTicks(Object manager, Object clock) {
+        try {
+            if (managerTotalTicks == null && managerInstance == null) {
+                for (Method method : manager.getClass().getMethods()) {
+                    if (method.getParameterCount() != 1) continue;
+                    if (method.getName().equals("getTotalTicks")) managerTotalTicks = method;
+                    else if (method.getName().equals("getInstance")) managerInstance = method;
+                }
+            }
+            if (managerTotalTicks != null) return (Long) managerTotalTicks.invoke(manager, clock);
+            if (managerInstance == null) return -1L;
+            Object instance = managerInstance.invoke(manager, clock);
+            if (instance == null) return -1L;
+            if (instanceTotalTicks == null) instanceTotalTicks = instance.getClass().getMethod("totalTicks");
+            return (Long) instanceTotalTicks.invoke(instance);
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return -1L;
+        }
     }
 
     private static boolean hasClocks() {

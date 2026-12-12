@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * Atomic file-backed chat channel state and message formatting/routing for native Fabric
@@ -120,6 +121,16 @@ public final class NativeChatChannels {
 
     public static String formatChat(NativeConfig config, RoutedMessage routed,
                                     String playerName, String displayName, boolean allowMessageColors) {
+        return formatChat(config, routed, playerName, displayName, allowMessageColors, NativePermissions.ChatMeta.EMPTY);
+    }
+
+    public static String formatChat(NativeConfig config, RoutedMessage routed, String playerName, String displayName,
+                                    boolean allowMessageColors, NativePermissions.ChatMeta meta) {
+        return formatChat(config, routed, playerName, displayName, allowMessageColors, meta, UnaryOperator.identity());
+    }
+
+    public static String formatChat(NativeConfig config, RoutedMessage routed, String playerName, String displayName,
+                                    boolean allowMessageColors, NativePermissions.ChatMeta meta, UnaryOperator<String> expand) {
         String template;
         if (routed.question) {
             template = config == null
@@ -141,19 +152,29 @@ public final class NativeChatChannels {
                     : config.raw().getString("chat.channels.list.default.format",
                             "&7{displayname}&8: &f{message}");
         }
-        return renderTemplate(template, playerName, displayName, routed.message, allowMessageColors);
+        return renderTemplate(expand.apply(template), playerName, displayName, routed.message, allowMessageColors, meta);
     }
 
     public static String formatAction(NativeConfig config, String playerName, String displayName,
                                       String action, boolean allowMessageColors) {
+        return formatAction(config, playerName, displayName, action, allowMessageColors, NativePermissions.ChatMeta.EMPTY);
+    }
+
+    public static String formatAction(NativeConfig config, String playerName, String displayName,
+                                      String action, boolean allowMessageColors, NativePermissions.ChatMeta meta) {
+        return formatAction(config, playerName, displayName, action, allowMessageColors, meta, UnaryOperator.identity());
+    }
+
+    public static String formatAction(NativeConfig config, String playerName, String displayName, String action,
+                                      boolean allowMessageColors, NativePermissions.ChatMeta meta, UnaryOperator<String> expand) {
         String template = config == null
                 ? "&7* &f{displayname} &7{message}"
                 : config.raw().getString("chat.action-format", "&7* &f{displayname} &7{message}");
-        return renderTemplate(template, playerName, displayName, action, allowMessageColors);
+        return renderTemplate(expand.apply(template), playerName, displayName, action, allowMessageColors, meta);
     }
 
     private static String renderTemplate(String template, String playerName, String displayName,
-                                         String body, boolean allowMessageColors) {
+                                         String body, boolean allowMessageColors, NativePermissions.ChatMeta meta) {
         String safeName = playerName == null ? "" : playerName;
         String safeDisplay = displayName == null || displayName.isEmpty() ? safeName : displayName;
         String formattedBody = allowMessageColors
@@ -162,11 +183,13 @@ public final class NativeChatChannels {
         // Translate colors in template/displayname first, then inject message so player text
         // does not get unwanted & color translation unless explicitly permitted.
         String token = "\u0000MSG\u0000";
+        String prefix = "\u0000PREFIX\u0000";
+        String suffix = "\u0000SUFFIX\u0000";
         String rendered = template
-                .replace("<prefix>", "")
-                .replace("{prefix}", "")
-                .replace("<suffix>", "")
-                .replace("{suffix}", "")
+                .replace("<prefix>", prefix)
+                .replace("{prefix}", prefix)
+                .replace("<suffix>", suffix)
+                .replace("{suffix}", suffix)
                 .replace("<player>", safeName)
                 .replace("<name>", safeName)
                 .replace("{player}", safeName)
@@ -178,7 +201,10 @@ public final class NativeChatChannels {
                 .replace("{displayname}", safeDisplay)
                 .replace("<message>", token)
                 .replace("{message}", token);
-        return NativePlayerInfo.translateColorCodes(rendered).replace(token, formattedBody);
+        return NativePlayerInfo.translateColorCodes(rendered)
+                .replace(prefix, NativePlayerInfo.translateColorCodes(meta.prefix))
+                .replace(suffix, NativePlayerInfo.translateColorCodes(meta.suffix))
+                .replace(token, formattedBody);
     }
 
     private Properties load() {

@@ -1,5 +1,6 @@
 package codes.castled.allium.portable;
 
+import codes.castled.allium.afk.AfkPresence;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -29,8 +30,11 @@ public final class NativePlayerInfo {
 
     public static final class SessionState {
         private final Map<UUID, Long> sessionStart = new ConcurrentHashMap<UUID, Long>();
-        private final Map<UUID, String> afkReasons = new ConcurrentHashMap<UUID, String>();
+        private final Map<UUID, String> placeholderNicknames = new ConcurrentHashMap<>();
+        private final Map<UUID, AfkPresence> afk = new ConcurrentHashMap<>();
+        private final Map<UUID, Homes.Position> afkPositions = new ConcurrentHashMap<>();
         private final LongSupplier clock;
+        private long afkPoll = Long.MIN_VALUE;
 
         public SessionState() {
             this(System::currentTimeMillis);
@@ -57,30 +61,71 @@ public final class NativePlayerInfo {
 
         public long finishSession(UUID id) {
             Long start = sessionStart.remove(id);
-            afkReasons.remove(id);
+            placeholderNicknames.remove(id);
+            afk.remove(id);
+            afkPositions.remove(id);
             return start == null ? 0L : Math.max(0L, clock.getAsLong() - start.longValue());
         }
 
+        public String nicknameForPlaceholder(NativePlayerInfo info, UUID id, String username) {
+            String nickname = placeholderNicknames.computeIfAbsent(id, player -> {
+                String saved = info.nicknameOf(player);
+                return saved == null ? "" : saved;
+            });
+            return nickname.isEmpty() ? username : nickname;
+        }
+
+        public void nicknameChanged(UUID id, String nickname) {
+            placeholderNicknames.computeIfPresent(id, (player, previous) ->
+                    nickname == null ? "" : nickname);
+        }
+
         public boolean isAfk(UUID id) {
-            return id != null && afkReasons.containsKey(id);
+            return afkReason(id) != null;
         }
 
         public String afkReason(UUID id) {
-            return id == null ? null : afkReasons.get(id);
+            AfkPresence state = id == null ? null : afk.get(id);
+            return state == null ? null : state.reason();
+        }
+
+        public AfkPresence afkPresence(UUID id) {
+            long now = clock.getAsLong();
+            return afk.computeIfAbsent(id, player -> new AfkPresence(sessionStart.getOrDefault(player, now)));
+        }
+
+        public void seedAfkPosition(UUID id, Homes.Position position) {
+            afkPositions.put(id, position);
+        }
+
+        public boolean observeAfkMovement(UUID id, Homes.Position position) {
+            Homes.Position previous = afkPositions.putIfAbsent(id, position);
+            if (previous == null) return false;
+            double x = position.x - previous.x;
+            double y = position.y - previous.y;
+            double z = position.z - previous.z;
+            double yaw = Math.abs((position.yaw - previous.yaw) % 360.0);
+            if (position.world.equals(previous.world) && x * x + y * y + z * z <= 0.04
+                    && Math.min(yaw, 360.0 - yaw) <= 1.5 && Math.abs(position.pitch - previous.pitch) <= 1.5) {
+                return false;
+            }
+            afkPositions.put(id, position);
+            return true;
+        }
+
+        public boolean dueForAfkPoll(long now) {
+            if (now < afkPoll && afkPoll - now <= 1_000) return false;
+            afkPoll = now + 1_000;
+            return true;
         }
 
         /** Toggles AFK state; returns {@code true} if the player is now AFK, {@code false} if no longer AFK. */
         public boolean toggleAfk(UUID id, String reason) {
-            if (afkReasons.containsKey(id)) {
-                afkReasons.remove(id);
-                return false;
-            }
-            afkReasons.put(id, reason == null ? "" : reason.trim());
-            return true;
-        }
-
-        public void clearAfk(UUID id) {
-            if (id != null) afkReasons.remove(id);
+            AfkPresence presence = afkPresence(id);
+            long now = clock.getAsLong();
+            if (presence.enter(now, reason)) return true;
+            presence.active(now);
+            return false;
         }
     }
 

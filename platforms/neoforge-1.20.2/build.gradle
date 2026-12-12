@@ -28,8 +28,7 @@ processResources {
     from(file('../icon'))
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(file('../../src/main/resources')) {
-        include 'config.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
-                'worth.yml', 'rtp.yml', 'hide.yml', 'autorestart.yml'
+        include 'config.yml', 'modules/*.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt'
         into 'allium-defaults'
     }
     // Command and usage-line descriptions for /help and usage cards.
@@ -38,5 +37,5 @@ processResources {
 
 tasks.register('stagePlatformJar', Copy) {
     from tasks.named('jar', Jar).flatMap { it.archiveFile }
-    into '../../build/platforms'
+    into '../../build/platforms/adapters/neoforge'
 }

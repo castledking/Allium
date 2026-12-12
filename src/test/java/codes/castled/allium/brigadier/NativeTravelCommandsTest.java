@@ -13,7 +13,13 @@ import codes.castled.allium.portable.NativeTextPages;
 import codes.castled.allium.portable.TeleportRequests;
 import codes.castled.allium.portable.Warps;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.LiteralMessage;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -87,6 +93,102 @@ class NativeTravelCommandsTest {
         assertEquals(1, run(alex, "back"));
         assertEquals(origin, alex.position);
         assertTrue(last(alex).contains("your previous location"));
+    }
+
+    @Test
+    void backReturnsFromDefaultAndStaffSetSpawnAcrossDimensions() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player member = platform.join("Member", false);
+        platform.reachableWorlds.add("minecraft:the_nether");
+        Homes.Position origin = at("minecraft:the_nether", 8, 12);
+        Homes.Position defaultSpawn = at("minecraft:overworld", -35, 68);
+        member.position = origin;
+        platform.spawn = defaultSpawn;
+
+        assertEquals(1, run(member, "spawn"));
+        assertEquals(defaultSpawn, member.position);
+        assertEquals(1, run(member, "back"));
+        assertEquals(origin, member.position);
+
+        admin.position = at("minecraft:overworld", 100, 120);
+        assertEquals(1, run(admin, "setspawn"));
+        assertEquals(1, run(admin, "spawn Member"));
+        assertEquals(admin.position.encode(), member.position.encode());
+        assertEquals(1, run(member, "back"));
+        assertEquals(origin, member.position);
+    }
+
+    @Test
+    void vanillaTpRedirectUsesFuzzyNamesWithItsExistingPermissionCheck() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player member = platform.join("mrnasty2345", false);
+        var vanilla = new CommandDispatcher<TestPlatform.Source>();
+        platform.dispatcher = vanilla;
+        var teleport = vanilla.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("teleport")
+                .requires(platform::isGamemaster)
+                .then(RequiredArgumentBuilder.<TestPlatform.Source, String>argument("destination", StringArgumentType.word())
+                        .executes(context -> {
+                            String name = StringArgumentType.getString(context, "destination");
+                            if (!member.name.equals(name)) {
+                                throw new SimpleCommandExceptionType(new LiteralMessage("No such entity")).create();
+                            }
+                            context.getSource().player.position = member.position;
+                            return 1;
+                        })));
+        vanilla.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("tp")
+                .requires(platform::isGamemaster).redirect(teleport));
+        NativeCommands.register(vanilla, platform);
+
+        member.position = at("minecraft:overworld", 40, 80);
+        assertEquals(1, vanilla.execute("tp mr", admin.source()));
+        assertEquals(member.position, admin.position);
+        assertEquals(1, vanilla.execute("teleport mrnatsy2345", admin.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp nowhere", admin.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp mr", member.source()));
+    }
+
+    @Test
+    void vanillaTimeAndWeatherKeepTheirPermittedFormsAndGainShortcuts() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        TestPlatform.Player member = platform.join("Member", false);
+        var vanilla = new CommandDispatcher<TestPlatform.Source>();
+        platform.dispatcher = vanilla;
+        vanilla.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("time").requires(platform::isGamemaster)
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("query")
+                        .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("daytime").executes(context -> 42)))
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("set")
+                        .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("night").executes(context -> 13000))));
+        vanilla.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("weather").requires(platform::isGamemaster)
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("clear").executes(context -> 1))
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("rain").executes(context -> 2)
+                        .then(RequiredArgumentBuilder.<TestPlatform.Source, Integer>argument("duration", IntegerArgumentType.integer())
+                                .executes(context -> IntegerArgumentType.getInteger(context, "duration")))));
+        NativeCommands.register(vanilla, platform);
+
+        assertEquals(42, vanilla.execute("time", admin.source()));
+        assertEquals(42, vanilla.execute("time query daytime", admin.source()));
+        assertEquals(13000, vanilla.execute("time night", admin.source()));
+        assertEquals(1, vanilla.execute("weather sun", admin.source()));
+        assertEquals(27, vanilla.execute("weather storm 27", admin.source()));
+        assertEquals(27, vanilla.execute("weather rain 27", admin.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("time", member.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("weather sun", member.source()));
+    }
+
+    @Test
+    void timeShortcutsUseTheNewerWorldClockCommandTree() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        var clock = new CommandDispatcher<TestPlatform.Source>();
+        platform.dispatcher = clock;
+        clock.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("time").requires(platform::isGamemaster)
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("query")
+                        .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("time").executes(context -> 150)))
+                .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("set")
+                        .then(RequiredArgumentBuilder.<TestPlatform.Source, Integer>argument("time", IntegerArgumentType.integer())
+                                .executes(context -> IntegerArgumentType.getInteger(context, "time")))));
+        NativeCommands.register(clock, platform);
+        assertEquals(150, clock.execute("time", admin.source()));
+        assertEquals(18000, clock.execute("time midnight", admin.source()));
     }
 
     @Test

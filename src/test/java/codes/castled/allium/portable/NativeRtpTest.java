@@ -93,7 +93,7 @@ class NativeRtpTest {
 
     @Test
     void theShippedRtpYmlReadsOnNativeServers() throws Exception {
-        try (InputStream in = getClass().getClassLoader().getResourceAsStream("rtp.yml")) {
+        try (InputStream in = getClass().getClassLoader().getResourceAsStream("modules/rtp.yml")) {
             assertNotNull(in, "rtp.yml is on the test classpath");
             Path file = folder.resolve("rtp.yml");
             Files.copy(in, file);
@@ -279,11 +279,13 @@ class NativeRtpTest {
 
     @Test
     void portalsAndLocationsAreEditedInPlace() throws Exception {
-        Path file = folder.resolve("rtp.yml");
-        Files.write(file, Arrays.asList("# Keep me", "find-attempts: 24", "", "# Portals", "portals: {}"),
+        Path former = folder.resolve("rtp.yml");
+        Files.write(former, Arrays.asList("# Keep me", "find-attempts: 24", "", "# Portals", "portals: {}"),
                 StandardCharsets.UTF_8);
         NativeRtpRuntime rtp = new NativeRtpRuntime(new Random(), System::currentTimeMillis);
         Host host = new Host(folder);
+        Path file = folder.resolve("modules/rtp.yml");
+        assertFalse(Files.exists(former));
         Player admin = host.join("Admin", "minecraft:overworld", 10.2, 70, 20.7);
         List<String> replies = new ArrayList<String>();
 

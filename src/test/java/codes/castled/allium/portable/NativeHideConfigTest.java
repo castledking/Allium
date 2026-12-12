@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class NativeHideConfigTest {
     private static List<String> bundled() throws Exception {
-        return Files.readAllLines(Paths.get("src/main/resources/hide.yml"));
+        return Files.readAllLines(Paths.get("src/main/resources/modules/hide.yml"));
     }
 
     @Test

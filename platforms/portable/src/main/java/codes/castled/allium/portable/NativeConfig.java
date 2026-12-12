@@ -1,16 +1,27 @@
 package codes.castled.allium.portable;
 
+import codes.castled.allium.afk.AfkTiers;
+import codes.castled.allium.message.LanguagePalette;
+import codes.castled.allium.message.LanguagePaletteFile;
+
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Loads {@code plugins/Allium/config.yml} and {@code plugins/Allium/lang/<locale>.yml} on native
@@ -20,20 +31,37 @@ import java.util.Set;
  */
 public final class NativeConfig {
     private static final String RESOURCE_PREFIX = "allium-defaults/";
+    private static final String DEFAULT_LOCALE = "en_US";
+    private static final Pattern RGB = Pattern.compile("&#([0-9a-fA-F]{6})");
+    private static final Pattern ENCODED_RGB = Pattern.compile("(?i)§x(?:§[0-9a-f]){6}");
     private static final List<String> DEFAULT_FILES = Arrays.asList(
             "config.yml",
             "lang/en_US.yml",
-            "lang/es_ES.yml",
-            "worth.yml",
-            "rtp.yml",
-            "hide.yml",
-            "autorestart.yml"
+            "lang/es_ES.yml"
     );
 
     private final Path dataDirectory;
     private volatile NativeYaml config = NativeYaml.empty();
-    private volatile NativeYaml lang = NativeYaml.empty();
-    private volatile String activeLocale = "en_US";
+    private volatile AfkTiers afkTiers;
+    private volatile LocaleState locale = new LocaleState(DEFAULT_LOCALE, NativeYaml.empty(), NativeYaml.empty(), LanguagePalette.DEFAULT);
+
+    private static final class LocaleState {
+        final String name;
+        final NativeYaml lang;
+        final NativeYaml stock;
+        final LanguagePalette palette;
+
+        LocaleState(String name, NativeYaml lang, NativeYaml stock, LanguagePalette palette) {
+            this.name = name;
+            this.lang = lang;
+            this.stock = stock;
+            this.palette = palette;
+        }
+
+        String prefix() {
+            return palette.apply("prefix", lang.getString("prefix", "&8[&dAllium&8]&r"), stock.getString("prefix", null));
+        }
+    }
 
     public NativeConfig(Path dataDirectory) {
         this.dataDirectory = dataDirectory;
@@ -64,43 +92,93 @@ public final class NativeConfig {
         } catch (IOException ignored) {
             config = NativeYaml.empty();
         }
-        String requested = config.getString("settings.locale", "en_US").trim();
+        NativeYaml.Section info = config.root().section("info");
+        NativeYaml.Section afk = info == null ? null : info.section("afk");
+        NativeYaml.Section tiers = afk == null ? null : afk.section("tiers");
+        long kick = config.getLong("info.afk.kick-after-seconds", 600);
+        afkTiers = AfkTiers.read(Math.max(0L, config.getLong("info.afk.auto-afk-seconds", 300)),
+                kick == -1 ? -1 : Math.max(1L, kick), tiers == null ? Collections.emptyMap() : tiers.toMap(),
+                message -> System.err.println("[Allium] " + message));
+        String requested = config.getString("settings.locale", DEFAULT_LOCALE).trim();
         if (!requested.matches("[A-Za-z0-9_-]{2,16}")) {
-            requested = "en_US";
+            requested = DEFAULT_LOCALE;
         }
-        Path langFile = dataDirectory.resolve("lang").resolve(requested + ".yml");
+        Path langFolder = dataDirectory.resolve("lang");
+        Path defaultLang = langFolder.resolve(DEFAULT_LOCALE + ".yml");
+        Path langFile = langFolder.resolve(requested + ".yml");
         if (!Files.isRegularFile(langFile)) {
-            requested = "en_US";
-            langFile = dataDirectory.resolve("lang").resolve("en_US.yml");
+            requested = DEFAULT_LOCALE;
+            langFile = defaultLang;
         }
-        activeLocale = requested;
+        NativeYaml lang = readLang(langFile);
+        NativeYaml defaults = DEFAULT_LOCALE.equals(requested) ? lang : readLang(defaultLang);
+        LanguagePalette palette = LanguagePalette.DEFAULT.withOverrides(name -> defaults.getString("colors." + name, null));
+        if (lang != defaults) palette = palette.withOverrides(name -> lang.getString("colors." + name, null));
+        locale = new LocaleState(requested, lang, palette == LanguagePalette.DEFAULT ? NativeYaml.empty() : bundledLang(requested), palette);
+    }
+
+    private static NativeYaml readLang(Path file) {
+        NativeYaml lang;
         try {
-            lang = NativeYaml.load(langFile);
-        } catch (IOException ignored) {
-            lang = NativeYaml.empty();
+            lang = NativeYaml.load(file);
+        } catch (IOException unavailable) {
+            return NativeYaml.empty();
         }
+        try {
+            String name = file.getFileName().toString();
+            if ((name.equals("en_US.yml") || name.equals("es_ES.yml")) && Files.isRegularFile(file)
+                    && !lang.root().contains("colors") && LanguagePaletteFile.addDefaults(file)) {
+                return NativeYaml.load(file);
+            }
+        } catch (IOException unavailable) {
+            System.err.println("[Allium] Could not add colors to " + file.getFileName() + ": " + unavailable.getMessage());
+        }
+        return lang;
+    }
+
+    private static NativeYaml bundledLang(String locale) {
+        try (InputStream input = bundled("lang/" + locale + ".yml")) {
+            if (input != null) {
+                BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
+                return NativeYaml.parse(reader.lines().collect(Collectors.toList()));
+            }
+        } catch (IOException | java.io.UncheckedIOException ignored) {
+            // Installed templates can still use the named colors if the bundled locale is unavailable.
+        }
+        return NativeYaml.empty();
     }
 
     public NativeYaml raw() {
         return config;
     }
 
+    public AfkTiers afkTiers() {
+        return afkTiers;
+    }
+
     public NativeYaml langRaw() {
-        return lang;
+        return locale.lang;
     }
 
     public String activeLocale() {
-        return activeLocale;
+        return locale.name;
     }
 
     public String prefix() {
-        String p = lang.getString("prefix", "&8[&dAllium&8]&r");
-        return NativePlayerInfo.translateColorCodes(p);
+        return formatColors(locale.prefix());
     }
 
     /** Formats a localized message from {@code plugins/Allium/lang/<locale>.yml}, expanding {@code {prefix}}. */
     public String format(String key, String fallback, String... placeholders) {
         return message(key, fallback, placeholders).text;
+    }
+
+    /** Formats the first action-bar line in a localized message. */
+    public String actionBar(String key, String fallback, String... placeholders) {
+        LocaleState locale = this.locale;
+        String template = actionBarText(locale.lang, key);
+        return formatText(locale, key, template == null ? fallback : template,
+                actionBarText(locale.stock, key), UnaryOperator.identity(), placeholders);
     }
 
     /**
@@ -111,11 +189,16 @@ public final class NativeConfig {
      * {@code sounds.messages.fallback-volume}.
      */
     public Message message(String key, String fallback, String... placeholders) {
-        String template = lang.getString(key + ".text", null);
+        return messageExpanded(key, fallback, UnaryOperator.identity(), placeholders);
+    }
+
+    public Message messageExpanded(String key, String fallback, UnaryOperator<String> expand, String... placeholders) {
+        LocaleState locale = this.locale;
+        NativeYaml lang = locale.lang;
+        String template = scalarText(lang, key);
         String sound = null;
         float volume = -1F;
         float pitch = -1F;
-        if (template == null) template = lang.getString(key, null);
         if (template == null) {
             List<String> lines = lang.getStringList(key);
             if (!lines.isEmpty()) {
@@ -141,14 +224,8 @@ public final class NativeConfig {
             }
         }
         if (template == null) template = fallback == null ? "" : fallback;
-        String prefixRaw = lang.getString("prefix", "&8[&dAllium&8]&r");
-        // Colours belong to the template: values (names, reasons, chat) go in as typed, so players cannot colour them.
-        String text = NativePlayerInfo.translateColorCodes(template.replace("{prefix}", prefixRaw));
-        for (int i = 0; i + 1 < placeholders.length; i += 2) {
-            String token = placeholders[i];
-            String val = placeholders[i + 1] == null ? "" : placeholders[i + 1];
-            if (token != null) text = text.replace(token, val);
-        }
+        String stock = locale.palette != LanguagePalette.DEFAULT && template.indexOf('&') >= 0 ? stockText(locale.stock, key) : null;
+        String text = formatText(locale, key, template, stock, expand, placeholders);
         if (sound == null || sound.isEmpty() || !Message.SOUND_ID.matcher(sound).matches()) {
             return new Message(text, null, 0F, 0F);
         }
@@ -160,6 +237,58 @@ public final class NativeConfig {
         // Kept with its authored volume even when the fallback mutes it, so a player's /mfx volume can play it.
         return new Message(text, sound.contains(":") ? sound : "minecraft:" + sound, played,
                 Math.max(0.5F, Math.min(2F, pitch)), authored);
+    }
+
+    private static String scalarText(NativeYaml lang, String key) {
+        return lang.getString(key + ".text", lang.getString(key, null));
+    }
+
+    private static String actionBarText(NativeYaml lang, String key) {
+        for (String line : lang.getStringList(key)) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("[actionbar]")) return trimmed.substring("[actionbar]".length()).trim();
+        }
+        return null;
+    }
+
+    private static String formatText(LocaleState locale, String key, String template, String stock,
+                                     UnaryOperator<String> expand, String[] placeholders) {
+        String authored = locale.palette.apply(key, template == null ? "" : template, stock);
+        // Expand values after translating the template's colour codes.
+        String text = formatColors(expand.apply(authored.replace("{prefix}", locale.prefix())));
+        for (int i = 0; i + 1 < placeholders.length; i += 2) {
+            String token = placeholders[i];
+            String value = placeholders[i + 1] == null ? "" : placeholders[i + 1];
+            if (token != null) text = text.replace(token, value);
+        }
+        return text;
+    }
+
+    public static String formatColors(String template) {
+        String colors = NativePlayerInfo.translateColorCodes(template);
+        if (colors.indexOf("&#") < 0) return colors;
+        Matcher matches = RGB.matcher(colors);
+        StringBuffer text = new StringBuffer();
+        while (matches.find()) {
+            StringBuilder rgb = new StringBuilder("§x");
+            for (char digit : matches.group(1).toCharArray()) rgb.append('§').append(Character.toLowerCase(digit));
+            matches.appendReplacement(text, rgb.toString());
+        }
+        return matches.appendTail(text).toString();
+    }
+
+    /** Removes RGB codes for the Fabric adapter on Minecraft 1.14. */
+    public static String withoutRgb(String message) {
+        return message.indexOf("§x") < 0 ? message : ENCODED_RGB.matcher(message).replaceAll("");
+    }
+
+    private static String stockText(NativeYaml lang, String key) {
+        String text = scalarText(lang, key);
+        if (text != null) return text;
+        return lang.getStringList(key).stream().filter(line -> {
+            String trimmed = line.trim();
+            return !trimmed.startsWith("[sound]") && !trimmed.startsWith("[actionbar]");
+        }).collect(Collectors.joining("\n"));
     }
 
     /** {@code sounds.messages.fallback-volume} from 0 to 1: the message sound volume of players without their own. */
@@ -228,6 +357,12 @@ public final class NativeConfig {
         for (String rel : files) {
             Path target = CustomTextFolder.isPage(rel) ? CustomTextFolder.file(dataDirectory, rel) : dataDirectory.resolve(rel);
             extract(rel, target);
+        }
+        ConfigLayout.moveFeatureFiles(dataDirectory, ConfigLayout.SHARED_FEATURE_FILES,
+                line -> System.out.println("[Allium] " + line), line -> System.err.println("[Allium] " + line));
+        for (String name : ConfigLayout.SHARED_FEATURE_FILES) {
+            Path target = ConfigLayout.featureFile(dataDirectory, name);
+            if (!Files.isRegularFile(target)) extract(ConfigLayout.path(name), target);
         }
         // Fallback minimal config.yml if running in an environment without bundled resources (e.g. unit tests)
         Path cfgFile = dataDirectory.resolve("config.yml");

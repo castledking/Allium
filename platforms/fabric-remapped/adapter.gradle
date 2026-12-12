@@ -13,6 +13,7 @@ loom.serverOnlyMinecraftJar()
 def generateUtilityCommands = tasks.register('generateUtilityCommands', Sync) {
     inputs.property('adapterPackage', adapterPackage)
     from('../fabric-remapped/src/main/java', '../minecraft-homes/src/main/java')
+    if (minecraftVersion == '1.21.11') from('../minecraft-dialogs/src/main/java')
     filter { line -> line.replace('fabric.remapped', "fabric.$adapterPackage")
                          .replace('allium.minecraft;', "allium.fabric.$adapterPackage;") }
     into(layout.buildDirectory.dir('generated/utility-commands'))
@@ -42,8 +43,8 @@ tasks.named('processResources') {
     from(rootProject.layout.projectDirectory.dir('platforms/icon'))
     // The defaults Allium writes into plugins/Allium on first start (also when this JAR is used on its own).
     from(rootProject.layout.projectDirectory.dir('src/main/resources')) {
-        include 'config.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
-                'worth.yml', 'rtp.yml', 'hide.yml', 'autorestart.yml', 'kits/starter.yml'
+        include 'config.yml', 'modules/*.yml', 'lang/*.yml', 'info.txt', 'rules.txt', 'motd.txt', 'custom.txt', 'broadcasts.txt',
+                'kits/starter.yml'
         into 'allium-defaults'
     }
     // Command and usage-line descriptions for /help and usage cards.

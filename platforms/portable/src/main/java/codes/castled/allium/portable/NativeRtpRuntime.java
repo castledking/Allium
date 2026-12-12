@@ -157,7 +157,7 @@ public final class NativeRtpRuntime {
     public String reload(Path dataDirectory, NativeYaml config) {
         loadedFrom = dataDirectory;
         try {
-            settings = NativeRtp.Settings.read(NativeYaml.load(dataDirectory.resolve(NativeRtp.FILE)), config);
+            settings = NativeRtp.Settings.read(NativeYaml.load(ConfigLayout.featureFile(dataDirectory, NativeRtp.FILE)), config);
             return null;
         } catch (IOException failed) {
             if (settings == null) settings = NativeRtp.Settings.read(NativeYaml.empty(), config);
@@ -422,7 +422,7 @@ public final class NativeRtpRuntime {
             host.tell(player, invalid(cfg, "names use letters, digits, '.', '_' and '-'"));
             return false;
         }
-        Path file = host.dataDirectory().resolve(NativeRtp.FILE);
+        Path file = ConfigLayout.featureFile(host.dataDirectory(), NativeRtp.FILE);
         try {
             List<String> lines = lines(file);
             NativeRtp.Settings fresh = NativeRtp.Settings.read(NativeYaml.parse(lines), cfg.raw());
@@ -458,7 +458,7 @@ public final class NativeRtpRuntime {
     public <P> boolean removePortal(Host<P> host, Reply actor, String rawName) {
         NativeConfig cfg = host.config();
         String name = rawName.toLowerCase(Locale.ROOT);
-        Path file = host.dataDirectory().resolve(NativeRtp.FILE);
+        Path file = ConfigLayout.featureFile(host.dataDirectory(), NativeRtp.FILE);
         try {
             List<String> lines = lines(file);
             NativeRtp.Settings fresh = NativeRtp.Settings.read(NativeYaml.parse(lines), cfg.raw());
@@ -570,7 +570,7 @@ public final class NativeRtpRuntime {
             actor.send(cfg.message("error.player-only", "{prefix} &cThis command can only be used by players."));
             return false;
         }
-        Path file = host.dataDirectory().resolve(NativeRtp.FILE);
+        Path file = ConfigLayout.featureFile(host.dataDirectory(), NativeRtp.FILE);
         try {
             List<String> lines = lines(file);
             NativeYaml yaml = NativeYaml.parse(lines);

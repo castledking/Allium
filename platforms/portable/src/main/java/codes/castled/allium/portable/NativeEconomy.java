@@ -23,7 +23,7 @@ import java.util.function.LongSupplier;
 
 /**
  * Atomic flatfile economy engine shared by native Fabric (1.14–26.3) and NeoForge (1.20.2–26.3) adapters.
- * Persists balances, known account names, and payment preferences in {@code <world>/allium/economy.properties}.
+ * Persists balances, known account names, and payment preferences in {@code economy.properties}.
  */
 public final class NativeEconomy implements NativeEconomyBackend {
     public static final BigDecimal ZERO = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
@@ -168,6 +168,24 @@ public final class NativeEconomy implements NativeEconomyBackend {
                 return readStartingBalance(read());
             } catch (IOException failure) {
                 return ZERO;
+            }
+        }
+    }
+
+    /** Opens a local account on the player's first Allium login, including players with existing world data. */
+    public void openAccount(UUID id, String name) {
+        synchronized (LOCK) {
+            try {
+                Properties props = read();
+                String balanceKey = "bal." + id;
+                String nameKey = "name." + id;
+                if (props.containsKey(balanceKey) && name.equals(props.getProperty(nameKey))) return;
+                if (!props.containsKey(balanceKey)) {
+                    props.setProperty(balanceKey, readStartingBalance(props).toPlainString());
+                }
+                props.setProperty(nameKey, name);
+                save(props);
+            } catch (IOException ignored) {
             }
         }
     }
@@ -406,12 +424,13 @@ public final class NativeEconomy implements NativeEconomyBackend {
         }
     }
 
-    private static BigDecimal readStartingBalance(Properties props) {
-        BigDecimal parsed = parseAmount(props.getProperty("starting-balance"));
+    private BigDecimal readStartingBalance(Properties props) throws IOException {
+        NativeYaml config = NativeYaml.load(file.resolveSibling("config.yml"));
+        BigDecimal parsed = parseAmount(config.getString("economy.starting-balance", props.getProperty("starting-balance")));
         return parsed == null ? ZERO : parsed;
     }
 
-    private static BigDecimal readBalance(Properties props, UUID id) {
+    private BigDecimal readBalance(Properties props, UUID id) throws IOException {
         String raw = props.getProperty("bal." + id);
         if (raw == null) return readStartingBalance(props);
         BigDecimal parsed = parseAmount(raw);

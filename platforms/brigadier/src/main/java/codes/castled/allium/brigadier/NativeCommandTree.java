@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.NativePermissions;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.builder.ArgumentBuilder;
@@ -15,6 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Registers Allium's native commands into one dispatcher and remembers which labels are Allium's.
@@ -28,6 +32,32 @@ import java.util.WeakHashMap;
 public final class NativeCommandTree<S> {
     private static final Map<CommandDispatcher<?>, NativeCommandTree<?>> TREES =
             Collections.synchronizedMap(new WeakHashMap<CommandDispatcher<?>, NativeCommandTree<?>>());
+
+    /** A named LuckPerms check on a Brigadier node, with an explicit default. */
+    static final class Permission<S> implements Predicate<S> {
+        final String node;
+        final boolean defaultAllowed;
+        private final Function<S, UUID> playerId;
+
+        Permission(String node, boolean defaultAllowed, Function<S, UUID> playerId) {
+            this.node = node;
+            this.defaultAllowed = defaultAllowed;
+            this.playerId = playerId;
+        }
+
+        @Override
+        public boolean test(S source) {
+            UUID id = playerId.apply(source);
+            return id == null || NativePermissions.has(id, node, defaultAllowed);
+        }
+    }
+
+    static <S, P> Permission<S> permission(NativePlatform<S, P> platform, String node, boolean defaultAllowed) {
+        return new Permission<S>(node, defaultAllowed, source -> {
+            P player = platform.playerOrNull(source);
+            return player == null ? null : platform.id(player);
+        });
+    }
 
     /** Shows the usage card a sender reached by stopping at {@code card}'s node. */
     interface CardRenderer<S> {
@@ -56,6 +86,7 @@ public final class NativeCommandTree<S> {
     private final CardRenderer<S> renderer;
     private final Map<String, String> canonicalByLabel = new LinkedHashMap<String, String>();
     private final Map<String, List<String>> labelsByCanonical = new LinkedHashMap<String, List<String>>();
+    private final Map<String, Permission<S>> permissionsByCanonical = new LinkedHashMap<String, Permission<S>>();
 
     private NativeCommandTree(CommandDispatcher<S> dispatcher, CardRenderer<S> renderer) {
         this.dispatcher = dispatcher;
@@ -113,7 +144,12 @@ public final class NativeCommandTree<S> {
                 if (!owned.contains(alias)) owned.add(alias);
             }
         }
-        if (tree != null) tree.record(canonical, owned);
+        if (tree != null) {
+            tree.record(canonical, owned);
+            if (root.getRequirement() instanceof Permission) {
+                tree.recordPermission(canonical, (Permission<S>) root.getRequirement());
+            }
+        }
         return node;
     }
 
@@ -132,6 +168,14 @@ public final class NativeCommandTree<S> {
             if (!known.contains(label)) known.add(label);
             if (!canonicalByLabel.containsKey(label)) canonicalByLabel.put(label, canonical);
         }
+    }
+
+    private synchronized void recordPermission(String canonical, Permission<S> permission) {
+        permissionsByCanonical.put(canonical, permission);
+    }
+
+    synchronized Permission<S> permissionOf(String label) {
+        return permissionsByCanonical.get(canonicalOf(label));
     }
 
     /** The Allium command {@code label} runs ({@code tpa} for {@code tpask}), or null when it is not Allium's. */

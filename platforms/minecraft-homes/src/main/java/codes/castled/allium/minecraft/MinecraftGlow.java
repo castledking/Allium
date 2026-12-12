@@ -1,7 +1,6 @@
 package codes.castled.allium.minecraft;
 
 import codes.castled.allium.brigadier.NativeGlowCommands;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.protocol.game.ClientboundSetPlayerTeamPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -124,8 +123,7 @@ final class MinecraftGlow {
         if (team == null) {
             Character code = NativeGlowCommands.COLORS.get(colour);
             team = new PlayerTeam(board, "alliumglow_" + (code == null ? 'f' : code));
-            ChatFormatting format = ChatFormatting.getByName(colour);
-            if (format != null) team.setColor(format);
+            MinecraftNativePlatform.gameCompat().teamColor(team, colour);
             teams.put(colour, team);
         }
         return team;

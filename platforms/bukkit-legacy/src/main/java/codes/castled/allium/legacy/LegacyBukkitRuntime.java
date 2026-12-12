@@ -185,6 +185,9 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         if (!plugin.getDataFolder().exists()) {
             plugin.getDataFolder().mkdirs();
         }
+        codes.castled.allium.portable.ConfigLayout.moveFeatureFiles(plugin.getDataFolder().toPath(),
+                codes.castled.allium.portable.ConfigLayout.SHARED_FEATURE_FILES,
+                plugin.getLogger()::info, plugin.getLogger()::warning);
         configManager.loadAll();
         languageManager.load();
         messageManager.enable();

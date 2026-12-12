@@ -1,5 +1,6 @@
 package codes.castled.allium.worth;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.economy.EconomyDisplay;
@@ -53,12 +54,12 @@ public final class WorthService {
 
     public WorthService(PluginStart plugin) {
         this.plugin = plugin;
-        this.file = plugin.getDataFolder().toPath().resolve("worth.yml");
+        this.file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "worth.yml");
         this.creativeKey = new NamespacedKey(codes.castled.allium.PluginStart.bukkitPlugin(plugin), "creative_item");
     }
 
     public void enable() throws IOException, InvalidConfigurationException {
-        if (!Files.exists(file)) plugin.saveResource("worth.yml", false);
+        if (!Files.exists(file)) plugin.saveResource(ConfigLayout.path("worth.yml"), false);
         install(parse(read()));
         var fishing = plugin.getServer().getPluginManager().getPlugin("LiteFish");
         if (fishing != null && fishing.isEnabled()) {

@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -821,12 +822,12 @@ final class LegacyEconomyModule implements Listener {
 
     private void loadWorth() {
         worthTable.clear();
-        File file = new File(plugin.getDataFolder(), "worth.yml");
+        File file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "worth.yml").toFile();
         YamlConfiguration yml = null;
         if (file.isFile()) {
             yml = YamlConfiguration.loadConfiguration(file);
         } else {
-            InputStream bundled = plugin.getResource("worth.yml");
+            InputStream bundled = plugin.getResource(ConfigLayout.path("worth.yml"));
             if (bundled != null) {
                 try {
                     yml = YamlConfiguration.loadConfiguration(new InputStreamReader(bundled, StandardCharsets.UTF_8));
@@ -851,7 +852,7 @@ final class LegacyEconomyModule implements Listener {
     }
 
     private void saveWorth() {
-        File file = new File(plugin.getDataFolder(), "worth.yml");
+        File file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "worth.yml").toFile();
         YamlConfiguration yml = file.isFile() ? YamlConfiguration.loadConfiguration(file) : new YamlConfiguration();
         for (Map.Entry<String, BigDecimal> entry : worthTable.entrySet()) {
             yml.set("worth." + entry.getKey().toLowerCase(Locale.ROOT), entry.getValue().doubleValue());

@@ -30,7 +30,7 @@ class ModGuardTest {
                 logs::add, dir::resolve);
 
         YamlConfiguration loaded = files.load();
-        assertTrue(Files.isRegularFile(dir.resolve(ModGuardFiles.FILE)));
+        assertTrue(Files.isRegularFile(dir.resolve("modules").resolve(ModGuardFiles.FILE)));
         assertTrue(loaded.getBoolean("enabled"));
         assertEquals("modguard.notify", loaded.getString("staff-permission"));
         assertNotNull(loaded.getConfigurationSection("rules.meteor"));

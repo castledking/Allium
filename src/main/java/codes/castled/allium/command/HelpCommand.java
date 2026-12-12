@@ -58,7 +58,7 @@ public final class HelpCommand implements SpecCommandHandler {
         if (access == null || access.knownCommands() == null) {
             return List.of();
         }
-        return access.knownCommands().entrySet().stream()
+        return CommandMapBridge.readableCommands(access.knownCommands(), ignored -> { }).entrySet().stream()
                 .filter(e -> !e.getKey().contains(":") && !isDisabledAlliumCommand(e.getKey(), e.getValue())
                         && e.getValue().testPermissionSilent(sender))
                 .map(e -> HideService.HelpEntry.of(plugin, e.getKey(), e.getValue(), null))

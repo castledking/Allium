@@ -47,7 +47,7 @@ jobs:
         run: |
           VERSION=$(awk -F= '$1 == "version" { print $2 }' gradle.properties)
           mkdir -p dist
-          cp "build/platforms/Allium-Paper-${VERSION}.jar" "build/platforms/Allium-Legacy-${VERSION}.jar" dist/
+          cp "build/platforms/paper/Allium-Paper-${VERSION}.jar" "build/platforms/legacy/Allium-Legacy-${VERSION}.jar" dist/
           cp "addons/creativemanager/build/libs/Addon-CreativeManager-${VERSION}.jar" dist/
           cp "addons/crops/build/libs/Addon-Crops-${VERSION}.jar" dist/
           cp "addons/curios/build/libs/Addon-Curios-${VERSION}.jar" dist/

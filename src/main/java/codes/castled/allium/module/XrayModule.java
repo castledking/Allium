@@ -1,5 +1,6 @@
 package codes.castled.allium.module;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.config.ReloadCoordinator;
 import codes.castled.allium.core.AbstractModule;
@@ -30,8 +31,8 @@ public final class XrayModule extends AbstractModule {
     @Override
     public void onEnable() {
         Path directory = plugin.getDataFolder().toPath();
-        Path file = directory.resolve(XraySettings.FILE);
-        if (!Files.exists(file)) plugin.saveResource(XraySettings.FILE, false);
+        Path file = ConfigLayout.featureFile(directory, XraySettings.FILE);
+        if (!Files.exists(file)) plugin.saveResource(ConfigLayout.path(XraySettings.FILE), false);
         var database = plugin.getDatabaseManager();
         if (database == null) throw new IllegalStateException("Xray needs Allium's database");
         try {
@@ -50,7 +51,7 @@ public final class XrayModule extends AbstractModule {
 
     @Override
     public ReloadCoordinator.Prepared prepareReload(FileConfiguration candidateRoot) throws IOException, InvalidConfigurationException {
-        XraySettings next = XraySettings.load(plugin.getDataFolder().toPath().resolve(XraySettings.FILE));
+        XraySettings next = XraySettings.load(ConfigLayout.featureFile(plugin.getDataFolder().toPath(), XraySettings.FILE));
         return ReloadCoordinator.Prepared.of(() -> service.reload(next));
     }
 

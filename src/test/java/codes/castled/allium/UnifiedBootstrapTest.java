@@ -138,6 +138,7 @@ class UnifiedBootstrapTest {
         PluginDescriptionFile desc = mock(PluginDescriptionFile.class);
         when(host.getServer()).thenReturn(server);
         when(server.getPluginManager()).thenReturn(pm);
+        when(server.getScheduler()).thenReturn(mock(org.bukkit.scheduler.BukkitScheduler.class));
         when(server.getName()).thenReturn("CraftBukkit");
         when(server.getVersion()).thenReturn("git-Spigot-1.12.2");
         when(host.getDataFolder()).thenReturn(tempDir.toFile());

@@ -1,6 +1,7 @@
 package codes.castled.allium.config;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.message.LanguagePaletteFile;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,12 +22,26 @@ public final class ResourceSyncManager {
     }
 
     public int syncResource(String resourcePath) {
+        return syncResource(resourcePath, resourcePath);
+    }
+
+    /** Syncs bundled {@code resourcePath} into {@code installedPath} (relative to the data folder), which may differ. */
+    public int syncResource(String resourcePath, String installedPath) {
         InputStream bundled = plugin.getResource(resourcePath);
         if (bundled == null) return 0;
 
-        File installedFile = new File(plugin.getDataFolder(), resourcePath);
+        File installedFile = new File(plugin.getDataFolder(), installedPath);
         if (!installedFile.exists()) {
-            plugin.saveResource(resourcePath, false);
+            if (installedPath.equals(resourcePath)) {
+                plugin.saveResource(resourcePath, false);
+            } else {
+                try (InputStream in = bundled) {
+                    java.nio.file.Files.createDirectories(installedFile.toPath().getParent());
+                    java.nio.file.Files.copy(in, installedFile.toPath());
+                } catch (IOException e) {
+                    plugin.logger().warning("Could not create " + installedPath + ": " + e.getMessage());
+                }
+            }
             return -1;
         }
 
@@ -41,7 +56,15 @@ public final class ResourceSyncManager {
         YamlConfiguration installed = new YamlConfiguration();
         try { installed.load(installedFile); }
         catch (IOException | org.bukkit.configuration.InvalidConfigurationException invalid) {
-            plugin.logger().warning("Kept invalid YAML untouched: " + resourcePath);return 0;
+            plugin.logger().warning("Kept invalid YAML untouched: " + installedPath);return 0;
+        }
+        if (resourcePath.startsWith("lang/") && defaults.isConfigurationSection("colors") && !installed.contains("colors")) {
+            try {
+                if (LanguagePaletteFile.addDefaults(installedFile.toPath())) installed.load(installedFile);
+            } catch (IOException | org.bukkit.configuration.InvalidConfigurationException error) {
+                plugin.logger().warning("Could not add colors to " + resourcePath);
+                return 0;
+            }
         }
         int recolored=resourcePath.startsWith("lang/")?LanguageColors.upgrade(installed,resourcePath):0;
         if(recolored>0){
@@ -53,8 +76,8 @@ public final class ResourceSyncManager {
 
         try {
             YamlFiles.normalize(installedFile.toPath(),installed);
-            if(added>0)plugin.logger().info("Synced " + added + " missing key(s) into " + resourcePath);
-        }catch(IOException error){plugin.logger().warning("YAML normalization failed: "+resourcePath);}
+            if(added>0)plugin.logger().info("Synced " + added + " missing key(s) into " + installedPath);
+        }catch(IOException error){plugin.logger().warning("YAML normalization failed: "+installedPath);}
 
         return added;
     }

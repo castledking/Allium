@@ -13,7 +13,7 @@ settings:
   cancel-unknown-suggestion-responses: true
   allow-namespaced-suggestions: []
   command-suggestion-filters: []
-# Used only when native/framework permission metadata cannot be resolved.
+# Supplies a permission when the command has no named native permission.
 permission-overrides: []
 groups:
   # Vault membership or group.<name>; default applies when no group matches.

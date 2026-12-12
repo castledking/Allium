@@ -82,7 +82,7 @@ class WorthSettingsTest {
     @Test
     void theBundledWorthYmlNamesOnlyItemsOnEveryVersion() throws Exception {
         YamlConfiguration bundled = new YamlConfiguration();
-        try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/worth.yml")), StandardCharsets.UTF_8)) {
+        try (var reader = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream("/modules/worth.yml")), StandardCharsets.UTF_8)) {
             bundled.load(reader);
         }
         List<String> warnings = new ArrayList<>();

@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.hide.BukkitHideGroupEdits;
 import codes.castled.allium.hide.BukkitAltCommandGroup;
 import codes.castled.allium.hide.BukkitCommandOwners;
@@ -175,7 +176,6 @@ final class LegacyHideModule implements Listener {
     private final LegacyMessageManager messages;
     private final LegacyCommandManager commandManager;
     private final BiPredicate<CommandSender, Player> canSeeTarget;
-    private final File hideFile;
     private volatile Settings settings;
     private volatile YamlConfiguration hideConfig = new YamlConfiguration();
     private volatile Map<String, Command> commands = Collections.emptyMap();
@@ -195,7 +195,6 @@ final class LegacyHideModule implements Listener {
         this.messages = messages;
         this.commandManager = commandManager;
         this.canSeeTarget = canSeeTarget;
-        this.hideFile = new File(plugin.getDataFolder(), "hide.yml");
         this.settings = defaultDisabledSettings();
     }
 
@@ -417,11 +416,14 @@ final class LegacyHideModule implements Listener {
                 String line = joinArgs(args, 2);
                 Viewer viewer = viewerFor(target);
                 String normalized = HidePolicyEngine.normalize(line);
+                Map<String, Command> known = currentCommands();
+                String label = HidePolicyEngine.rootOfPath(normalized);
                 GroupDecision rules = executionRules(viewer, normalized);
                 PermissionDecision d = rules == GroupDecision.ALLOWED
-                        ? resolvePermission(target, normalized, currentCommands(), viewer)
+                        ? resolvePermission(target, normalized, known, viewer)
                         : new PermissionDecision(false, rules == GroupDecision.ALT_DENIED ? PermissionSource.ALT_GROUP
-                                : PermissionSource.HIDE_GROUP, null, HidePolicyEngine.rootOfPath(normalized));
+                                : PermissionSource.HIDE_GROUP, BukkitCommandPermissions.mappedPermission(known.get(label), label,
+                                        viewer.settings.permissionOverrides), label);
                 messages.send(actor, "hide.permission",
                         "{prefix} &f{player} &7→ &f{command}&7: allowed {allowed}&7, permission &f{permission} &7(found by &f{source}&7)",
                         "{player}", target.getName(),
@@ -433,42 +435,11 @@ final class LegacyHideModule implements Listener {
             }
             if ("fix".equalsIgnoreCase(args[0]) && args.length == 3) {
                 final String label = HidePolicyEngine.root(args[1]);
-                final String permission = args[2];
-                if (applyConfigUpdate(actor, new Consumer<YamlConfiguration>() {
-                    @Override
-                    public void accept(YamlConfiguration c) {
-                        List<Map<?, ?>> rows = new ArrayList<Map<?, ?>>(c.getMapList("permission-overrides"));
-                        java.util.Iterator<Map<?, ?>> it = rows.iterator();
-                        while (it.hasNext()) {
-                            if (label.equals(it.next().get("command"))) it.remove();
-                        }
-                        Map<String, String> row = new LinkedHashMap<String, String>();
-                        row.put("command", label);
-                        row.put("permission", permission);
-                        rows.add(row);
-                        c.set("permission-overrides", rows);
-                    }
-                })) {
-                    messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
-                }
-                return true;
+                return editGroup(actor, c -> BukkitCommandPermissions.setMapping(c, label, args[2]));
             }
             if ("unfix".equalsIgnoreCase(args[0]) && args.length == 2) {
                 final String label = HidePolicyEngine.root(args[1]);
-                if (applyConfigUpdate(actor, new Consumer<YamlConfiguration>() {
-                    @Override
-                    public void accept(YamlConfiguration c) {
-                        List<Map<?, ?>> rows = new ArrayList<Map<?, ?>>(c.getMapList("permission-overrides"));
-                        java.util.Iterator<Map<?, ?>> it = rows.iterator();
-                        while (it.hasNext()) {
-                            if (label.equals(it.next().get("command"))) it.remove();
-                        }
-                        c.set("permission-overrides", rows);
-                    }
-                })) {
-                    messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
-                }
-                return true;
+                return editGroup(actor, c -> BukkitCommandPermissions.setMapping(c, label, null));
             }
             if ("creategroup".equalsIgnoreCase(args[0]) && (args.length == 2
                     || args.length == 3 && GROUP_MODES.contains(args[2].toLowerCase(Locale.ROOT)))) {
@@ -529,6 +500,9 @@ final class LegacyHideModule implements Listener {
                 messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
             }
             return true;
+        }
+        if ("inherit".equals(action) && args.length == 3) {
+            return editGroup(actor, c -> BukkitHideGroupEdits.addParent(c, name, args[2]));
         }
         if ("inherit".equals(action) && args.length == 4
                 && ("commands".equalsIgnoreCase(args[2]) || "tabcompletes".equalsIgnoreCase(args[2]))) {
@@ -622,7 +596,17 @@ final class LegacyHideModule implements Listener {
         } else if ("group".equalsIgnoreCase(args[0])) {
             if (args.length == 2) values = settings.policy.groupNames();
             else if (args.length == 3) values = Arrays.asList("create", "add", "remove", "check", "whitelist", "inherit");
-            else if (args.length == 4) values = "create".equalsIgnoreCase(args[2]) ? GROUP_MODES : Arrays.asList("-c", "-t", "-tc");
+            else if (args.length == 4) {
+                if ("create".equalsIgnoreCase(args[2])) values = GROUP_MODES;
+                else if ("inherit".equalsIgnoreCase(args[2])) values = BukkitHideGroupEdits.inheritanceTargets(settings.policy.groupNames(), args[1]);
+                else if ("whitelist".equalsIgnoreCase(args[2])) values = Arrays.asList("true", "false");
+                else values = Arrays.asList("-c", "-t", "-tc");
+            } else if (args.length == 5 && "inherit".equalsIgnoreCase(args[2])
+                    && ("commands".equalsIgnoreCase(args[3]) || "tabcompletes".equalsIgnoreCase(args[3]))) {
+                List<String> parents = new ArrayList<String>(settings.policy.groupNames());
+                parents.removeIf(args[1]::equalsIgnoreCase);
+                values = parents;
+            }
         } else if ("enabled".equalsIgnoreCase(args[0]) && args.length == 2) {
             values = Arrays.asList("true", "false");
         } else if ("resolve".equalsIgnoreCase(args[0]) && args.length == 2) {
@@ -825,9 +809,9 @@ final class LegacyHideModule implements Listener {
             return new PermissionDecision(command.testPermissionSilent(player),
                     PermissionSource.BUKKIT, explicitPerm, label);
         }
-        if (BukkitCommandPermissions.nativeTestDenies(command, player)) {
-            return new PermissionDecision(false, PermissionSource.BUKKIT, null, label);
-        }
+        String mapped = BukkitCommandPermissions.mappedPermission(command, label, overrides);
+        if (BukkitCommandPermissions.nativeTestDenies(command, player)) return new PermissionDecision(false, PermissionSource.BUKKIT, mapped, label);
+        if (mapped != null) return new PermissionDecision(player.hasPermission(mapped), PermissionSource.OVERRIDE, mapped, label);
 
         String[] tokens = path.split(" ", 256);
         List<String> args = tokens.length > 1
@@ -855,13 +839,6 @@ final class LegacyHideModule implements Listener {
             }
         }
 
-        String mapped = overrides.get(label);
-        if (mapped == null && command.getName() != null) {
-            mapped = overrides.get(command.getName().toLowerCase(Locale.ROOT));
-        }
-        if (mapped != null) {
-            return new PermissionDecision(player.hasPermission(mapped), PermissionSource.OVERRIDE, mapped, label);
-        }
         return new PermissionDecision(true, PermissionSource.UNKNOWN, null, label);
     }
 
@@ -1072,9 +1049,14 @@ final class LegacyHideModule implements Listener {
 
     // ==================== Configuration Loading & Saving ====================
 
+    private File hideFile() {
+        return ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "hide.yml").toFile();
+    }
+
     private void ensureHideFile() {
+        File hideFile = hideFile();
         if (hideFile.isFile()) return;
-        InputStream bundled = plugin.getResource("hide.yml");
+        InputStream bundled = plugin.getResource(ConfigLayout.path("hide.yml"));
         if (bundled == null) return;
         try {
             File parent = hideFile.getParentFile();
@@ -1089,7 +1071,7 @@ final class LegacyHideModule implements Listener {
 
     private void loadHideConfig() {
         try {
-            YamlConfiguration loaded = readHideYaml();
+            YamlConfiguration loaded = readHideYaml(hideFile());
             Settings prepared = parseSettings(loaded);
             hideConfig = loaded;
             settings = prepared;
@@ -1106,7 +1088,8 @@ final class LegacyHideModule implements Listener {
 
     private boolean applyConfigUpdate(CommandSender actor, Consumer<YamlConfiguration> edit) {
         try {
-            YamlConfiguration next = readHideYaml();
+            File hideFile = hideFile();
+            YamlConfiguration next = readHideYaml(hideFile);
             if (edit != null) edit.accept(next);
             Settings prepared = parseSettings(next);
             if (edit != null) {
@@ -1136,7 +1119,7 @@ final class LegacyHideModule implements Listener {
         }
     }
 
-    private YamlConfiguration readHideYaml() throws IOException, org.bukkit.configuration.InvalidConfigurationException {
+    private YamlConfiguration readHideYaml(File hideFile) throws IOException, org.bukkit.configuration.InvalidConfigurationException {
         if (!hideFile.isFile()) {
             return new YamlConfiguration();
         }

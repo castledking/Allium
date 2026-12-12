@@ -113,6 +113,8 @@ class LegacyModulesTest {
         when(plugin.getDescription()).thenReturn(desc);
         when(plugin.getLogger()).thenReturn(Logger.getLogger("LegacyModulesTest"));
         when(server.getPluginManager()).thenReturn(pm);
+        when(server.getScheduler()).thenReturn(mock(BukkitScheduler.class));
+        when(server.getConsoleSender()).thenReturn(mock(org.bukkit.command.ConsoleCommandSender.class));
         when(server.getName()).thenReturn("Spigot");
         when(server.getVersion()).thenReturn("git-Spigot-1.12.2");
         when(server.getBukkitVersion()).thenReturn("1.12.2-R0.1-SNAPSHOT");
@@ -1047,6 +1049,7 @@ class LegacyModulesTest {
         when(plugin.getDescription()).thenReturn(realDesc);
         when(plugin.getName()).thenReturn("Allium");
         when(plugin.getLogger()).thenReturn(Logger.getLogger("LegacyCoreSystemsTest"));
+        when(server.getScheduler()).thenReturn(mock(BukkitScheduler.class));
         when(plugin.getResource(anyString())).thenAnswer(inv ->
                 getClass().getClassLoader().getResourceAsStream(inv.getArgument(0)));
         when(server.getPluginManager()).thenReturn(pm);
@@ -1539,7 +1542,8 @@ class LegacyModulesTest {
         assertTrue(h.run(op, "allium", "hide", "status"));
         verify(op).sendMessage(argThat((String msg) -> msg.contains("Command hiding enabled: §ayes") && msg.contains("default")));
 
-        var hideFile = tempDir.resolve("hide.yml").toFile();
+        assertFalse(Files.exists(tempDir.resolve("hide.yml")));
+        var hideFile = tempDir.resolve("modules/hide.yml").toFile();
         assertTrue(h.runAs(op, "allium", "core", "hide", "creategroup", "Builders"));
         assertTrue(YamlConfiguration.loadConfiguration(hideFile).getBoolean("groups.builders.whitelist"));
         assertTrue(h.runAs(op, "allium", "core", "hide", "removegroup", "BUILDERS"));

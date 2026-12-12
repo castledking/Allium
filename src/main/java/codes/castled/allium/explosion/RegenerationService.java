@@ -1,5 +1,6 @@
 package codes.castled.allium.explosion;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.explosion.ExplosionSettings.Explosive;
@@ -178,7 +179,7 @@ public final class RegenerationService implements Listener {
 
     public RegenerationService(PluginStart plugin) {
         this.plugin = plugin;
-        this.file = plugin.getDataFolder().toPath().resolve("explosions.yml");
+        this.file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "explosions.yml");
         this.journal = new RegenJournal(plugin.getDataFolder().toPath().resolve("regeneration"));
         this.explosiveKey = new NamespacedKey(codes.castled.allium.PluginStart.bukkitPlugin(plugin), "explosive");
     }
@@ -186,7 +187,7 @@ public final class RegenerationService implements Listener {
     // -- Lifecycle -------------------------------------------------------------------------------
 
     public void enable() throws IOException, InvalidConfigurationException {
-        if (!Files.exists(file)) plugin.saveResource("explosions.yml", false);
+        if (!Files.exists(file)) plugin.saveResource(ConfigLayout.path("explosions.yml"), false);
         settings = ExplosionSettings.read(read(), plugin.logger()::warning);
         plugin.getServer().getPluginManager().registerEvents(this, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         int resumed = 0;

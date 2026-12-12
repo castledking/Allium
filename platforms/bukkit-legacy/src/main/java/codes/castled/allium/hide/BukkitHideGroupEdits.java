@@ -4,12 +4,15 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 /** Group edits shared by the two Bukkit runtimes. The callers validate and save the resulting file. */
 public final class BukkitHideGroupEdits {
+    private static final List<String> INHERITANCE_SCOPES = Arrays.asList("commands", "tabcompletes");
+
     private BukkitHideGroupEdits() {}
 
     public static void createGroup(ConfigurationSection config, String name, boolean whitelist) {
@@ -29,7 +32,7 @@ public final class BukkitHideGroupEdits {
         config.set(groupPath(config, key), null);
         ConfigurationSection groups = config.getConfigurationSection("groups");
         for (String group : groups.getKeys(false)) {
-            for (String scope : Arrays.asList("commands", "tabcompletes")) {
+            for (String scope : INHERITANCE_SCOPES) {
                 String path = group + ".inherits." + scope;
                 List<?> parents = groups.getList(path);
                 if (parents == null) continue;
@@ -39,6 +42,28 @@ public final class BukkitHideGroupEdits {
                 }
             }
         }
+    }
+
+    public static void addParent(ConfigurationSection config, String name, String parent) {
+        String key = groupName(parent);
+        groupPath(config, key);
+        String group = groupPath(config, name);
+        for (String scope : INHERITANCE_SCOPES) {
+            String path = group + ".inherits." + scope;
+            List<String> parents = new ArrayList<>(config.getStringList(path));
+            if (parents.stream().noneMatch(key::equalsIgnoreCase)) {
+                parents.add(key);
+                config.set(path, parents);
+            }
+        }
+    }
+
+    public static List<String> inheritanceTargets(Collection<String> groups, String child) {
+        List<String> values = new ArrayList<>(INHERITANCE_SCOPES);
+        for (String group : groups) {
+            if (!group.equalsIgnoreCase(child) && !values.contains(group)) values.add(group);
+        }
+        return values;
     }
 
     public static String groupPath(ConfigurationSection config, String name) {

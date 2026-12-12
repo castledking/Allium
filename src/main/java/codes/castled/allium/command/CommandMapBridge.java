@@ -14,9 +14,15 @@ import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.AbstractMap;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -87,6 +93,53 @@ public final class CommandMapBridge {
     @Nullable
     public static AccessReport inspectPlatformAccess(Server server, Consumer<String> diagnosticLogger) {
         return GuardedAccessor.inspectAndResolve(server, diagnosticLogger);
+    }
+
+    /** Reads Paper's forwarding map one label at a time so an orphaned command cannot abort a scan. */
+    public static Map<String, Command> readableCommands(Map<String, Command> source, Consumer<String> diagnosticLogger) {
+        return new AbstractMap<>() {
+            private final Set<Object> reported = ConcurrentHashMap.newKeySet();
+
+            @Override
+            public Command get(Object label) {
+                if (label == null) return null;
+                try {
+                    Command command = source.get(label);
+                    reported.remove(label);
+                    return command;
+                } catch (NullPointerException failure) {
+                    boolean missingOwner = Arrays.stream(failure.getStackTrace()).anyMatch(frame ->
+                            frame.getClassName().equals("io.papermc.paper.command.brigadier.APICommandMeta")
+                                    && frame.getMethodName().equals("plugin"));
+                    if (!missingOwner) throw failure;
+                    if (reported.add(label)) {
+                        diagnosticLogger.accept("Skipping /" + label + " because Paper cannot find its owning plugin.");
+                    }
+                    return null;
+                }
+            }
+
+            @Override
+            public boolean containsKey(Object label) {
+                return get(label) != null;
+            }
+
+            @Override
+            public boolean isEmpty() {
+                return source.keySet().stream().noneMatch(label -> get(label) != null);
+            }
+
+            @Override
+            public Set<Entry<String, Command>> entrySet() {
+                Set<Entry<String, Command>> entries = new LinkedHashSet<>();
+                // Paper's key spliterator reads Brigadier labels. Its iterator wraps command values.
+                source.keySet().stream().forEach(label -> {
+                    Command command = get(label);
+                    if (command != null) entries.add(Map.entry(label, command));
+                });
+                return Collections.unmodifiableSet(entries);
+            }
+        };
     }
 
     @Nullable
@@ -183,11 +236,13 @@ public final class CommandMapBridge {
     public static void checkMutedCommandIdentities(CommandMap map, Collection<String> defaults,
                                                     Consumer<String> warning) {
         java.util.Set<String> checked = new java.util.HashSet<>();
-        Map<String, Command> known = resolveKnownCommands(map);
+        Map<String, Command> source = resolveKnownCommands(map);
+        Map<String, Command> known = source == null ? null : readableCommands(source, ignored -> { });
+        Set<Map.Entry<String, Command>> candidates = known == null ? Set.of() : known.entrySet();
         for (String entry : defaults) {
             String label = entry.trim().replaceFirst("^/", "").split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
             if (!checked.add(label)) continue;
-            Command command = map.getCommand(label);
+            Command command = known == null ? map.getCommand(label) : known.get(label);
             if (command == null) {
                 warning.accept("MUTED-COMMAND SELF-TEST: unresolved default label /" + label);
                 continue;
@@ -197,7 +252,7 @@ public final class CommandMapBridge {
                 warning.accept("MUTED-COMMAND SELF-TEST: cannot inspect fallback labels for /" + label);
                 continue;
             }
-            for (var candidate : known.entrySet()) {
+            for (var candidate : candidates) {
                 if (!candidate.getKey().endsWith(":" + bare)) continue;
                 Command other = candidate.getValue();
                 // A plugin may legitimately shadow a vanilla label. Only compare the same owner.
@@ -340,7 +395,7 @@ public final class CommandMapBridge {
         String suffix = ":" + bareLabel;
         Command vanillaFallback = null;
 
-        for (Map.Entry<String, Command> entry : knownCommands.entrySet()) {
+        for (Map.Entry<String, Command> entry : readableCommands(knownCommands, ignored -> { }).entrySet()) {
             String key = entry.getKey();
             Command cmd = entry.getValue();
             if (key == null || cmd == null || isOwnedByPlugin(cmd, alliumPlugin, alliumCommand)) {

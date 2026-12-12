@@ -119,6 +119,7 @@ class LegacyRestoreTest {
         when(player.getEnderChest()).thenReturn(ender);
         World world = mock(World.class);
         when(world.getName()).thenReturn("world");
+        when(player.getWorld()).thenReturn(world);
         when(player.getLocation()).thenReturn(new Location(world, 1.5, 64, -2.5, 90F, 10F));
         when(player.getLevel()).thenReturn(5);
         when(player.getExp()).thenReturn(0.5F);

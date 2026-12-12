@@ -30,6 +30,13 @@ public final class ConfigLayout {
     /** A copy of config.yml from before the move, kept once. */
     public static final String BACKUP = "config.yml.before-modules";
 
+    /** Standalone feature files shared by Bukkit and the native runtime. */
+    public static final List<String> SHARED_FEATURE_FILES = Collections.unmodifiableList(java.util.Arrays.asList(
+            "hide.yml", "rtp.yml", "autorestart.yml", "worth.yml"));
+    /** Standalone feature files used by the modern Bukkit runtime. */
+    public static final List<String> BUKKIT_FEATURE_FILES = Collections.unmodifiableList(java.util.Arrays.asList(
+            "hide.yml", "rtp.yml", "autorestart.yml", "worth.yml", "modguard.yml", "xray.yml", "explosions.yml", "animations.yml"));
+
     private static final Pattern TOP_KEY = Pattern.compile("^([A-Za-z0-9_][A-Za-z0-9_-]*):");
     private static final Map<String, List<String>> FILES;
     private static final Map<String, String> POINTERS;
@@ -42,11 +49,14 @@ public final class ConfigLayout {
         files.put("creativemanager.yml", Collections.unmodifiableList(java.util.Arrays.asList("creative-manager")));
         FILES = Collections.unmodifiableMap(files);
         Map<String, String> pointers = new LinkedHashMap<String, String>();
-        pointers.put("chat.yml", "# Chat (formats, channels, mentions, [item], the filter, join and quit lines) is in modules/chat.yml.");
-        pointers.put("moderation.yml", "# Moderation and its Discord feeds are in modules/moderation.yml.");
-        pointers.put("creativemanager.yml", "# The creative manager (modules.creative) is in modules/creativemanager.yml.");
+        pointers.put("chat.yml", "# Chat (formats, channels, mentions, [item], the filter, join and quit lines) is in {file}.");
+        pointers.put("moderation.yml", "# Moderation and its Discord feeds are in {file}.");
+        pointers.put("creativemanager.yml", "# The creative manager (modules.creative) is in {file}.");
         POINTERS = Collections.unmodifiableMap(pointers);
     }
+
+    /** Module files a platform keeps somewhere other than modules/, relative to the data folder. */
+    private static final Map<String, String> INSTALLED = new java.util.concurrent.ConcurrentHashMap<String, String>();
 
     private ConfigLayout() {
     }
@@ -77,9 +87,98 @@ public final class ConfigLayout {
         return null;
     }
 
-    /** {@code modules/<file>}, relative to Allium's data folder (and the bundled resource name). */
+    /** {@code modules/<file>}: the bundled resource name, and where the file is installed unless {@link #install} moved it. */
     public static String path(String file) {
         return FOLDER + "/" + file;
+    }
+
+    /**
+     * Where module file {@code file} is installed, relative to Allium's data folder: {@code modules/<file>}
+     * unless the platform keeps it elsewhere (Allium-Paper keeps the creative manager's settings with
+     * its addon, in {@code addons/CreativeManager/config.yml}).
+     */
+    public static String installed(String file) {
+        String elsewhere = INSTALLED.get(file);
+        return elsewhere != null ? elsewhere : path(file);
+    }
+
+    /** Installs module file {@code file} at {@code relative} (to the data folder) instead of {@code modules/}. */
+    public static void install(String file, String relative) {
+        if (!FILES.containsKey(file)) throw new IllegalArgumentException("Not a module file: " + file);
+        INSTALLED.put(file, relative);
+    }
+
+    /**
+     * Moves a module file from {@code modules/} to where {@link #install} put it, once. Returns false when
+     * both exist (the installed one wins) or the move failed, after saying why.
+     */
+    public static boolean moveInstalled(Path dataFolder, String file, Consumer<String> info, Consumer<String> warn) {
+        String relative = installed(file);
+        if (relative.equals(path(file))) return true;
+        Path old = dataFolder.resolve(path(file));
+        Path target = dataFolder.resolve(relative);
+        if (!Files.isRegularFile(old)) return true;
+        if (Files.exists(target)) {
+            warn.accept("Found both " + path(file) + " and " + relative + ". Allium uses " + relative + ".");
+            return false;
+        }
+        try {
+            Files.createDirectories(target.getParent());
+            Files.move(old, target);
+            info.accept("Moved " + path(file) + " to " + relative + ".");
+        } catch (IOException error) {
+            warn.accept("Could not move " + path(file) + " to " + relative + " (" + error.getMessage() + ").");
+            return false;
+        }
+        repoint(dataFolder.resolve("config.yml"), file, warn);
+        return true;
+    }
+
+    /** Rewrites config.yml's "is in modules/<file>" comment to name where the file went. */
+    private static void repoint(Path config, String file, Consumer<String> warn) {
+        String template = POINTERS.get(file);
+        if (template == null || !Files.isRegularFile(config)) return;
+        try {
+            String text = new String(Files.readAllBytes(config), StandardCharsets.UTF_8);
+            String was = template.replace("{file}", path(file));
+            if (!text.contains(was)) return;
+            Path temp = config.resolveSibling("config.yml.tmp");
+            Files.write(temp, text.replace(was, template.replace("{file}", installed(file))).getBytes(StandardCharsets.UTF_8));
+            Files.move(temp, config, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException error) {
+            warn.accept("Could not update the " + file + " comment in config.yml (" + error.getMessage() + ").");
+        }
+    }
+
+    /** The installed file to read and write, with the root copy as a fallback if the move did not run or failed. */
+    public static Path featureFile(Path dataFolder, String name) {
+        Path target = dataFolder.resolve(path(name));
+        Path original = dataFolder.resolve(name);
+        return !Files.isRegularFile(target) && Files.isRegularFile(original) ? original : target;
+    }
+
+    /** Moves existing standalone files byte for byte, keeping both copies when an operator has already placed a file in modules/. */
+    public static void moveFeatureFiles(Path dataFolder, List<String> names, Consumer<String> info, Consumer<String> warn) {
+        for (String name : names) {
+            Path original = dataFolder.resolve(name);
+            if (!Files.isRegularFile(original)) continue;
+            Path target = dataFolder.resolve(path(name));
+            if (Files.isRegularFile(target)) {
+                warn.accept("Found both " + name + " and " + path(name) + ". Allium uses " + path(name) + ".");
+                continue;
+            }
+            if (Files.isSymbolicLink(original)) {
+                warn.accept(name + " is a symbolic link. Allium still reads it from the data folder.");
+                continue;
+            }
+            try {
+                Files.createDirectories(target.getParent());
+                Files.move(original, target);
+                info.accept("Moved " + name + " to " + path(name) + ".");
+            } catch (IOException error) {
+                warn.accept("Could not move " + name + " to " + path(name) + " (" + error.getMessage() + "). Allium still reads it from the data folder.");
+            }
+        }
     }
 
     /** What {@link #carve} cut out of a config.yml. */
@@ -136,7 +235,7 @@ public final class ConfigLayout {
             boolean trailingBlank = !block.isEmpty() && block.get(block.size() - 1).trim().isEmpty();
             while (!block.isEmpty() && block.get(block.size() - 1).trim().isEmpty()) block.remove(block.size() - 1);
             if (!keys.containsKey(file)) {
-                remaining.add(POINTERS.get(file));
+                remaining.add(POINTERS.get(file).replace("{file}", installed(file)));
                 if (trailingBlank) remaining.add("");
                 blocks.put(file, new ArrayList<String>());
                 keys.put(file, new ArrayList<String>());
@@ -214,8 +313,8 @@ public final class ConfigLayout {
             List<String> present = new ArrayList<String>();
             for (String key : sections(file)) if (before.containsKey(key)) present.add(key);
             if (present.isEmpty()) continue;
-            if (Files.exists(folder.resolve(FOLDER).resolve(file))) {
-                warn.accept("config.yml still has " + join(present) + ", which Allium now reads from " + path(file)
+            if (Files.exists(folder.resolve(installed(file)))) {
+                warn.accept("config.yml still has " + join(present) + ", which Allium now reads from " + installed(file)
                         + "; remove " + (present.size() == 1 ? "it" : "them") + " from config.yml.");
                 continue;
             }
@@ -256,14 +355,15 @@ public final class ConfigLayout {
 
         Path backup = folder.resolve(BACKUP);
         if (!Files.exists(backup)) Files.copy(config, backup, StandardCopyOption.COPY_ATTRIBUTES);
-        Files.createDirectories(folder.resolve(FOLDER));
         for (Map.Entry<String, List<String>> entry : texts.entrySet()) {
-            writeLines(folder.resolve(FOLDER).resolve(entry.getKey()), entry.getValue());
+            Path target = folder.resolve(installed(entry.getKey()));
+            Files.createDirectories(target.getParent());
+            writeLines(target, entry.getValue());
         }
         writeLines(config, carved.remaining);
         List<String> moved = new ArrayList<String>();
         for (Map.Entry<String, List<String>> entry : carved.keys.entrySet()) {
-            moved.add(join(entry.getValue()) + " to " + path(entry.getKey()));
+            moved.add(join(entry.getValue()) + " to " + installed(entry.getKey()));
         }
         info.accept("Moved " + String.join("; ", moved) + ". The previous config.yml is " + BACKUP + ".");
         return new Migration(carved.keys, skipped);

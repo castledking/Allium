@@ -1,5 +1,6 @@
 package codes.castled.allium.rtp;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.economy.EconomyDisplay;
 import codes.castled.allium.economy.EconomyReservations;
@@ -110,7 +111,7 @@ public final class RtpService implements Listener {
     public RtpService(PluginStart plugin, Supplier<TeleportService> teleports) {
         this.plugin = plugin;
         this.teleports = teleports;
-        this.file = plugin.getDataFolder().toPath().resolve("rtp.yml");
+        this.file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "rtp.yml");
         this.search = new RtpSearch(plugin, safety, plugin::getProtectionService);
         this.io = plugin.getScheduler().boundedPool("Allium-RTP-Payments", 1, 64);
         this.paidActions = new PaidActionService(plugin, io);
@@ -123,7 +124,7 @@ public final class RtpService implements Listener {
     }
 
     public void enable() throws IOException, InvalidConfigurationException {
-        if (!Files.exists(file)) plugin.saveResource("rtp.yml", false);
+        if (!Files.exists(file)) plugin.saveResource(ConfigLayout.path("rtp.yml"), false);
         configuration = new Configuration(RtpSettings.read(read()));
         plugin.getServer().getPluginManager().registerEvents(this, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         plugin.getServer().getPluginManager().registerEvents(portals, codes.castled.allium.PluginStart.bukkitPlugin(plugin));

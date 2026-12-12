@@ -1,5 +1,6 @@
 package codes.castled.allium.hide;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.pack.CommandHintAssets;
 import codes.castled.allium.pack.PackMerger;
@@ -26,10 +27,10 @@ public final class CommandHintPack {
     /** Reads the same hint used by the hide module without depending on module startup. */
     public static String configured(PluginStart plugin) throws IOException, org.bukkit.configuration.InvalidConfigurationException {
         if (!plugin.getConfig().getBoolean("modules.hide", true)) return "";
-        var file = new File(plugin.getDataFolder(), "hide.yml");
+        var file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "hide.yml").toFile();
         var config = new org.bukkit.configuration.file.YamlConfiguration();
         if (file.isFile()) config.load(file);
-        else try (var in = plugin.getResource("hide.yml")) {
+        else try (var in = plugin.getResource(ConfigLayout.path("hide.yml"))) {
             if (in == null) return "";
             config.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }

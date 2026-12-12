@@ -1,5 +1,6 @@
 package codes.castled.allium.importer.essentials;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.chat.ChatRepository;
 import codes.castled.allium.economy.EconomyEngine;
@@ -253,7 +254,7 @@ public final class EssentialsImportService {
         try {
             var targets = new EssentialsImportApplier.Targets(serverOrigin(), econ, travel, teleports, mail, chat,
                     ignores, prefs, moderation, names, kits, kitLoader(),
-                    plugin.getDataFolder().toPath().resolve("worth.yml"),
+                    ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "worth.yml"),
                     plugin.getDataFolder().toPath());
             outcomes = EssentialsImportApplier.apply(plan, runId, ledger, targets);
         } catch (SQLException | RuntimeException failure) {
@@ -466,7 +467,7 @@ public final class EssentialsImportService {
     }
 
     private Map<String, BigDecimal> readWorthPrices() throws IOException {
-        Path worthFile = plugin.getDataFolder().toPath().resolve("worth.yml");
+        Path worthFile = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "worth.yml");
         if (!Files.isRegularFile(worthFile)) return Map.of();
         YamlConfiguration yaml = new YamlConfiguration();
         try {

@@ -108,5 +108,8 @@ class DiagnosticDumpTest {
         assertTrue(listing.contains("modules/ (3 entries)"), listing.toString());
         assertTrue(listing.contains("warps.yml (8 bytes)"), listing.toString());
         assertTrue(listing.stream().noneMatch(line -> line.startsWith(DiagnosticDump.FOLDER)), listing.toString());
+        Files.writeString(folder.resolve("modules/hide.yml"), "e: 1\n");
+        assertEquals(List.of("config.yml", "modules/chat.yml", "modules/hide.yml", "modules/moderation.yml"),
+                DiagnosticDump.configFiles(folder));
     }
 }

@@ -48,6 +48,48 @@ class ModuleFilesTest {
     }
 
     @Test
+    void standaloneModulesMoveWithoutChangingTheirBytes() throws Exception {
+        var names = ConfigLayout.BUKKIT_FEATURE_FILES;
+        for (String name : names) {
+            try (InputStream in = RESOURCES.apply(ConfigLayout.path(name))) {
+                assertNotNull(in, name);
+            }
+            byte[] original = ("# Edited " + name + "\r\nsetting: 'keep me'\r\n").getBytes(StandardCharsets.UTF_8);
+            Files.write(folder.resolve(name), original);
+        }
+
+        ConfigLayout.moveFeatureFiles(folder, names, info::add, warnings::add);
+
+        assertEquals(names.size(), info.size());
+        assertTrue(warnings.isEmpty(), warnings.toString());
+        for (String name : names) {
+            assertFalse(Files.exists(folder.resolve(name)), name);
+            assertEquals(module(name), ConfigLayout.featureFile(folder, name));
+            assertEquals("# Edited " + name + "\r\nsetting: 'keep me'\r\n", Files.readString(module(name)));
+        }
+        ConfigLayout.moveFeatureFiles(folder, names, info::add, warnings::add);
+        assertEquals(names.size(), info.size(), "a second startup has nothing else to move");
+    }
+
+    @Test
+    void standaloneModuleConflictsKeepBothFilesAndFailedMovesUseTheRootFile() throws Exception {
+        Files.createDirectory(folder.resolve(ConfigLayout.FOLDER));
+        Files.writeString(folder.resolve("hide.yml"), "root: true\n");
+        Files.writeString(module("hide.yml"), "nested: true\n");
+        Files.writeString(folder.resolve("rtp.yml"), "find-attempts: 3\n");
+        Files.createDirectory(module("rtp.yml"));
+
+        ConfigLayout.moveFeatureFiles(folder, ConfigLayout.SHARED_FEATURE_FILES, info::add, warnings::add);
+
+        assertEquals(2, warnings.size(), warnings.toString());
+        assertTrue(info.isEmpty());
+        assertEquals("root: true\n", Files.readString(folder.resolve("hide.yml")));
+        assertEquals("nested: true\n", Files.readString(ConfigLayout.featureFile(folder, "hide.yml")));
+        assertEquals(folder.resolve("rtp.yml"), ConfigLayout.featureFile(folder, "rtp.yml"));
+        assertEquals("find-attempts: 3\n", Files.readString(ConfigLayout.featureFile(folder, "rtp.yml")));
+    }
+
+    @Test
     void theBundledFilesSplitTheSettingsWithoutOverlap() throws Exception {
         YamlConfiguration config = YamlConfiguration.loadConfiguration(new java.io.StringReader(resource("config.yml")));
         for (String key : ConfigLayout.allSections()) {
@@ -183,6 +225,50 @@ class ModuleFilesTest {
         assertEquals(config, Files.readString(folder.resolve("config.yml")));
         assertFalse(Files.exists(folder.resolve(ModuleFiles.BACKUP)));
         assertFalse(Files.exists(module("chat.yml")));
+    }
+
+    @Test
+    void anInstalledModuleFileMovesOnceAndIsReadFromItsNewPlace() throws Exception {
+        String installed = "addons/CreativeManager/config.yml";
+        ConfigLayout.install("creativemanager.yml", installed);
+        try {
+            Files.createDirectories(module("creativemanager.yml").getParent());
+            Files.writeString(module("creativemanager.yml"), "creative-manager:\n  separate-inventories: false\n");
+            Files.writeString(folder.resolve("config.yml"), "a: 1\n\n# The creative manager (modules.creative) is in modules/creativemanager.yml.\n\nb: 2\n");
+
+            assertTrue(ConfigLayout.moveInstalled(folder, "creativemanager.yml", info::add, warnings::add));
+            assertFalse(Files.exists(module("creativemanager.yml")));
+            assertEquals(List.of("Moved modules/creativemanager.yml to " + installed + "."), info);
+            assertEquals("a: 1\n\n# The creative manager (modules.creative) is in " + installed + ".\n\nb: 2\n",
+                    Files.readString(folder.resolve("config.yml")));
+
+            YamlConfiguration root = new YamlConfiguration();
+            root.setDefaults(new MemoryConfiguration());
+            assertEquals(List.of("creative-manager"), ModuleFiles.merge(root, folder, RESOURCES, Set.of()));
+            assertFalse(root.getBoolean("creative-manager.separate-inventories", true));
+
+            Files.writeString(module("creativemanager.yml"), "creative-manager: {}\n");
+            assertFalse(ConfigLayout.moveInstalled(folder, "creativemanager.yml", info::add, warnings::add));
+            assertTrue(warnings.get(0).contains("Allium uses " + installed), warnings.get(0));
+        } finally {
+            ConfigLayout.install("creativemanager.yml", ConfigLayout.path("creativemanager.yml"));
+        }
+    }
+
+    @Test
+    void creativeManagerSettingsInConfigYmlMoveStraightToTheInstalledFile() throws Exception {
+        String installed = "addons/CreativeManager/config.yml";
+        ConfigLayout.install("creativemanager.yml", installed);
+        try {
+            Files.writeString(folder.resolve("config.yml"), "creative-manager:\n  separate-inventories: false\n");
+            ModuleFiles.migrate(folder, RESOURCES, info::add, warnings::add);
+            assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
+            assertFalse(yaml(folder.resolve(installed)).getBoolean("creative-manager.separate-inventories", true));
+            assertFalse(Files.exists(module("creativemanager.yml")));
+            assertTrue(Files.readString(folder.resolve("config.yml")).contains("is in " + installed + "."));
+        } finally {
+            ConfigLayout.install("creativemanager.yml", ConfigLayout.path("creativemanager.yml"));
+        }
     }
 
     @Test

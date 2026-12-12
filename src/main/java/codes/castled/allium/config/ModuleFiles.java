@@ -78,13 +78,13 @@ public final class ModuleFiles {
                 }
             }
             if (skipped.contains(file)) continue;
-            Path path = folder.resolve(ConfigLayout.FOLDER).resolve(file);
+            Path path = folder.resolve(ConfigLayout.installed(file));
             if (!Files.isRegularFile(path)) continue;
             YamlConfiguration module = new YamlConfiguration();
             try {
                 module.load(path.toFile());
             } catch (InvalidConfigurationException unreadable) {
-                throw new InvalidConfigurationException(ConfigLayout.path(file) + ": " + firstLine(unreadable), unreadable);
+                throw new InvalidConfigurationException(ConfigLayout.installed(file) + ": " + firstLine(unreadable), unreadable);
             }
             for (String key : ConfigLayout.sections(file)) {
                 if (!module.isSet(key)) continue;
@@ -120,7 +120,7 @@ public final class ModuleFiles {
         for (String file : ConfigLayout.files()) {
             List<String> present = ConfigLayout.sections(file).stream().filter(target::isSet).toList();
             if (present.isEmpty()) continue;
-            Path path = folder.resolve(ConfigLayout.FOLDER).resolve(file);
+            Path path = folder.resolve(ConfigLayout.installed(file));
             YamlConfiguration module = new YamlConfiguration();
             if (Files.isRegularFile(path)) {
                 module.load(path.toFile());
@@ -157,7 +157,7 @@ public final class ModuleFiles {
     public static Map<String, Object> lift(ConfigurationSection config, Path folder) {
         Map<String, Object> lifted = new LinkedHashMap<>();
         for (String file : ConfigLayout.files()) {
-            if (!Files.isRegularFile(folder.resolve(ConfigLayout.FOLDER).resolve(file))) continue;
+            if (!Files.isRegularFile(folder.resolve(ConfigLayout.installed(file)))) continue;
             for (String key : ConfigLayout.sections(file)) {
                 if (!config.isSet(key)) continue;
                 lifted.put(key, plain(config, key));

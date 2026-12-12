@@ -304,7 +304,7 @@ class LegacyEssentialsImportTest {
         assertFalse(econ.contains("accounts." + npcId));
 
         // Verify worth
-        YamlConfiguration worth = YamlConfiguration.loadConfiguration(env.dataDir().resolve("worth.yml").toFile());
+        YamlConfiguration worth = YamlConfiguration.loadConfiguration(env.dataDir().resolve("modules/worth.yml").toFile());
         assertEquals(100.0, worth.getDouble("worth.diamond"), 0.01);
 
         // Verify kits & cooldowns

@@ -48,6 +48,9 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
     private static PluginStart instance;
 
+    /** Where the creative manager's settings live on Paper, beside the CreativeManager addon. */
+    static final String CREATIVE_MANAGER_CONFIG = "addons/CreativeManager/config.yml";
+
     private final JavaPlugin host;
 
     public PluginStart(JavaPlugin host) {
@@ -133,6 +136,12 @@ public class PluginStart implements Plugin, AlliumRuntime {
                     + "test servers only: armed fault points make Allium operations fail on purpose.");
         }
 
+        var dataFolder = getDataFolder().toPath();
+        codes.castled.allium.portable.ConfigLayout.moveFeatureFiles(dataFolder,
+                codes.castled.allium.portable.ConfigLayout.BUKKIT_FEATURE_FILES, logger::info, logger::warning);
+        // The creative manager is an addon here, so its settings live with it.
+        codes.castled.allium.portable.ConfigLayout.install("creativemanager.yml", CREATIVE_MANAGER_CONFIG);
+        codes.castled.allium.portable.ConfigLayout.moveInstalled(dataFolder, "creativemanager.yml", logger::info, logger::warning);
         configManager = new ConfigManager(this);
         configManager.loadAll();
 

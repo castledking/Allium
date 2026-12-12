@@ -1,5 +1,6 @@
 package codes.castled.allium.config;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -42,8 +43,8 @@ public final class ConfigManager {
         versionManager = new ConfigVersionManager(plugin, backupManager);
 
         syncManager.syncResource("config.yml");
-        for (String module : codes.castled.allium.portable.ConfigLayout.files()) {
-            if (!unmovedModules.contains(module)) syncManager.syncResource(codes.castled.allium.portable.ConfigLayout.path(module));
+        for (String module : ConfigLayout.files()) {
+            if (!unmovedModules.contains(module)) syncManager.syncResource(ConfigLayout.path(module), ConfigLayout.installed(module));
         }
         plugin.reloadConfig();
         mergeModuleSettings(plugin.getConfig());
@@ -61,7 +62,7 @@ public final class ConfigManager {
                     line -> plugin.logger().info(line), line -> plugin.logger().warning(line));
             unmovedModules = moved.skipped();
         } catch (IOException error) {
-            unmovedModules = new java.util.LinkedHashSet<>(codes.castled.allium.portable.ConfigLayout.files());
+            unmovedModules = new java.util.LinkedHashSet<>(ConfigLayout.files());
             plugin.logger().warning("Could not move settings into modules/ (" + error.getMessage() + "); they stay in config.yml.");
         }
     }
@@ -121,10 +122,10 @@ public final class ConfigManager {
             for (String other : java.util.List.of("autorestart.yml", "explosions.yml")) {
                 var moves = plan.into(other);
                 if (moves.isEmpty()) continue;
-                Path otherFile = folder.resolve(other);
-                if (!Files.exists(otherFile)) plugin.saveResource(other, false);
+                Path otherFile = ConfigLayout.featureFile(folder, other);
+                if (!Files.exists(otherFile)) plugin.saveResource(ConfigLayout.path(other), false);
                 var otherConfig = LegacyConfigMigration.read(otherFile);
-                var result = LegacyConfigMigration.apply(moves, otherConfig, bundled(other));
+                var result = LegacyConfigMigration.apply(moves, otherConfig, bundled(ConfigLayout.path(other)));
                 allOutcomes.addAll(result.outcomes());
                 appliedCount += result.changed().size();
                 equalCount += result.equal().size();
@@ -172,10 +173,10 @@ public final class ConfigManager {
         for (String other : java.util.List.of("autorestart.yml", "explosions.yml")) {
             var moves = plan.into(other);
             if (moves.isEmpty()) continue;
-            Path otherFile = folder.resolve(other);
-            var otherConfig = Files.exists(otherFile) ? LegacyConfigMigration.read(otherFile) : bundled(other);
+            Path otherFile = ConfigLayout.featureFile(folder, other);
+            var otherConfig = Files.exists(otherFile) ? LegacyConfigMigration.read(otherFile) : bundled(ConfigLayout.path(other));
             others.put(other, otherConfig);
-            otherResults.put(other, LegacyConfigMigration.apply(moves, otherConfig, bundled(other)));
+            otherResults.put(other, LegacyConfigMigration.apply(moves, otherConfig, bundled(ConfigLayout.path(other))));
         }
         int changed = result.changed().size() + otherResults.values().stream().mapToInt(r -> r.changed().size()).sum();
         int equal = result.equal().size() + otherResults.values().stream().mapToInt(r -> r.equal().size()).sum();
@@ -188,20 +189,20 @@ public final class ConfigManager {
         if (!apply || changed == 0) return;
         LegacyConfigMigration.backup(file, file.resolveSibling("config.yml.before-legacy-import"));
         if (!result.changed().isEmpty()) {
-            for (String module : codes.castled.allium.portable.ConfigLayout.files()) {
-                Path moduleFile = folder.resolve(codes.castled.allium.portable.ConfigLayout.FOLDER).resolve(module);
-                if (Files.exists(moduleFile)) LegacyConfigMigration.backup(moduleFile, moduleFile.resolveSibling(module + ".before-legacy-import"));
+            for (String module : ConfigLayout.files()) {
+                Path moduleFile = folder.resolve(ConfigLayout.installed(module));
+                if (Files.exists(moduleFile)) LegacyConfigMigration.backup(moduleFile, moduleFile.resolveSibling(moduleFile.getFileName() + ".before-legacy-import"));
             }
             ModuleFiles.route(target, folder, plugin::getResource);
             YamlFiles.normalize(file, target);
         }
         for (var entry : others.entrySet()) {
             if (otherResults.get(entry.getKey()).changed().isEmpty()) continue;
-            Path otherFile = folder.resolve(entry.getKey());
+            Path otherFile = ConfigLayout.featureFile(folder, entry.getKey());
             if (Files.exists(otherFile)) {
                 LegacyConfigMigration.backup(otherFile, otherFile.resolveSibling(entry.getKey() + ".before-legacy-import"));
             } else {
-                plugin.saveResource(entry.getKey(), false);
+                plugin.saveResource(ConfigLayout.path(entry.getKey()), false);
             }
             YamlFiles.normalize(otherFile, entry.getValue());
         }

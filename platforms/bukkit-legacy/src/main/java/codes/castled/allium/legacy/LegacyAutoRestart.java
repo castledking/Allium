@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.restart.RestartSettings;
 import codes.castled.allium.restart.RestartTiming;
 import org.bukkit.command.CommandSender;
@@ -36,7 +37,6 @@ final class LegacyAutoRestart {
     private final JavaPlugin plugin;
     private final LegacyConfigManager config;
     private final LegacyMessageManager messages;
-    private final File file;
     private RestartSettings settings;
     private Plan plan;
     private BukkitTask ticker;
@@ -48,15 +48,15 @@ final class LegacyAutoRestart {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
-        this.file = new File(plugin.getDataFolder(), "autorestart.yml");
     }
 
     boolean reload() {
         try {
+            File file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "autorestart.yml").toFile();
             YamlConfiguration loaded = new YamlConfiguration();
             boolean missing = !file.exists();
             if (missing) {
-                try (InputStream defaults = plugin.getResource("autorestart.yml")) {
+                try (InputStream defaults = plugin.getResource(ConfigLayout.path("autorestart.yml"))) {
                     if (defaults != null) loaded.load(new InputStreamReader(defaults, StandardCharsets.UTF_8));
                 }
                 ConfigurationSection legacy = config.raw().getConfigurationSection("auto-restart");

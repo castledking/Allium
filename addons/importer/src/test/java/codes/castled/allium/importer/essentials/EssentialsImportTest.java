@@ -621,7 +621,7 @@ class EssentialsImportTest {
     @Test
     void worthImportNormalizesVanillaKeysPreservesExistingAlliumPricesAndReplays(@TempDir Path dir) throws Exception {
         Path ess = dir.resolve("Essentials");
-        Path worthFile = dir.resolve("Allium/worth.yml");
+        Path worthFile = dir.resolve("Allium/modules/worth.yml");
         Files.createDirectories(ess);
         Files.createDirectories(worthFile.getParent());
         long now = 1_800_000_000_000L;

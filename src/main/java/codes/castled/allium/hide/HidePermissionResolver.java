@@ -116,13 +116,15 @@ public final class HidePermissionResolver {
         }
         Command command=commands.get(label);
         if(command==null)return new Decision(false,Source.UNKNOWN,null,label);
+        String mapped = BukkitCommandPermissions.mappedPermission(command, label, overrides);
         String[] tokens=path.split(" ",256);List<String> args=Arrays.asList(tokens).subList(1,tokens.length);
-        Decision d=paperBasic(player,command,label);if(d!=null)return d;
-        d=framework(batch,command,label,args);if(d!=null)return d;
+        Decision d=paperBasic(player,command,label);if(d!=null)return reportMapping(d, player, mapped);
+        d=framework(batch,command,label,args);if(d!=null)return reportMapping(d, player, mapped);
         String permission=command.getPermission();
         if(permission!=null&&!permission.isBlank())return new Decision(command.testPermissionSilent(player),Source.BUKKIT,permission,label);
-        if(BukkitCommandPermissions.nativeTestDenies(command,player))return new Decision(false,Source.BUKKIT,null,label);
-        d=brigadier(player,command,label,args);if(d!=null)return d;
+        if(BukkitCommandPermissions.nativeTestDenies(command,player))return new Decision(false,Source.BUKKIT,mapped,label);
+        d=brigadier(player,command,label,args);if(d!=null)return reportMapping(d, player, mapped);
+        if(mapped!=null)return new Decision(player.hasPermission(mapped),Source.OVERRIDE,mapped,label);
         String owner=BukkitCommandOwners.ownerOf(command,label,commands);
         Registered index=registered();var registered=index.all();
         Set<String> effective=batch.effective();
@@ -133,9 +135,14 @@ public final class HidePermissionResolver {
             if(candidate.endsWith(".*")&&!player.hasPermission(candidate))continue;
             if(registered.contains(candidate)||effective.contains(candidate))return new Decision(player.hasPermission(candidate),registered.contains(candidate)?Source.REGISTERED:Source.EFFECTIVE,candidate,label);
         }
-        String mapped=overrides.get(label);if(mapped==null)mapped=overrides.get(command.getName().toLowerCase(Locale.ROOT));
-        if(mapped!=null)return new Decision(player.hasPermission(mapped),Source.OVERRIDE,mapped,label);
         return new Decision(true,Source.UNKNOWN,null,label);
+    }
+
+    private static Decision reportMapping(Decision nativeDecision, Player player, String mapped) {
+        if (mapped == null || nativeDecision.permission() != null && !nativeDecision.permission().isBlank()) return nativeDecision;
+        // An unlabelled predicate still protects the command. The mapping supplies the node for Hide and its diagnostics.
+        if (!nativeDecision.allowed()) return new Decision(false, nativeDecision.source(), mapped, nativeDecision.label());
+        return new Decision(player.hasPermission(mapped), Source.OVERRIDE, mapped, nativeDecision.label());
     }
     /** The registered command permissions of {@code owner}: indexed by its first segment, scanned for a dotted name. */
     private static Collection<String> ownerKeys(Registered index,String owner){

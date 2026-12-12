@@ -66,7 +66,7 @@ modules:
   hide: true
   spawn: true
   moderation: true
-  # Ore discoveries, mining history, and staff alerts. Ore groups are in xray.yml.
+  # Ore discoveries, mining history, and staff alerts. Ore groups are in modules/xray.yml.
   xray: true
   # Same-world player locations for subscribed CrowBar clients with allium.crowbar.
   crowbar: true
@@ -78,13 +78,13 @@ modules:
   alts: true
   # Inventory snapshots and /restore.
   restore: true
-  # Random teleport: /rtp (/tpr), /settpr and rtp.yml. Needs teleport.
+  # Random teleport: /rtp (/tpr), /settpr and modules/rtp.yml. Needs teleport.
   rtp: true
-  # Item prices and selling: /worth (/price), /sell, /setworth and worth.yml. /sell needs economy.
+  # Item prices and selling: /worth (/price), /sell, /setworth and modules/worth.yml. /sell needs economy.
   worth: true
-  # Explosion regeneration and /antioch, /fireball, /beezooka, /kittycannon, /nuke, /explode; explosions.yml.
+  # Explosion regeneration and /antioch, /fireball, /beezooka, /kittycannon, /nuke, /explode; modules/explosions.yml.
   explosions: true
-  # Modified-client detection; settings in modguard.yml.
+  # Modified-client detection; settings in modules/modguard.yml.
   modguard: true
 
 # Log committed command and sign transactions to trade.log.
@@ -557,7 +557,7 @@ info:
     broadcast: true
     ignore-sleep: true
     # Shown in the action bar while a player is AFK; empty shows nothing. It can animate:
-    # {animation:<name>} from animations.yml, and tags such as <pulse:#aaaaaa:#ffffff>,
+    # {animation:<name>} from modules/animations.yml, and tags such as <pulse:#aaaaaa:#ffffff>,
     # <shift:#55ffff:#5555ff:#aa00aa>, <sparkle:#ffffff:#ffff55> and <gradient:#a:#b:scroll>.
     # Placeholders and {player} work too. For example:
     #   action-bar: '<pulse:#aaaaaa:#ffffff>You are AFK</pulse>{animation:dots}'
@@ -668,7 +668,8 @@ player-colors: {}
 # Unsafe enchantments require this switch and allium.enchant.unsafe.
 allow-unsafe-enchants: false
 
-# The creative manager (modules.creative) is in modules/creativemanager.yml.
+# The creative manager (modules.creative) is in addons/CreativeManager/config.yml
+# (modules/creativemanager.yml on Legacy servers).
 
 # Alt detection (modules.alts). Every join records the player's IP. An account that first joined
 # from an IP an older account already used is an alt.
@@ -676,7 +677,7 @@ alts:
   # Add the group below as a parent of each alt (through LuckPerms' command when LuckPerms is
   # installed, else Vault). /altexempt add removes it and keeps the account out.
   assign-group: true
-  # Matching group in hide.yml. Its rules apply alongside the player's regular rank rules.
+  # Matching group in modules/hide.yml. Its rules apply alongside the player's regular rank rules.
   # Explicit LuckPerms denials from this group take precedence for resolved command permissions.
   group: alt
   # Tell holders of allium.alerts when an alt joins.

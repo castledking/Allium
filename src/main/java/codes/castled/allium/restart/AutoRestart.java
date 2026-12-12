@@ -1,5 +1,6 @@
 package codes.castled.allium.restart;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.BukkitCommandContext;
 import codes.castled.allium.command.SpecCommandHandler;
@@ -80,13 +81,13 @@ public final class AutoRestart implements SpecCommandHandler, AutoCloseable {
 
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration rootConfig)
             throws IOException, InvalidConfigurationException {
-        var path = plugin.getDataFolder().toPath().resolve("autorestart.yml");
+        var path = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "autorestart.yml");
         var config = new YamlConfiguration();
         boolean missingFile = !Files.exists(path);
         if (!missingFile) {
             config.load(path.toFile());
         } else {
-            try (var reader = new InputStreamReader(plugin.getResource("autorestart.yml"), StandardCharsets.UTF_8)) {
+            try (var reader = new InputStreamReader(plugin.getResource(ConfigLayout.path("autorestart.yml")), StandardCharsets.UTF_8)) {
                 config.load(reader);
             }
             ConfigurationSection legacy = rootConfig == null ? null : rootConfig.getConfigurationSection("auto-restart");
@@ -97,7 +98,7 @@ public final class AutoRestart implements SpecCommandHandler, AutoCloseable {
         RestartSettings updated = RestartSettings.read(config);
         return () -> {
             if (missingFile) {
-                plugin.saveResource("autorestart.yml", false);
+                plugin.saveResource(ConfigLayout.path("autorestart.yml"), false);
                 YamlFiles.normalize(path, config);
             }
             settings = updated;

@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -47,7 +48,6 @@ final class LegacyRtpPortals implements Listener {
     private final JavaPlugin plugin;
     private final LegacyBukkitRuntime runtime;
     private final Function<World, Location> savedCenter;
-    private final File file;
     private final Random random = new Random();
     private final Map<UUID, Location[]> selections = new HashMap<>();
     private final Map<UUID, Long> lastUse = new HashMap<>();
@@ -59,7 +59,6 @@ final class LegacyRtpPortals implements Listener {
         this.plugin = plugin;
         this.runtime = runtime;
         this.savedCenter = savedCenter;
-        this.file = new File(plugin.getDataFolder(), "rtp.yml");
     }
 
     void enable() {
@@ -69,7 +68,7 @@ final class LegacyRtpPortals implements Listener {
 
     void reload() {
         try {
-            load(readFile());
+            load(readFile(configFile()));
         } catch (IOException | InvalidConfigurationException | IllegalArgumentException invalid) {
             plugin.getLogger().warning("Could not load RTP portals from rtp.yml: " + invalid.getMessage());
         }
@@ -229,7 +228,8 @@ final class LegacyRtpPortals implements Listener {
             return false;
         }
         try {
-            YamlConfiguration next = readFile();
+            File file = configFile();
+            YamlConfiguration next = readFile(file);
             Map<String, Portal> existing = readPortals(next);
             Portal old = existing.get(name);
             if (portal != null && old != null) {
@@ -319,7 +319,11 @@ final class LegacyRtpPortals implements Listener {
         return new Destination(world, area == null ? savedCenter.apply(world) : null, config, area);
     }
 
-    private YamlConfiguration readFile() throws IOException, InvalidConfigurationException {
+    private File configFile() {
+        return ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "rtp.yml").toFile();
+    }
+
+    private YamlConfiguration readFile(File file) throws IOException, InvalidConfigurationException {
         YamlConfiguration config = new YamlConfiguration();
         config.options().pathSeparator('/');
         if (file.isFile()) config.load(file);

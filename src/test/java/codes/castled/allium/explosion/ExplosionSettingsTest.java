@@ -28,7 +28,7 @@ class ExplosionSettingsTest {
     @Test
     void theBundledFileReadsWithoutWarningsAndRegeneratesCreepersGhastsAndTheCommands() throws Exception {
         YamlConfiguration bundled;
-        try (var in = Objects.requireNonNull(getClass().getClassLoader().getResourceAsStream("explosions.yml"))) {
+        try (var in = Objects.requireNonNull(getClass().getClassLoader().getResourceAsStream("modules/explosions.yml"))) {
             bundled = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         List<String> warnings = new ArrayList<>();

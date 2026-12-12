@@ -379,15 +379,15 @@ val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.s
     group = "build"
     description = "Builds the Minecraft 1.12.2-1.19.4 artifact (Allium-Legacy-<version>.jar)."
     archiveFileName.set("Allium-Legacy-${project.version}.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("platforms"))
+    destinationDirectory.set(layout.buildDirectory.dir("platforms/legacy"))
     from(legacyRuntimeProject.extensions.getByType<SourceSetContainer>()["main"].output)
     from(project(":allium-text").extensions.getByType<SourceSetContainer>()["main"].output)
     configurations.set(setOf(legacyBstats))
     relocate("org.bstats", "codes.castled.allium.lib.bstats")
     from(tasks.named("processResources")) {
         include(
-            "plugin.yml", "config.yml", "modules/*.yml", "lang/*.yml", "command-usages.tsv", "hide.yml", "autorestart.yml",
-            "startups.txt", "worth.yml", "rtp.yml", "info.txt", "rules.txt", "motd.txt", "custom.txt",
+            "plugin.yml", "config.yml", "modules/*.yml", "lang/*.yml", "command-usages.tsv",
+            "startups.txt", "info.txt", "rules.txt", "motd.txt", "custom.txt",
             "broadcasts.txt", "kits/**", "tools/**"
         )
     }
@@ -413,7 +413,7 @@ val paperPlatformJar by tasks.registering(Copy::class) {
     description = "Stages the versioned Paper artifact (also used on Spigot, Purpur and Folia)."
     val paperJar = tasks.named<Jar>("shadowJar")
     from(paperJar.flatMap { it.archiveFile })
-    into(layout.buildDirectory.dir("platforms"))
+    into(layout.buildDirectory.dir("platforms/paper"))
     rename { "Allium-Paper-${project.version}.jar" }
 }
 

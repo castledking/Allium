@@ -27,12 +27,6 @@ import java.util.Set;
  */
 final class LegacyConfigManager {
 
-    private static final String[] DEFAULT_RESOURCES = {
-            "config.yml",
-            "worth.yml",
-            "rtp.yml"
-    };
-
     private final JavaPlugin plugin;
     private FileConfiguration config = new YamlConfiguration();
 
@@ -45,8 +39,11 @@ final class LegacyConfigManager {
         if (!dataFolder.exists()) {
             dataFolder.mkdirs();
         }
-        for (String res : DEFAULT_RESOURCES) {
-            ensureResource(res);
+        ensureResource("config.yml");
+        for (String name : new String[]{"worth.yml", "rtp.yml"}) {
+            if (!ConfigLayout.featureFile(dataFolder.toPath(), name).toFile().isFile()) {
+                ensureResource(ConfigLayout.path(name));
+            }
         }
         // Chat, moderation and the creative manager live in modules/ since 1.1: move them out of an
         // older config.yml once, then write any module file that is missing.

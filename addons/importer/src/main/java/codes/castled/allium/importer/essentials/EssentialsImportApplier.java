@@ -156,7 +156,7 @@ public final class EssentialsImportApplier {
             }
         }
 
-        // File-backed worth prices merge atomically into plugins/Allium/worth.yml and then record receipts.
+        // File-backed worth prices merge atomically into plugins/Allium/modules/worth.yml and then record receipts.
         List<Record> worthWork = work.stream().filter(r -> r.domain() == Domain.WORTH).toList();
         if (!worthWork.isEmpty()) {
             out.addAll(applyWorthRecords(worthWork, runId, ledger, targets.worthFile(), beforeLedger));

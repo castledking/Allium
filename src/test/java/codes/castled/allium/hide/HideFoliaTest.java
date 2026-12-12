@@ -1,6 +1,7 @@
 package codes.castled.allium.hide;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.CommandMapBridge;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.scheduler.BoundedPools;
@@ -37,10 +38,15 @@ import org.mockito.ArgumentCaptor;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.AbstractMap;
+import java.util.AbstractSet;
 import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Spliterator;
 import java.util.UUID;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -121,6 +127,51 @@ class HideFoliaTest {
         when(p.getEffectivePermissions()).thenReturn(Set.of());
         when(p.hasPermission(anyString())).thenReturn(false);
         return p;
+    }
+
+    @Test
+    void orphanedPaperCommandDoesNotInterruptPublishingOrFiltering(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        try (HideService service = h.service()) {
+            Map<String, Command> valid = new LinkedHashMap<>();
+            valid.put("orphan", mock(Command.class));
+            Command allowed = mock(Command.class);
+            when(allowed.getName()).thenReturn("guarded");
+            when(allowed.getPermission()).thenReturn("secret.node");
+            when(allowed.testPermissionSilent(h.target())).thenReturn(true);
+            valid.put("guarded", allowed);
+            Map<String, Command> forwarding = new AbstractMap<>() {
+                @Override public Set<String> keySet() {
+                    return new AbstractSet<>() {
+                        @Override public int size() { return valid.size(); }
+                        @Override public Iterator<String> iterator() { throw orphanedOwner(); }
+                        @Override public Spliterator<String> spliterator() { return valid.keySet().spliterator(); }
+                    };
+                }
+                @Override public Set<Entry<String, Command>> entrySet() { throw orphanedOwner(); }
+                @Override public Command get(Object key) {
+                    if ("orphan".equals(key)) throw orphanedOwner();
+                    return valid.get(key);
+                }
+
+                private NullPointerException orphanedOwner() {
+                    NullPointerException failure = new NullPointerException();
+                    failure.setStackTrace(new StackTraceElement[]{new StackTraceElement(
+                            "io.papermc.paper.command.brigadier.APICommandMeta", "plugin", "APICommandMeta.java", 25)});
+                    return failure;
+                }
+            };
+            List<String> warnings = new ArrayList<>();
+            HideHelpTest.set(service, "commands", CommandMapBridge.readableCommands(forwarding, warnings::add));
+            service.prepareReload().publish();
+
+            List<String> offered = new ArrayList<>(List.of("orphan", "guarded"));
+            service.roots(new PlayerCommandSendEvent(h.target(), offered));
+            assertEquals(List.of("guarded"), offered);
+            assertEquals(List.of("guarded"), service.helpEntries(h.target()).stream().map(HideService.HelpEntry::path).toList());
+            assertEquals(1, warnings.size());
+            assertTrue(warnings.get(0).contains("/orphan"));
+        }
     }
 
     @Test
@@ -453,6 +504,78 @@ class HideFoliaTest {
             verify(h.messages()).send(eq(h.actor()), eq(Messages.HIDE_PERMISSION), any(String[].class));
         } finally {
             h.service().close();
+        }
+    }
+
+    @Test
+    void fixSuppliesThePermissionForAnUnnamedBrigadierRequirement(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+        var serverTasks = new LinkedBlockingQueue<Runnable>();
+        when(h.scheduler().runOnServer(any())).thenAnswer(call -> {
+            serverTasks.add(call.getArgument(0));
+            return TaskHandle.NONE;
+        });
+        try (HideService service = h.service()) {
+            HideHelpTest.set(service, "commands", Map.of("guarded", new UnnamedBrigadierCommand()));
+            when(h.messages().resolve(Messages.INFO_NO)).thenReturn("no");
+            service.admin(h.actor(), new String[]{"fix", "/guarded", "example.guarded"});
+            applyEdit(serverTasks);
+            service.admin(h.actor(), new String[]{"resolve", "Target", "/guarded"});
+            verify(h.messages()).send(h.actor(), Messages.HIDE_PERMISSION, "{player}", "Target", "{command}", "/guarded",
+                    "{source}", "override", "{permission}", "example.guarded", "{allowed}", "no");
+            var denied = new PlayerCommandPreprocessEvent(h.target(), "/guarded");
+            service.command(denied);
+            assertTrue(denied.isCancelled());
+            when(h.target().hasPermission("example.guarded")).thenReturn(true);
+            var allowed = new PlayerCommandPreprocessEvent(h.target(), "/guarded");
+            service.command(allowed);
+            assertFalse(allowed.isCancelled());
+        }
+    }
+
+    public static final class UnnamedBrigadierCommand extends Command {
+        private final com.mojang.brigadier.tree.CommandNode<org.bukkit.command.CommandSender> node =
+                com.mojang.brigadier.builder.LiteralArgumentBuilder.<org.bukkit.command.CommandSender>literal("guarded").build();
+
+        UnnamedBrigadierCommand() { super("guarded"); }
+
+        public static org.bukkit.command.CommandSender getListener(org.bukkit.command.CommandSender sender) { return sender; }
+
+        @Override
+        public boolean execute(org.bukkit.command.CommandSender sender, String label, String[] args) {
+            throw new AssertionError("Hide must not execute the command when resolving it");
+        }
+    }
+
+    @Test
+    void inheritParentAddsBothScopesAndKeepsExistingParents(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+        var serverTasks = new LinkedBlockingQueue<Runnable>();
+        when(h.scheduler().runOnServer(any())).thenAnswer(call -> {
+            serverTasks.add(call.getArgument(0));
+            return TaskHandle.NONE;
+        });
+        Path file = dir.resolve("hide.yml");
+        var config = YamlConfiguration.loadConfiguration(file.toFile());
+        config.set("groups.Builders.commands", List.of("build"));
+        config.set("groups.Builders.tabcompletes", List.of("build"));
+        config.set("groups.Existing.commands", List.of("help"));
+        config.set("groups.default.inherits.commands", List.of("Existing"));
+        config.save(file.toFile());
+        try (HideService service = h.service()) {
+            service.prepareReload().publish();
+            assertEquals(List.of("builders"), service.complete(h.actor(), new String[]{"group", "default", "inherit", "BU"}));
+            service.admin(h.actor(), new String[]{"group", "default", "inherit", "BUILDERS"});
+            applyEdit(serverTasks);
+            var saved = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals(List.of("Existing", "builders"), saved.getStringList("groups.default.inherits.commands"));
+            assertEquals(List.of("builders"), saved.getStringList("groups.default.inherits.tabcompletes"));
+            var group = service.settings().policy().select(List.of("default")).get(0);
+            assertTrue(group.allowsNormalized("help", false));
+            assertTrue(group.allowsNormalized("build", false));
+            assertTrue(group.allowsNormalized("build", true));
         }
     }
 

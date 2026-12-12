@@ -92,7 +92,7 @@ class OreTrackerTest {
     }
 
     private static XraySettings bundledSettings() {
-        var in = OreTrackerTest.class.getResourceAsStream("/xray.yml");
+        var in = OreTrackerTest.class.getResourceAsStream("/modules/xray.yml");
         assertNotNull(in);
         return XraySettings.read(YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8)));
     }

@@ -21,10 +21,10 @@ import java.util.Set;
 /** Archives only retired Allium paths. Every archive is a new directory on the same filesystem. */
 public final class LegacyTidy {
     private static final String ARCHIVES = "import/backups";
-    private static final List<String> RETIRED = List.of("harvest", "animations.yml", "changed_spawners.yml", "chat",
+    private static final List<String> RETIRED = List.of("harvest", "changed_spawners.yml", "chat",
             "commands.yml", "customitems.yml", "datapacks", "dialogs", "frames-built.json", "frames-overrides.yml",
             "frames.yml", "items", "itemdb.yml.backup", "maintenance.yml", "modguard", "player-channels.yml",
-            "reliques", "resourcepack.yml", "spawner_heads.yml", "tradingcards", "voting", "config.legacy.yml",
+            "reliques", "resourcepack.yml", "spawner_heads.yml", "tradingcards", "config.legacy.yml",
             "lang.yml", "vouchers.yml");
     private static final Set<String> H2_FILES = Set.of("sfcore.mv.db", "sfcore.trace.db");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss")

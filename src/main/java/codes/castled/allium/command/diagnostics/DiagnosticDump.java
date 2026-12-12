@@ -33,9 +33,6 @@ public final class DiagnosticDump {
 
     static final String HIDDEN = "<hidden>";
     static final String FOLDER = "dumps";
-    /** Configuration files besides config.yml and modules/*.yml, in the order they are written. */
-    static final List<String> OTHER_FILES = List.of("hide.yml", "modguard.yml", "autorestart.yml", "rtp.yml", "xray.yml",
-            "explosions.yml", "animations.yml");
     /** A key whose last word (split at - _ and spaces) is one of these is hidden, unless its value is true or false. */
     private static final Set<String> SECRET_WORDS = Set.of("password", "passwd", "pass", "pw", "secret", "token", "webhook",
             "webhooks", "license", "licence", "jdbc", "host", "hostname", "address", "username", "user", "ip", "url", "uri",
@@ -114,7 +111,15 @@ public final class DiagnosticDump {
                 // listed below as unreadable
             }
         }
-        for (String other : OTHER_FILES) if (Files.isRegularFile(dataFolder.resolve(other))) files.add(other);
+        for (String module : codes.castled.allium.portable.ConfigLayout.files()) {
+            String installed = codes.castled.allium.portable.ConfigLayout.installed(module);
+            if (!installed.startsWith("modules/") && Files.isRegularFile(dataFolder.resolve(installed))) files.add(installed);
+        }
+        for (String name : codes.castled.allium.portable.ConfigLayout.BUKKIT_FEATURE_FILES) {
+            if (codes.castled.allium.portable.ConfigLayout.featureFile(dataFolder, name).equals(dataFolder.resolve(name))) {
+                files.add(name);
+            }
+        }
         return files;
     }
 

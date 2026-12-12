@@ -1,5 +1,6 @@
 package codes.castled.allium.text;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.animation.FrameAnimations;
 import codes.castled.allium.placeholder.PlayerPlaceholders;
@@ -106,10 +107,10 @@ public final class TextAnimator {
     }
 
     public void start() {
-        File file = new File(plugin.getDataFolder(), FILE);
+        File file = ConfigLayout.featureFile(plugin.getDataFolder().toPath(), FILE).toFile();
         if (!file.exists()) {
             try {
-                plugin.saveResource(FILE, false);
+                plugin.saveResource(ConfigLayout.path(FILE), false);
             } catch (IllegalArgumentException | NullPointerException missing) {
                 // A build without the bundled file still runs, with no animations.
             }
@@ -119,7 +120,7 @@ public final class TextAnimator {
 
     /** Reads {@code animations.yml} for {@code /allium reload}; apply it with {@link #install}. */
     public FrameAnimations prepare(Consumer<String> warn) {
-        return read(new File(plugin.getDataFolder(), FILE), warn);
+        return read(ConfigLayout.featureFile(plugin.getDataFolder().toPath(), FILE).toFile(), warn);
     }
 
     public void install(FrameAnimations next) {

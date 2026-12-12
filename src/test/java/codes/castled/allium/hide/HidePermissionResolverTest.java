@@ -81,6 +81,10 @@ class HidePermissionResolverTest {
   var denied = f.resolver.resolve(f.player, "//pos1", commands, Map.of());
   assertFalse(denied.allowed());
   assertEquals(HidePermissionResolver.Source.BUKKIT, denied.source());
+  when(f.player.hasPermission("manual.mapped")).thenReturn(true);
+  var mapped = f.resolver.resolve(f.player, "//pos1", commands, Map.of("/pos1", "manual.mapped"));
+  assertFalse(mapped.allowed(), "a mapping cannot grant a command whose native predicate denies access");
+  assertEquals("manual.mapped", mapped.permission());
   when(f.player.hasPermission("worldedit.selection.pos")).thenReturn(true);
   assertTrue(f.resolver.resolve(f.player, "//pos1", commands, Map.of()).allowed());
  }

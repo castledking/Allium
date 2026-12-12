@@ -1,5 +1,6 @@
 package codes.castled.allium.modguard;
 
+import codes.castled.allium.portable.ConfigLayout;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -42,7 +43,7 @@ public final class ModGuardFiles {
 
     public YamlConfiguration bundled() throws IOException, InvalidConfigurationException {
         var yaml = new YamlConfiguration();
-        try (InputStream in = resources.apply(FILE)) {
+        try (InputStream in = resources.apply(ConfigLayout.path(FILE))) {
             if (in == null) throw new IOException(FILE + " is missing from the jar");
             yaml.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
@@ -50,7 +51,7 @@ public final class ModGuardFiles {
     }
 
     public YamlConfiguration load() throws IOException, InvalidConfigurationException {
-        Path file = folder.resolve(FILE);
+        Path file = ConfigLayout.featureFile(folder, FILE);
         if (!Files.exists(file)) create(file);
         var yaml = new YamlConfiguration();
         yaml.load(file.toFile());
@@ -93,7 +94,7 @@ public final class ModGuardFiles {
             log.accept("[ModGuard] Carried legacy ModGuard settings into " + FILE + ": " + result.copied().size()
                     + " kept, " + result.retired().size() + " retired; see " + REPORT + ".");
         }
-        Files.createDirectories(folder);
+        Files.createDirectories(file.getParent());
         target.save(file.toFile());
     }
 

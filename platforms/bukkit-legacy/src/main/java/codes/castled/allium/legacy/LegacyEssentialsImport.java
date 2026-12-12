@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.ConfigLayout;
 import codes.castled.allium.portable.Homes;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -857,7 +858,7 @@ final class LegacyEssentialsImport implements Listener {
 
         // Worth
         Map<String, BigDecimal> worth = new HashMap<String, BigDecimal>();
-        File worthFile = new File(dataDir, "worth.yml");
+        File worthFile = ConfigLayout.featureFile(dataDir.toPath(), "worth.yml").toFile();
         if (worthFile.isFile()) {
             YamlConfiguration yml = YamlConfiguration.loadConfiguration(worthFile);
             ConfigurationSection sec = yml.getConfigurationSection("worth");
@@ -1675,7 +1676,8 @@ final class LegacyEssentialsImport implements Listener {
         YamlConfiguration warpsYml = loadYaml(new File(dataDir, "warps.yml"));
         YamlConfiguration spawnYml = loadYaml(new File(dataDir, "spawn.yml"));
         YamlConfiguration econYml = loadYaml(new File(dataDir, "economy-legacy.yml"));
-        YamlConfiguration worthYml = loadYaml(new File(dataDir, "worth.yml"));
+        File worthFile = ConfigLayout.featureFile(dataDir.toPath(), "worth.yml").toFile();
+        YamlConfiguration worthYml = loadYaml(worthFile);
         YamlConfiguration kitsYml = loadYaml(new File(dataDir, "kits-legacy.yml"));
         YamlConfiguration kitCdYml = loadYaml(new File(dataDir, "kit-cooldowns.yml"));
         YamlConfiguration infoYml = loadYaml(new File(dataDir, "player-info-legacy.yml"));
@@ -1842,7 +1844,7 @@ final class LegacyEssentialsImport implements Listener {
         if (dirtyWarps) LegacyCompat.saveYamlAtomically(warpsYml, new File(dataDir, "warps.yml"));
         if (dirtySpawn) LegacyCompat.saveYamlAtomically(spawnYml, new File(dataDir, "spawn.yml"));
         if (dirtyEcon) LegacyCompat.saveYamlAtomically(econYml, new File(dataDir, "economy-legacy.yml"));
-        if (dirtyWorth) LegacyCompat.saveYamlAtomically(worthYml, new File(dataDir, "worth.yml"));
+        if (dirtyWorth) LegacyCompat.saveYamlAtomically(worthYml, worthFile);
         if (dirtyKits) LegacyCompat.saveYamlAtomically(kitsYml, new File(dataDir, "kits-legacy.yml"));
         if (dirtyKitCd) LegacyCompat.saveYamlAtomically(kitCdYml, new File(dataDir, "kit-cooldowns.yml"));
         if (dirtyInfo) LegacyCompat.saveYamlAtomically(infoYml, new File(dataDir, "player-info-legacy.yml"));

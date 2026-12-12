@@ -337,7 +337,7 @@ class RtpTest {
         when(plugin.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
         MessageManager messages = mock(MessageManager.class);
         when(plugin.getMessageManager()).thenReturn(messages);
-        try (var bundled = getClass().getClassLoader().getResourceAsStream("rtp.yml")) {
+        try (var bundled = getClass().getClassLoader().getResourceAsStream("modules/rtp.yml")) {
             Files.copy(bundled, folder.resolve("rtp.yml"));
         }
         org.mockito.Mockito.doNothing().when(plugin).saveResource(anyString(), org.mockito.ArgumentMatchers.anyBoolean());
@@ -432,7 +432,7 @@ class RtpTest {
         when(plugin.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
         MessageManager messages = mock(MessageManager.class);
         when(plugin.getMessageManager()).thenReturn(messages);
-        try (var bundled = getClass().getClassLoader().getResourceAsStream("rtp.yml")) {
+        try (var bundled = getClass().getClassLoader().getResourceAsStream("modules/rtp.yml")) {
             Files.copy(bundled, folder.resolve("rtp.yml"));
         }
         RtpService rtp = new RtpService(plugin, () -> null);
@@ -540,7 +540,7 @@ class RtpTest {
 
     private static YamlConfiguration bundled() throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
-        try (var stream = RtpTest.class.getClassLoader().getResourceAsStream("rtp.yml")) {
+        try (var stream = RtpTest.class.getClassLoader().getResourceAsStream("modules/rtp.yml")) {
             assertNotNull(stream);
             yaml.load(new InputStreamReader(stream, StandardCharsets.UTF_8));
         }

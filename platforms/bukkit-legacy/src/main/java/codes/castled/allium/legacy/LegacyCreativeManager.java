@@ -281,6 +281,7 @@ final class LegacyCreativeManager implements Listener {
     private final LegacyMessageManager messages;
     private final boolean pre113;
     private final Map<UUID, PlayerState> playerStates = new HashMap<UUID, PlayerState>();
+    private final Set<UUID> lastCreativePlayers = new HashSet<UUID>();
     private final Map<UUID, PreparedSwap> preparedSwaps = new HashMap<UUID, PreparedSwap>();
     private final Map<UUID, Long> lastMessage = new HashMap<UUID, Long>();
     private final Map<String, Map<Long, int[]>> placedBlocks = new HashMap<String, Map<Long, int[]>>();
@@ -318,6 +319,11 @@ final class LegacyCreativeManager implements Listener {
     }
 
     void disable() {
+        if (isActive()) {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                rememberMode(player);
+            }
+        }
         savePlayerStates();
         if (placedBlocksDirty) {
             savePlacedBlocks();
@@ -329,6 +335,10 @@ final class LegacyCreativeManager implements Listener {
 
     boolean isActive() {
         return configManager.isModuleEnabled("creative");
+    }
+
+    Set<UUID> lastCreativePlayers() {
+        return Collections.unmodifiableSet(lastCreativePlayers);
     }
 
     // ==================== Separate Inventories & Gamemode Lifecycle ====================
@@ -538,10 +548,18 @@ final class LegacyCreativeManager implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         if (!isActive()) return;
         Player player = event.getPlayer();
-        stateOf(player.getUniqueId()).lastMode = player.getGameMode();
+        rememberMode(player);
         lastMessage.remove(player.getUniqueId());
         preparedSwaps.remove(player.getUniqueId());
         savePlayerStates();
+    }
+
+    private void rememberMode(Player player) {
+        UUID id = player.getUniqueId();
+        GameMode mode = player.getGameMode();
+        stateOf(id).lastMode = mode;
+        if (mode == GameMode.CREATIVE) lastCreativePlayers.add(id);
+        else lastCreativePlayers.remove(id);
     }
 
     private void audit(Player player, String cause, GameMode from, GameMode to) {
@@ -1780,6 +1798,7 @@ final class LegacyCreativeManager implements Listener {
 
     private void loadPlayerStates() {
         playerStates.clear();
+        lastCreativePlayers.clear();
         File file = inventoriesFile();
         if (!file.isFile()) return;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
@@ -1800,6 +1819,7 @@ final class LegacyCreativeManager implements Listener {
             if (modeRaw != null) {
                 try { state.lastMode = GameMode.valueOf(modeRaw); } catch (IllegalArgumentException ignored) {}
             }
+            if (state.lastMode == GameMode.CREATIVE) lastCreativePlayers.add(id);
             state.survivalStash = readItemArray(sec.getList("survival"));
             state.creativeStash = readItemArray(sec.getList("creative"));
             state.savedArmor = readItemArray(sec.getList("saved-armor"));

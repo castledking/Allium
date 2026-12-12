@@ -2,6 +2,7 @@ package codes.castled.allium.creative.manage;
 
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.essentials.UtilitySupport;
+import codes.castled.allium.creative.CreativePlayerModes;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.gui.GuiIcons;
 import codes.castled.allium.item.library.SkullProfiles;
@@ -10,6 +11,7 @@ import codes.castled.allium.naming.NameCache;
 import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.placeholder.PlaceholderFormats;
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -47,7 +49,8 @@ public final class CreativeManageMenus implements Listener {
 
     /** What the list shows. */
     public enum Filter {
-        ALL("Everything"), GROUPS("Groups"), PLAYERS("Players"), ONLINE("Online players"), OFFLINE("Offline players");
+        ALL("Everything"), GROUPS("Groups"), PLAYERS("Players"), ONLINE("Online players"), OFFLINE("Offline players"),
+        ACTIVE("Creative players");
 
         final String label;
 
@@ -72,17 +75,16 @@ public final class CreativeManageMenus implements Listener {
 
     private final PluginStart plugin;
     private final CreativeAccess access;
+    private final CreativePlayerModes playerModes;
     private final Supplier<SkullProfiles> skulls;
     private volatile boolean closed;
 
-    public CreativeManageMenus(PluginStart plugin, CreativeAccess access) {
-        this(plugin, access, () -> null);
-    }
-
     /** {@code skulls} gives offline players' heads their skins; null keeps plain heads. */
-    public CreativeManageMenus(PluginStart plugin, CreativeAccess access, Supplier<SkullProfiles> skulls) {
+    public CreativeManageMenus(PluginStart plugin, CreativeAccess access, CreativePlayerModes playerModes,
+                               Supplier<SkullProfiles> skulls) {
         this.plugin = plugin;
         this.access = access;
+        this.playerModes = playerModes;
         this.skulls = skulls;
     }
 
@@ -246,8 +248,10 @@ public final class CreativeManageMenus implements Listener {
         List<Player> online = new ArrayList<>();
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             if (PlayerNameVisibility.canSeeTarget(viewer, player)) {
-                online.add(player);
                 visibleOnline.add(player.getUniqueId());
+                if (filter != Filter.ACTIVE || player.getGameMode() == GameMode.CREATIVE) {
+                    online.add(player);
+                }
             }
         }
         if (filter != Filter.OFFLINE) {
@@ -256,7 +260,11 @@ public final class CreativeManageMenus implements Listener {
                 out.add(new Entry(CreativeHolder.player(player.getUniqueId(), player.getName()), true, System.currentTimeMillis()));
             }
         }
-        if (filter != Filter.ONLINE && plugin.getPlayerNames() != null) {
+        if (filter == Filter.ACTIVE) {
+            for (CreativePlayerModes.Logout known : playerModes.recentCreative(visibleOnline, OFFLINE_LIMIT)) {
+                out.add(new Entry(CreativeHolder.player(known.id(), known.name()), false, known.lastSeen()));
+            }
+        } else if (filter != Filter.ONLINE && plugin.getPlayerNames() != null) {
             // Vanished players the viewer cannot see are listed as offline, as everywhere else.
             for (NameCache.Entry known : plugin.getPlayerNames().cache().recent(OFFLINE_LIMIT + visibleOnline.size())) {
                 if (!visibleOnline.contains(known.uuid())) {

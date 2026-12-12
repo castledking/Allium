@@ -1,6 +1,7 @@
 package codes.castled.allium.legacy;
 
 import org.bukkit.ChatColor;
+import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.Server;
@@ -116,7 +117,8 @@ final class LegacyCreativeManage implements Listener {
         GROUPS("Groups"),
         PLAYERS("Players"),
         ONLINE("Online players"),
-        OFFLINE("Offline players");
+        OFFLINE("Offline players"),
+        ACTIVE("Creative players");
 
         final String label;
 
@@ -242,16 +244,18 @@ final class LegacyCreativeManage implements Listener {
     private final JavaPlugin plugin;
     private final LegacyMessageManager messages;
     private final LegacyPlayerInfoModule playerInfo;
+    private final LegacyCreativeManager creativeManager;
     private final LegacyModerationModule moderation;
     private final LegacyCommandManager commandManager;
     private final BiPredicate<CommandSender, Player> canSeeTarget;
 
     LegacyCreativeManage(JavaPlugin plugin, LegacyMessageManager messages, LegacyPlayerInfoModule playerInfo,
-                         LegacyModerationModule moderation, LegacyCommandManager commandManager,
+                         LegacyCreativeManager creativeManager, LegacyModerationModule moderation, LegacyCommandManager commandManager,
                          BiPredicate<CommandSender, Player> canSeeTarget) {
         this.plugin = plugin;
         this.messages = messages;
         this.playerInfo = playerInfo;
+        this.creativeManager = creativeManager;
         this.moderation = moderation;
         this.commandManager = commandManager;
         this.canSeeTarget = canSeeTarget;
@@ -284,7 +288,7 @@ final class LegacyCreativeManage implements Listener {
             } else if (!(sender instanceof Player)) {
                 messages.send(sender, "player-only", "{prefix} &cThis command can only be run by a player.");
             } else {
-                openList((Player) sender, "active".equals(sub) ? Filter.PLAYERS : Filter.ALL, 0);
+                openList((Player) sender, "active".equals(sub) ? Filter.ACTIVE : Filter.ALL, 0);
             }
             return true;
         }
@@ -709,8 +713,10 @@ final class LegacyCreativeManage implements Listener {
         List<Player> online = new ArrayList<Player>();
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (canSeeTarget.test(viewer, p)) {
-                online.add(p);
                 visibleOnline.add(p.getUniqueId());
+                if (filter != Filter.ACTIVE || p.getGameMode() == GameMode.CREATIVE) {
+                    online.add(p);
+                }
             }
         }
         long now = System.currentTimeMillis();
@@ -724,9 +730,12 @@ final class LegacyCreativeManage implements Listener {
         }
         if (filter != Filter.ONLINE) {
             List<Entry> offline = new ArrayList<Entry>();
-            for (Map.Entry<UUID, String> e : playerInfo.knownPlayerNames().entrySet()) {
-                if (e.getValue() == null || visibleOnline.contains(e.getKey())) continue;
-                offline.add(new Entry(Holder.player(e.getKey(), e.getValue()), false, playerInfo.lastSeenOf(e.getKey())));
+            Map<UUID, String> names = playerInfo.knownPlayerNames();
+            Set<UUID> candidates = filter == Filter.ACTIVE ? creativeManager.lastCreativePlayers() : names.keySet();
+            for (UUID id : candidates) {
+                String name = names.get(id);
+                if (name == null || visibleOnline.contains(id)) continue;
+                offline.add(new Entry(Holder.player(id, name), false, playerInfo.lastSeenOf(id)));
             }
             Collections.sort(offline, new Comparator<Entry>() {
                 @Override public int compare(Entry a, Entry b) { return Long.compare(b.lastSeen, a.lastSeen); }

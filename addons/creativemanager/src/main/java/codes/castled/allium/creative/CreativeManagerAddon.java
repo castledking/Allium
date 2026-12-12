@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 public final class CreativeManagerAddon extends AlliumAddon implements CreativeModule.Management {
     private CreativeModule module;
     private CreativeManager manager;
+    private CreativePlayerModes playerModes;
     private CreativeManageMenus menus;
     private CreativeManageCommand command;
 
@@ -35,8 +36,11 @@ public final class CreativeManagerAddon extends AlliumAddon implements CreativeM
         module = creative;
         manager = new CreativeManager(allium);
         manager.enable();
+        playerModes = new CreativePlayerModes(getDataFolder().toPath().resolve("player-gamemodes.yml"), getLogger(),
+                connection.scheduler().boundedPool("CreativeManager-PlayerModes", 1, 1));
+        getServer().getPluginManager().registerEvents(playerModes, this);
         CreativeAccess access = new CreativeAccess(allium);
-        menus = new CreativeManageMenus(allium, access, () ->
+        menus = new CreativeManageMenus(allium, access, playerModes, () ->
                 allium.getModuleManager().getModule("items") instanceof ItemsModule items && items.isEnabled()
                         ? items.skulls() : null);
         menus.enable();
@@ -50,6 +54,7 @@ public final class CreativeManagerAddon extends AlliumAddon implements CreativeM
     protected void onAddonDisable() {
         if (module != null) module.detach(this);
         if (menus != null) menus.disable();
+        if (playerModes != null) playerModes.close(getServer().getOnlinePlayers());
         if (manager != null) manager.disable();
     }
 

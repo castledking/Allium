@@ -69,7 +69,7 @@ public final class CreativeManageCommand implements SpecCommandHandler {
                 } else if (!(sender instanceof Player viewer)) {
                     send(sender, Messages.PLAYER_ONLY);
                 } else {
-                    menus.openList(viewer, sub.equals("active") ? CreativeManageMenus.Filter.PLAYERS : CreativeManageMenus.Filter.ALL, 0);
+                    menus.openList(viewer, sub.equals("active") ? CreativeManageMenus.Filter.ACTIVE : CreativeManageMenus.Filter.ALL, 0);
                 }
             }
             case "player", "group" -> holderCommand(sender, sub.equals("group"), Arrays.copyOfRange(args, 1, args.length), root, usage);

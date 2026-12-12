@@ -1,6 +1,7 @@
 package codes.castled.allium.creative.manage;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.creative.CreativePlayerModes;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.scheduler.TaskScheduler;
 import net.luckperms.api.LuckPerms;
@@ -15,6 +16,7 @@ import net.luckperms.api.model.data.NodeMap;
 import net.luckperms.api.node.Node;
 import net.luckperms.api.util.Tristate;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.GameMode;
 import org.bukkit.Server;
 import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
@@ -49,6 +51,33 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CreativeManageTest {
+
+    @Test
+    void activeMenuUsesLiveModesAndOnlyKnownCreativeLogouts() {
+        Fixture fixture = new Fixture();
+        Player builder = mock(Player.class);
+        UUID builderId = UUID.randomUUID();
+        when(builder.getUniqueId()).thenReturn(builderId);
+        when(builder.getName()).thenReturn("OnlineBuilder");
+        when(builder.getGameMode()).thenReturn(GameMode.CREATIVE);
+        Player survivor = mock(Player.class);
+        UUID survivorId = UUID.randomUUID();
+        when(survivor.getUniqueId()).thenReturn(survivorId);
+        when(survivor.getGameMode()).thenReturn(GameMode.SURVIVAL);
+        org.mockito.Mockito.doReturn(List.of(builder, survivor)).when(fixture.server).getOnlinePlayers();
+
+        CreativePlayerModes modes = mock(CreativePlayerModes.class);
+        when(modes.recentCreative(Set.of(builderId, survivorId), CreativeManageMenus.OFFLINE_LIMIT))
+                .thenReturn(List.of(new CreativePlayerModes.Logout(UUID.randomUUID(), "OfflineBuilder", 100L)));
+        CreativeAccess access = new CreativeAccess(fixture.plugin);
+        CreativeManageMenus menus = new CreativeManageMenus(fixture.plugin, access, modes, () -> null);
+        var entries = menus.entries(survivor, CreativeManageMenus.Filter.ACTIVE, access.backend());
+
+        assertEquals(List.of("OnlineBuilder", "OfflineBuilder"), entries.stream().map(e -> e.holder().name()).toList());
+        assertEquals(List.of(true, false), entries.stream().map(CreativeManageMenus.Entry::online).toList());
+        verify(fixture.plugin, never()).getPlayerNames();
+        verify(fixture.server, never()).getOfflinePlayers();
+    }
 
     @Test
     void flagsHaveUniqueKeysNodesAndOneIconAndPaneSlotEachClearOfTheControls() {

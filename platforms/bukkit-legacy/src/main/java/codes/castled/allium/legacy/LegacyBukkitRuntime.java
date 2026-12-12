@@ -151,7 +151,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.explosiveCommands = new LegacyExplosiveCommands(plugin, messageManager, this::canSeeTeleportTarget);
         this.powerTools = new LegacyPowerTools(plugin, configManager, messageManager);
         this.creativeManager = new LegacyCreativeManager(plugin, configManager, messageManager, version);
-        this.creativeManage = new LegacyCreativeManage(plugin, messageManager, playerInfo, moderation,
+        this.creativeManage = new LegacyCreativeManage(plugin, messageManager, playerInfo, creativeManager, moderation,
                 commandManager, this::canSeeTeleportTarget);
         this.essentialsImport = new LegacyEssentialsImport(plugin, messageManager, this::reloadImportedData);
         this.flightProtection = new LegacyFlightProtection(plugin, settings, messageManager);

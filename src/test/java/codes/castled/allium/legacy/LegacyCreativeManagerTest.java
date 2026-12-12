@@ -10,6 +10,7 @@ import org.bukkit.UnsafeValues;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -129,6 +130,7 @@ class LegacyCreativeManagerTest {
     private Harness createHarness() {
         JavaPlugin plugin = mock(JavaPlugin.class);
         Server server = mock(Server.class);
+        when(server.getScheduler()).thenReturn(mock(org.bukkit.scheduler.BukkitScheduler.class));
         ItemFactory itemFactory = mock(ItemFactory.class);
         UnsafeValues unsafe = mock(UnsafeValues.class);
         when(itemFactory.getItemMeta(any(Material.class))).thenAnswer(i -> mock(ItemMeta.class));
@@ -373,6 +375,38 @@ class LegacyCreativeManagerTest {
         assertTrue(flagComplete.contains("place"));
 
         h.runtime().onDisable();
+    }
+
+    @Test
+    void activeMenuIncludesOnlyLiveCreativeAndSavedCreativePlayers() throws Exception {
+        UUID saved = UUID.randomUUID();
+        UUID unknown = UUID.randomUUID();
+        UUID noLongerCreative = UUID.randomUUID();
+        YamlConfiguration players = new YamlConfiguration();
+        players.set("players." + saved + ".name", "OfflineBuilder");
+        players.set("players." + unknown + ".name", "UnknownMode");
+        players.set("players." + noLongerCreative + ".name", "Survivor");
+        players.save(tempDir.resolve("player-info-legacy.yml").toFile());
+        YamlConfiguration modes = new YamlConfiguration();
+        modes.set("players." + saved + ".last-gamemode", "CREATIVE");
+        modes.set("players." + noLongerCreative + ".last-gamemode", "CREATIVE");
+        modes.save(tempDir.resolve("creative-inventories-legacy.yml").toFile());
+
+        Harness h = createHarness();
+        try {
+            Player admin = h.addPlayer("Survivor", noLongerCreative, true, GameMode.SURVIVAL);
+            h.addPlayer("OnlineBuilder", UUID.randomUUID(), true, GameMode.CREATIVE);
+            assertTrue(h.run(admin, "creativemanager", "active"));
+            ArgumentCaptor<Inventory> inventory = ArgumentCaptor.forClass(Inventory.class);
+            verify(admin).openInventory(inventory.capture());
+            var menu = inventory.getValue().getHolder();
+            var shown = menu.getClass().getDeclaredField("shown");
+            shown.setAccessible(true);
+            assertEquals(2, ((List<?>) shown.get(menu)).size());
+            verify(h.server(), never()).getOfflinePlayers();
+        } finally {
+            h.runtime().onDisable();
+        }
     }
 
     private static Block mockBlock(World world, int x, int y, int z, Material type) {

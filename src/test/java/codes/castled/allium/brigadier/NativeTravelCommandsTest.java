@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -145,6 +146,12 @@ class NativeTravelCommandsTest {
         assertEquals(1, vanilla.execute("teleport mrnatsy2345", admin.source()));
         assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp nowhere", admin.source()));
         assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp mr", member.source()));
+
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [teleport]\n");
+        assertEquals(1, vanilla.execute("core reload", admin.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp mr", admin.source()));
+        assertEquals(1, vanilla.execute("tp mrnasty2345", admin.source()));
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute("tp mrnasty2345", member.source()));
     }
 
     @Test
@@ -173,6 +180,22 @@ class NativeTravelCommandsTest {
         assertEquals(27, vanilla.execute("weather rain 27", admin.source()));
         assertThrows(CommandSyntaxException.class, () -> vanilla.execute("time", member.source()));
         assertThrows(CommandSyntaxException.class, () -> vanilla.execute("weather sun", member.source()));
+
+        var parsedWeather = vanilla.parse("weather storm 27", admin.source());
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [time, /ALLIUM:SKY, gm]\n");
+        assertEquals(1, vanilla.execute("core reload", admin.source()));
+        for (String cmd : List.of("time", "time night", "weather sun", "weather storm 27", "allium:rain", "sun",
+                "clearweather", "thunder", "gmc", "allium:survivalmode")) {
+            assertThrows(CommandSyntaxException.class, () -> vanilla.execute(cmd, admin.source()), cmd);
+        }
+        assertThrows(CommandSyntaxException.class, () -> vanilla.execute(parsedWeather));
+        assertEquals(13000, vanilla.execute("time set night", admin.source()));
+        assertEquals(27, vanilla.execute("weather rain 27", admin.source()));
+
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: []\n");
+        assertEquals(1, vanilla.execute("core reload", admin.source()));
+        assertEquals(27, vanilla.execute(parsedWeather));
+        assertEquals(13000, vanilla.execute("time night", admin.source()));
     }
 
     @Test

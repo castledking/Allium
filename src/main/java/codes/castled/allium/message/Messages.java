@@ -168,6 +168,7 @@ public enum Messages {
     ITEMDB_BEHAVIOR("utility.itemdb-behavior", "{prefix} &fAllium ID: &d{id} &7(behavior: &f{behavior}&7)"),
     MOD_FILTERED_LIST("info.filtered-list", "{prefix} &7There are &f{online} &7of a max of &f{max} &7players online: &f{players}"),
     PREFIX("prefix", "&7[&dAllium&7]"),
+    DISABLED_COMMANDS_RESTART("core.disabled-commands-restart", "{prefix} &ePlease restart to release or reclaim command labels for &f{commands}&e."),
     RELOAD_SUCCESS("core.reload-success", "{prefix} &aConfiguration reloaded."),
     RELOAD_FAILED("core.reload-failed", "{prefix} &cReload failed. Check console for details."),
     DEBUG_ON("core.debug-on", "{prefix} &a{type} debug lines on. Configuration reloaded."),

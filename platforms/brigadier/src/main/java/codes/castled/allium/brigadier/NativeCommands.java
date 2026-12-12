@@ -112,7 +112,7 @@ public final class NativeCommands {
                                        NativeDiscordRelay discord,
                                        NativeRtpRuntime rtp,
                                        NativeHide hide) {
-        NativeCommandTree<S> tree = NativeCommandTree.bind(dispatcher,
+        NativeCommandTree<S> tree = NativeCommandTree.bind(dispatcher, platform.config(null),
                 (context, card) -> NativeUsageCards.show(platform, context, card));
         SuggestionProvider<S> onlinePlayers = onlinePlayers(platform, modState);
 
@@ -188,7 +188,14 @@ public final class NativeCommands {
                     String reply = platform.reloadAll(source);
                     if (platform.updates() != null) platform.updates().configure(platform.config(source));
                     String hideProblem = hide.reload(platform.dataDirectory(source));
+                    List<String> restart = tree.policy.reload(platform.config(source));
                     NativeMessages.line(platform, source, reply);
+                    if (!restart.isEmpty()) {
+                        NativeMessages.say(platform, source, "core.disabled-commands-restart",
+                                "{prefix} &ePlease restart to release or reclaim command labels for &f{commands}&e.",
+                                "{commands}", String.join(", ", restart));
+                    }
+                    for (P player : platform.onlinePlayers(source)) platform.refreshCommands(player);
                     if (hideProblem != null) {
                         NativeMessages.say(platform, source, "hide.failed",
                                 "{prefix} &cHide configuration was refused. Check console for details.");
@@ -862,21 +869,26 @@ public final class NativeCommands {
         // Time & weather shortcuts
         registerTimeShortcut(dispatcher, platform, "day", 1000L, "day");
         registerTimeShortcut(dispatcher, platform, "night", 13000L, "night");
-        registerWeatherShortcut(dispatcher, platform, "sun", "clear", "sun", "clearweather");
+        // Include the native-only aliases before any of the three shortcut roots are published.
+        NativeCommandTree.of(dispatcher).policy.register("weather", "clearweather", "thunder");
+        registerWeatherShortcut(dispatcher, platform, "sun", "clear", "sun", "sky", "clearweather");
         registerWeatherShortcut(dispatcher, platform, "rain", "rain", "rain");
         registerWeatherShortcut(dispatcher, platform, "storm", "thunder", "storm", "thunder");
         extendVanillaWorldCommands(dispatcher, platform);
     }
 
     private static <S, P> void extendVanillaWorldCommands(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform) {
+        NativeCommandPolicy policy = NativeCommandTree.of(dispatcher).policy;
+        NativeCommandPolicy.Family clockFamily = policy.register("time");
         CommandNode<S> time = dispatcher.getRoot().getChild("time");
-        if (time != null) {
+        if (time != null && clockFamily.enabled()) {
             CommandNode<S> query = time.getChild("query");
             CommandNode<S> queryTime = query == null ? null : query.getChild("daytime");
             if (queryTime == null && query != null) queryTime = query.getChild("time");
             CommandNode<S> clock = queryTime;
             if (time.getCommand() == null && clock != null && clock.getCommand() != null) {
                 dispatcher.register(LiteralArgumentBuilder.<S>literal("time").executes(context -> {
+                    clockFamily.requireEnabled();
                     if (!query.canUse(context.getSource()) || !clock.canUse(context.getSource())) {
                         throw CommandSyntaxException.BUILT_IN_EXCEPTIONS.dispatcherUnknownCommand().create();
                     }
@@ -885,55 +897,68 @@ public final class NativeCommands {
             }
             CommandNode<S> set = time.getChild("set");
             if (set != null) {
-                addVanillaTimePreset(platform, time, set, "day", 1000);
-                addVanillaTimePreset(platform, time, set, "noon", 6000);
-                addVanillaTimePreset(platform, time, set, "night", 13000);
-                addVanillaTimePreset(platform, time, set, "midnight", 18000);
+                addVanillaTimePreset(platform, clockFamily, time, set, "day", 1000);
+                addVanillaTimePreset(platform, clockFamily, time, set, "noon", 6000);
+                addVanillaTimePreset(platform, clockFamily, time, set, "night", 13000);
+                addVanillaTimePreset(platform, clockFamily, time, set, "midnight", 18000);
             }
         }
+        NativeCommandPolicy.Family weatherFamily = policy.register("weather");
         CommandNode<S> weather = dispatcher.getRoot().getChild("weather");
-        if (weather != null) {
-            localizeCommandFeedback(platform, weather);
-            addVanillaAlias(weather, weather, "sun", "clear");
-            addVanillaAlias(weather, weather, "sky", "clear");
-            addVanillaAlias(weather, weather, "storm", "rain");
+        if (weather != null && weatherFamily.enabled()) {
+            localizeCommandFeedback(platform, weather, weatherFamily);
+            addVanillaAlias(weatherFamily, weather, weather, "sun", "clear");
+            addVanillaAlias(weatherFamily, weather, weather, "sky", "clear");
+            addVanillaAlias(weatherFamily, weather, weather, "storm", "rain");
         }
     }
 
     /** Decorates existing handlers so Minecraft still owns argument parsing and execution. */
-    static <S, P> void localizeCommandFeedback(NativePlatform<S, P> platform, CommandNode<S> parent) {
+    static <S, P> void localizeCommandFeedback(NativePlatform<S, P> platform, CommandNode<S> parent,
+                                                NativeCommandPolicy.Family family) {
         for (CommandNode<S> child : parent.getChildren()) {
             com.mojang.brigadier.Command<S> command = child.getCommand();
             if (command != null) {
                 parent.addChild(child.createBuilder()
-                        .executes(context -> platform.runWithCommandFeedback(command, context)).build());
+                        .executes(family.override(command, context -> platform.runWithCommandFeedback(command, context))).build());
             }
-            localizeCommandFeedback(platform, child);
+            localizeCommandFeedback(platform, child, family);
         }
     }
 
-    private static <S> void addVanillaTimePreset(NativePlatform<S, ?> platform, CommandNode<S> time,
+    private static <S> void addVanillaTimePreset(NativePlatform<S, ?> platform, NativeCommandPolicy.Family family,
+                                                CommandNode<S> time,
                                                 CommandNode<S> set, String name, int ticks) {
         if (time.getChild(name) != null) return;
         if (set.getChild(name) != null) {
-            addVanillaAlias(time, set, name, name);
+            addVanillaAlias(family, time, set, name, name);
         } else if (set.getChild("time") != null) {
             // Newer Minecraft versions use world clocks and accept ticks in place of the old literals.
-            time.addChild(LiteralArgumentBuilder.<S>literal(name).requires(set.getRequirement())
-                    .executes(context -> platform.runCommand(context.getSource(), "time set " + ticks)).build());
+            time.addChild(LiteralArgumentBuilder.<S>literal(name).requires(family.requirement(set.getRequirement()))
+                    .executes(family.guard(context -> platform.runCommand(context.getSource(), "time set " + ticks))).build());
         }
     }
 
     /** Reuse the vanilla syntax tree, including the weather duration argument and its client serializer. */
-    private static <S> void addVanillaAlias(CommandNode<S> parent, CommandNode<S> originalParent,
+    private static <S> void addVanillaAlias(NativeCommandPolicy.Family family, CommandNode<S> parent, CommandNode<S> originalParent,
                                            String alias, String originalName) {
         CommandNode<S> original = originalParent.getChild(originalName);
         if (original == null || original.getCommand() == null || parent.getChild(alias) != null) return;
         LiteralArgumentBuilder<S> alternative = LiteralArgumentBuilder.<S>literal(alias)
-                .requires(source -> originalParent.canUse(source) && original.canUse(source))
-                .executes(original.getCommand());
-        for (CommandNode<S> child : original.getChildren()) alternative.then(child);
+                .requires(family.requirement(source -> originalParent.canUse(source) && original.canUse(source)))
+                .executes(family.guard(original.getCommand()));
+        for (CommandNode<S> child : original.getChildren()) alternative.then(guardedCopy(child, family));
         parent.addChild(alternative.build());
+    }
+
+    // The alias needs its own guard even on duration arguments. Vanilla's /weather rain must still work.
+    private static <S> CommandNode<S> guardedCopy(CommandNode<S> node, NativeCommandPolicy.Family family) {
+        com.mojang.brigadier.builder.ArgumentBuilder<S, ?> copy = node.createBuilder();
+        if (node.getCommand() != null) copy.executes(family.guard(node.getCommand()));
+        if (node.getRedirect() == null) {
+            for (CommandNode<S> child : node.getChildren()) copy.then(guardedCopy(child, family));
+        }
+        return copy.build();
     }
 
     private interface PlayerAction<S, P> {

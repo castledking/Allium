@@ -50,6 +50,19 @@ and defaults to operators. With access to the mod groups in `/help`, use
 `/help plugin:<mod-id>` to browse a mod's usable commands. In the two-argument staff form
 of `/nick`, only the player argument uses fuzzy lookup.
 
+Fabric and NeoForge honor `disabled-commands` in `plugins/Allium/config.yml`. A name or alias
+disables its entire family, including the `allium:` forms. For example, this leaves Minecraft's
+`/msg` and `/weather` intact, removes Allium's weather shortcuts, and disables `/eco` and its aliases.
+
+```yaml
+disabled-commands: [pm, weather, money]
+```
+
+`/core reload` updates the command lists of connected players and blocks newly disabled commands
+immediately. Enabling a command again works on reload if it was registered at startup. Restart to
+free the labels for another mod or to register commands that were disabled at startup.
+Disabling `tp`, `time`, `weather` or `help` leaves their original Minecraft behavior available.
+
 With Text Placeholder API installed, Allium expands tokens such as `%player:name%` in chat
 formats, language replies, text pages, MOTDs, broadcasts, and conditions. Chat uses the sender's
 context. Text pages and broadcasts use the recipient's context. Players' chat messages are

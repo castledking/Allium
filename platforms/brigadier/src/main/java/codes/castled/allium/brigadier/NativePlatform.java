@@ -113,6 +113,7 @@ public interface NativePlatform<S, P> {
 
     boolean isGamemasterPlayer(P player);
 
+    // Called with a null source during dispatcher registration, before any player or console exists.
     default NativeConfig config(S source) {
         return new NativeConfig(dataDirectory(source));
     }

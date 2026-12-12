@@ -53,10 +53,11 @@ public final class NativeTravelCommands {
                                        TeleportRequests teleports, NativeModeration.SessionState modState,
                                        SuggestionProvider<S> onlinePlayers, SuggestionProvider<S> warpNames) {
         CommandNode<S> teleport = dispatcher.getRoot().getChild("teleport");
-        if (teleport != null) {
-            NativeCommands.localizeCommandFeedback(platform, teleport);
-            addFuzzyDestination(dispatcher, platform, teleport);
-            addFuzzyDestination(dispatcher, platform, teleport.getChild("targets"));
+        NativeCommandPolicy.Family tp = NativeCommandTree.of(dispatcher).policy.register("tp", "teleport");
+        if (teleport != null && tp.enabled()) {
+            NativeCommands.localizeCommandFeedback(platform, teleport, tp);
+            addFuzzyDestination(tp, platform, teleport);
+            addFuzzyDestination(tp, platform, teleport.getChild("targets"));
         }
 
         LiteralArgumentBuilder<S> tpo = LiteralArgumentBuilder.<S>literal("allium:tpo")
@@ -149,7 +150,7 @@ public final class NativeTravelCommands {
     }
 
     /** Keep vanilla's permissions and parsing on both /teleport and its /tp redirect. */
-    private static <S, P> void addFuzzyDestination(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+    private static <S, P> void addFuzzyDestination(NativeCommandPolicy.Family family, NativePlatform<S, P> platform,
                                                    CommandNode<S> parent) {
         if (parent == null) return;
         CommandNode<S> destination = parent.getChild("destination");
@@ -159,6 +160,7 @@ public final class NativeTravelCommands {
             try {
                 return original.run(context);
             } catch (CommandSyntaxException failure) {
+                if (!family.enabled()) throw failure;
                 String corrected = correctTeleportNames(platform, context);
                 if (corrected == null) throw failure;
                 return platform.runCommand(context.getSource(), corrected);

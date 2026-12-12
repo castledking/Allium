@@ -1,5 +1,6 @@
 package codes.castled.allium.minecraft;
 
+import codes.castled.allium.brigadier.NativeCommandTree;
 import codes.castled.allium.brigadier.NativeHide;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
@@ -271,7 +272,8 @@ public final class MinecraftCommandBoxes {
          */
         @SuppressWarnings({"unchecked", "rawtypes"})
         boolean withoutSource(Object context) {
-            Predicate<CommandSourceStack> base = NativeHide.unwrap(live());
+            Predicate<CommandSourceStack> base = NativeCommandTree.enabledRequirement(NativeHide.unwrap(live()));
+            if (base == null) return false;
             if (base == DEFAULT_REQUIREMENT) return true;
             if (base instanceof PermissionProviderCheck) {
                 return !(context instanceof PermissionSetSupplier) || ((Predicate) base).test(context);
@@ -285,7 +287,8 @@ public final class MinecraftCommandBoxes {
 
         /** NeoForge: only the permission set reaches a requirement; Allium's own checks wait for the command to run. */
         boolean check(PermissionSet permissions) {
-            Predicate<CommandSourceStack> base = NativeHide.unwrap(live());
+            Predicate<CommandSourceStack> base = NativeCommandTree.enabledRequirement(NativeHide.unwrap(live()));
+            if (base == null) return false;
             if (base instanceof PermissionProviderCheck) return ((PermissionProviderCheck<?>) base).test().check(permissions);
             return true;
         }

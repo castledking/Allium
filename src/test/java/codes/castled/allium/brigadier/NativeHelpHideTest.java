@@ -82,6 +82,95 @@ class NativeHelpHideTest {
         assertTrue(resolution.contains("default allow"), resolution);
     }
 
+    @Test
+    void disabledAliasesYieldTheWholeFamilyAtStartupAndLeaveVanillaCommands() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [' /ALLIUM:PM ', help, /ALLIUM:PONG]\n");
+        platform.config.reload();
+        dispatcher = new CommandDispatcher<>();
+        dispatcher.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("help").executes(ctx -> 7));
+        dispatcher.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("msg").executes(ctx -> 8));
+        platform.dispatcher = dispatcher;
+        NativeCommands.register(dispatcher, platform);
+        NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<TestPlatform.Source>literal("allium:ping")
+                .executes(ctx -> 9), "ping", "pong");
+
+        for (String label : List.of("allium:msg", "pm", "allium:m", "allium:help", "ping", "pong", "allium:ping")) {
+            assertNull(dispatcher.getRoot().getChild(label), label);
+        }
+        assertEquals(7, run(admin, "help"));
+        assertEquals(8, run(admin, "msg"));
+        assertThrows(CommandSyntaxException.class, () -> run(admin, "pm Admin hi"));
+    }
+
+    @Test
+    void reloadedDisabledCommandsHideTheirAliasesAndBlockPreparsedExecution() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        var parsed = dispatcher.parse("away", admin.source());
+        assertTrue(usable(admin, "afk"));
+        assertTrue(usable(admin, "allium:away"));
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [AWAY, help]\n");
+        assertEquals(1, run(admin, "allium reload"));
+
+        assertFalse(usable(admin, "afk"));
+        assertFalse(usable(admin, "allium:away"));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(parsed));
+        assertEquals(7, run(admin, "help"));
+        assertTrue(admin.text().stream().anyMatch(line -> line.contains("restart") && line.contains("afk")));
+
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: []\n");
+        assertEquals(1, run(admin, "allium reload"));
+        assertTrue(usable(admin, "away"));
+        assertEquals(1, dispatcher.execute(parsed));
+    }
+
+    @Test
+    void sourceLessCommandBoxesKeepTheUnderlyingPermissionAndRespectLiveChanges() throws Exception {
+        var admin = platform.join("Admin", true);
+        var member = platform.join("Member", false);
+        var root = dispatcher.getRoot().getChild("allium:tpo");
+        var requirement = root.getRequirement();
+        assertTrue(NativeCommandTree.enabledRequirement(requirement).test(admin.source()));
+        assertFalse(NativeCommandTree.enabledRequirement(requirement).test(member.source()));
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [tpo]\n");
+        assertEquals(1, run(admin, "core reload"));
+        assertNull(NativeCommandTree.enabledRequirement(requirement));
+        assertFalse(usable(admin, "allium:tpo"));
+    }
+
+    @Test
+    void reloadAlsoGuardsChildCommandsAndCardsButNeverBlocksForeignNames() throws Exception {
+        var admin = platform.join("Admin", true);
+        var child = dispatcher.parse("pr open", admin.source());
+        var usage = dispatcher.parse("allium:probe", admin.source());
+        assertEquals(1, dispatcher.execute(child));
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [minecraft:help, /allium:pr, bogus, /money]\n");
+        assertEquals(1, run(admin, "core reload"));
+        for (String label : List.of("pr", "probe", "allium:pr", "allium:probe", "eco", "money", "economy")) {
+            assertFalse(usable(admin, label), label);
+        }
+        assertTrue(usable(admin, "balance"));
+        assertTrue(usable(admin, "allium:help"));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(child));
+        assertThrows(CommandSyntaxException.class, () -> dispatcher.execute(usage));
+        assertTrue(admin.treeRefreshes > 0);
+    }
+
+    @Test
+    void enablingAYieldedFamilyNeedsARebuildAndCannotClaimAnotherModsNode() throws Exception {
+        var admin = platform.join("Admin", true);
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [nickname]\n");
+        platform.config.reload();
+        platform.dispatcher = dispatcher = new CommandDispatcher<>();
+        NativeCommands.register(dispatcher, platform);
+        dispatcher.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("nick").executes(ctx -> 21));
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: []\n");
+        assertEquals(1, run(admin, "core reload"));
+        assertEquals(21, run(admin, "nick"));
+        assertFalse(usable(admin, "allium:nick"));
+        assertTrue(admin.text().stream().anyMatch(line -> line.contains("restart") && line.contains("nick")));
+    }
+
     // -- Usage cards --
 
     @Test

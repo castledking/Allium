@@ -20,6 +20,8 @@ colors:
 
 prefix: "{primary}[{accent}Allium{primary}]"
 core:
+  disabled-commands-restart:
+    - "{prefix} {warning}Please restart to release or reclaim command labels for {highlight}{commands}{warning}."
   reload-success:
     - "{prefix} {success}Configuration reloaded."
     - "[sound] block.note_block.chime 1.35"

@@ -79,18 +79,23 @@ final class NativeHelpCommands {
             for (String value : sorted) if (value.toLowerCase(Locale.ROOT).startsWith(typed)) builder.suggest(value);
             return builder.buildFuture();
         };
-        // allium:help carries completions; the plain label merges into the vanilla /help node and takes it over.
-        dispatcher.register(LiteralArgumentBuilder.<S>literal("allium:help")
+        CommandNode<S> vanilla = dispatcher.getRoot().getChild("help");
+        CommandNode<S> registered = NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:help")
                 .executes(ctx -> run(platform, tree, ctx.getSource(), ""))
                 .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.greedyString())
                         .suggests(topics)
-                        .executes(ctx -> run(platform, tree, ctx.getSource(), StringArgumentType.getString(ctx, "command")))));
-        dispatcher.register(LiteralArgumentBuilder.<S>literal("help")
-                .executes(ctx -> run(platform, tree, ctx.getSource(), ""))
-                .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.greedyString())
-                        .executes(ctx -> run(platform, tree, ctx.getSource(), StringArgumentType.getString(ctx, "command")))));
-        tree.claim("help", "allium:help");
-        tree.claim("help", "help");
+                        .executes(ctx -> run(platform, tree, ctx.getSource(), StringArgumentType.getString(ctx, "command")))), "help");
+        if (vanilla != null && registered != null) {
+            // Brigadier merges matching nodes in place. Keep the original executors for a live disable.
+            NativeCommandPolicy.Family family = tree.policy.register("help");
+            CommandNode<S> argument = vanilla.getChild("command");
+            dispatcher.register(LiteralArgumentBuilder.<S>literal("help")
+                    .executes(family.override(vanilla.getCommand(), registered.getCommand()))
+                    .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.greedyString())
+                            .executes(family.override(argument == null ? null : argument.getCommand(),
+                                    registered.getChild("command").getCommand()))));
+            tree.claim("help", "help");
+        }
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:mods")
                 .requires(source -> permitted(platform, source, "allium.mods"))
                 .executes(ctx -> showMods(platform, ctx.getSource(), 1))

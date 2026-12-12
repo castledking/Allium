@@ -7,7 +7,10 @@ config-version: 4
 
 # Commands disabled in Allium (canonical name or alias, e.g. [heal, gm]).
 # Disabling a command family blocks its canonical label, all aliases, and allium:<label>
-# forms, and yields its labels in Bukkit's CommandMap on startup so another plugin can own them.
+# forms. At startup Allium leaves those labels free for Minecraft, plugins and mods.
+# /core reload applies changes to registered commands immediately. Restart to release or reclaim
+# command labels, including commands that were already disabled when the server started.
+# On Fabric and NeoForge, disabling tp, weather, time or help leaves Minecraft's own forms available.
 disabled-commands: []
 
 # Commands Allium takes back from other plugins that claim the same label, checked once every plugin

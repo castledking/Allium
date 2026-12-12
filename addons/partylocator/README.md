@@ -10,7 +10,7 @@ left to vanilla.
 ```
 
 The jar is collected at `build/libs/addons/PartyLocator.jar`. Configuration lives in
-`plugins/PartyLocator/config.yml`, and parties in `plugins/PartyLocator/parties.yml`.
+`plugins/Allium/addons/PartyLocator/config.yml`, and parties in `plugins/Allium/addons/PartyLocator/parties.yml`.
 
 ## The locator bar
 

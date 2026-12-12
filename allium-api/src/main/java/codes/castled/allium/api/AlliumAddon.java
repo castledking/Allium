@@ -26,6 +26,15 @@ public abstract class AlliumAddon extends JavaPlugin {
 
     private AddonConnection allium;
 
+    /**
+     * An addon that lives in {@code plugins/Allium/addons/} keeps its files in
+     * {@code plugins/Allium/addons/<Name>/}; an older {@code plugins/<Name>/} moves there the first time.
+     */
+    protected AlliumAddon() {
+        super();
+        AddonFolders.adopt(this);
+    }
+
     @Override
     public final void onEnable() {
         AddonConnection connection;

@@ -19,7 +19,7 @@ with supplemental heads for mobs supported by legacy Allium. Includes assets fro
 VanillaTweaks.net, used in accordance with their terms and conditions.
 [Vanilla Tweaks terms](https://vanillatweaks.net/terms/)
 
-Set `drops.mobs.<mob>` or `drops.heads.<head-id>` in `plugins/SpawnerCraft/config.yml`.
+Set `drops.mobs.<mob>` or `drops.heads.<head-id>` in `plugins/Allium/addons/SpawnerCraft/config.yml`.
 Each supports `enabled`, `chance` without Looting, `looting-chance` at Looting I, and
 `looting-per-level` above Looting I. Variant settings take precedence for the numeric fields.
 Setting `enabled: false` disables the whole mob or the specific head. If the datapack is
@@ -69,7 +69,7 @@ the Nexo mob plushie catalog (`Nexo/items/sf/plushies/mobs.yml`), or a checkout 
 `import-directory` from the config or the installed Nexo catalog.
 
 The importer carries over the legacy eight-wool ring and its special plushie IDs.
-It writes `plugins/SpawnerCraft/imported-recipes.yml` and skips existing recipe IDs
+It writes `plugins/Allium/addons/SpawnerCraft/imported-recipes.yml` and skips existing recipe IDs
 on subsequent imports. An imported recipe can be overridden or disabled in `config.yml`.
 Crafting a plushie uses the corresponding item from Allium's Nexo provider.
 
@@ -80,5 +80,5 @@ from your inventory and confirm. A successful change uses one egg and one change
 checks block protection when the menu opens and again on confirmation. Legacy restricted
 mob types still use `allium.spawnerchanger.use.<mob>` or `allium.spawnerchanger.any`.
 
-Customize `plugins/SpawnerCraft/spawner_changer.yml` and restart to apply changes.
+Customize `plugins/Allium/addons/SpawnerCraft/spawner_changer.yml` and restart to apply changes.
 The tool appears in `/pt list` and uses the addon action `spawnercraft:change_spawner`.

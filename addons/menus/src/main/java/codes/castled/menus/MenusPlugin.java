@@ -57,12 +57,23 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
         }
     }
 
+    /** Missing, or an empty folder: somewhere the oldest Menus data can still move to. */
+    private static boolean vacant(Path folder) throws java.io.IOException {
+        if (Files.notExists(folder)) return true;
+        if (!Files.isDirectory(folder)) return false;
+        try (var entries = Files.list(folder)) {
+            return entries.findAny().isEmpty();
+        }
+    }
+
     @Override protected void onAddonEnable(AddonConnection connection) {
         Path alliumDirectory = getServer().getPluginManager().getPlugin("Allium").getDataFolder().toPath();
         Path legacyDirectory = alliumDirectory.resolve(getName());
-        directory = alliumDirectory.resolveSibling(getName());
+        directory = getDataFolder().toPath();
         try {
-            if (Files.isDirectory(legacyDirectory) && Files.notExists(directory)) {
+            if (Files.isDirectory(legacyDirectory) && !legacyDirectory.equals(directory) && vacant(directory)) {
+                Files.deleteIfExists(directory);
+                Files.createDirectories(directory.getParent());
                 Files.move(legacyDirectory, directory);
                 getLogger().info("Moved Menus data from " + legacyDirectory + " to " + directory + ".");
             }

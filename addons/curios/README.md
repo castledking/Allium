@@ -7,8 +7,8 @@ server. Allium discovers, validates, and enables addons from `plugins/Allium/add
 If Curios is placed directly in `plugins/`, Allium refuses it and Curios disables itself before
 registering anything; without Allium, Curios cannot load (`depend: [Allium]`). Startup should show
 Curios enabling, after which `/curios` and `/relics` are available with `curios.use` (granted by
-default). Configuration lives in `plugins/Curios/config.yml`: Bukkit gives the addon that data folder
-even though its jar sits in `plugins/Allium/addons/`.
+default). Configuration lives in `plugins/Allium/addons/Curios/config.yml`, beside the addon's jar. A
+`plugins/Curios/` folder from an older build moves there on the first start.
 
 A `config.yml` from a build before `config-version: 2` is upgraded on startup, and the old file is
 kept as `config.yml.before-v2`. The upgrade adds the sections the file lacks (Bukkit reads a missing
@@ -29,7 +29,7 @@ to `build/libs/addons/Curios.jar` in the root project, beside `build/libs/Allium
 
 ## Resource pack
 
-Configure `resource-pack.delivery` in `plugins/Curios/config.yml` (restart or run
+Configure `resource-pack.delivery` in `plugins/Allium/addons/Curios/config.yml` (restart or run
 `/allium reload` after changing; reload ResourcePackManager when using `rspm` or `rpm-export`):
 
 - `allium` (default) includes Curios's pack in Allium's standalone download. With `rpm-export`,
@@ -100,7 +100,7 @@ item name in the creative inventory, and at the end of the tooltip elsewhere.
 - `/frame` shows your active automatic frame and why it was selected (admin override, personal
   choice, permission default, or fallback). `/frame list` lists styles the player can use (marking
   the active one with `*`). `/frame choose <style>` (alias `select`) saves your preferred default
-  frame among styles you have permission for (`plugins/Curios/frames-choices.yml`), and
+  frame among styles you have permission for (`plugins/Allium/addons/Curios/frames-choices.yml`), and
   `/frame reset` clears your personal choice back to the permission default.
 - `/frame apply <style|auto|off>` changes the held curio's signed frame. On any other item it
   writes a `[frame:<style>]` marker as the first lore line (`auto` for each viewer's own frame,
@@ -111,13 +111,13 @@ item name in the creative inventory, and at the end of the tooltip elsewhere.
   it was shown them. Imported decorative styles retain their legacy permissions.
 - Staff with `curios.admin` or `allium.frame.admin` can override a player's frame with
   `/frame set <player> <style>` and clear it with `/frame reset <player>` (persisted in
-  `plugins/Curios/frames-overrides.yml`, matching legacy's format). Resolution precedence is
+  `plugins/Allium/addons/Curios/frames-overrides.yml`, matching legacy's format). Resolution precedence is
   admin override -> player choice (if still permitted) -> first permitted frame in priority order
   -> `fallback-frame` (default `simple`).
-- Custom frames can be authored in optional `plugins/Curios/frames.yml` (supporting `card:` tier
+- Custom frames can be authored in optional `plugins/Allium/addons/Curios/frames.yml` (supporting `card:` tier
   aliases, `parent:` aliases to any bundled style, or custom `background:`/`frame:` tooltip sprites
   cut from a `pack:` folder via `/frame build` into `assets/curios/font/custom_frames.json` and
-  `plugins/Curios/frames-built.json`). Run `/frame reload` to re-read `config.yml`, `frames.yml`,
+  `plugins/Allium/addons/Curios/frames-built.json`). Run `/frame reload` to re-read `config.yml`, `frames.yml`,
   `frames-built.json`, and stored player overrides/choices without restarting.
 - Right-click a trading card in your inventory, including in creative, or in an equipped slot
   in `/relics` to open its menu. In the creative inventory, picking up a single card with either

@@ -11,7 +11,7 @@ and interaction entities above the soil. Jade clients read the display item meta
 ```
 
 The jar is collected at `build/libs/addons/Crops.jar`. The pack is bundled in the jar and
-also built at `addons/crops/build/Crops-resource-pack.zip`. In `plugins/Crops/config.yml`, set
+also built at `addons/crops/build/Crops-resource-pack.zip`. In `plugins/Allium/addons/Crops/config.yml`, set
 `resource-pack.delivery` to `allium` for Allium's standalone download or a separate mixer ZIP
 when Allium uses `rpm-export`. Set `rspm` to export `Crops_resource_pack.zip` to
 ResourcePackManager's mixer independently of Allium's pack owner. `crop-model-in-jade` defaults to `false`
@@ -32,11 +32,11 @@ planted crop's stage model icon instead.
 ## Growing and selling
 
 Give seeds with `/i allium:tomato_seeds` and right-click suitable soil. Stage timing, soil
-requirements, weighted paths, loot and regrowth are in `plugins/Crops/crops.yml`. A planted
+requirements, weighted paths, loot and regrowth are in `plugins/Allium/addons/Crops/crops.yml`. A planted
 crop persists with its interaction entity and restores its model when the chunk loads.
 Plant and harvest access uses Allium's block protection hooks.
 
-Use `/worth allium:tomato` or `/sell allium:tomato 2`. Prices in `plugins/Crops/prices.yml`
+Use `/worth allium:tomato` or `/sell allium:tomato 2`. Prices in `plugins/Allium/addons/Crops/prices.yml`
 default to 5 for regular produce, 7.50 for silver star, 10 for golden star, 15 for golden
 and 25 for gigantic produce. Allium's configured sell multipliers apply. Remove a price entry
 and restart to stop selling that item. The same price is used for held and bulk sales.

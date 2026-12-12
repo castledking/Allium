@@ -1042,8 +1042,8 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
     private void render(Player player, Menu menu) {
         Inventory inv = menu.inventory;
         inv.clear();
-        inv.setItem(0, icon("prev", "Previous page"));
-        inv.setItem(8, icon("next", "Next page"));
+        if (menu.page > 0) inv.setItem(0, icon("prev", "Previous page"));
+        if ((menu.page + 1) * 7 < catalog.slots.size()) inv.setItem(8, icon("next", "Next page"));
         for (int index = 0; index < 7 && menu.page * 7 + index < catalog.slots.size(); index++) {
             var slot = catalog.slots.get(menu.page * 7 + index);
             var item = equipped(player, slot);
@@ -1311,6 +1311,7 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
     void recoverPlayerState(Player player, boolean explicitCommand) {
         if (recovery == null || !player.isOnline()) return;
         recovery.reconcilePendingRolls(player, core.economy());
+        boolean retiredCards = recoverRetiredCards(player);
         CuriosRecoveryStore.RecoverySummary summary = recovery.claimAllPending(player);
         if (summary.claimsCompleted() > 0 && summary.claimsRemaining() == 0) {
             tellCards(player, "&aDelivered " + summary.claimsCompleted() + " pending trade-in reward"
@@ -1321,9 +1322,27 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
         } else if (summary.claimsRemaining() > 0) {
             tellCards(player, "&eYou have " + summary.claimsRemaining()
                     + " unclaimed trade-in reward(s). Make room in your inventory and run /curios claim.");
-        } else if (explicitCommand) {
-            tellCards(player, "You have no pending trade-in rewards to claim.");
+        } else if (explicitCommand && !retiredCards) {
+            tellCards(player, "You have no pending cards or trade-in rewards to claim.");
         }
+    }
+
+    /** Return cards from the former extra equipment slots when the player has room for them. */
+    boolean recoverRetiredCards(Player player) {
+        boolean returned = false;
+        for (int index = 1; index < Catalog.MAX_SLOTS_PER_TYPE; index++) {
+            var formerSlot = new Catalog.Slot("card", index);
+            ItemStack card = readEquipped(player, formerSlot);
+            if (card == null) continue;
+            if (!insert(player, card)) {
+                tellCards(player, "&eMake room in your inventory and run /curios claim to recover your extra equipped cards.");
+                return true;
+            }
+            setEquipped(player, formerSlot, null);
+            returned = true;
+        }
+        if (returned) tellCards(player, "&aReturned your extra equipped cards to your inventory.");
+        return returned;
     }
 
     @EventHandler
@@ -1401,9 +1420,13 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
         if (values.isEmpty()) { tellWithMode(actor, cardsMode, "The legacy file contains no equipped curios."); return; }
         values.forEach((key, value) -> data.set(key, PersistentDataType.STRING, value));
         data.set(imported, PersistentDataType.BYTE, (byte) 1);
+        long extra = loadout.keySet().stream().filter(Catalog.Slot::retiredCardSlot).count();
+        if (extra > 0) recoverRetiredCards(target);
         loadouts.remove(target.getUniqueId());
         refreshAttributes(target);
         target.saveData();
-        tellWithMode(actor, cardsMode, "Imported " + values.size() + " equipped curios for " + target.getName() + ".");
+        String overflow = extra > 0 ? " and " + extra + " extra card(s)" : "";
+        tellWithMode(actor, cardsMode, "Imported " + (values.size() - extra) + " equipped curios"
+                + overflow + " for " + target.getName() + ".");
     }
 }

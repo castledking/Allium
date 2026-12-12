@@ -7,7 +7,7 @@ resource-pack:
   delivery: allium
 
 # The layout of this file. Curios upgrades an older file on startup (keeping a copy beside it).
-config-version: 4
+config-version: 5
 # Chances are per kill or loot event (0..1). Set a chance to 0 to disable its roll.
 kill-xp: 5
 # true: frames, tier labels and menu backgrounds come from the Curios resource pack. Turn it off
@@ -103,7 +103,7 @@ slots:
   chest: 1
   belt: 1
   ring: 2
-  card: 2
+  card: 1
 items:
   card_allay_simple:
     name: Allay · Simple

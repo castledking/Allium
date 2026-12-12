@@ -50,6 +50,7 @@ final class LegacyImport {
         var inventory = yaml.getConfigurationSection("inventory");
         if (inventory == null) throw new IllegalArgumentException("Missing Relique inventory section.");
         Map<Catalog.Slot, Decoded> result = new LinkedHashMap<>();
+        boolean cardsEnabled = catalog.slots.contains(new Catalog.Slot("card", 0));
         for (String type : inventory.getKeys(false)) {
             List<?> slots = inventory.getList(type);
             if (slots == null || slots.size() > 256) throw new IllegalArgumentException("Invalid slot list: " + type);
@@ -71,7 +72,8 @@ final class LegacyImport {
                     decoded = relic(catalog, Objects.toString(marker, Objects.toString(item.get("id"), "")));
                 }
                 var slot = new Catalog.Slot(type, index);
-                if (decoded == null || !catalog.slots.contains(slot) || !decoded.entry().slot().equals(type)) {
+                boolean available = catalog.slots.contains(slot) || cardsEnabled && slot.retiredCardSlot();
+                if (decoded == null || !available || !decoded.entry().slot().equals(type)) {
                     throw new IllegalArgumentException("Unsupported item or unavailable slot: " + slot.key());
                 }
                 result.put(slot, decoded);

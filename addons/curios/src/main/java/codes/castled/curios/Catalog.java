@@ -7,6 +7,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import java.util.*;
 
 final class Catalog {
+    static final int MAX_SLOTS_PER_TYPE = 32;
     enum DropCondition { ANY, RAID, FREEZE }
     enum Ability {
         UNARMED_IGNITE, PHANTOM_TRUCE, PIGLIN_TRUCE, ECHO_STRIKE, PURIFY, WATER_RETALIATE,
@@ -27,6 +28,10 @@ final class Catalog {
     }
     record Slot(String type, int index) {
         String key() { return type + "_" + index; }
+
+        boolean retiredCardSlot() {
+            return "card".equals(type) && index > 0 && index < MAX_SLOTS_PER_TYPE;
+        }
     }
     record Pool(String mob, double chance, Map<Entry, Double> weights) {
         Entry roll(double sample) {
@@ -49,7 +54,9 @@ final class Catalog {
         var slotConfig = section(config, "slots");
         for (String slot : slotConfig.getKeys(false)) {
             requireId(slot);
-            for (int i = 0; i < integer(slotConfig, slot, 0, 32); i++) slots.add(new Slot(slot, i));
+            int count = integer(slotConfig, slot, 0, MAX_SLOTS_PER_TYPE);
+            if ("card".equals(slot)) count = Math.min(1, count);
+            for (int i = 0; i < count; i++) slots.add(new Slot(slot, i));
         }
         if (slots.size() > 56) throw new IllegalArgumentException("Curios supports at most 56 equipment slots");
         var items = section(config, "items");

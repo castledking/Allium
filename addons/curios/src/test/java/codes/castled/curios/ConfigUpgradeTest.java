@@ -65,6 +65,21 @@ class ConfigUpgradeTest {
     }
 
     @Test
+    void versionFourRemovesTheExtraCardSlotAndKeepsOtherSlots() throws Exception {
+        YamlConfiguration config = bundled();
+        config.set("config-version", 4);
+        config.set("slots.card", 2);
+        assertTrue(ConfigUpgrade.apply(config));
+        assertEquals(1, config.getInt("slots.card"));
+        assertEquals(2, config.getInt("slots.ring"));
+        assertEquals(7, new Catalog(config).slots.size());
+        config.set("slots.card", 3);
+        assertEquals(1L, new Catalog(config).slots.stream().filter(slot -> slot.type().equals("card")).count());
+        config.set("slots.card", 0);
+        assertEquals(6, new Catalog(config).slots.size());
+    }
+
+    @Test
     void versionTwoUpgradesRelicAbilitiesAndAttributesWithoutFlippingTexturedMenu() throws Exception {
         YamlConfiguration v2 = YamlConfiguration.loadConfiguration(new java.io.StringReader(bundled().saveToString()));
         v2.set("config-version", 2);

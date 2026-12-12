@@ -16,6 +16,8 @@ section as empty, which left card names white) and turns `textured-menu` back on
 wrote it as `false`. A later `textured-menu: false` is kept.
 
 Curios uses Allium for signed items, inventory admission and scheduling.
+Only one trading card can be equipped. Older loadouts return cards from extra card slots on join.
+If the inventory is full, make room and run `/curios claim`.
 
 ```sh
 ./gradlew shadowJar :addons:curios:build :addons:curios:resourcePack

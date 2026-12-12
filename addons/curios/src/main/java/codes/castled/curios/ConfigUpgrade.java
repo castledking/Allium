@@ -6,7 +6,7 @@ import org.bukkit.configuration.ConfigurationSection;
 /** Upgrades a {@code config.yml} written by an earlier Curios build. */
 final class ConfigUpgrade {
     /** The config.yml layout this build writes. */
-    static final int VERSION = 4;
+    static final int VERSION = 5;
 
     private ConfigUpgrade() {}
 
@@ -18,6 +18,7 @@ final class ConfigUpgrade {
      *       blocks from defaults onto existing bundled relic entries without overwriting user edits
      *       or flipping {@code textured-menu}.</li>
      *   <li>v3 -&gt; v4: restores the legacy Heart of Village relic.</li>
+     *   <li>v4 -&gt; v5: keeps one trading-card equipment slot.</li>
      * </ul>
      *
      * @return whether the config changed and should be saved
@@ -50,6 +51,9 @@ final class ConfigUpgrade {
         }
         if (current < 2 && config.isSet("textured-menu") && !config.getBoolean("textured-menu")) {
             config.set("textured-menu", true);
+        }
+        if (current < 5 && config.getInt("slots.card") > 1) {
+            config.set("slots.card", 1);
         }
         config.set("config-version", VERSION);
         return true;

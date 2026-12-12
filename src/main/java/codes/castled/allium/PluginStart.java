@@ -97,6 +97,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     private ConfigManager configManager;
     private codes.castled.allium.restart.AutoRestart autoRestart;
     private codes.castled.allium.update.UpdateManager updateManager;
+    private codes.castled.allium.bukkit.chat.DeathMessages deathMessages;
     private LanguageManager languageManager;
     private MessageManager messageManager;
     private codes.castled.allium.naming.PlayerNameService playerNames;
@@ -219,6 +220,11 @@ public class PluginStart implements Plugin, AlliumRuntime {
         commandManager.register(redeem);
         listenerManager.register(redeem);
         listenerManager.register(new codes.castled.allium.chat.JoinQuitMessages(this));
+        deathMessages = new codes.castled.allium.bukkit.chat.DeathMessages(
+                player -> new codes.castled.allium.condition.BukkitConditionContext(this, player, null, java.util.Map.of()),
+                codes.castled.allium.text.TextFormatter::toLegacy, logger::warning);
+        deathMessages.prepare(getConfig()).run();
+        listenerManager.register(deathMessages);
         autoRestart = new codes.castled.allium.restart.AutoRestart(this);
         autoRestart.reload();
         commandManager.register(autoRestart);
@@ -492,6 +498,10 @@ public class PluginStart implements Plugin, AlliumRuntime {
         };
 
         java.util.List<codes.castled.allium.config.ReloadCoordinator.Participant> participants = new java.util.ArrayList<>();
+        if (deathMessages != null) {
+            participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("death-messages", 85,
+                    candidate -> codes.castled.allium.config.ReloadCoordinator.Prepared.of(deathMessages.prepare(candidate))));
+        }
         if (autoRestart != null) {
             participants.add(codes.castled.allium.config.ReloadCoordinator.Participant.of("autorestart", 10,
                     autoRestart::prepareReload));

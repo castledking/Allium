@@ -85,6 +85,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
     private final LegacyModerationModule moderation;
     private final LegacyPlayerInfoModule playerInfo;
     private final LegacyChatModule chat;
+    private final codes.castled.allium.bukkit.chat.DeathMessages deathMessages;
     private final LegacyHideModule hide;
     private final LegacyTravelModule travel;
     private final LegacyUtilitiesModule utilities;
@@ -144,7 +145,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.chatClear = new LegacyChatClear(plugin, configManager, messageManager, this::canSeeTeleportTarget);
         this.companions = new LegacyCompanionTeleports(plugin, configManager, messageManager, version,
                 this::findTeleportPlayer, this::canSeeTeleportTarget);
-        this.playerInfo = new LegacyPlayerInfoModule(plugin, moderation, economy, messageManager);
+        this.playerInfo = new LegacyPlayerInfoModule(plugin, configManager, moderation, economy, messageManager);
         this.playerInfo.alts().config = configManager::raw;
         this.economy.tax().mail = (player, text) -> playerInfo.systemMail(player, economy.taxSettings().account, text);
         this.staffReports = new LegacyStaffReports(plugin, configManager, messageManager, playerInfo, this::canSeeTeleportTarget);
@@ -162,6 +163,9 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
                 this::canSeeTeleportTarget);
         this.chat = new LegacyChatModule(plugin, configManager, messageManager, moderation, playerInfo, version,
                 this::canSeeTeleportTarget);
+        this.deathMessages = new codes.castled.allium.bukkit.chat.DeathMessages(
+                player -> new LegacyConditionContext(player, viewer -> moderation.isVanished(viewer.getUniqueId()),
+                        viewer -> playerInfo.isAfk(viewer.getUniqueId())), LegacyCompat::color, plugin.getLogger()::warning);
         this.hide = new LegacyHideModule(plugin, configManager, messageManager, commandManager,
                 this::canSeeTeleportTarget);
         this.commandManager.setHideModule(this.hide);
@@ -199,6 +203,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         xpBottle.enable();
         restore.enable();
         chat.enable();
+        deathMessages.prepare(configManager.raw()).run();
         hide.enable();
         creativeManager.enable();
         travel.enable();
@@ -212,6 +217,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         pm.registerEvents(playerInfo.editor(), plugin);
         pm.registerEvents(playerInfo.alts(), plugin);
         pm.registerEvents(chat, plugin);
+        pm.registerEvents(deathMessages, plugin);
         pm.registerEvents(hide, plugin);
         pm.registerEvents(creativeManager, plugin);
         pm.registerEvents(creativeManage, plugin);
@@ -789,6 +795,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             powerTools.load();
             playerInfo.reload();
             chat.reload();
+            deathMessages.prepare(configManager.raw()).run();
             hide.reload();
             creativeManager.reload();
             restore.reload();

@@ -41,6 +41,25 @@ join-and-quit-messages:
   broadcast-scope: server
 
 chat:
+  # Uses vanilla delivery and its gamerule. allium.silentdeath suppresses a player's message even
+  # when custom death messages are disabled. A missing cause and default leave the original intact.
+  death-messages:
+    enabled: false
+    # Causes use Bukkit names such as fall, lava, fire_tick, and entity_attack.
+    # Each entry is a message or a list of variants chosen at random.
+    # Use {player}, {world}, {cause}, and {killer} (the credited player, or blank).
+    messages: {}
+    # messages:
+    #   fall:
+    #     - '&e{player} fell from a high place.'
+    #     - '&e{player} missed the landing.'
+    # The first matching rule with a message for the cause (or its own default) wins.
+    rules: {}
+    # rules:
+    #   arena:
+    #     when: 'world:arena'
+    #     messages:
+    #       entity_attack: '&e{player} was defeated in the arena.'
   max-message-length: 512
   # On Paper, deliver a player's chat as their own signed message (as vanilla does) with Allium's
   # formatting, so deleting it removes just that line for everyone, with no clear and re-send.

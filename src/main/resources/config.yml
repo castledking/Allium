@@ -544,6 +544,16 @@ info:
     # Kick AFK players after kick-after-seconds (off by default).
     kick-on-afk: false
     kick-after-seconds: 600
+    # The highest-priority matching tier supplies both timers. Unset timers inherit the values
+    # above. Ties use file order. A tier timer of -1 disables that timer.
+    tiers: {}
+    # tiers:
+    #   vip:
+    #     permission: allium.afk.tier.vip
+    #     priority: 10
+    #     auto-afk-seconds: 600
+    #     kick-after-seconds: -1
+    #     when: '!world:arena'
     broadcast: true
     ignore-sleep: true
     # Shown in the action bar while a player is AFK; empty shows nothing. It can animate:

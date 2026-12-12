@@ -1,7 +1,11 @@
 package codes.castled.allium.info;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.afk.AfkPresence;
+import codes.castled.allium.afk.AfkTiers;
+import codes.castled.allium.bukkit.afk.BukkitAfkTiers;
 import codes.castled.allium.command.essentials.UtilitySupport;
+import codes.castled.allium.condition.BukkitConditionContext;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.moderation.DurationParser;
@@ -49,6 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
@@ -78,14 +83,13 @@ public final class PlayerInfoService implements Listener {
             List<String> groups,
             int nearDefaultRadius,
             int nearMaxRadius,
-            long autoAfkSeconds,
+            AfkTiers afkTiers,
             boolean kickOnAfk,
-            long kickAfterSeconds,
             boolean afkBroadcast,
             boolean afkIgnoreSleep,
             String afkActionBar
     ) {
-        public static InfoSettings fromConfig(@Nullable ConfigurationSection section) {
+        public static InfoSettings fromConfig(@Nullable ConfigurationSection section, Consumer<String> warn) {
             ConfigurationSection listSec = section == null ? null : section.getConfigurationSection("list");
             boolean groupByPerm = listSec == null || listSec.getBoolean("group-by-permission", true);
             String defGroup = listSec == null ? "Players" : listSec.getString("default-group", "Players");
@@ -109,9 +113,8 @@ public final class PlayerInfoService implements Listener {
             int nearMax = Math.max(nearDef, nearSec == null ? 500 : nearSec.getInt("max-radius", 500));
 
             ConfigurationSection afkSec = section == null ? null : section.getConfigurationSection("afk");
-            long autoAfk = Math.max(0L, afkSec == null ? 300L : afkSec.getLong("auto-afk-seconds", 300L));
             boolean kickOnAfk = afkSec != null && afkSec.getBoolean("kick-on-afk", false);
-            long kickAfter = Math.max(1L, afkSec == null ? 600L : afkSec.getLong("kick-after-seconds", 600L));
+            var afkTiers = BukkitAfkTiers.read(afkSec, warn);
             boolean broadcast = afkSec == null || afkSec.getBoolean("broadcast", true);
             boolean ignoreSleep = afkSec == null || afkSec.getBoolean("ignore-sleep", true);
             String actionBar = afkSec == null ? "" : afkSec.getString("action-bar", "");
@@ -122,9 +125,8 @@ public final class PlayerInfoService implements Listener {
                     List.copyOf(cleanedGroups),
                     nearDef,
                     nearMax,
-                    autoAfk,
+                    afkTiers,
                     kickOnAfk,
-                    kickAfter,
                     broadcast,
                     ignoreSleep,
                     actionBar == null ? "" : actionBar.trim()
@@ -200,7 +202,7 @@ public final class PlayerInfoService implements Listener {
         this.storageExecutor = Objects.requireNonNull(storageExecutor, "storageExecutor");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.vaultGroups = Objects.requireNonNull(vaultGroups, "vaultGroups");
-        this.settings = InfoSettings.fromConfig(plugin.getConfig() == null ? null : plugin.getConfig().getConfigurationSection("info"));
+        settings = readSettings(message -> {});
     }
 
     public void enable() throws SQLException {
@@ -331,8 +333,14 @@ public final class PlayerInfoService implements Listener {
     }
 
     private void reloadConfigSnapshot() {
-        ConfigurationSection section = plugin.getConfig() == null ? null : plugin.getConfig().getConfigurationSection("info");
-        settings = InfoSettings.fromConfig(section);
+        settings = readSettings(message -> {
+            if (plugin.logger() != null) plugin.logger().warning(message);
+        });
+    }
+
+    private InfoSettings readSettings(Consumer<String> warn) {
+        var config = plugin.getConfig();
+        return InfoSettings.fromConfig(config == null ? null : config.getConfigurationSection("info"), warn);
     }
 
     public InfoSettings settings() {
@@ -728,12 +736,13 @@ public final class PlayerInfoService implements Listener {
         InfoSettings current = settings;
         long now = clock.getAsLong();
         PlayerSession session = sessionFor(player);
+        var timers = current.afkTiers().forPlayer(player::hasPermission,
+                () -> new BukkitConditionContext(plugin, player, null, Map.of()));
         if (!session.afk) {
-            if (current.autoAfkSeconds() > 0 && player.hasPermission(PERMISSION_AFK_AUTO)
-                    && now - session.lastActivity >= current.autoAfkSeconds() * 1_000L) {
+            if (timers.autoDue(now - session.lastActivity) && player.hasPermission(PERMISSION_AFK_AUTO)) {
                 setAfk(player, true, null);
             }
-        } else if (current.kickOnAfk() && now - session.afkSince >= current.kickAfterSeconds() * 1_000L
+        } else if (current.kickOnAfk() && timers.kickDue(now - session.afkSince)
                 && !player.hasPermission(PERMISSION_AFK_KICK_EXEMPT)) {
             String kickMsg = codes.castled.allium.message.MessageManager.colorize(plugin.getMessageManager().resolve(Messages.INFO_AFK_KICK));
             player.kickPlayer(kickMsg);
@@ -887,17 +896,7 @@ public final class PlayerInfoService implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
-        String raw = event.getMessage();
-        if (raw != null) {
-            String trimmed = raw.trim().toLowerCase(Locale.ROOT);
-            if (trimmed.equals("/afk") || trimmed.startsWith("/afk ")
-                    || trimmed.equals("/away") || trimmed.startsWith("/away ")
-                    || trimmed.equals("/allium:afk") || trimmed.startsWith("/allium:afk ")
-                    || trimmed.equals("/allium:away") || trimmed.startsWith("/allium:away ")) {
-                return;
-            }
-        }
-        markActivity(event.getPlayer());
+        if (!AfkPresence.isToggleCommand(event.getMessage())) markActivity(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

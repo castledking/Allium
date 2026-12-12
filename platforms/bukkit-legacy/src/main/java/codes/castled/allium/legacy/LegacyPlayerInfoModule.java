@@ -1,5 +1,8 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.afk.AfkPresence;
+import codes.castled.allium.afk.AfkTiers;
+import codes.castled.allium.bukkit.afk.BukkitAfkTiers;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.OfflinePlayer;
@@ -11,9 +14,13 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -38,6 +45,7 @@ import java.util.UUID;
 final class LegacyPlayerInfoModule implements Listener {
 
     private final JavaPlugin plugin;
+    private final LegacyConfigManager config;
     private final LegacyModerationModule moderation;
     private final LegacyEconomyModule economy;
     private final LegacyMessageManager messages;
@@ -49,13 +57,16 @@ final class LegacyPlayerInfoModule implements Listener {
     private final Map<UUID, String> nicknames = new HashMap<UUID, String>();
     private final LegacyNicknameEditor editor;
     private final LegacyAlts alts;
-    private final Map<UUID, String> afkReasons = new HashMap<UUID, String>();
+    private final Map<UUID, AfkPresence> afk = new java.util.concurrent.ConcurrentHashMap<>();
+    private AfkTiers afkTimers;
+    private BukkitTask afkPoll;
     private final Map<UUID, Set<UUID>> ignores = new HashMap<UUID, Set<UUID>>();
     private final Map<UUID, List<String>> mailboxes = new HashMap<UUID, List<String>>();
 
-    LegacyPlayerInfoModule(JavaPlugin plugin, LegacyModerationModule moderation, LegacyEconomyModule economy,
+    LegacyPlayerInfoModule(JavaPlugin plugin, LegacyConfigManager config, LegacyModerationModule moderation, LegacyEconomyModule economy,
                            LegacyMessageManager messages) {
         this.plugin = plugin;
+        this.config = config;
         this.moderation = moderation;
         this.economy = economy;
         this.messages = messages;
@@ -68,19 +79,21 @@ final class LegacyPlayerInfoModule implements Listener {
     }
 
     void enable() {
-        loadInfo();
-        alts.load();
+        reload();
         long now = System.currentTimeMillis();
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             sessionStart.put(p.getUniqueId(), now);
+            afk.put(p.getUniqueId(), new AfkPresence(now));
             lastNames.put(p.getUniqueId(), p.getName());
             applyNick(p);
         }
+        afkPoll = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAfk, 20L, 20L);
     }
 
     void reload() {
         loadInfo();
         alts.load();
+        afkTimers = BukkitAfkTiers.read(config.raw().getConfigurationSection("info.afk"), plugin.getLogger()::warning);
     }
 
     LegacyAlts alts() {
@@ -97,12 +110,13 @@ final class LegacyPlayerInfoModule implements Listener {
     }
 
     void disable() {
+        if (afkPoll != null) afkPoll.cancel();
         long now = System.currentTimeMillis();
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             recordQuit(p, now);
         }
         saveInfo();
-        afkReasons.clear();
+        afk.clear();
         sessionStart.clear();
     }
 
@@ -139,7 +153,9 @@ final class LegacyPlayerInfoModule implements Listener {
         Player p = event.getPlayer();
         UUID id = p.getUniqueId();
         lastNames.put(id, p.getName());
-        sessionStart.put(id, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        sessionStart.put(id, now);
+        afk.put(id, new AfkPresence(now));
         applyNick(p);
         List<String> mail = mailboxes.get(id);
         if (mail != null && !mail.isEmpty()) {
@@ -157,16 +173,40 @@ final class LegacyPlayerInfoModule implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
         if (event.getTo() == null || event.getFrom() == null) return;
-        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
-                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()) {
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        if (from.getWorld() != to.getWorld() || from.distanceSquared(to) > 0.04
+                || Math.abs(from.getYaw() - to.getYaw()) > 1.5f || Math.abs(from.getPitch() - to.getPitch()) > 1.5f) {
             clearAfkIfActive(event.getPlayer());
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCommand(PlayerCommandPreprocessEvent event) {
+        if (!AfkPresence.isToggleCommand(event.getMessage())) clearAfkIfActive(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onInteract(PlayerInteractEvent event) {
+        clearAfkIfActive(event.getPlayer());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player) clearAfkIfActive((Player) event.getWhoClicked());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onChat(AsyncPlayerChatEvent event) {
         Player sender = event.getPlayer();
-        clearAfkIfActive(sender);
+        if (event.isAsynchronous()) {
+            AfkPresence session = afk.get(sender.getUniqueId());
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (session != null && afk.get(sender.getUniqueId()) == session) clearAfkIfActive(sender);
+            });
+        } else {
+            clearAfkIfActive(sender);
+        }
         if (sender.hasPermission("allium.chat.ignoreexempt")) {
             return;
         }
@@ -252,7 +292,7 @@ final class LegacyPlayerInfoModule implements Listener {
         for (Player p : plugin.getServer().getOnlinePlayers()) {
             if (moderation.isVanished(p.getUniqueId()) && !seeVanished) continue;
             String label = p.getName();
-            if (afkReasons.containsKey(p.getUniqueId())) label += ChatColor.GRAY + " [AFK]" + ChatColor.WHITE;
+            if (isAfk(p.getUniqueId())) label += ChatColor.GRAY + " [AFK]" + ChatColor.WHITE;
             if (moderation.isVanished(p.getUniqueId())) label += ChatColor.GRAY + " [V]" + ChatColor.WHITE;
             visible.add(label);
         }
@@ -323,7 +363,7 @@ final class LegacyPlayerInfoModule implements Listener {
                 + " (" + loc.getBlockX() + ", " + loc.getBlockY() + ", " + loc.getBlockZ() + ")");
         sender.sendMessage(ChatColor.GRAY + "Balance: " + ChatColor.GREEN + LegacyCompat.formatMoney(economy.getBalance(id))
                 + ChatColor.GRAY + " | Playtime: " + ChatColor.WHITE + LegacyCompat.formatDuration(totalPlaytimeMs(id)));
-        sender.sendMessage(ChatColor.GRAY + "AFK: " + (afkReasons.containsKey(id) ? ChatColor.YELLOW + "Yes" : ChatColor.GREEN + "No")
+        sender.sendMessage(ChatColor.GRAY + "AFK: " + (isAfk(id) ? ChatColor.YELLOW + "Yes" : ChatColor.GREEN + "No")
                 + ChatColor.GRAY + " | Muted: " + (moderation.isMuted(id) ? ChatColor.RED + "Yes" : ChatColor.GREEN + "No")
                 + ChatColor.GRAY + " | Vanished: " + (moderation.isVanished(id) ? ChatColor.YELLOW + "Yes" : ChatColor.GREEN + "No"));
         if (sender.hasPermission("allium.whois.ip") && target.getAddress() != null && target.getAddress().getAddress() != null) {
@@ -393,7 +433,8 @@ final class LegacyPlayerInfoModule implements Listener {
     }
 
     boolean isAfk(UUID player) {
-        return afkReasons.containsKey(player);
+        AfkPresence presence = afk.get(player);
+        return presence != null && presence.isAfk();
     }
 
     private boolean handleAfk(CommandSender sender, String[] args) {
@@ -406,14 +447,12 @@ final class LegacyPlayerInfoModule implements Listener {
             return true;
         }
         Player p = (Player) sender;
-        if (afkReasons.remove(p.getUniqueId()) != null) {
-            plugin.getServer().broadcastMessage(ChatColor.GRAY + "* " + p.getName() + " is no longer AFK.");
-        } else {
-            String reason = args.length > 0 ? joinArgs(args, 0) : "";
-            afkReasons.put(p.getUniqueId(), reason);
-            String suffix = reason.isEmpty() ? "." : " (" + reason + ").";
-            plugin.getServer().broadcastMessage(ChatColor.GRAY + "* " + p.getName() + " is now AFK" + suffix);
-        }
+        long now = System.currentTimeMillis();
+        AfkPresence presence = afk.computeIfAbsent(p.getUniqueId(), id -> new AfkPresence(now));
+        String reason = args.length > 0 ? joinArgs(args, 0) : "";
+        boolean entered = presence.enter(now, reason);
+        if (!entered) presence.active(now);
+        announceAfk(p, entered, entered ? reason : "");
         return true;
     }
 
@@ -657,9 +696,47 @@ final class LegacyPlayerInfoModule implements Listener {
     }
 
     private void clearAfkIfActive(Player p) {
-        if (afkReasons.remove(p.getUniqueId()) != null) {
-            plugin.getServer().broadcastMessage(ChatColor.GRAY + "* " + p.getName() + " is no longer AFK.");
+        AfkPresence presence = afk.get(p.getUniqueId());
+        if (presence != null && presence.active(System.currentTimeMillis())) announceAfk(p, false, "");
+    }
+
+    private void tickAfk() {
+        if (!config.raw().getBoolean("modules.info", true)) return;
+        boolean kick = config.raw().getBoolean("info.afk.kick-on-afk", false);
+        long now = System.currentTimeMillis();
+        for (Player player : new ArrayList<>(plugin.getServer().getOnlinePlayers())) {
+            AfkPresence presence = afk.get(player.getUniqueId());
+            if (presence == null) continue;
+            boolean away = presence.isAfk();
+            if (away && !kick) continue;
+            AfkTiers.Timers timers = afkTimers.forPlayer(player::hasPermission,
+                    () -> new LegacyConditionContext(player, viewer -> moderation.isVanished(viewer.getUniqueId()),
+                            viewer -> isAfk(viewer.getUniqueId())));
+            if (!away && timers.autoDue(presence.idleFor(now)) && player.hasPermission("allium.afk.auto")
+                    && presence.enter(now, "")) {
+                announceAfk(player, true, "");
+            } else if (away && timers.kickDue(presence.awayFor(now)) && !player.hasPermission("allium.afk.kick.exempt")) {
+                player.kickPlayer(messages.resolveColored("info.afk.kick", "&cYou were kicked for being AFK."));
+            }
         }
+    }
+
+    private void announceAfk(Player player, boolean away, String reason) {
+        if (away && !reason.isEmpty()) {
+            messages.send(player, "info.afk.self-enter-reason", "{prefix} &7You are now AFK: &f{message}", "{message}", reason);
+        } else {
+            messages.send(player, away ? "info.afk.self-enter" : "info.afk.self-leave",
+                    away ? "{prefix} &7You are now AFK." : "{prefix} &7You are no longer AFK.");
+        }
+        if (!config.raw().getBoolean("info.afk.broadcast", true)) return;
+        String key = away ? (reason.isEmpty() ? "info.afk.enter" : "info.afk.enter-reason") : "info.afk.leave";
+        String template = away ? "{prefix} &7{player} is now AFK." : "{prefix} &7{player} is no longer AFK.";
+        String message = messages.resolveColored(key, template, "{player}", player.getName(), "{message}", reason);
+        boolean vanished = moderation.isVanished(player.getUniqueId());
+        for (Player viewer : plugin.getServer().getOnlinePlayers()) {
+            if (!viewer.equals(player) && (!vanished || viewer.hasPermission("allium.vanish.see"))) viewer.sendMessage(message);
+        }
+        plugin.getServer().getConsoleSender().sendMessage(message);
     }
 
     private long totalPlaytimeMs(UUID id) {
@@ -683,7 +760,7 @@ final class LegacyPlayerInfoModule implements Listener {
             long prev = savedPlaytimeMs.containsKey(id) ? savedPlaytimeMs.get(id) : 0L;
             savedPlaytimeMs.put(id, prev + Math.max(0L, now - start));
         }
-        afkReasons.remove(id);
+        afk.remove(id);
     }
 
     private Player findOnline(String name) {

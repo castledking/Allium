@@ -1,6 +1,9 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.message.LanguagePalette;
+import codes.castled.allium.message.LanguagePaletteFile;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -12,10 +15,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * Java 8 / 1.12.2-1.19.4 language manager reading Allium's real {@code lang/<locale>.yml} files
@@ -152,8 +153,41 @@ final class LegacyLanguageManager {
 
     private final JavaPlugin plugin;
     private final LegacyConfigManager configManager;
-    private volatile String activeLocale = DEFAULT_LOCALE;
-    private volatile Map<String, FileConfiguration> loaded = new HashMap<String, FileConfiguration>();
+    private volatile Locales locales = new Locales(DEFAULT_LOCALE, null, null, null, null, LanguagePalette.DEFAULT);
+
+    private static final class Locales {
+        final String locale;
+        final FileConfiguration active;
+        final FileConfiguration defaults;
+        final FileConfiguration bundledActive;
+        final FileConfiguration bundledDefault;
+        final LanguagePalette palette;
+
+        Locales(String locale, FileConfiguration active, FileConfiguration defaults, FileConfiguration bundledActive,
+                FileConfiguration bundledDefault, LanguagePalette palette) {
+            this.locale = locale;
+            this.active = active;
+            this.defaults = defaults;
+            this.bundledActive = bundledActive;
+            this.bundledDefault = bundledDefault;
+            this.palette = palette;
+        }
+
+        String resolve(String key, String fallback, boolean actionBar) {
+            Entry entry = readEntry(active, key);
+            FileConfiguration bundled = entry == null ? bundledDefault : bundledActive;
+            if (entry == null) entry = readEntry(defaults, key);
+            if (entry == null && fallback != null) entry = Entry.read(fallback);
+            String text = content(entry, actionBar);
+            Entry stock = text != null && text.indexOf('&') >= 0 ? readEntry(bundled, key) : null;
+            return palette.apply(key, text, content(stock, actionBar));
+        }
+
+        private static String content(Entry entry, boolean actionBar) {
+            if (entry == null) return null;
+            return actionBar ? entry.actionBar : entry.text;
+        }
+    }
 
     LegacyLanguageManager(JavaPlugin plugin, LegacyConfigManager configManager) {
         this.plugin = plugin;
@@ -161,14 +195,18 @@ final class LegacyLanguageManager {
     }
 
     synchronized void load() {
-        String active = configManager.locale();
-        Map<String, FileConfiguration> next = new HashMap<String, FileConfiguration>();
-        next.put(DEFAULT_LOCALE, loadLocale(DEFAULT_LOCALE));
-        if (!DEFAULT_LOCALE.equals(active)) {
-            next.put(active, loadLocale(active));
+        String locale = configManager.locale();
+        FileConfiguration defaults = loadLocale(DEFAULT_LOCALE);
+        FileConfiguration active = DEFAULT_LOCALE.equals(locale) ? defaults : loadLocale(locale);
+        LanguagePalette palette = LanguagePalette.DEFAULT.withOverrides(name -> defaults.getString("colors." + name));
+        if (active != defaults) palette = palette.withOverrides(name -> active.getString("colors." + name));
+        FileConfiguration bundledDefault = null;
+        FileConfiguration bundledActive = null;
+        if (palette != LanguagePalette.DEFAULT) {
+            bundledDefault = loadBundledYaml(LANG_DIR + "/" + DEFAULT_LOCALE + ".yml");
+            bundledActive = active == defaults ? bundledDefault : loadBundledYaml(LANG_DIR + "/" + locale + ".yml");
         }
-        this.activeLocale = active;
-        this.loaded = next;
+        locales = new Locales(locale, active, defaults, bundledActive, bundledDefault, palette);
     }
 
     void reload() {
@@ -176,16 +214,15 @@ final class LegacyLanguageManager {
     }
 
     String getActiveLocale() {
-        return activeLocale;
+        return locales.locale;
     }
 
     int getLoadedEntryCount() {
-        FileConfiguration cfg = loaded.get(activeLocale);
-        if (cfg == null) cfg = loaded.get(DEFAULT_LOCALE);
+        FileConfiguration cfg = locales.active;
         if (cfg == null) return 0;
         int count = 0;
         for (String key : cfg.getKeys(true)) {
-            if (!cfg.isConfigurationSection(key)) count++;
+            if (!key.startsWith("colors.") && !cfg.isConfigurationSection(key)) count++;
         }
         return count;
     }
@@ -196,31 +233,24 @@ final class LegacyLanguageManager {
     }
 
     String getText(String key, String defaultText) {
-        Entry entry = readEntry(loaded.get(activeLocale), key);
-        if (entry != null) return entry.text;
-        entry = readEntry(loaded.get(DEFAULT_LOCALE), key);
-        if (entry != null) return entry.text;
-        Entry fallback = defaultText == null ? null : Entry.read(defaultText);
-        return fallback != null ? fallback.text : (defaultText == null ? "" : defaultText);
+        return locales.resolve(key, defaultText == null ? "" : defaultText, false);
     }
 
     String getActionBar(String key) {
-        Entry entry = readEntry(loaded.get(activeLocale), key);
-        if (entry != null) return entry.actionBar;
-        entry = readEntry(loaded.get(DEFAULT_LOCALE), key);
-        return entry != null ? entry.actionBar : null;
+        return locales.resolve(key, null, true);
     }
 
     SoundSpec getSound(String key) {
-        Entry active = readEntry(loaded.get(activeLocale), key);
-        if (active != null && (active.soundDeclared || DEFAULT_LOCALE.equals(activeLocale))) {
+        Locales current = locales;
+        Entry active = readEntry(current.active, key);
+        if (active != null && (active.soundDeclared || DEFAULT_LOCALE.equals(current.locale))) {
             return active.sound;
         }
-        Entry fallback = readEntry(loaded.get(DEFAULT_LOCALE), key);
+        Entry fallback = readEntry(current.defaults, key);
         return fallback != null ? fallback.sound : (active != null ? active.sound : null);
     }
 
-    private Entry readEntry(FileConfiguration cfg, String key) {
+    private static Entry readEntry(FileConfiguration cfg, String key) {
         return cfg == null ? null : Entry.read(cfg.get(key));
     }
 
@@ -237,21 +267,29 @@ final class LegacyLanguageManager {
                 copyDefaultLocale(file);
             }
         }
-        YamlConfiguration yml = file.isFile()
-                ? YamlConfiguration.loadConfiguration(file)
-                : loadBundledYaml(resourcePath);
-
         YamlConfiguration bundled = loadBundledYaml(resourcePath);
-        if (bundled == null && !DEFAULT_LOCALE.equals(locale)) {
-            bundled = loadBundledYaml(LANG_DIR + "/" + DEFAULT_LOCALE + ".yml");
-        }
-        if (bundled != null) {
-            int added = LegacyConfigManager.syncMissingKeys(yml, bundled);
-            if (added > 0 && file.isFile()) {
-                try {
-                    yml.save(file);
-                } catch (IOException ignored) {
+        YamlConfiguration yml = bundled;
+        if (file.isFile()) {
+            yml = new YamlConfiguration();
+            try {
+                yml.load(file);
+                if (bundled.isConfigurationSection("colors") && !yml.contains("colors")
+                        && LanguagePaletteFile.addDefaults(file.toPath())) {
+                    // Legacy Bukkit loads into the existing map, retaining its original key order.
+                    YamlConfiguration withPalette = new YamlConfiguration();
+                    withPalette.load(file);
+                    yml = withPalette;
                 }
+            } catch (IOException | InvalidConfigurationException unavailable) {
+                plugin.getLogger().warning("Could not load or add colors to " + resourcePath + ": " + unavailable.getMessage());
+                return yml;
+            }
+        }
+        int added = LegacyConfigManager.syncMissingKeys(yml, bundled);
+        if (added > 0 && file.isFile()) {
+            try {
+                yml.save(file);
+            } catch (IOException ignored) {
             }
         }
         plugin.getLogger().info("Loaded locale: " + locale);

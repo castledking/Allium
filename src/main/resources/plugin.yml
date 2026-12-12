@@ -1323,6 +1323,9 @@ permissions:
   allium.silentquit:
     description: Leaves with no quit message (Allium's or the server's). Not given to ops or by allium.*
     default: false
+  allium.silentdeath:
+    description: Hides this player's death message. Grant this permission explicitly.
+    default: false
   allium.import:
     description: Allows /allium import (import legacy Allium, Essentials, or language data; dry run unless 'apply')
     default: op

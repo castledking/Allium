@@ -8,8 +8,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 
 public final class LanguageManager {
 
@@ -18,12 +21,23 @@ public final class LanguageManager {
 
     private final PluginStart plugin;
     private final ResourceSyncManager syncManager;
-    private volatile LocaleSnapshot locales = new LocaleSnapshot(DEFAULT_LOCALE, Map.of());
+    private volatile LocaleSnapshot locales = new LocaleSnapshot(DEFAULT_LOCALE, Map.of(), Map.of(), LanguagePalette.DEFAULT);
 
     /** Each configuration is prepared before publication and read only afterward. */
-    private record LocaleSnapshot(String active, Map<String, FileConfiguration> loaded) {
+    private record LocaleSnapshot(String active, Map<String, FileConfiguration> loaded,
+                                  Map<String, FileConfiguration> bundled, LanguagePalette palette) {
         LanguageEntry activeEntry(String key) { return readEntry(loaded.get(active), key); }
         LanguageEntry defaultEntry(String key) { return readEntry(loaded.get(DEFAULT_LOCALE), key); }
+
+        String resolve(String key, String fallback, Function<LanguageEntry, String> surface) {
+            LanguageEntry entry = activeEntry(key);
+            String source = entry != null ? active : DEFAULT_LOCALE;
+            if (entry == null) entry = defaultEntry(key);
+            if (entry == null && fallback != null) entry = LanguageEntry.read(fallback);
+            String text = entry == null ? null : surface.apply(entry);
+            LanguageEntry stock = text != null && text.indexOf('&') >= 0 ? readEntry(bundled.get(source), key) : null;
+            return palette.apply(key, text, stock == null ? null : surface.apply(stock));
+        }
     }
 
     public LanguageManager(PluginStart plugin, ResourceSyncManager syncManager) {
@@ -39,7 +53,30 @@ public final class LanguageManager {
             loaded.put(active, loadLocale(active));
         }
         syncAllMissingKeys(loaded);
-        locales = new LocaleSnapshot(active, Map.copyOf(loaded));
+        locales = snapshot(active, Map.copyOf(loaded));
+    }
+
+    private LocaleSnapshot snapshot(String active, Map<String, FileConfiguration> loaded) {
+        LanguagePalette palette = palette(LanguagePalette.DEFAULT, loaded.get(DEFAULT_LOCALE));
+        if (!DEFAULT_LOCALE.equals(active)) palette = palette(palette, loaded.get(active));
+        Map<String, FileConfiguration> bundled = new HashMap<>();
+        if (palette != LanguagePalette.DEFAULT) {
+            bundled.put(DEFAULT_LOCALE, loadBundled(DEFAULT_LOCALE));
+            if (!DEFAULT_LOCALE.equals(active)) bundled.put(active, loadBundled(active));
+        }
+        return new LocaleSnapshot(active, loaded, bundled, palette);
+    }
+
+    private static LanguagePalette palette(LanguagePalette base, FileConfiguration config) {
+        return config == null ? base : base.withOverrides(name -> config.getString("colors." + name));
+    }
+
+    private FileConfiguration loadBundled(String locale) {
+        try (var input = plugin.getResource(LANG_DIR + "/" + locale + ".yml")) {
+            return input == null ? null : YamlConfiguration.loadConfiguration(new InputStreamReader(input, StandardCharsets.UTF_8));
+        } catch (IOException unavailable) {
+            return null;
+        }
     }
 
     private FileConfiguration loadLocale(String locale) {
@@ -115,19 +152,7 @@ public final class LanguageManager {
 
     /** The text at {@code key} in the active locale, then the default locale, else {@code defaultText}. */
     public String get(String key, String defaultText) {
-        LocaleSnapshot current = locales;
-        LanguageEntry entry = current.activeEntry(key);
-        if (entry != null) {
-            return entry.text();
-        }
-
-        entry = current.defaultEntry(key);
-        if (entry != null) {
-            return entry.text();
-        }
-
-        LanguageEntry fallbackEntry = defaultText == null ? null : LanguageEntry.read(defaultText);
-        return fallbackEntry == null ? defaultText : fallbackEntry.text();
+        return locales.resolve(key, defaultText, LanguageEntry::text);
     }
 
     @Nullable
@@ -142,19 +167,7 @@ public final class LanguageManager {
 
     @Nullable
     public String getActionBar(String key, @Nullable String defaultText) {
-        LocaleSnapshot current = locales;
-        LanguageEntry entry = current.activeEntry(key);
-        if (entry != null) {
-            return entry.actionBar();
-        }
-
-        entry = current.defaultEntry(key);
-        if (entry != null) {
-            return entry.actionBar();
-        }
-
-        LanguageEntry fallbackEntry = defaultText == null ? null : LanguageEntry.read(defaultText);
-        return fallbackEntry == null ? null : fallbackEntry.actionBar();
+        return locales.resolve(key, defaultText, LanguageEntry::actionBar);
     }
 
     @Nullable
@@ -199,7 +212,7 @@ public final class LanguageManager {
             updated.put(locale, loadLocale(locale));
             loaded = Map.copyOf(updated);
         }
-        locales = new LocaleSnapshot(locale, loaded);
+        locales = snapshot(locale, loaded);
     }
 
     public void validateLocaleFiles(FileConfiguration candidateConfig) throws IOException, org.bukkit.configuration.InvalidConfigurationException {

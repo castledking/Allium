@@ -350,6 +350,54 @@ class PlayerInfoServiceAndCommandsTest {
     }
 
     @Test
+    void afkTiersResolveByPriorityAndConditionWhileKeepingBasePermissionGates() {
+        config.set("info.afk.kick-on-afk", true);
+        config.set("info.afk.tiers.fast.permission", "test.afk.fast");
+        config.set("info.afk.tiers.fast.auto-afk-seconds", 2);
+        config.set("info.afk.tiers.fast.kick-after-seconds", 3);
+        config.set("info.afk.tiers.exempt.permission", "test.afk.exempt");
+        config.set("info.afk.tiers.exempt.priority", 10);
+        config.set("info.afk.tiers.exempt.when", "permission:test.afk.active");
+        config.set("info.afk.tiers.exempt.auto-afk-seconds", -1);
+        config.set("info.afk.tiers.exempt.kick-after-seconds", -1);
+        infoService.reloadSettings();
+
+        norm.grant(PlayerInfoService.PERMISSION_AFK_AUTO, "test.afk.fast", "test.afk.exempt", "test.afk.active");
+        staff.grant(PlayerInfoService.PERMISSION_AFK_AUTO, "test.afk.fast", "test.afk.exempt");
+        observer.grant(PlayerInfoService.PERMISSION_AFK_AUTO);
+        clock.addAndGet(1_999);
+        infoService.tickAfk();
+        assertFalse(infoService.isAfk(staff.mock));
+
+        clock.incrementAndGet();
+        infoService.tickAfk();
+        assertTrue(infoService.isAfk(staff.mock), "a tier whose condition failed must fall through");
+        assertFalse(infoService.isAfk(norm.mock), "the higher priority tier disables auto-AFK");
+        assertFalse(infoService.isAfk(observer.mock), "players without tiers keep the base timer");
+        infoService.setAfk(norm.mock, true, null);
+
+        clock.addAndGet(3_000);
+        infoService.tickAfk();
+        assertTrue(staff.kicked);
+        assertFalse(norm.kicked, "the higher tier also disables the kick timer");
+
+        norm.perms.remove("test.afk.active");
+        norm.grant(PlayerInfoService.PERMISSION_AFK_KICK_EXEMPT);
+        infoService.tickAfk();
+        assertFalse(norm.kicked, "a tier cannot override the explicit kick exemption");
+        norm.perms.remove(PlayerInfoService.PERMISSION_AFK_KICK_EXEMPT);
+        infoService.tickAfk();
+        assertTrue(norm.kicked, "changed permissions apply without resetting the time away");
+
+        norm.grant("test.afk.active");
+        infoService.setAfk(norm.mock, false, null);
+        clock.addAndGet(300_000L);
+        infoService.tickAfk();
+        assertFalse(infoService.isAfk(norm.mock), "-1 stays exempt beyond the default AFK deadline");
+        assertTrue(infoService.isAfk(observer.mock), "the default deadline still applies without a tier");
+    }
+
+    @Test
     void afkCoordinatesSleepWithVanishSuppressesVanishedBroadcastAndRespectsKickOptIn() {
         AfkCommand afk = new AfkCommand(plugin, infoService);
 

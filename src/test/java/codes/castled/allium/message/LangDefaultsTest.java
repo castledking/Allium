@@ -55,6 +55,7 @@ class LangDefaultsTest {
 
     private static void collectRecursive(ConfigurationSection section, String prefix, List<String> out) {
         for (String key : section.getKeys(false)) {
+            if (prefix.isEmpty() && key.equals("colors")) continue;
             String fullKey = prefix.isEmpty() ? key : prefix + "." + key;
             if (section.isConfigurationSection(key)) {
                 ConfigurationSection child = section.getConfigurationSection(key);
@@ -75,10 +76,12 @@ class LangDefaultsTest {
     private static String readVisibleText(YamlConfiguration yaml, String key) {
         var entry = LanguageEntry.read(yaml.get(key));
         assertNotNull(entry, key);
+        String text = LanguagePalette.DEFAULT.apply(key, entry.text());
         if (entry.actionBar() != null && !entry.actionBar().isEmpty()) {
-            return entry.text().isEmpty() ? entry.actionBar() : entry.text() + "\n" + entry.actionBar();
+            String bar = LanguagePalette.DEFAULT.apply(key, entry.actionBar());
+            return text.isEmpty() ? bar : text + "\n" + bar;
         }
-        return entry.text();
+        return text;
     }
 
     private static Set<String> placeholdersOf(String text) {
@@ -126,6 +129,10 @@ class LangDefaultsTest {
     void bothBundledLangFilesContainAllMessagesWithExactColorsValidSoundsAndParity() throws Exception {
         YamlConfiguration en = loadLang("lang/en_US.yml");
         YamlConfiguration es = loadLang("lang/es_ES.yml");
+        for (var locale : List.of(en, es)) {
+            assertEquals("colors", locale.getKeys(false).iterator().next());
+            assertEquals(LanguagePalette.DEFAULT.colors(), locale.getConfigurationSection("colors").getValues(false));
+        }
 
         // No YAML boolean keys (e.g. unquoted on/off under messaging.toggle)
         assertFalse(en.contains("messaging.toggle.true"), "messaging.toggle.on must be quoted in en_US.yml");
@@ -161,8 +168,8 @@ class LangDefaultsTest {
                 assertEquals(placeholdersOf(defVisible), placeholdersOf(enVisible), key);
                 assertEquals(colorsOf(defVisible), colorsOf(enVisible), key);
             } else {
-                assertEquals(defEntry.text(), enEntry.text(), "en_US text mismatch for " + key);
-                assertEquals(defEntry.actionBar(), enEntry.actionBar(), "en_US actionbar mismatch for " + key);
+                assertEquals(defEntry.text(), LanguagePalette.DEFAULT.apply(key, enEntry.text()), "en_US text mismatch for " + key);
+                assertEquals(defEntry.actionBar(), LanguagePalette.DEFAULT.apply(key, enEntry.actionBar()), "en_US actionbar mismatch for " + key);
             }
 
             assertEquals(defEntry.actionBar() != null, esEntry.actionBar() != null,

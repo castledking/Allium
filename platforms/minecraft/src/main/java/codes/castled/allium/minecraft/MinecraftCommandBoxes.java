@@ -57,9 +57,9 @@ import java.util.function.Predicate;
  *
  * <p>The copies hold bridges that read each original node's live requirement and command, so a
  * hide.yml rule or command spy installed on the original still decides in the copies. On Fabric the
- * bridge sees who is asking through Fabric's permission API. NeoForge only hands a permission set to
- * a requirement, so there Allium's own checks run when a command does, and the command list and
- * completions show Allium's commands to everyone until NeoForge offers a hook.
+ * bridge sees who is asking through Fabric's permission API. NeoForge supplies a permission set,
+ * which is sufficient for vanilla operator checks and disabled families. Player-specific conditions
+ * such as LuckPerms grants and Hide groups still run against the source at execution.
  *
  * <p>On older games, which have no command boxes, none of this runs.
  */

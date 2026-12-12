@@ -371,7 +371,7 @@ public final class NativeHide {
     // -- /allium hide --
 
     <S, P> LiteralArgumentBuilder<S> adminCommand(final NativePlatform<S, P> platform) {
-        Predicate<S> admin = source -> NativeHelpCommands.permitted(platform, source, ADMIN);
+        Predicate<S> admin = platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, ADMIN));
         SuggestionProvider<S> groups = (ctx, builder) -> {
             for (String group : config.groupNames()) if (group.startsWith(builder.getRemaining().toLowerCase(Locale.ROOT))) builder.suggest(group);
             return builder.buildFuture();

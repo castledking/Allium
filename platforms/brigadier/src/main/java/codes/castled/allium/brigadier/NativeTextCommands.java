@@ -78,7 +78,7 @@ public final class NativeTextCommands {
         };
 
         LiteralArgumentBuilder<S> inform = LiteralArgumentBuilder.<S>literal("allium:inform")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> executeInform(platform, ctx.getSource(),
@@ -103,7 +103,7 @@ public final class NativeTextCommands {
         };
 
         LiteralArgumentBuilder<S> broadcasts = LiteralArgumentBuilder.<S>literal("allium:broadcasts")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> listBroadcasts(platform, ctx.getSource()))
                 .then(LiteralArgumentBuilder.<S>literal("next")
                         .executes(ctx -> sendBroadcast(platform, ctx.getSource(), broadcastState, players, moderation, null)))

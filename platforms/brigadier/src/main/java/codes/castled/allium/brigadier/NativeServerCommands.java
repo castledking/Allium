@@ -36,11 +36,11 @@ public final class NativeServerCommands {
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                        NativeModeration.SessionState modState) {
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:gc")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> gc(platform, modState, ctx.getSource())), "gc", "uptime", "lag", "tps", "mem", "memory");
 
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:mutes")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> mutes(platform, ctx.getSource())), "mutes", "mutelist");
 
         SuggestionProvider<S> worldNames = (ctx, builder) -> {
@@ -52,7 +52,7 @@ public final class NativeServerCommands {
             return builder.buildFuture();
         };
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:broadcastworld")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("world", StringArgumentType.word())
                         .suggests(worldNames)
                         .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())

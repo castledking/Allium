@@ -69,18 +69,18 @@ public final class NativeFunCommands {
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                        SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> smite = LiteralArgumentBuilder.<S>literal("allium:smite")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> smite(platform, ctx.getSource(), null, false))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> smite(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
                         .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
-                                .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                                .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION)))
                                 .executes(ctx -> smite(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), true))));
         NativeCommandTree.register(dispatcher, smite, "smite", "lightning", "strike", "shock", "thor");
 
         LiteralArgumentBuilder<S> explode = LiteralArgumentBuilder.<S>literal("allium:explode")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> explode(platform, ctx.getSource(), new String[0]))
                 .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -92,12 +92,12 @@ public final class NativeFunCommands {
         NativeCommandTree.register(dispatcher, explode, "explode");
 
         LiteralArgumentBuilder<S> antioch = LiteralArgumentBuilder.<S>literal("allium:antioch")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> antioch(platform, ctx.getSource()));
         NativeCommandTree.register(dispatcher, antioch, "antioch", "grenade", "tnt");
 
         LiteralArgumentBuilder<S> nuke = LiteralArgumentBuilder.<S>literal("allium:nuke")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> nuke(platform, ctx.getSource(), ""))
                 .then(RequiredArgumentBuilder.<S, String>argument("players", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> onlinePlayers.getSuggestions(ctx,
@@ -111,7 +111,7 @@ public final class NativeFunCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> fireball = LiteralArgumentBuilder.<S>literal("allium:fireball")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> fireball(platform, ctx.getSource(), new String[0]))
                 .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
                         .suggests(types)
@@ -120,7 +120,7 @@ public final class NativeFunCommands {
         NativeCommandTree.register(dispatcher, fireball, "fireball", "fireentity", "fireskull");
 
         LiteralArgumentBuilder<S> skull = LiteralArgumentBuilder.<S>literal("allium:skull")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> skull(platform, ctx.getSource(), null, null))
                 .then(RequiredArgumentBuilder.<S, String>argument("owner", StringArgumentType.word())
                         .suggests(onlinePlayers)

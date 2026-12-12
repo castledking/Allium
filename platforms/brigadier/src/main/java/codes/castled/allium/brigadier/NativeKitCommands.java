@@ -107,7 +107,7 @@ public final class NativeKitCommands {
                         .suggests(kitNames)
                         .executes(ctx -> claim(platform, ctx.getSource(), StringArgumentType.getString(ctx, "kit"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                                .requires(platform::isGamemaster)
+                                .requires(platform.gamemasterRequirement())
                                 .suggests(onlinePlayers)
                                 .executes(ctx -> claim(platform, ctx.getSource(), StringArgumentType.getString(ctx, "kit"),
                                         StringArgumentType.getString(ctx, "player")))));
@@ -117,27 +117,27 @@ public final class NativeKitCommands {
                 .executes(ctx -> list(platform, ctx.getSource())), "kits");
 
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:showkit")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("kit", StringArgumentType.word())
                         .suggests(kitNames)
                         .executes(ctx -> show(platform, ctx.getSource(), StringArgumentType.getString(ctx, "kit")))), "showkit");
 
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:createkit")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
                         .executes(ctx -> create(platform, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "args").trim().split("\\s+")))),
                 "createkit", "ck", "kc", "createk", "kitcreate");
 
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:delkit")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("kit", StringArgumentType.word())
                         .suggests(kitNames)
                         .executes(ctx -> delete(platform, ctx.getSource(), StringArgumentType.getString(ctx, "kit")))),
                 "delkit", "deletekit", "remkit", "rmkit");
 
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:kitreset")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("kit", StringArgumentType.word())
                         .suggests(kitNames)
                         .executes(ctx -> reset(platform, ctx.getSource(), StringArgumentType.getString(ctx, "kit"), null))

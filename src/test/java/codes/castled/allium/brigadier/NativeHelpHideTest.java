@@ -130,6 +130,14 @@ class NativeHelpHideTest {
         var member = platform.join("Member", false);
         var root = dispatcher.getRoot().getChild("allium:tpo");
         var requirement = root.getRequirement();
+        assertSame(platform.operatorCheck, NativeCommandTree.enabledRequirement(requirement));
+        for (String label : List.of("allium:tpo", "world", "gmc", "fly", "allium:heal", "mods")) {
+            assertSame(platform.operatorCheck,
+                    NativeCommandTree.enabledRequirement(dispatcher.getRoot().getChild(label).getRequirement()), label);
+        }
+        assertSame(platform.operatorCheck, dispatcher.getRoot().getChild("core").getChild("reload").getRequirement());
+        assertTrue(platform.operatorDefault(source -> true).test(member.source()), "explicit grants win");
+        assertFalse(platform.operatorDefault(source -> false).test(admin.source()), "explicit denials win");
         assertTrue(NativeCommandTree.enabledRequirement(requirement).test(admin.source()));
         assertFalse(NativeCommandTree.enabledRequirement(requirement).test(member.source()));
         Files.writeString(folder.resolve("config.yml"), "disabled-commands: [tpo]\n");

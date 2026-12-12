@@ -63,6 +63,11 @@ immediately. Enabling a command again works on reload if it was registered at st
 free the labels for another mod or to register commands that were disabled at startup.
 Disabling `tp`, `time`, `weather` or `help` leaves their original Minecraft behavior available.
 
+On 26.4, the command list follows Minecraft's operator checks on both loaders. NeoForge supplies
+a permission set without a player identity for some command suggestions. A command controlled by
+a LuckPerms grant or a Hide group can still appear in that list. Allium checks the player's
+permissions when the command runs.
+
 With Text Placeholder API installed, Allium expands tokens such as `%player:name%` in chat
 formats, language replies, text pages, MOTDs, broadcasts, and conditions. Chat uses the sender's
 context. Text pages and broadcasts use the recipient's context. Players' chat messages are

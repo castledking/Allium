@@ -30,13 +30,13 @@ public final class NativeItemCommands {
 
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform) {
         LiteralArgumentBuilder<S> rename = LiteralArgumentBuilder.<S>literal("allium:rename")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.greedyString())
                         .executes(ctx -> rename(platform, ctx.getSource(), StringArgumentType.getString(ctx, "name"))));
         NativeCommandTree.register(dispatcher, rename, "rename", "itemname", "iname", "itemrename", "irename");
 
         LiteralArgumentBuilder<S> lore = LiteralArgumentBuilder.<S>literal("allium:lore")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(LiteralArgumentBuilder.<S>literal("add")
                         .then(RequiredArgumentBuilder.<S, String>argument("text", StringArgumentType.greedyString())
                                 .executes(ctx -> lore(platform, ctx.getSource(), "add", null, StringArgumentType.getString(ctx, "text")))))

@@ -27,7 +27,7 @@ public final class NativeSudoCommands {
                                        SuggestionProvider<S> onlinePlayers) {
         // One greedy argument: a Brigadier word cannot hold the * that means everyone.
         LiteralArgumentBuilder<S> sudo = LiteralArgumentBuilder.<S>literal("allium:sudo")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> {
                             if (builder.getRemaining().contains(" ")) return builder.buildFuture();

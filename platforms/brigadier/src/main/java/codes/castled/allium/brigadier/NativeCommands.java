@@ -183,7 +183,7 @@ public final class NativeCommands {
                     NativeMessages.line(platform, ctx.getSource(), platform.versionLine(ctx.getSource()));
                     return 1;
                 }))
-                .then(LiteralArgumentBuilder.<S>literal("reload").requires(platform::isGamemaster).executes(ctx -> {
+                .then(LiteralArgumentBuilder.<S>literal("reload").requires(platform.gamemasterRequirement()).executes(ctx -> {
                     S source = ctx.getSource();
                     String reply = platform.reloadAll(source);
                     if (platform.updates() != null) platform.updates().configure(platform.config(source));
@@ -251,7 +251,7 @@ public final class NativeCommands {
     private static <S, P> void registerWarps(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                              TeleportRequests teleports, SuggestionProvider<S> warpNames) {
         LiteralArgumentBuilder<S> setWarp = LiteralArgumentBuilder.<S>literal("allium:setwarp")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .executes(ctx -> {
                             S source = ctx.getSource();
@@ -282,7 +282,7 @@ public final class NativeCommands {
         registerAliases(dispatcher, warp, "warp");
 
         LiteralArgumentBuilder<S> delWarp = LiteralArgumentBuilder.<S>literal("allium:delwarp")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .suggests(warpNames)
                         .executes(ctx -> {
@@ -306,7 +306,7 @@ public final class NativeCommands {
     private static <S, P> void registerSpawn(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                              TeleportRequests teleports, SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> setSpawn = LiteralArgumentBuilder.<S>literal("allium:setspawn")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     P player = requirePlayer(platform, source);
@@ -327,7 +327,7 @@ public final class NativeCommands {
                             NativeMessages.sayer(platform, source));
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .suggests(onlinePlayers)
                         .executes(ctx -> {
                             S source = ctx.getSource();
@@ -438,7 +438,7 @@ public final class NativeCommands {
         registerAliases(dispatcher, tpCancel, "tpacancel", "tpcancel");
 
         LiteralArgumentBuilder<S> tpHere = LiteralArgumentBuilder.<S>literal("allium:tphere")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> {
@@ -465,7 +465,7 @@ public final class NativeCommands {
                     P player = requirePlayer(platform, source);
                     return player == null ? 0 : back(platform, teleports, source, player, false);
                 }).then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.back.others"))
+                        .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, "allium.back.others")))
                         .suggests(onlinePlayers)
                         .executes(ctx -> backFor(platform, teleports, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "player"), false))
@@ -856,7 +856,7 @@ public final class NativeCommands {
 
         // /broadcast <message>
         LiteralArgumentBuilder<S> broadcast = LiteralArgumentBuilder.<S>literal("allium:broadcast")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
                         .executes(ctx -> {
                             platform.broadcast(ctx.getSource(), NativeMessages.text(platform, ctx.getSource(),
@@ -971,7 +971,7 @@ public final class NativeCommands {
                                                     boolean requireGamemaster, PlayerAction<S, P> action,
                                                     String... labels) {
         LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.literal("allium:" + name);
-        if (requireGamemaster) root.requires(platform::isGamemaster);
+        if (requireGamemaster) root.requires(platform.gamemasterRequirement());
         root.executes(ctx -> {
             S source = ctx.getSource();
             P player = requirePlayer(platform, source);
@@ -979,12 +979,12 @@ public final class NativeCommands {
             action.run(source, player, true, false);
             return 1;
         }).then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .suggests(onlinePlayers)
                 .executes(ctx -> runOnPlayer(platform, action, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
                 // /feed <player> -s: the player is not told (allium.silent).
                 .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
-                        .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                        .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION)))
                         .executes(ctx -> runOnPlayer(platform, action, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "player"), true))));
         registerAliases(dispatcher, root, labels);
@@ -1021,7 +1021,7 @@ public final class NativeCommands {
     private static <S, P> void registerTimeShortcut(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                     String name, long ticks, String... labels) {
         LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.<S>literal("allium:" + name)
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     if (!platform.setTime(source, ticks)) {
@@ -1038,7 +1038,7 @@ public final class NativeCommands {
     private static <S, P> void registerWeatherShortcut(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                        String name, String weatherMode, String... labels) {
         LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.<S>literal("allium:" + name)
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     if (!platform.setWeather(source, weatherMode)) {

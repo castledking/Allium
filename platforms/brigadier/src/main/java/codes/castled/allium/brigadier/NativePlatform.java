@@ -29,6 +29,16 @@ public interface NativePlatform<S, P> {
 
     boolean isGamemaster(S source);
 
+    /** Preserve the native permission check when Minecraft copies a command for client suggestions. */
+    default Predicate<S> gamemasterRequirement() {
+        return this::isGamemaster;
+    }
+
+    /** The named permission takes precedence over its operator default whenever the player is known. */
+    default Predicate<S> operatorDefault(Predicate<S> check) {
+        return new NativeCommandTree.OperatorDefault<S>(gamemasterRequirement(), check);
+    }
+
     P playerOrNull(S source);
 
     UUID id(P player);

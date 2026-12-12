@@ -118,7 +118,7 @@ public final class NativeAutoRestart {
 
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, NativeAutoRestart restart) {
         LiteralArgumentBuilder<S> ar = LiteralArgumentBuilder.<S>literal("allium:autorestart")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> restart.help(platform, ctx.getSource()))
                 .then(LiteralArgumentBuilder.<S>literal("help").executes(ctx -> restart.help(platform, ctx.getSource())))
                 .then(LiteralArgumentBuilder.<S>literal("time").executes(ctx -> restart.status(platform, ctx.getSource())))

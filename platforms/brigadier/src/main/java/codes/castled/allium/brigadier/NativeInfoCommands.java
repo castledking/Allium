@@ -124,7 +124,7 @@ public final class NativeInfoCommands {
                                                 StringArgumentType.getString(ctx, "player"),
                                                 StringArgumentType.getString(ctx, "message"))))))
                 .then(LiteralArgumentBuilder.<S>literal("sendall")
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
                                 .executes(ctx -> sendMailToAll(platform, sessions, ctx.getSource(),
                                         StringArgumentType.getString(ctx, "message")))));
@@ -257,7 +257,7 @@ public final class NativeInfoCommands {
                                              NativePlayerInfo.SessionState sessions,
                                              SuggestionProvider<S> knownPlayers) {
         LiteralArgumentBuilder<S> whois = LiteralArgumentBuilder.<S>literal("allium:whois")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> {
@@ -380,7 +380,7 @@ public final class NativeInfoCommands {
                         .executes(ctx -> applyNick(platform, sessions, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "nickname-or-player"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("nickname", StringArgumentType.greedyString())
-                                .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.nick.others"))
+                                .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, "allium.nick.others")))
                                 .executes(ctx -> applyNick(platform, sessions, ctx.getSource(),
                                         StringArgumentType.getString(ctx, "nickname"),
                                         StringArgumentType.getString(ctx, "nickname-or-player")))));

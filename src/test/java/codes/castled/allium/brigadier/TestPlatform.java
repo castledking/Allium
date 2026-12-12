@@ -109,6 +109,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
 
     @Override public Path dataDirectory(Source source) { return folder; }
     @Override public NativeConfig config(Source source) { return config; }
+    final Predicate<Source> operatorCheck = this::isGamemaster;
+    @Override public Predicate<Source> gamemasterRequirement() { return operatorCheck; }
     @Override public boolean isGamemaster(Source source) { return source.gamemaster; }
     @Override public Player playerOrNull(Source source) { return source.player; }
     @Override public UUID id(Player player) { return player.id; }

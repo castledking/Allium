@@ -103,7 +103,7 @@ public final class NativePreferenceCommands {
         NativeCommandTree.register(dispatcher, sounds, "messagesounds", "msounds", "mfx");
 
         LiteralArgumentBuilder<S> socialSpy = LiteralArgumentBuilder.<S>literal("allium:socialspy")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> socialSpy(platform, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
                         .suggests(onOff)
@@ -116,13 +116,13 @@ public final class NativePreferenceCommands {
                         .suggests(onOff)
                         .executes(ctx -> pvp(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                                .requires(platform::isGamemaster)
+                                .requires(platform.gamemasterRequirement())
                                 .executes(ctx -> pvp(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"),
                                         StringArgumentType.getString(ctx, "player")))));
         NativeCommandTree.register(dispatcher, pvp, "pvp");
 
         LiteralArgumentBuilder<S> commandSpy = LiteralArgumentBuilder.<S>literal("allium:commandspy")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> commandSpy(platform, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
                         .suggests(onOff)

@@ -149,7 +149,7 @@ public final class NativeUpdates<S, P> {
 
     void register(LiteralArgumentBuilder<S> root, NativePlatform<S, P> platform) {
         root.then(LiteralArgumentBuilder.<S>literal("update")
-                .requires(source -> has(platform, source, NOTIFY) || has(platform, source, DOWNLOAD))
+                .requires(platform.operatorDefault(source -> has(platform, source, NOTIFY) || has(platform, source, DOWNLOAD)))
                 .executes(ctx -> status(platform, ctx.getSource()))
                 .then(LiteralArgumentBuilder.<S>literal("status").executes(ctx -> status(platform, ctx.getSource())))
                 .then(LiteralArgumentBuilder.<S>literal("check").executes(ctx -> {
@@ -157,11 +157,11 @@ public final class NativeUpdates<S, P> {
                     say(platform, source, "core.update.checking", "{prefix} &7Checking GitHub for new Allium releases...");
                     return submit(platform, source, () -> refresh(platform, source));
                 }))
-                .then(LiteralArgumentBuilder.<S>literal("download").requires(source -> has(platform, source, DOWNLOAD))
+                .then(LiteralArgumentBuilder.<S>literal("download").requires(platform.operatorDefault(source -> has(platform, source, DOWNLOAD)))
                         .executes(ctx -> submit(platform, ctx.getSource(), () -> download(platform, ctx.getSource()))))
-                .then(LiteralArgumentBuilder.<S>literal("rollback").requires(source -> has(platform, source, DOWNLOAD))
+                .then(LiteralArgumentBuilder.<S>literal("rollback").requires(platform.operatorDefault(source -> has(platform, source, DOWNLOAD)))
                         .executes(ctx -> submit(platform, ctx.getSource(), () -> rollback(platform, ctx.getSource())))));
-        root.then(LiteralArgumentBuilder.<S>literal("changelog").requires(source -> has(platform, source, CHANGELOG))
+        root.then(LiteralArgumentBuilder.<S>literal("changelog").requires(platform.operatorDefault(source -> has(platform, source, CHANGELOG)))
                 .executes(ctx -> changelog(platform, ctx.getSource(), ""))
                 .then(LiteralArgumentBuilder.<S>literal("new").executes(ctx -> changelog(platform, ctx.getSource(), "new")))
                 .then(LiteralArgumentBuilder.<S>literal("dismiss").executes(ctx -> changelog(platform, ctx.getSource(), "dismiss")))

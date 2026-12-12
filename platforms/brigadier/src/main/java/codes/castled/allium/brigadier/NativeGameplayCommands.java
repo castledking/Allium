@@ -41,7 +41,7 @@ public final class NativeGameplayCommands {
         registerMenus(dispatcher, platform, onlinePlayers);
 
         LiteralArgumentBuilder<S> clearChat = LiteralArgumentBuilder.<S>literal("allium:clearchat")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> clearChat(platform, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -53,19 +53,19 @@ public final class NativeGameplayCommands {
 
     private static <S, P> void registerTeleports(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                  TeleportRequests teleports) {
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:top").requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:top").requires(platform.gamemasterRequirement())
                 .executes(ctx -> vertical(platform, teleports, ctx.getSource(), true)), "top");
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:bottom").requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:bottom").requires(platform.gamemasterRequirement())
                 .executes(ctx -> vertical(platform, teleports, ctx.getSource(), false)), "bottom");
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:jump").requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:jump").requires(platform.gamemasterRequirement())
                 .executes(ctx -> jump(platform, teleports, ctx.getSource(), "teleport.position-success")), "jump", "j", "jumpto");
         // Bukkit's /there also sends selected entities; here it is /jump for yourself.
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:there").requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:there").requires(platform.gamemasterRequirement())
                 .executes(ctx -> jump(platform, teleports, ctx.getSource(), "teleport.there-success")), "there", "tpthere");
 
         // One greedy argument: Brigadier's word arguments cannot hold the "~" of relative coordinates.
         LiteralArgumentBuilder<S> tppos = LiteralArgumentBuilder.<S>literal("allium:tppos")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("position", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> {
                             String typed = builder.getRemaining();
@@ -267,7 +267,7 @@ public final class NativeGameplayCommands {
         }, true, "nv", "nightvision");
 
         LiteralArgumentBuilder<S> burn = LiteralArgumentBuilder.<S>literal("allium:burn")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> burn(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), 10, false))
@@ -291,7 +291,7 @@ public final class NativeGameplayCommands {
                                                 SuggestionProvider<S> onlinePlayers, String name, Toggle<S, P> action,
                                                 boolean withState, String... labels) {
         LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.<S>literal("allium:" + name)
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     P self = requirePlayer(platform, ctx.getSource());
                     return self == null ? 0 : action.apply(ctx.getSource(), self, true, null);
@@ -356,7 +356,7 @@ public final class NativeGameplayCommands {
                                              SuggestionProvider<S> onlinePlayers, String name, Boolean fixedFly,
                                              String... labels) {
         LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.<S>literal("allium:" + name)
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(speedValue(platform, onlinePlayers, fixedFly));
         if (fixedFly == null) {
             root.then(LiteralArgumentBuilder.<S>literal("walk").then(speedValue(platform, onlinePlayers, Boolean.FALSE)));
@@ -441,7 +441,7 @@ public final class NativeGameplayCommands {
     // -- /hat, /repair -------------------------------------------------------------------------
 
     private static <S, P> void registerItems(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform) {
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:hat").requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:hat").requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     P player = requirePlayer(platform, source);
@@ -459,7 +459,7 @@ public final class NativeGameplayCommands {
                 }), "hat");
 
         LiteralArgumentBuilder<S> repair = LiteralArgumentBuilder.<S>literal("allium:repair")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> repair(platform, ctx.getSource(), false))
                 .then(LiteralArgumentBuilder.<S>literal("hand").executes(ctx -> repair(platform, ctx.getSource(), false)))
                 .then(LiteralArgumentBuilder.<S>literal("all").executes(ctx -> repair(platform, ctx.getSource(), true)));
@@ -502,7 +502,7 @@ public final class NativeGameplayCommands {
     private static <S, P> void registerMenus(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                              SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> enderChest = LiteralArgumentBuilder.<S>literal("allium:enderchest")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> menu(platform, ctx.getSource(), "enderchest", null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -510,10 +510,10 @@ public final class NativeGameplayCommands {
         registerAliases(dispatcher, enderChest, "enderchest", "echest", "ec");
         registerMenu(dispatcher, platform, "workbench", "workbench", "workbench", "craft", "wb", "wbench");
         LiteralArgumentBuilder<S> anvil = LiteralArgumentBuilder.<S>literal("allium:anvil")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> menu(platform, ctx.getSource(), "anvil", null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(source -> NativeHelpCommands.permitted(platform, source, "allium.anvil.others"))
+                        .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, "allium.anvil.others")))
                         .suggests(onlinePlayers)
                         .executes(ctx -> anvilFor(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false))
                         .then(NativeMessages.silentFlag(platform, ctx -> anvilFor(platform, ctx.getSource(),
@@ -543,7 +543,7 @@ public final class NativeGameplayCommands {
 
     private static <S, P> void registerMenu(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                             String name, String kind, String... labels) {
-        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:" + name).requires(platform::isGamemaster)
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:" + name).requires(platform.gamemasterRequirement())
                 .executes(ctx -> menu(platform, ctx.getSource(), kind, null)), labels);
     }
 

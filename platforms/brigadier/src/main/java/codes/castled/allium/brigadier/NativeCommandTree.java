@@ -113,11 +113,31 @@ public final class NativeCommandTree<S> {
         return dispatcher == null ? null : (NativeCommandTree<S>) TREES.get(dispatcher);
     }
 
-    /** 26.4 also checks commands without a source. Return null for disabled commands, else the original check. */
+    static final class OperatorDefault<S> implements Predicate<S> {
+        final Predicate<S> fallback;
+        private final Predicate<S> permission;
+
+        OperatorDefault(Predicate<S> fallback, Predicate<S> permission) {
+            this.fallback = fallback;
+            this.permission = permission;
+        }
+
+        @Override public boolean test(S source) { return permission.test(source); }
+    }
+
+    /** 26.4 can ask about a command with only a permission set. Null means the command is disabled. */
     public static <S> Predicate<S> enabledRequirement(Predicate<S> check) {
-        if (!(check instanceof NativeCommandPolicy.Requirement)) return check;
-        NativeCommandPolicy.Requirement<S> gate = (NativeCommandPolicy.Requirement<S>) check;
-        return gate.family.enabled() ? gate.original : null;
+        if (check instanceof NativeCommandPolicy.Requirement) {
+            NativeCommandPolicy.Requirement<S> gate = (NativeCommandPolicy.Requirement<S>) check;
+            if (!gate.family.enabled()) return null;
+            check = gate.original;
+        }
+        // A non-op may have an explicit LuckPerms grant. Without their identity, defer that decision
+        // to the execution check instead of vetoing the command at parse time.
+        if (check instanceof OperatorDefault && !NativePermissions.available()) {
+            return ((OperatorDefault<S>) check).fallback;
+        }
+        return check;
     }
 
     public CommandDispatcher<S> dispatcher() {

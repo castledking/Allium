@@ -681,6 +681,12 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public Predicate<CommandSourceStack> gamemasterRequirement() {
+        // A method reference to isGamemaster loses the PermissionProviderCheck needed by 26.4.
+        return gamemaster;
+    }
+
+    @Override
     public boolean isGamemaster(CommandSourceStack source) {
         return gamemaster.test(source);
     }

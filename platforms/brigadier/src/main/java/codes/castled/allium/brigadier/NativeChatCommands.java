@@ -82,7 +82,7 @@ public final class NativeChatCommands {
 
         // /a [message] (staff chat)
         LiteralArgumentBuilder<S> staff = LiteralArgumentBuilder.<S>literal("allium:a")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> toggleStaffChannel(platform, ctx.getSource()))
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
                         .executes(ctx -> sendChannelCommand(platform, playerSessions, discord, ctx.getSource(),

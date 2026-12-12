@@ -94,7 +94,7 @@ public final class NativeModerationCommands {
     private static <S, P> void registerBans(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                             NativeDiscordRelay discord, SuggestionProvider<S> knownPlayers) {
         LiteralArgumentBuilder<S> ban = LiteralArgumentBuilder.<S>literal("allium:ban")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"), "perm", null, false))
@@ -104,7 +104,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, ban, "ban");
 
         LiteralArgumentBuilder<S> tempBan = LiteralArgumentBuilder.<S>literal("allium:tempban")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .then(RequiredArgumentBuilder.<S, String>argument("duration", StringArgumentType.word())
@@ -116,7 +116,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, tempBan, "tempban");
 
         LiteralArgumentBuilder<S> ipBan = LiteralArgumentBuilder.<S>literal("allium:ipban")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> ban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"), "perm", null, true))
@@ -126,7 +126,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, ipBan, "ipban", "banip");
 
         LiteralArgumentBuilder<S> tempBanIp = LiteralArgumentBuilder.<S>literal("allium:tempbanip")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .then(RequiredArgumentBuilder.<S, String>argument("duration", StringArgumentType.word())
@@ -145,7 +145,7 @@ public final class NativeModerationCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> unban = LiteralArgumentBuilder.<S>literal("allium:unban")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(bannedNames)
                         .executes(ctx -> unban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "player"), false)));
@@ -159,14 +159,14 @@ public final class NativeModerationCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> unbanIp = LiteralArgumentBuilder.<S>literal("allium:unbanip")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("target", StringArgumentType.word())
                         .suggests(bannedAddresses)
                         .executes(ctx -> unban(platform, discord, ctx.getSource(), StringArgumentType.getString(ctx, "target"), true)));
         registerAliases(dispatcher, unbanIp, "unbanip", "pardonip");
 
         LiteralArgumentBuilder<S> banList = LiteralArgumentBuilder.<S>literal("allium:banlist")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> banList(platform, ctx.getSource()));
         registerAliases(dispatcher, banList, "banlist");
     }
@@ -305,7 +305,7 @@ public final class NativeModerationCommands {
     private static <S, P> void registerMute(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                             NativeDiscordRelay discord, SuggestionProvider<S> knownPlayers) {
         LiteralArgumentBuilder<S> mute = LiteralArgumentBuilder.<S>literal("allium:mute")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> executeMute(platform, discord, ctx.getSource(),
@@ -317,7 +317,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, mute, "mute");
 
         LiteralArgumentBuilder<S> unmute = LiteralArgumentBuilder.<S>literal("allium:unmute")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> {
@@ -418,7 +418,7 @@ public final class NativeModerationCommands {
                                              NativeDiscordRelay discord, SuggestionProvider<S> knownPlayers,
                                              SuggestionProvider<S> jailNames) {
         LiteralArgumentBuilder<S> setJail = LiteralArgumentBuilder.<S>literal("allium:setjail")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .executes(ctx -> {
                             S source = ctx.getSource();
@@ -435,7 +435,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, setJail, "setjail", "createjail");
 
         LiteralArgumentBuilder<S> delJail = LiteralArgumentBuilder.<S>literal("allium:deljail")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .suggests(jailNames)
                         .executes(ctx -> {
@@ -451,7 +451,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, delJail, "deljail", "remjail");
 
         LiteralArgumentBuilder<S> jails = LiteralArgumentBuilder.<S>literal("allium:jails")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     List<String> list = new NativeModeration(platform.dataDirectory(source)).jailNames();
@@ -463,7 +463,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, jails, "jails");
 
         LiteralArgumentBuilder<S> jail = LiteralArgumentBuilder.<S>literal("allium:jail")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .then(RequiredArgumentBuilder.<S, String>argument("jail", StringArgumentType.word())
@@ -479,7 +479,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, jail, "jail");
 
         LiteralArgumentBuilder<S> unjail = LiteralArgumentBuilder.<S>literal("allium:unjail")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> {
@@ -513,7 +513,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, unjail, "unjail");
 
         LiteralArgumentBuilder<S> toggleJail = LiteralArgumentBuilder.<S>literal("allium:togglejail")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> toggleJail(dispatcher, platform, discord, ctx.getSource(),
@@ -529,7 +529,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, toggleJail, "togglejail", "tjail");
 
         LiteralArgumentBuilder<S> jailedPlayers = LiteralArgumentBuilder.<S>literal("allium:jailedplayers")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     long now = System.currentTimeMillis();
@@ -603,7 +603,7 @@ public final class NativeModerationCommands {
     private static <S, P> void registerWarningsAndNotes(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                         NativeDiscordRelay discord, SuggestionProvider<S> knownPlayers) {
         LiteralArgumentBuilder<S> warn = LiteralArgumentBuilder.<S>literal("allium:warn")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
@@ -639,7 +639,7 @@ public final class NativeModerationCommands {
                     return showWarnings(platform, source, platform.id(self), platform.name(self));
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .suggests(knownPlayers)
                         .executes(ctx -> {
                             S source = ctx.getSource();
@@ -651,7 +651,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, warnings, "warnings", "warns");
 
         LiteralArgumentBuilder<S> notes = LiteralArgumentBuilder.<S>literal("allium:notes")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .executes(ctx -> {
@@ -696,7 +696,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, notes, "notes", "note");
 
         LiteralArgumentBuilder<S> unnote = LiteralArgumentBuilder.<S>literal("allium:unnote")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownPlayers)
                         .then(RequiredArgumentBuilder.<S, Integer>argument("id", IntegerArgumentType.integer(1))
@@ -738,7 +738,7 @@ public final class NativeModerationCommands {
                                                         NativeDiscordRelay discord,
                                                         SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> freeze = LiteralArgumentBuilder.<S>literal("allium:freeze")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> freeze(platform, modState, discord, ctx.getSource(),
@@ -748,7 +748,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, freeze, "freeze", "unfreeze");
 
         LiteralArgumentBuilder<S> kickall = LiteralArgumentBuilder.<S>literal("allium:kickall")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> executeKickAll(platform, discord, ctx.getSource(), "Kicked by staff."))
                 .then(RequiredArgumentBuilder.<S, String>argument("reason", StringArgumentType.greedyString())
                         .executes(ctx -> executeKickAll(platform, discord, ctx.getSource(),
@@ -756,7 +756,7 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, kickall, "kickall");
 
         LiteralArgumentBuilder<S> vanish = LiteralArgumentBuilder.<S>literal("allium:vanish")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> {
                     S source = ctx.getSource();
                     P staff = requirePlayer(platform, source);

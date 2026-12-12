@@ -33,7 +33,7 @@ public final class NativePlayerClockCommands {
     public static <S, P> void register(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                        SuggestionProvider<S> onlinePlayers) {
         LiteralArgumentBuilder<S> ptime = LiteralArgumentBuilder.<S>literal("allium:ptime")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> time(platform, ctx.getSource(), new String[0]))
                 .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
                         .suggests(words(TIME_WORDS, onlinePlayers))
@@ -41,7 +41,7 @@ public final class NativePlayerClockCommands {
         NativeCommandTree.register(dispatcher, ptime, "ptime", "playertime");
 
         LiteralArgumentBuilder<S> pweather = LiteralArgumentBuilder.<S>literal("allium:pweather")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> weather(platform, ctx.getSource(), new String[0]))
                 .then(RequiredArgumentBuilder.<S, String>argument("args", StringArgumentType.greedyString())
                         .suggests(words(WEATHER_WORDS, onlinePlayers))

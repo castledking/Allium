@@ -61,7 +61,7 @@ public final class NativeTravelCommands {
         }
 
         LiteralArgumentBuilder<S> tpo = LiteralArgumentBuilder.<S>literal("allium:tpo")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> tpo(platform, teleports, ctx.getSource(), null,
@@ -74,7 +74,7 @@ public final class NativeTravelCommands {
         NativeCommandTree.register(dispatcher, tpo, "tpo");
 
         LiteralArgumentBuilder<S> tpoHere = LiteralArgumentBuilder.<S>literal("allium:tpohere")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> {
@@ -88,7 +88,7 @@ public final class NativeTravelCommands {
         NativeCommandTree.register(dispatcher, tpoHere, "tpohere");
 
         LiteralArgumentBuilder<S> tpAll = LiteralArgumentBuilder.<S>literal("allium:tpall")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> tpAll(platform, teleports, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -97,7 +97,7 @@ public final class NativeTravelCommands {
         NativeCommandTree.register(dispatcher, tpAll, "tpall");
 
         LiteralArgumentBuilder<S> tpaAll = LiteralArgumentBuilder.<S>literal("allium:tpaall")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> tpaAll(platform, teleports, modState, ctx.getSource(), null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -114,7 +114,7 @@ public final class NativeTravelCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> world = LiteralArgumentBuilder.<S>literal("allium:world")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> listWorlds(platform, ctx.getSource()))
                 .then(RequiredArgumentBuilder.<S, String>argument("world", StringArgumentType.word())
                         .suggests(worldNames)
@@ -135,14 +135,14 @@ public final class NativeTravelCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> tpOffline = LiteralArgumentBuilder.<S>literal("allium:tpoffline")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(knownNames)
                         .executes(ctx -> tpOffline(platform, teleports, ctx.getSource(), StringArgumentType.getString(ctx, "player"))));
         NativeCommandTree.register(dispatcher, tpOffline, "tpoffline", "otp", "offlinetp", "tpoff");
 
         LiteralArgumentBuilder<S> warpInfo = LiteralArgumentBuilder.<S>literal("allium:warpinfo")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word())
                         .suggests(warpNames)
                         .executes(ctx -> warpInfo(platform, ctx.getSource(), StringArgumentType.getString(ctx, "name"))));

@@ -46,7 +46,7 @@ public final class NativeRtpCommands {
                 suggest(builder, rtp.portalNames(host(platform, ctx.getSource(), teleports, modState)));
 
         LiteralArgumentBuilder<S> portal = LiteralArgumentBuilder.<S>literal("portal")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> usage(platform, ctx.getSource(), "/rtp portal <pos1|pos2|create|remove|list>"))
                 .then(LiteralArgumentBuilder.<S>literal("pos1")
                         .executes(ctx -> mark(platform, ctx.getSource(), rtp, teleports, modState, true)))
@@ -91,7 +91,7 @@ public final class NativeRtpCommands {
                         .executes(ctx -> random(platform, ctx.getSource(), rtp, teleports, modState,
                                 StringArgumentType.getString(ctx, "location"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                                .requires(platform::isGamemaster)
+                                .requires(platform.gamemasterRequirement())
                                 .suggests(onlinePlayers)
                                 .executes(ctx -> random(platform, ctx.getSource(), rtp, teleports, modState,
                                         StringArgumentType.getString(ctx, "location"),
@@ -100,7 +100,7 @@ public final class NativeRtpCommands {
 
         SuggestionProvider<S> setKeys = (ctx, builder) -> suggest(builder, SET_KEYS);
         LiteralArgumentBuilder<S> setTpr = LiteralArgumentBuilder.<S>literal("allium:settpr")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> usage(platform, ctx.getSource(),
                         "/settpr <location> <center|minrange|maxrange|shape|miny|maxy|world|remove> [value]"))
                 .then(RequiredArgumentBuilder.<S, String>argument("location", StringArgumentType.word())

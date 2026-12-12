@@ -18,7 +18,7 @@ final class NativeMessages {
 
     static <S, P> LiteralArgumentBuilder<S> silentFlag(NativePlatform<S, P> platform, Command<S> action) {
         return LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
-                .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION)))
                 .executes(action);
     }
 

@@ -209,7 +209,7 @@ public final class NativeEconomyCommands {
                         .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode,
                                 StringArgumentType.getString(ctx, "state"), null))
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                                .requires(platform::isGamemaster)
+                                .requires(platform.gamemasterRequirement())
                                 .suggests(knownPlayers)
                                 .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode,
                                         StringArgumentType.getString(ctx, "state"),
@@ -219,7 +219,7 @@ public final class NativeEconomyCommands {
         LiteralArgumentBuilder<S> forceOn = LiteralArgumentBuilder.<S>literal("allium:" + onCmd)
                 .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode, "on", null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .suggests(knownPlayers)
                         .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode, "on",
                                 StringArgumentType.getString(ctx, "player"))));
@@ -228,7 +228,7 @@ public final class NativeEconomyCommands {
         LiteralArgumentBuilder<S> forceOff = LiteralArgumentBuilder.<S>literal("allium:" + offCmd)
                 .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode, "off", null))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .suggests(knownPlayers)
                         .executes(ctx -> setPayPref(platform, confirmations, ctx.getSource(), confirmMode, "off",
                                 StringArgumentType.getString(ctx, "player"))));
@@ -290,7 +290,7 @@ public final class NativeEconomyCommands {
     private static <S, P> void registerEco(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                            SuggestionProvider<S> knownPlayers) {
         LiteralArgumentBuilder<S> eco = LiteralArgumentBuilder.<S>literal("allium:eco")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(ecoAmountBranch(platform, knownPlayers, "give"))
                 .then(ecoAmountBranch(platform, knownPlayers, "take"))
                 .then(ecoAmountBranch(platform, knownPlayers, "set"))
@@ -443,7 +443,7 @@ public final class NativeEconomyCommands {
         registerAliases(dispatcher, worth, "worth", "price");
 
         LiteralArgumentBuilder<S> setWorth = LiteralArgumentBuilder.<S>literal("allium:setworth")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("price", StringArgumentType.word())
                         .executes(ctx -> {
                             S source = ctx.getSource();

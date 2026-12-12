@@ -36,19 +36,19 @@ public final class NativeStaffToolCommands {
                 .then(change(platform, onlinePlayers, "give"))
                 .then(change(platform, onlinePlayers, "take"))
                 .then(change(platform, onlinePlayers, "set"))
-                .then(LiteralArgumentBuilder.<S>literal("reset").requires(platform::isGamemaster)
+                .then(LiteralArgumentBuilder.<S>literal("reset").requires(platform.gamemasterRequirement())
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                                 .suggests(onlinePlayers)
                                 .executes(ctx -> changeExperience(platform, ctx.getSource(), "reset",
                                         StringArgumentType.getString(ctx, "player"), "0", null))))
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
-                        .requires(platform::isGamemaster)
+                        .requires(platform.gamemasterRequirement())
                         .suggests(onlinePlayers)
                         .executes(ctx -> showExperience(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"))));
         NativeCommandTree.register(dispatcher, xp, "xp", "exp");
 
         LiteralArgumentBuilder<S> more = LiteralArgumentBuilder.<S>literal("allium:more")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> more(platform, ctx.getSource(), null, null))
                 .then(RequiredArgumentBuilder.<S, String>argument("amount", StringArgumentType.word())
                         .executes(ctx -> more(platform, ctx.getSource(), StringArgumentType.getString(ctx, "amount"), null))
@@ -59,20 +59,20 @@ public final class NativeStaffToolCommands {
         NativeCommandTree.register(dispatcher, more, "more");
 
         LiteralArgumentBuilder<S> invsee = LiteralArgumentBuilder.<S>literal("allium:invsee")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> invsee(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"))));
         NativeCommandTree.register(dispatcher, invsee, "invsee");
 
         LiteralArgumentBuilder<S> breakBlock = LiteralArgumentBuilder.<S>literal("allium:break")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .executes(ctx -> breakBlock(platform, ctx.getSource()));
         NativeCommandTree.register(dispatcher, breakBlock, "break");
 
         // One greedy argument: an unquoted Brigadier word cannot hold the ':' of a namespaced id (modded mobs).
         LiteralArgumentBuilder<S> spawnMob = LiteralArgumentBuilder.<S>literal("allium:spawnmob")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("mob", StringArgumentType.greedyString())
                         .suggests((ctx, builder) -> {
                             String typed = builder.getRemaining();
@@ -103,7 +103,7 @@ public final class NativeStaffToolCommands {
             for (String unit : new String[]{"levels", "points"}) if (unit.startsWith(builder.getRemaining().toLowerCase(Locale.ROOT))) builder.suggest(unit);
             return builder.buildFuture();
         };
-        return LiteralArgumentBuilder.<S>literal(action).requires(platform::isGamemaster)
+        return LiteralArgumentBuilder.<S>literal(action).requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .then(RequiredArgumentBuilder.<S, String>argument("amount", StringArgumentType.word())

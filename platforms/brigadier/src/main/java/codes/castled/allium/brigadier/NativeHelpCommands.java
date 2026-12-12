@@ -97,7 +97,7 @@ final class NativeHelpCommands {
             tree.claim("help", "help");
         }
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:mods")
-                .requires(source -> permitted(platform, source, "allium.mods"))
+                .requires(platform.operatorDefault(source -> permitted(platform, source, "allium.mods")))
                 .executes(ctx -> showMods(platform, ctx.getSource(), 1))
                 .then(RequiredArgumentBuilder.<S, Integer>argument("page", IntegerArgumentType.integer(1))
                         .executes(ctx -> showMods(platform, ctx.getSource(), IntegerArgumentType.getInteger(ctx, "page")))), "mods");

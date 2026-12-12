@@ -52,7 +52,7 @@ public final class NativeGlowCommands {
             return builder.buildFuture();
         };
         LiteralArgumentBuilder<S> glow = LiteralArgumentBuilder.<S>literal("allium:glow")
-                .requires(platform::isGamemaster)
+                .requires(platform.gamemasterRequirement())
                 .then(RequiredArgumentBuilder.<S, String>argument("choice", StringArgumentType.word())
                         .suggests(choices)
                         .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"), null, false))
@@ -61,7 +61,7 @@ public final class NativeGlowCommands {
                                 .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"),
                                         StringArgumentType.getString(ctx, "player"), false))
                                 .then(LiteralArgumentBuilder.<S>literal(SilentActions.FLAG)
-                                        .requires(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION))
+                                        .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, SilentActions.PERMISSION)))
                                         .executes(ctx -> glow(platform, ctx.getSource(), StringArgumentType.getString(ctx, "choice"),
                                                 StringArgumentType.getString(ctx, "player"), true)))));
         NativeCommandTree.register(dispatcher, glow, "glow");

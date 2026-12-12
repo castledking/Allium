@@ -945,7 +945,7 @@ public final class CoreCommandSpecs {
                                             CommandArgSpec.required("reason", null, SuggestionSpec.none())), List.of()))),
             economySpec("baltop", List.of("balancetop"), "/baltop [page]", null,
                     List.of(CommandArgSpec.optional("page", null, SuggestionSpec.literals(List.of("1", "2", "3"), null))), List.of()),
-            economySpec("cheque", List.of(), "/cheque <amount> [player] [signer]", "allium.cheque.others",
+            economySpec("cheque", List.of("withdrawmoney"), "/cheque <amount> [player] [signer]", "allium.cheque.others",
                     List.of(CommandArgSpec.required("amount", null, SuggestionSpec.literals(MONEY_AMOUNTS, null)),
                             CommandArgSpec.optional("player", "allium.cheque.others",
                                     SuggestionSpec.onlinePlayers("allium.cheque.others")),
@@ -1453,9 +1453,17 @@ public final class CoreCommandSpecs {
             CommandMessageKeys.ofOutcomes(Map.of())
     );
 
+    public static final CommandSpec DSIGN = new CommandSpec(
+            "dsign", CommandSpec.DEFAULT_NAMESPACE, "signs", List.of(), "Create or edit a dynamic sign",
+            "/dsign <create|edit|remove|line|interval|range|mode>", "/dsign <create|edit|remove|line|interval|range|mode>",
+            "allium.dsign", null,
+            List.of(CommandArgSpec.required("action", null, SuggestionSpec.literals(
+                    List.of("create", "edit", "remove", "line", "interval", "range", "mode"), null))),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
+
     /** {@code /xpbottle}: convert XP into a redeemable XP bottle, or mint one for another player. */
     public static final CommandSpec XPBOTTLE = new CommandSpec(
-            "xpbottle", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("bottle", "expbottle"),
+            "xpbottle", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("bottle", "expbottle", "withdrawxp"),
             "Convert experience into a redeemable XP bottle",
             "/xpbottle <amount|amountL|all> [player]",
             "/xpbottle <amount|amountL|min-max> <player>",

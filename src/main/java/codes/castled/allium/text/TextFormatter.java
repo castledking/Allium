@@ -547,7 +547,7 @@ public final class TextFormatter {
         };
     }
 
-    private static char namedColorLegacyChar(String lowerTag) {
+    public static char namedColorLegacyChar(String lowerTag) {
         return switch (lowerTag) {
             case "black" -> '0';
             case "dark_blue" -> '1';

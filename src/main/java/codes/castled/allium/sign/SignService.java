@@ -55,7 +55,16 @@ public final class SignService implements Listener,AutoCloseable {
     }
     public void enable(){plugin.getServer().getPluginManager().registerEvents(this,codes.castled.allium.PluginStart.bukkitPlugin(plugin));editorGuard=new SignEditorGuard(plugin,this);}
     public void close(){closed=true;if(editorGuard!=null)editorGuard.close();HandlerList.unregisterAll(this);}
-    private NamespacedKey key(Side side){return new NamespacedKey(codes.castled.allium.PluginStart.bukkitPlugin(plugin),"sign_"+side.name().toLowerCase(Locale.ROOT));}
+    private NamespacedKey key(Side side){return actionKey(plugin,side);}
+    private static NamespacedKey actionKey(PluginStart plugin,Side side){return new NamespacedKey(codes.castled.allium.PluginStart.bukkitPlugin(plugin),"sign_"+side.name().toLowerCase(Locale.ROOT));}
+    static boolean hasActionSign(PluginStart plugin,Sign sign,Side side){return sign.getPersistentDataContainer().getKeys().contains(actionKey(plugin,side));}
+    public static boolean waxed(Sign sign) {
+        try {
+            return Boolean.TRUE.equals(Sign.class.getMethod("isWaxed").invoke(sign));
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return true;
+        }
+    }
     private Optional<SignIdentity> identity(Sign sign,Side side){return SignIdentity.decode(sign.getPersistentDataContainer().get(key(side),PersistentDataType.STRING));}
     private boolean permission(Player p,String action,SignIdentity.Type type){return p.hasPermission("allium.signs."+action+"."+type.key());}
     /**
@@ -71,12 +80,18 @@ public final class SignService implements Listener,AutoCloseable {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void changing(SignChangeEvent event){
         if(!(event.getBlock().getState() instanceof Sign sign))return;
+        if (DynamicSigns.managed(plugin, sign, event.getSide())) {
+            event.setCancelled(true);
+            return;
+        }
         Side side=event.getSide();var old=identity(sign,side);var type=header(event.getLine(0));
         if(old.isPresent()&&!permission(event.getPlayer(),"break",old.get().type())){event.setCancelled(true);return;}
         if (type == null || !enabled.contains(type)) {
-            if (type == null && enabled.contains(SignIdentity.Type.COLOR)
-                    && permission(event.getPlayer(), "create", SignIdentity.Type.COLOR)) {
-                colorLines(event);
+            if (type == null) {
+                expandPlaceholders(event);
+                if (enabled.contains(SignIdentity.Type.COLOR) && permission(event.getPlayer(), "create", SignIdentity.Type.COLOR)) {
+                    colorLines(event);
+                }
             }
             if (old.isPresent() || type != null) afterEdit(event, () -> {
                 if (closed || event.isCancelled()) return;
@@ -232,7 +247,10 @@ public final class SignService implements Listener,AutoCloseable {
             invalid(event,type,2,"<name>","Enter a name with 1–32 letters, digits, underscores or hyphens.");
             return;
         }
-        if (type == SignIdentity.Type.COLOR) colorLines(event);
+        if (type == SignIdentity.Type.COLOR) {
+            expandPlaceholders(event);
+            colorLines(event);
+        }
         else for(int i=0;i<4;i++)event.setLine(i,ChatColor.translateAlternateColorCodes('&',Objects.toString(event.getLine(i),"")));
         event.setLine(0,ChatColor.DARK_BLUE+displayHeader(type));
         if(type==SignIdentity.Type.REPAIR){
@@ -251,6 +269,19 @@ public final class SignService implements Listener,AutoCloseable {
             if(!Arrays.equals(current.getSide(side).getLines(),event.getLines()))return;
             current.getPersistentDataContainer().set(key(side),PersistentDataType.STRING,created.encode());current.update(false,false);
         });
+    }
+
+    private void expandPlaceholders(SignChangeEvent event) {
+        Player player = event.getPlayer();
+        if (!player.hasPermission(DynamicSigns.PLACEHOLDERS)) return;
+        for (int i = 0; i < 4; i++) {
+            String line = event.getLine(i);
+            if (line != null && line.indexOf('%') >= 0) {
+                String expanded = codes.castled.allium.placeholder.PlayerPlaceholders.fill(plugin, player, line);
+                // Service signs require a literal header and go through their own creation checks.
+                if (i != 0 || header(expanded) == null) event.setLine(i, expanded);
+            }
+        }
     }
 
     private static void colorLines(SignChangeEvent event) {
@@ -315,15 +346,18 @@ public final class SignService implements Listener,AutoCloseable {
             current.update(false,false);
         });
     }
-    public boolean blocksEditor(Sign sign,Side side,String cause){return !closed&&"INTERACT".equals(cause)&&identity(sign,side).filter(id->id.type()!=SignIdentity.Type.COLOR&&enabled.contains(id.type())).isPresent();}
+    public boolean blocksEditor(Sign sign,Side side,String cause){
+        return !closed&&"INTERACT".equals(cause)&&(DynamicSigns.managed(plugin,sign,side)
+                ||identity(sign,side).filter(id->id.type()!=SignIdentity.Type.COLOR&&enabled.contains(id.type())).isPresent());
+    }
     private void disabled(Player player,SignIdentity.Type type){UtilitySupport.send(plugin,player,Messages.SIGN_DISABLED,"{type}",type.key());}
-    private Side clickedSide(Sign sign,Player player){
+    public static Side facing(Sign sign,Location eye){
         org.bukkit.util.Vector normal;
         var data=sign.getBlockData();
         if(data instanceof Directional directional)normal=directional.getFacing().getDirection();
         else if(data instanceof Rotatable rotatable)normal=rotatable.getRotation().getDirection();
         else return Side.FRONT;
-        var toward=player.getEyeLocation().toVector().subtract(sign.getLocation().add(.5,.5,.5).toVector());
+        var toward=eye.toVector().subtract(sign.getLocation().add(.5,.5,.5).toVector());
         return toward.dot(normal)>=0?Side.FRONT:Side.BACK;
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
@@ -338,7 +372,7 @@ public final class SignService implements Listener,AutoCloseable {
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void using(PlayerInteractEvent event){
         if(event.getAction()!=Action.RIGHT_CLICK_BLOCK||event.getHand()!=EquipmentSlot.HAND||event.useInteractedBlock()==Event.Result.DENY||event.getClickedBlock()==null||!(event.getClickedBlock().getState() instanceof Sign sign))return;
-        Side side=clickedSide(sign,event.getPlayer());
+        Side side=facing(sign,event.getPlayer().getEyeLocation());
         var found=identity(sign,side);
         if(found.isEmpty()&&adoptEssentialsSignsActive()&&adoptEssentialsSign(sign,side)){
             found=identity(sign,side);
@@ -723,7 +757,8 @@ public final class SignService implements Listener,AutoCloseable {
                 for(BlockState state:chunk.getTileEntities()){
                     if(state instanceof Sign sign){
                         for(Side side:Side.values()){
-                            if(identity(sign,side).isEmpty()&&parseEssentialsFace(sign.getSide(side).getLines()).isPresent())count++;
+                            if(!DynamicSigns.managed(plugin,sign,side)&&identity(sign,side).isEmpty()
+                                    &&parseEssentialsFace(sign.getSide(side).getLines()).isPresent())count++;
                         }
                     }
                 }
@@ -734,7 +769,7 @@ public final class SignService implements Listener,AutoCloseable {
 
     /** Converts one un-migrated Essentials dark-blue sign face into an Allium sign PDC identity. */
     public boolean adoptEssentialsSign(Sign sign,Side side){
-        if(identity(sign,side).isPresent())return false;
+        if(DynamicSigns.managed(plugin,sign,side)||identity(sign,side).isPresent())return false;
         var parsed=parseEssentialsFace(sign.getSide(side).getLines());
         if(parsed.isEmpty())return false;
         sign.getPersistentDataContainer().set(key(side),PersistentDataType.STRING,parsed.get().encode());

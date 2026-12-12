@@ -1,6 +1,7 @@
 package codes.castled.allium.text;
 
 import org.bukkit.command.CommandSender;
+import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * Platform-aware dispatcher that delivers {@link FormattedText} as Adventure
@@ -18,6 +19,11 @@ public final class TextSender {
 
     public static boolean isAdventureAvailable() {
         return ADVENTURE_AVAILABLE;
+    }
+
+    public static void itemDisplayName(ItemMeta meta, FormattedText formatted, boolean clearDefaultItalic) {
+        if (ADVENTURE_AVAILABLE && AdventureTextBridge.tryItemDisplayName(meta, formatted, clearDefaultItalic)) return;
+        meta.setDisplayName(formatted.toLegacy());
     }
 
     public static void send(CommandSender sender, String rawMessage) {

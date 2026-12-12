@@ -62,6 +62,7 @@ public final class CommandManager {
         all.addAll(CoreCommandSpecs.TRAVEL_SPECS);
         all.addAll(CoreCommandSpecs.KIT_SPECS);
         all.addAll(CoreCommandSpecs.CORE_SPECS);
+        all.add(CoreCommandSpecs.DSIGN);
         all.addAll(List.of(BlockToolCommand.BREAK, BlockToolCommand.SPAWNER,
                 TreeCommand.TREE, TreeCommand.BIG_TREE, ThunderCommand.SPEC, codes.castled.allium.command.essentials.ActionBarMessageCommand.SPEC, RemoveCommand.SPEC,
                 codes.castled.allium.command.moderation.ServerAccessCommand.LOCKDOWN, codes.castled.allium.command.moderation.ServerAccessCommand.MAINTENANCE,

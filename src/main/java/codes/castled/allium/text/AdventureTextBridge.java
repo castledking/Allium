@@ -8,6 +8,7 @@ import net.kyori.adventure.text.format.Style;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.command.CommandSender;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.List;
 
@@ -37,6 +38,17 @@ final class AdventureTextBridge {
         }
         audience.sendActionBar(formatted == null || formatted.isEmpty() ? Component.empty() : toComponent(formatted));
         return true;
+    }
+
+    static boolean tryItemDisplayName(ItemMeta meta, FormattedText formatted, boolean clearDefaultItalic) {
+        Component name = toComponent(formatted);
+        if (clearDefaultItalic) name = name.decoration(TextDecoration.ITALIC, TextDecoration.State.FALSE);
+        try {
+            ItemMeta.class.getMethod("displayName", Component.class).invoke(meta, name);
+            return true;
+        } catch (ReflectiveOperationException | LinkageError unsupported) {
+            return false;
+        }
     }
 
     static Component toComponent(FormattedText formatted) {

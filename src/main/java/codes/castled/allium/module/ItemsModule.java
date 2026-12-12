@@ -86,6 +86,7 @@ public final class ItemsModule extends AbstractModule {
     private SkullProfiles skulls;
     private ItemLibrary library;
     private ItemDeliveryService delivery;
+    private codes.castled.allium.item.AnvilColorListener anvilColors;
     private Runnable unregisterNightCoreBridge;
     private static final String NIGHTCORE_BRIDGE = "codes.castled.allium.item.provider.nightcore.NightCoreItemBridge";
     private volatile OverflowPolicy overflow = OverflowPolicy.DROP;
@@ -104,6 +105,8 @@ public final class ItemsModule extends AbstractModule {
 
     @Override
     public void onEnable() {
+        anvilColors = new codes.castled.allium.item.AnvilColorListener();
+        plugin.getServer().getPluginManager().registerEvents(anvilColors, PluginStart.bukkitPlugin(plugin));
         ConfigurationSection give = plugin.getConfig().getConfigurationSection("items.give");
         String rawPolicy = give == null ? "drop" : give.getString("overflow", "drop");
         overflow = OverflowPolicy.fromConfig(rawPolicy).orElseGet(() -> {
@@ -249,6 +252,7 @@ public final class ItemsModule extends AbstractModule {
 
     @Override
     public void onDisable() {
+        if (anvilColors != null) org.bukkit.event.HandlerList.unregisterAll(anvilColors);
         if (unregisterNightCoreBridge != null) {
             unregisterNightCoreBridge.run();
             unregisterNightCoreBridge = null;

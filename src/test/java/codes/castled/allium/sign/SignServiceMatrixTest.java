@@ -43,6 +43,41 @@ class SignServiceMatrixTest {
         assertTrue(f.data.isEmpty());
     }
 
+    @org.junit.jupiter.api.Test
+    void aPlaceholderCannotTurnAPlainSignIntoAnImportedServiceSign() {
+        var f = new Fixture(SignIdentity.Type.REPAIR, false);
+        f.data.clear();
+        var placeholders = mock(codes.castled.allium.placeholder.AlliumPlaceholders.class);
+        when(f.plugin.getPlaceholders()).thenReturn(placeholders);
+        when(placeholders.request(f.player, "test")).thenReturn("§1[repair]");
+        var event = new SignChangeEvent(f.block, f.player, new String[]{"%allium_test%", "hand", "", ""}, Side.FRONT);
+
+        f.service.changing(event);
+
+        assertFalse(event.isCancelled());
+        assertEquals("%allium_test%", event.getLine(0));
+        assertTrue(f.data.isEmpty());
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void ordinarySignPlaceholdersUseTheEditingPlayerAndRequirePermission(boolean allowed) {
+        var f = new Fixture(SignIdentity.Type.COLOR, false);
+        f.data.clear();
+        f.config.set("enabledSigns", List.of());
+        var placeholders = mock(codes.castled.allium.placeholder.AlliumPlaceholders.class);
+        when(f.plugin.getPlaceholders()).thenReturn(placeholders);
+        when(placeholders.request(f.player, "nickname")).thenReturn("Alice");
+        when(f.player.hasPermission("allium.sign.placeholderapi")).thenReturn(allowed);
+        var event = new SignChangeEvent(f.block, f.player, new String[]{"%allium_nickname%", "", "", ""}, Side.BACK);
+
+        f.service.changing(event);
+
+        assertFalse(event.isCancelled());
+        assertEquals(allowed ? "Alice" : "%allium_nickname%", event.getLine(0));
+        assertTrue(f.data.isEmpty());
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"false,true", "true,false"})
     void regularSignLeavesCodesLiteralWhenColorIsDisabledOrDenied(boolean enabled, boolean permitted) {

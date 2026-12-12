@@ -5,11 +5,10 @@ import codes.castled.allium.command.BukkitCommandContext;
 import codes.castled.allium.command.SpecCommandHandler;
 import codes.castled.allium.command.spec.*;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.sign.SignService;
 import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Sign;
-import org.bukkit.block.data.Directional;
-import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.sign.Side;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.SignChangeEvent;
@@ -69,7 +68,7 @@ public final class EditSignCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_TARGET);
             return;
         }
-        Side side = facing(player, sign);
+        Side side = SignService.facing(sign, player.getEyeLocation());
         var protection = plugin.getProtectionService();
         if (protection != null && !protection.checkBlockBreak(player, block.getLocation(), "editsign", null).allowed()) {
             UtilitySupport.send(plugin, player, Messages.BLOCK_TOOL_DENIED);
@@ -82,7 +81,7 @@ public final class EditSignCommand implements SpecCommandHandler {
             return;
         }
         var key = new NamespacedKey(codes.castled.allium.PluginStart.bukkitPlugin(plugin), "sign_" + side.name().toLowerCase(Locale.ROOT));
-        if (waxed(sign) || sign.getPersistentDataContainer().getKeys().contains(key)) {
+        if (SignService.waxed(sign) || sign.getPersistentDataContainer().getKeys().contains(key)) {
             UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_LOCKED);
             return;
         }
@@ -108,7 +107,7 @@ public final class EditSignCommand implements SpecCommandHandler {
         }
         SignChangeEvent event = new SignChangeEvent(block, player, changes, side);
         plugin.getServer().getPluginManager().callEvent(event);
-        if (event.isCancelled() || !(block.getState() instanceof Sign current) || waxed(current)) {
+        if (event.isCancelled() || !(block.getState() instanceof Sign current) || SignService.waxed(current)) {
             UtilitySupport.send(plugin, player, Messages.BLOCK_TOOL_DENIED);
             return;
         }
@@ -118,20 +117,4 @@ public final class EditSignCommand implements SpecCommandHandler {
         }
     }
 
-    private static boolean waxed(Sign sign) {
-        try {
-            return Boolean.TRUE.equals(Sign.class.getMethod("isWaxed").invoke(sign));
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return true;
-        }
-    }
-
-    private static Side facing(Player player, Sign sign) {
-        var data = sign.getBlockData();
-        var normal = data instanceof Directional wall ? wall.getFacing()
-                : data instanceof Rotatable standing ? standing.getRotation() : null;
-        double dot = normal == null ? 0 : normal.getDirection().dot(
-                player.getEyeLocation().toVector().subtract(sign.getLocation().add(0.5, 0.5, 0.5).toVector()));
-        return dot < 0 ? Side.BACK : Side.FRONT;
-    }
 }

@@ -1,12 +1,14 @@
 package codes.castled.allium.module;
 import codes.castled.allium.PluginStart;
 import codes.castled.allium.core.AbstractModule;
+import codes.castled.allium.sign.DynamicSigns;
 import codes.castled.allium.sign.PaidSignService;
 import codes.castled.allium.sign.SignService;
 import codes.castled.allium.sign.TradeSignRepository;
 import codes.castled.allium.sign.TradeSignService;
 public final class SignsModule extends AbstractModule {
     private SignService signs;
+    private DynamicSigns dynamicSigns;
     /** Survives /allium reload so an in-flight paid repair always settles. */
     private codes.castled.allium.sign.PaidRepairService paidRepairs;
     private PaidSignService paidSigns;
@@ -19,6 +21,9 @@ public final class SignsModule extends AbstractModule {
         paidSigns=new PaidSignService(plugin);
         tradeSigns=startTradeSigns();
         signs=new SignService(plugin,paidRepairs,paidSigns,tradeSigns);signs.enable();
+        dynamicSigns = new DynamicSigns(plugin);
+        dynamicSigns.enable();
+        plugin.getCommandManager().register(dynamicSigns);
     }
     private TradeSignService startTradeSigns() {
         if (plugin.getDatabaseManager() == null) return null;
@@ -34,6 +39,7 @@ public final class SignsModule extends AbstractModule {
     }
     public void reloadSettings(){var replacement=new SignService(plugin,paidRepairs,paidSigns,tradeSigns);if(signs!=null)signs.close();signs=replacement;signs.enable();}
     @Override public void onDisable(){
+        if(dynamicSigns!=null){dynamicSigns.close();dynamicSigns=null;}
         if(signs!=null)signs.close();
         if(tradeSigns!=null){tradeSigns.close();tradeSigns=null;}
         if(paidSigns!=null){paidSigns.close();paidSigns=null;}

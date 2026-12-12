@@ -85,6 +85,10 @@ commands:
     usage: /<command> <set|clear|copy|paste> [line] [text]
     permission: allium.editsign
     aliases: [sign]
+  dsign:
+    description: Create or edit a dynamic sign
+    usage: /<command> <create|edit|remove>
+    permission: allium.dsign
   unlimited:
     description: Manage replenished block items
     usage: /<command> <list|item|clear> [player]
@@ -349,7 +353,7 @@ commands:
   xpbottle:
     description: Convert experience into a redeemable XP bottle
     usage: /<command> <amount|amountL|all> [player]
-    aliases: [bottle, expbottle]
+    aliases: [bottle, expbottle, withdrawxp]
     permission: allium.xpbottle
   customtext:
     description: Show a page of the server's custom text
@@ -950,6 +954,7 @@ commands:
   cheque:
     description: Write a redeemable money cheque
     usage: /<command> <amount> [player]
+    aliases: [withdrawmoney]
     permission: allium.cheque
   tax:
     description: Inspect, impose, list or refund server taxes
@@ -1129,6 +1134,11 @@ permissions:
       allium.workbench: true
       allium.anvil: true
       allium.anvil.others: true
+      allium.anvil.color: true
+      allium.anvil.format: true
+      allium.anvil.minimessage.*: true
+      allium.dsign: true
+      allium.sign.placeholderapi: true
       allium.info: true
       allium.inform: true
       allium.speed: true
@@ -2472,6 +2482,41 @@ permissions:
   allium.editsign:
     default: op
   allium.editsign.color:
+    default: op
+  allium.dsign:
+    description: Create and manage dynamic signs
+    default: op
+  allium.sign.placeholderapi:
+    description: Resolve placeholders on signs and use placeholder templates in dynamic signs
+    default: op
+  allium.anvil.color:
+    description: Use legacy color codes in anvil names
+    default: op
+  allium.anvil.color.*:
+    default: op
+  allium.anvil.color.hex:
+    default: op
+  allium.anvil.format:
+    description: Use legacy formatting codes in anvil names
+    default: op
+  allium.anvil.format.*:
+    default: op
+  allium.anvil.minimessage:
+    description: Use MiniMessage styling in anvil names
+    default: op
+  allium.anvil.minimessage.*:
+    default: op
+  allium.anvil.minimessage.color:
+    default: op
+  allium.anvil.minimessage.color.*:
+    default: op
+  allium.anvil.minimessage.format:
+    default: op
+  allium.anvil.minimessage.format.*:
+    default: op
+  allium.anvil.minimessage.gradient:
+    default: op
+  allium.anvil.minimessage.rainbow:
     default: op
   allium.condense:
     default: op

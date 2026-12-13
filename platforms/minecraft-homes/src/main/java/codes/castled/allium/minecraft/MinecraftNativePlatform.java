@@ -1,5 +1,6 @@
 package codes.castled.allium.minecraft;
 
+import codes.castled.allium.brigadier.NativeAccessCommands;
 import codes.castled.allium.brigadier.NativeChatCommands;
 import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
@@ -120,6 +121,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     /** How this game version makes text clickable; null sends plain text. */
     private static volatile ClickStyler clickStyler;
     private static final AtomicBoolean FABRIC_LIFECYCLE_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_CONFIGURATION_HOOKED = new AtomicBoolean(false);
     private static final AtomicBoolean FABRIC_TICK_HOOKED = new AtomicBoolean(false);
     /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
     private static final AtomicBoolean TICKING = new AtomicBoolean(false);
@@ -474,6 +476,13 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public static void handleJoin(ServerPlayer player) {
         MinecraftNativePlatform current = active;
         if (current == null || player == null) return;
+        // Loaders without a configuration phase (Fabric 1.20.1) reach /lockdown and /maintenance only here.
+        String refused = loginRefusal(levelOf(current, player).getServer(), player.getUUID(), player.getScoreboardName());
+        if (refused != null) {
+            System.out.println("[Allium] Refused " + player.getScoreboardName() + ": " + refused.replaceAll("\u00a7.", ""));
+            current.kick(player, refused);
+            return;
+        }
         NativeChatCommands.handleJoin(current, player.createCommandSourceStack(), player,
                 PLAYER_SESSIONS, MOD_STATE, DISCORD);
         if (updates != null) updates.join(current, player.createCommandSourceStack(), player);
@@ -626,6 +635,93 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             case "equals": return args != null && args.length == 1 && proxy == args[0];
             case "toString": return "Allium listener";
             default: return null;
+        }
+    }
+
+    /**
+     * The disconnect text (legacy colours) for a joining player whom /lockdown or /maintenance keeps
+     * out, or null when they may join. Operators bypass both unless LuckPerms denies the bypass.
+     */
+    public static String loginRefusal(MinecraftServer server, UUID id, String name) {
+        MinecraftNativePlatform current = active;
+        if (current == null || id == null || name == null) return null;
+        boolean operator = false;
+        try {
+            if (server != null) {
+                for (String op : server.getPlayerList().getOpNames()) {
+                    if (op.equalsIgnoreCase(name)) operator = true;
+                }
+            }
+        } catch (RuntimeException unreadable) {
+            // Treat the player as a non-operator; the bypass permission and allowed list still apply.
+        }
+        return NativeAccessCommands.refusal(current.dataDirectory, current.config, id, name, operator);
+    }
+
+    /**
+     * Refuses a connection in the configuration phase, before the player joins the world, when
+     * /lockdown or /maintenance keeps them out. {@code listener} is the connection's
+     * configuration listener. The profile and disconnect methods are found by type, so this also
+     * works where Fabric runs intermediary names. True when the player was disconnected.
+     */
+    public static boolean gateConfiguration(Object listener, MinecraftServer server) {
+        if (listener == null || active == null) return false;
+        try {
+            Object profile = null;
+            Method disconnect = null;
+            for (Method method : listener.getClass().getMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (profile == null && parameters.length == 0
+                        && com.mojang.authlib.GameProfile.class.isAssignableFrom(method.getReturnType())) {
+                    profile = method.invoke(listener);
+                } else if (parameters.length == 1 && parameters[0] == Component.class && method.getReturnType() == void.class
+                        && (disconnect == null || method.getName().equals("disconnect"))) {
+                    disconnect = method;
+                }
+            }
+            if (profile == null || disconnect == null) return false;
+            Object id = profileValue(profile, "id", "getId");
+            Object name = profileValue(profile, "name", "getName");
+            if (!(id instanceof UUID) || !(name instanceof String)) return false;
+            String refused = loginRefusal(server, (UUID) id, (String) name);
+            if (refused == null) return false;
+            System.out.println("[Allium] Refused " + name + ": " + refused.replaceAll("\u00a7.", ""));
+            disconnect.invoke(listener, MinecraftLanguageText.component(refused));
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static Object profileValue(Object profile, String recordName, String getterName) throws ReflectiveOperationException {
+        try {
+            return profile.getClass().getMethod(recordName).invoke(profile);
+        } catch (NoSuchMethodException older) {
+            return profile.getClass().getMethod(getterName).invoke(profile);
+        }
+    }
+
+    /** Reflectively registers Fabric's {@code ServerConfigurationConnectionEvents.CONFIGURE} (1.20.2 and newer) for {@link #gateConfiguration}. */
+    public static void tryHookFabricConfigurationEvents() {
+        if (!FABRIC_CONFIGURATION_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Class<?> eventsClass = Class.forName("net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents");
+            Class<?> configureIface = Class.forName("net.fabricmc.fabric.api.networking.v1.ServerConfigurationConnectionEvents$Configure");
+            Object configureEvent = eventsClass.getField("CONFIGURE").get(null);
+            Object proxy = Proxy.newProxyInstance(configureIface.getClassLoader(), new Class<?>[]{configureIface},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            if (args != null && args.length >= 2 && args[1] instanceof MinecraftServer) {
+                                gateConfiguration(args[0], (MinecraftServer) args[1]);
+                            }
+                            return null;
+                        }
+                    });
+            fabricEventRegister().invoke(configureEvent, proxy);
+        } catch (Throwable unavailable) {
+            // Fabric 1.20.1 has no configuration phase; handleJoin refuses those players instead.
         }
     }
 
@@ -1452,6 +1548,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     @Override
     public boolean supportsBans() {
+        return true;
+    }
+
+    @Override
+    public boolean supportsLoginGate() {
         return true;
     }
 

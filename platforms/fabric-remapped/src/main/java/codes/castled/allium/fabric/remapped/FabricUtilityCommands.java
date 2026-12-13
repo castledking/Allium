@@ -56,6 +56,7 @@ public final class FabricUtilityCommands {
         } catch (LinkageError ignored) {
         }
         MinecraftNativePlatform.tryHookFabricConnectionEvents();
+        MinecraftNativePlatform.tryHookFabricConfigurationEvents();
         MinecraftNativePlatform.tryHookFabricTickEvents();
         MinecraftNativePlatform.tryHookFabricDamageEvents();
     }

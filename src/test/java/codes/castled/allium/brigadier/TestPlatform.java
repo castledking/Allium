@@ -153,6 +153,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public String serverName(Source source) { return "Test"; }
     @Override public void kick(Player player, String reason) { player.kickedFor = reason; online.remove(player); }
     @Override public boolean supportsBans() { return banList != null; }
+    /** Whether this loader refuses joining players for /lockdown and /maintenance. */
+    boolean loginGate = true;
+    @Override public boolean supportsLoginGate() { return loginGate; }
     @Override public boolean ban(Source source, UUID id, String name, long expires, String reason, String actor) {
         banList.add(new codes.castled.allium.portable.NativeBan(name, false, reason, actor, expires));
         return true;

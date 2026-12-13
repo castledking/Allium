@@ -29,6 +29,7 @@ public final class AlliumFabric implements DedicatedServerModInitializer {
         } catch (LinkageError ignored) {
         }
         MinecraftNativePlatform.tryHookFabricConnectionEvents();
+        MinecraftNativePlatform.tryHookFabricConfigurationEvents();
         MinecraftNativePlatform.tryHookFabricTickEvents();
         MinecraftNativePlatform.tryHookFabricDamageEvents();
     }

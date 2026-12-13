@@ -299,6 +299,11 @@ public interface NativePlatform<S, P> {
     // -- Bans, on the server's own ban lists so vanilla's login check, /pardon and /banlist see them. --
 
     /** Whether {@code /ban}, {@code /tempban}, the IP bans and {@code /banlist} work on this loader. */
+    /** Whether the loader refuses joining players for /lockdown and /maintenance ({@link NativeAccessCommands#refusal}). */
+    default boolean supportsLoginGate() {
+        return false;
+    }
+
     default boolean supportsBans() {
         return false;
     }

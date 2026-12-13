@@ -87,6 +87,11 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 MinecraftNativePlatform.handleJoin((ServerPlayer) event.getEntity());
             }
         });
+        // /lockdown and /maintenance refuse players while they configure, before they join the world.
+        ModList.get().getModContainerById("allium").map(container -> container.getEventBus()).ifPresent(bus ->
+                bus.addListener((net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent event) ->
+                        MinecraftNativePlatform.gateConfiguration(event.getListener(),
+                                net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer())));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer) {
                 MinecraftNativePlatform.handleQuit((ServerPlayer) event.getEntity());

@@ -150,6 +150,7 @@ public final class NativeCommands {
         NativeInfoCommands.register(dispatcher, platform, playerSessions, modState, onlinePlayers);
         NativeTextCommands.register(dispatcher, platform, broadcastState, playerSessions, modState, onlinePlayers);
         NativeModerationCommands.register(dispatcher, platform, modState, discord, onlinePlayers);
+        NativeAccessCommands.register(dispatcher, platform);
         NativeChatCommands.register(dispatcher, platform, playerSessions, modState, discord);
         NativeRtpCommands.register(dispatcher, platform, rtp, teleports, modState, onlinePlayers);
         NativeGameplayCommands.register(dispatcher, platform, teleports, onlinePlayers);

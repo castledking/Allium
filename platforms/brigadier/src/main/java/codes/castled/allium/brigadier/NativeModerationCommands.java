@@ -4,7 +4,9 @@ import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
 import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeBan;
+import codes.castled.allium.portable.NativeGroupLengths;
 import codes.castled.allium.portable.NativeModeration;
+import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativePlayerInfo;
 import codes.castled.allium.portable.PlayerNameSearch;
 import codes.castled.allium.portable.Spawns;
@@ -186,6 +188,8 @@ public final class NativeModerationCommands {
             say(platform, source, "moderation.invalid-duration", "{prefix} &cUse a duration such as &f30m&c, &f2h&c, &f7d &cor &fperm&c.");
             return 0;
         }
+        NativeGroupLengths.Decision length = groupLength(platform, source, NativeGroupLengths.Action.BAN, duration);
+        duration = length.millis;
         String reason = rawReason == null || rawReason.trim().isEmpty() ? "Banned by staff." : rawReason.trim();
         String actor = actorName(platform, source);
         long now = System.currentTimeMillis();
@@ -253,7 +257,35 @@ public final class NativeModerationCommands {
         if (discord != null) {
             discord.postModeration(platform.config(source), ip ? "ipban" : "ban", actor, shown, durationLabel, reason);
         }
+        lengthLimited(platform, source, NativeGroupLengths.Action.BAN, length);
         return 1;
+    }
+
+    /**
+     * The length a ban or mute from {@code source} gets under {@code moderation.group-lengths}. Fabric
+     * and NeoForge need operator status to ban or mute, so here the unlimited permissions must be
+     * granted explicitly; the console and staff in none of the groups are not limited.
+     */
+    static <S, P> NativeGroupLengths.Decision groupLength(NativePlatform<S, P> platform, S source,
+                                                          NativeGroupLengths.Action action, long requested) {
+        P player = platform.playerOrNull(source);
+        NativeGroupLengths lengths = player == null ? NativeGroupLengths.NONE
+                : NativeGroupLengths.read(platform.config(source).raw(), null);
+        final UUID id = player == null ? null : platform.id(player);
+        if (id == null || lengths.isEmpty() || NativePermissions.hasExplicit(id, action.unlimitedPermission(), false)) {
+            return NativeGroupLengths.NONE.apply(group -> false, action, requested);
+        }
+        return lengths.apply(group -> Boolean.TRUE.equals(NativePermissions.check(id, "group." + group)), action, requested);
+    }
+
+    /** Tells the staff member when a group's length replaced the one they asked for. */
+    static <S, P> void lengthLimited(NativePlatform<S, P> platform, S source, NativeGroupLengths.Action action,
+                                     NativeGroupLengths.Decision length) {
+        if (length == null || !length.limited()) return;
+        String noun = action == NativeGroupLengths.Action.BAN ? "Bans" : "Mutes";
+        say(platform, source, "moderation.group-length." + action.key(),
+                "{prefix} &e" + noun + " you give as &f{group} &elast at most &f{time}&e, so this one lasts &f{time}&e.",
+                "{group}", length.group, "{time}", NativePlayerInfo.formatDuration(length.millis));
     }
 
     static <S, P> int unban(NativePlatform<S, P> platform, NativeDiscordRelay discord, S source, String query, boolean ip) {
@@ -393,6 +425,8 @@ public final class NativeModerationCommands {
                 reason = trimmed;
             }
         }
+        NativeGroupLengths.Decision length = groupLength(platform, source, NativeGroupLengths.Action.MUTE, durationMs);
+        durationMs = length.millis;
         String actor = actorName(platform, source);
         NativeModeration mod = new NativeModeration(platform.dataDirectory(source));
         if (!mod.mute(target.id, target.name, actor, durationMs, reason, System.currentTimeMillis())) {
@@ -409,6 +443,7 @@ public final class NativeModerationCommands {
         if (discord != null) {
             discord.postModeration(platform.config(source), "mute", actor, target.name, durLabel, reason);
         }
+        lengthLimited(platform, source, NativeGroupLengths.Action.MUTE, length);
         return 1;
     }
 

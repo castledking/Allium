@@ -26,6 +26,11 @@ final class MinecraftPlaceholders {
         this.parse = parse;
     }
 
+    /** Whether Text Placeholder API is installed. */
+    static boolean available() {
+        return Integration.HOOK != null;
+    }
+
     static String expand(CommandSourceStack source, String template) {
         if (!hasToken(source, template) || Integration.HOOK == null) return template;
         Component input = Component.literal(template);

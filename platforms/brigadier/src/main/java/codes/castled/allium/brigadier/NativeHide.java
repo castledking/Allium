@@ -617,7 +617,7 @@ public final class NativeHide {
         if (named != null) {
             permission = named.node;
             decidedBy = NativePermissions.check(platform.id(target), named.node) != null
-                    ? "LuckPerms" : named.defaultAllowed ? "default allow" : "default deny";
+                    ? "LuckPerms" : named.operators ? "default op" : named.defaultAllowed ? "default allow" : "default deny";
         }
         if (root != null && root.getRequirement() instanceof Rule && config.enabled) {
             Rule<S> rule = (Rule<S>) root.getRequirement();

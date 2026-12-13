@@ -71,7 +71,7 @@ public final class NativeAccessCommands {
         state(platform.dataDirectory(null));
         for (final NativeServerAccess.Mode mode : NativeServerAccess.Mode.values()) {
             LiteralArgumentBuilder<S> root = LiteralArgumentBuilder.<S>literal("allium:" + mode.key())
-                    .requires(platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, mode.permission())))
+                    .requires(platform.operatorPermission(mode.permission()))
                     .executes(ctx -> run(platform, ctx.getSource(), mode, ""))
                     .then(RequiredArgumentBuilder.<S, String>argument("arguments", StringArgumentType.greedyString())
                             .suggests((ctx, builder) -> {

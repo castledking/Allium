@@ -79,6 +79,8 @@ core:
       - " {muted}- {primary}Permiso: {highlight}{permission}"
     no-permission:
       - " {muted}- {primary}No indica ningun permiso; {highlight}{owner} {primary}puede comprobar uno al ejecutarse."
+    operator:
+      - " {muted}- {primary}Solo operadores; no indica ningun permiso."
     disabled:
       - " {muted}- {primary}El {highlight}/{command} {primary}de Allium esta apagado en {highlight}disabled-commands{primary}."
     module-off:
@@ -99,6 +101,8 @@ core:
       - " {muted}- {warning}No se relleno nada: ningun placeholder instalado coincide."
     no-papi:
       - " {muted}- {warning}No se relleno nada. PlaceholderAPI no esta instalado, asi que solo se rellenan los {highlight}%allium_<name>%{warning}."
+    no-provider:
+      - " {muted}- {warning}No se relleno nada. Text Placeholder API no esta instalado, asi que los placeholders quedan como estan."
     list:
       - "{prefix} {accent}Placeholders de Allium {primary}({highlight}%allium_<name>%{primary}; haz clic en uno para ver tu valor):"
       - "{placeholders}"
@@ -110,6 +114,10 @@ core:
       - "{primary}Expansiones de PlaceholderAPI: {highlight}{expansions}"
     list-no-papi:
       - "{primary}PlaceholderAPI no esta instalado; Allium rellena {highlight}%allium_<name>% {primary}en sus propios mensajes sin el."
+    list-native:
+      - "{prefix} {highlight}{provider} {primary}rellena {highlight}{format}{primary}, como {highlight}{examples}{primary}. Allium anade {highlight}{nickname}{primary}."
+    list-no-provider:
+      - "{prefix} {primary}Text Placeholder API no esta instalado, asi que los placeholders quedan como estan."
   status:
     header:
       - "{prefix} {highlight}Allium {accent}v{version} {primary}en {highlight}{server}{primary}, Java {highlight}{java}{primary}; encendido hace {highlight}{uptime}{primary}."

@@ -411,6 +411,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeRtpCommands.tick(current, console, RTP, TELEPORTS, MOD_STATE);
         NativeTextCommands.tick(current, console, BROADCASTS, PLAYER_SESSIONS, MOD_STATE);
         codes.castled.allium.brigadier.NativeAfk.tick(current, console, PLAYER_SESSIONS, MOD_STATE);
+        codes.castled.allium.brigadier.NativeActionBarCommands.tick(current, console);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -488,6 +489,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (updates != null) updates.join(current, player.createCommandSourceStack(), player);
         if (voting != null) voting.join(player);
         GLOW.join(player);
+        codes.castled.allium.brigadier.NativeActionBarCommands.joined(current, player);
     }
 
     public static void handleQuit(ServerPlayer player) {
@@ -855,6 +857,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public String placeholderProvider() {
+        return MinecraftPlaceholders.available() ? "Text Placeholder API" : null;
+    }
+
+    @Override
     public int runWithCommandFeedback(Command<CommandSourceStack> command, CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
@@ -897,6 +904,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void send(ServerPlayer player, String message) {
         player.sendSystemMessage(MinecraftLanguageText.component(message));
+    }
+
+    @Override
+    public boolean supportsTimedActionBar() {
+        return true;
     }
 
     @Override

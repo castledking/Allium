@@ -1,6 +1,11 @@
 package codes.castled.allium.portable;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -98,6 +103,27 @@ public final class NativePermissions {
             return null;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return null;
+        }
+    }
+
+    /** The LuckPerms groups an online player is in, inherited ones included, sorted; empty without LuckPerms. */
+    public static List<String> groups(UUID player) {
+        Object api = api();
+        if (api == null || player == null) return Collections.emptyList();
+        try {
+            Object user = getUser.invoke(userManager.invoke(api), player);
+            if (user == null) return Collections.emptyList();
+            ClassLoader loader = NativePermissions.class.getClassLoader();
+            Class<?> holder = Class.forName("net.luckperms.api.model.PermissionHolder", false, loader);
+            Class<?> options = Class.forName("net.luckperms.api.query.QueryOptions", false, loader);
+            Method name = Class.forName("net.luckperms.api.model.group.Group", false, loader).getMethod("getName");
+            Object query = holder.getMethod("getQueryOptions").invoke(user);
+            Collection<?> found = (Collection<?>) holder.getMethod("getInheritedGroups", options).invoke(user, query);
+            TreeSet<String> names = new TreeSet<String>();
+            for (Object group : found) names.add(String.valueOf(name.invoke(group)));
+            return new ArrayList<String>(names);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return Collections.emptyList();
         }
     }
 

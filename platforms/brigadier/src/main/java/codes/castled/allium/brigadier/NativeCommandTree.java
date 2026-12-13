@@ -39,12 +39,19 @@ public final class NativeCommandTree<S> {
     static final class Permission<S> implements Predicate<S> {
         final String node;
         final boolean defaultAllowed;
+        /** Operators have it by default (an {@link OperatorDefault} root), not everyone or no one. */
+        final boolean operators;
         private final Function<S, UUID> playerId;
 
         Permission(String node, boolean defaultAllowed, Function<S, UUID> playerId) {
+            this(node, defaultAllowed, playerId, false);
+        }
+
+        private Permission(String node, boolean defaultAllowed, Function<S, UUID> playerId, boolean operators) {
             this.node = node;
             this.defaultAllowed = defaultAllowed;
             this.playerId = playerId;
+            this.operators = operators;
         }
 
         @Override
@@ -116,10 +123,17 @@ public final class NativeCommandTree<S> {
     static final class OperatorDefault<S> implements Predicate<S> {
         final Predicate<S> fallback;
         private final Predicate<S> permission;
+        /** The permission it checks, when it names one, for {@code /checkcommand}. */
+        final String node;
 
         OperatorDefault(Predicate<S> fallback, Predicate<S> permission) {
+            this(fallback, permission, null);
+        }
+
+        OperatorDefault(Predicate<S> fallback, Predicate<S> permission, String node) {
             this.fallback = fallback;
             this.permission = permission;
+            this.node = node;
         }
 
         @Override public boolean test(S source) { return permission.test(source); }
@@ -184,6 +198,9 @@ public final class NativeCommandTree<S> {
             tree.record(canonical, owned);
             if (root.getRequirement() instanceof Permission) {
                 tree.recordPermission(canonical, (Permission<S>) root.getRequirement());
+            } else if (root.getRequirement() instanceof OperatorDefault && ((OperatorDefault<S>) root.getRequirement()).node != null) {
+                String named = ((OperatorDefault<S>) root.getRequirement()).node;
+                tree.recordPermission(canonical, new Permission<S>(named, false, source -> null, true));
             }
         }
         return node;
@@ -208,6 +225,14 @@ public final class NativeCommandTree<S> {
 
     private synchronized void recordPermission(String canonical, Permission<S> permission) {
         permissionsByCanonical.put(canonical, permission);
+    }
+
+    /** The default of {@code node} where one of Allium's commands requires it, or null when none does. */
+    synchronized Boolean defaultOf(String node) {
+        for (Permission<S> permission : permissionsByCanonical.values()) {
+            if (permission.node.equalsIgnoreCase(node)) return permission.defaultAllowed;
+        }
+        return null;
     }
 
     synchronized Permission<S> permissionOf(String label) {

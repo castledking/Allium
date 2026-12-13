@@ -39,6 +39,12 @@ public interface NativePlatform<S, P> {
         return new NativeCommandTree.OperatorDefault<S>(gamemasterRequirement(), check);
     }
 
+    /** {@code node} from LuckPerms, else operator status; {@code /checkcommand} names the node. */
+    default Predicate<S> operatorPermission(final String node) {
+        return new NativeCommandTree.OperatorDefault<S>(gamemasterRequirement(),
+                source -> NativeHelpCommands.permitted(this, source, node), node);
+    }
+
     P playerOrNull(S source);
 
     UUID id(P player);
@@ -142,6 +148,11 @@ public interface NativePlatform<S, P> {
     }
 
     default void sendActionBar(P player, String message) {}
+
+    /** Whether this loader ticks Allium and shows action bars, which {@code /actionbarmsg -t} needs. */
+    default boolean supportsTimedActionBar() {
+        return false;
+    }
 
     /** Reloads everything {@code /allium reload} covers on this loader and returns the reply to show. */
     default String reloadAll(S source) {
@@ -299,6 +310,11 @@ public interface NativePlatform<S, P> {
     // -- Bans, on the server's own ban lists so vanilla's login check, /pardon and /banlist see them. --
 
     /** Whether {@code /ban}, {@code /tempban}, the IP bans and {@code /banlist} work on this loader. */
+    /** The mod that fills placeholders in text ({@link #expandPlaceholders}), or null when none is installed. */
+    default String placeholderProvider() {
+        return null;
+    }
+
     /** Whether the loader refuses joining players for /lockdown and /maintenance ({@link NativeAccessCommands#refusal}). */
     default boolean supportsLoginGate() {
         return false;

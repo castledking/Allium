@@ -79,6 +79,8 @@ core:
       - " {muted}- {primary}Permission: {highlight}{permission}"
     no-permission:
       - " {muted}- {primary}It names no permission; {highlight}{owner} {primary}may check one when it runs."
+    operator:
+      - " {muted}- {primary}Operators only; it names no permission."
     disabled:
       - " {muted}- {primary}Allium's {highlight}/{command} {primary}is off in {highlight}disabled-commands{primary}."
     module-off:
@@ -99,6 +101,8 @@ core:
       - " {muted}- {warning}Nothing was filled: no installed placeholder matched."
     no-papi:
       - " {muted}- {warning}Nothing was filled. PlaceholderAPI is not installed, so only {highlight}%allium_<name>% {warning}placeholders fill."
+    no-provider:
+      - " {muted}- {warning}Nothing was filled. Text Placeholder API is not installed, so placeholders stay as written."
     list:
       - "{prefix} {accent}Allium placeholders {primary}({highlight}%allium_<name>%{primary}; click one to see your value):"
       - "{placeholders}"
@@ -110,6 +114,10 @@ core:
       - "{primary}PlaceholderAPI expansions: {highlight}{expansions}"
     list-no-papi:
       - "{primary}PlaceholderAPI is not installed; Allium fills {highlight}%allium_<name>% {primary}in its own messages without it."
+    list-native:
+      - "{prefix} {highlight}{provider} {primary}fills {highlight}{format}{primary}, such as {highlight}{examples}{primary}. Allium adds {highlight}{nickname}{primary}."
+    list-no-provider:
+      - "{prefix} {primary}Text Placeholder API is not installed, so placeholders stay as written."
   status:
     header:
       - "{prefix} {highlight}Allium {accent}v{version} {primary}on {highlight}{server}{primary}, Java {highlight}{java}{primary}; up {highlight}{uptime}{primary}."

@@ -156,6 +156,20 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     /** Whether this loader refuses joining players for /lockdown and /maintenance. */
     boolean loginGate = true;
     @Override public boolean supportsLoginGate() { return loginGate; }
+    /** Action bars sent to each player, colour codes removed. */
+    final Map<Player, List<String>> actionBars = new java.util.HashMap<>();
+    boolean timedActionBar = true;
+    @Override public boolean supportsTimedActionBar() { return timedActionBar; }
+    @Override public void sendActionBar(Player player, String message) {
+        actionBars.computeIfAbsent(player, ignored -> new ArrayList<>()).add(message.replaceAll("§.", ""));
+    }
+    /** When set, {@code %player:name%} fills with the viewer's name, as Text Placeholder API would. */
+    String placeholders;
+    @Override public String placeholderProvider() { return placeholders; }
+    @Override public String expandPlaceholders(Source source, String template) {
+        if (placeholders == null || template == null || source == null || source.player == null) return template;
+        return template.replace("%player:name%", source.player.name);
+    }
     @Override public boolean ban(Source source, UUID id, String name, long expires, String reason, String actor) {
         banList.add(new codes.castled.allium.portable.NativeBan(name, false, reason, actor, expires));
         return true;

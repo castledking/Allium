@@ -68,6 +68,16 @@ final class NativeCommandPolicy {
         return restart;
     }
 
+    /** Whether {@code name} (a label of Allium's, without a namespace) is off in {@code disabled-commands} now. */
+    synchronized boolean disabled(String name) {
+        String bare = NativeCommandTree.bare(name.toLowerCase(Locale.ROOT));
+        if (current.contains(bare) || current.contains(familyName(bare))) return true;
+        for (Family family : families.values()) {
+            if (family.names.contains(bare)) return !family.enabled;
+        }
+        return false;
+    }
+
     static final class Family {
         private final Set<String> names = new LinkedHashSet<String>();
         private boolean registered = true;

@@ -55,7 +55,7 @@ tasks.jar {
             "motd.txt",
             "custom.txt",
             "broadcasts.txt",
-            "kits/starter.yml"
+            "itemdb.yml.gz", "kits/starter.yml"
         )
         into("allium-defaults")
     }

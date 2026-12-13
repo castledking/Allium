@@ -186,6 +186,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private final Function<ServerLevel, BlockPos> spawnPos;
     private final ToIntFunction<ServerPlayer> latencyOf;
     private final Function<Item, String> itemIdOf;
+    private final Map<String, Item> registeredItems = new LinkedHashMap<>();
     private final MinecraftHomes.Teleport teleport;
     private final String about;
 
@@ -345,6 +346,9 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         this.spawnPos = spawnPos;
         this.latencyOf = latencyOf;
         this.itemIdOf = itemIdOf;
+        for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            registeredItems.put(itemIdOf.apply(item), item);
+        }
         this.teleport = teleport;
         this.about = about;
     }
@@ -370,7 +374,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         MinecraftPlaceholders.registerNickname(MinecraftNativePlatform::placeholderNickname);
         NativeCommands.register(dispatcher, instance, TELEPORTS, MESSAGES, PAY_CONFIRMATIONS,
                 PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
-        registerKits(dispatcher, instance);
+        registerItemCommands("NativeKitCommands", dispatcher, instance);
+        registerItemCommands("NativeGiveCommands", dispatcher, instance);
         if (voting != null) voting.register(dispatcher, instance);
     }
 
@@ -379,19 +384,17 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         return MinecraftLanguageText.component(NativePlayerInfo.translateColorCodes(nickname));
     }
 
-    /**
-     * Kits read Paper's item specs from allium-core, which the NeoForge 1.20.2 adapter does not carry, so
-     * its build leaves the kit commands out and they are looked up here rather than linked.
-     */
-    private static void registerKits(CommandDispatcher<CommandSourceStack> dispatcher, MinecraftNativePlatform instance) {
+    /** Both command groups use allium-core, which the standalone NeoForge 1.20.2 adapter omits. */
+    private static void registerItemCommands(String name, CommandDispatcher<CommandSourceStack> dispatcher,
+                                             MinecraftNativePlatform instance) {
         try {
-            Class<?> kits = Class.forName("codes.castled.allium.brigadier.NativeKitCommands");
-            kits.getMethod("register", CommandDispatcher.class, NativePlatform.class, com.mojang.brigadier.suggestion.SuggestionProvider.class)
+            Class<?> commands = Class.forName("codes.castled.allium.brigadier." + name);
+            commands.getMethod("register", CommandDispatcher.class, NativePlatform.class, com.mojang.brigadier.suggestion.SuggestionProvider.class)
                     .invoke(null, dispatcher, instance, NativeCommands.onlinePlayers(instance, MOD_STATE));
         } catch (ClassNotFoundException absent) {
-            // This adapter has no kits.
+            // This adapter lacks the item library.
         } catch (ReflectiveOperationException | LinkageError failed) {
-            System.err.println("[Allium] Kits are unavailable: " + failed);
+            System.err.println("[Allium] " + name + " unavailable: " + (failed.getCause() == null ? failed : failed.getCause()));
         }
     }
 
@@ -1746,11 +1749,24 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public Collection<String> itemIds() {
+        return java.util.Collections.unmodifiableSet(registeredItems.keySet());
+    }
+
+    @Override
+    public Collection<String> emptyArmorSlots(ServerPlayer player) {
+        List<String> empty = new ArrayList<>(4);
+        if (player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) empty.add("head");
+        if (player.getItemBySlot(EquipmentSlot.CHEST).isEmpty()) empty.add("chest");
+        if (player.getItemBySlot(EquipmentSlot.LEGS).isEmpty()) empty.add("legs");
+        if (player.getItemBySlot(EquipmentSlot.FEET).isEmpty()) empty.add("feet");
+        return empty;
+    }
+
+    @Override
     public Integer maxStackSize(CommandSourceStack source, String itemId) {
-        for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-            if (itemIdOf.apply(item).equals(itemId)) return new ItemStack(item).getMaxStackSize();
-        }
-        return null;
+        Item item = registeredItems.get(itemId);
+        return item == null ? null : new ItemStack(item).getMaxStackSize();
     }
 
     @Override

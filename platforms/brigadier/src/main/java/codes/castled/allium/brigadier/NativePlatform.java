@@ -413,7 +413,17 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
-    // -- Kits. --
+    // -- Items and kits. --
+
+    /** Registered item ids, including modded items, as namespace:path. */
+    default Collection<String> itemIds() {
+        return Collections.emptySet();
+    }
+
+    /** The empty vanilla armor slots that can accept an item without replacing worn gear. */
+    default Collection<String> emptyArmorSlots(P player) {
+        return Collections.emptySet();
+    }
 
     /** Whether vanilla would accept this command line from the server, without running it; null when unsupported. */
     default Boolean canRun(S source, String command) {

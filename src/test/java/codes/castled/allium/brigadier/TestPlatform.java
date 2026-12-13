@@ -231,7 +231,14 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     int free = 36;
     List<String> storage = new ArrayList<>();
     @Override public Boolean canRun(Source source, String command) { return parses.test(command); }
-    @Override public Integer maxStackSize(Source source, String itemId) { return itemId.endsWith("_sword") || itemId.endsWith("_pickaxe") ? 1 : 64; }
+    final Map<String, Integer> stackSizes = new java.util.HashMap<>();
+    final List<String> emptyArmor = new ArrayList<>();
+    @Override public Collection<String> itemIds() { return stackSizes.keySet(); }
+    @Override public Collection<String> emptyArmorSlots(Player player) { return emptyArmor; }
+    @Override public Integer maxStackSize(Source source, String itemId) {
+        if (!stackSizes.isEmpty()) return stackSizes.get(itemId);
+        return itemId.endsWith("_sword") || itemId.endsWith("_pickaxe") ? 1 : 64;
+    }
     @Override public Integer freeSlots(Player player) { return free; }
     @Override public List<String> storageItemSpecs(Player player) { return new ArrayList<>(storage); }
     final Map<Player, String> glows = new java.util.HashMap<>();

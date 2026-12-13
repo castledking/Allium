@@ -8,8 +8,8 @@ base.archivesName.set("Allium-Fabric-1.14")
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(17))
 sourceSets.main {
     java.srcDirs("../portable/src/main/java", "../brigadier/src/main/java", "../../allium-text/src/main/java")
-    // Kits read Paper's item specs from allium-core, which this Java 8 adapter does not carry.
-    java.exclude("**/NativeKitCommands.java")
+    // Kits and give commands read Paper's item specs from allium-core, which this Java 8 adapter does not carry.
+    java.exclude("**/NativeKitCommands.java", "**/NativeGive*.java")
 }
 loom { serverOnlyMinecraftJar() }
 

@@ -10,8 +10,8 @@ version = allium.getProperty('version')
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 sourceSets.main.java.srcDirs('../portable/src/main/java', '../neoforge-bootstrap/src/main/java',
         '../brigadier/src/main/java', '../minecraft-homes/src/main/java', '../../allium-text/src/main/java')
-// Kits read Paper's item specs from allium-core, which this adapter does not carry.
-sourceSets.main.java.exclude('**/NativeKitCommands.java')
+// Kits and give commands read Paper's item specs from allium-core, which this adapter does not carry.
+sourceSets.main.java.exclude('**/NativeKitCommands.java', '**/NativeGive*.java')
 
 tasks.withType(Jar).configureEach {
     preserveFileTimestamps = false

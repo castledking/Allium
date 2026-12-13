@@ -455,11 +455,20 @@ public final class NativeKitCommands {
     /** The stacks one kit item spec hands out. */
     static List<Delivery> deliveries(String spec) {
         GiveSpec parsed = new ItemSpecParser(false).parse(spec);
+        List<Delivery> out = new ArrayList<Delivery>();
+        for (ItemReference reference : parsed.items()) {
+            out.add(delivery(reference, parsed.tokens(), parsed.amount().orElse(1)));
+        }
+        return out;
+    }
+
+    /** Same component and NBT forms for kits, /i and /allium:give. */
+    static Delivery delivery(ItemReference reference, List<MetaToken> tokens, int defaultAmount) {
         Map<String, Integer> enchantments = new LinkedHashMap<String, Integer>();
         String name = null;
         List<String> lore = new ArrayList<String>();
         boolean unbreakable = false;
-        for (MetaToken token : parsed.tokens()) {
+        for (MetaToken token : tokens) {
             String key = token.key();
             if (key.equals("name")) name = text(required(token), token.quoted());
             else if (key.equals("lore")) {
@@ -479,19 +488,13 @@ public final class NativeKitCommands {
                 enchantments.put(key.contains(":") ? key : "minecraft:" + key, level);
             }
         }
-        List<Delivery> out = new ArrayList<Delivery>();
-        for (ItemReference reference : parsed.items()) {
-            ProviderKey key = reference.key();
-            if (Arrays.asList(ProviderKey.ALLIUM, ProviderKey.NEXO, ProviderKey.ORAXEN, ProviderKey.CRAFTENGINE).contains(key.provider())) {
-                throw new IllegalArgumentException(key.provider() + " items exist only on Paper");
-            }
-            String id = key.provider() + ":" + key.id();
-            int amount = reference.amount().isPresent() ? reference.amount().getAsInt()
-                    : parsed.amount().isPresent() ? parsed.amount().getAsInt() : 1;
-            RawItemData raw = reference.raw().isPresent() ? reference.raw().get() : null;
-            out.add(new Delivery(id, forms(id, raw, enchantments, name, lore, unbreakable), Math.max(1, amount)));
+        ProviderKey key = reference.key();
+        if (Arrays.asList(ProviderKey.ALLIUM, ProviderKey.NEXO, ProviderKey.ORAXEN, ProviderKey.CRAFTENGINE).contains(key.provider())) {
+            throw new IllegalArgumentException(key.provider() + " items exist only on Paper");
         }
-        return out;
+        String id = key.asString();
+        return new Delivery(id, forms(id, reference.raw().orElse(null), enchantments, name, lore, unbreakable),
+                reference.amount().orElse(defaultAmount));
     }
 
     /** The /give item argument in each game version's syntax: 1.21.5+, then 1.20.5-1.21.4, then before 1.20.5. */

@@ -252,7 +252,7 @@ public final class CoreCommandSpecs {
             CommandSpec.DEFAULT_NAMESPACE,
             "items",
             List.of(),
-            "Give items (M1 item-library harness)",
+            "Give items or sets to a player",
             "/give <player> <item[,item...]> [amount] [key:value...] [-e] [--overflow=drop|refuse|partial]",
             "/give <player> <item[,item...]> [amount] [key:value...] [-e] [--overflow=drop|refuse|partial]",
             "allium.give",

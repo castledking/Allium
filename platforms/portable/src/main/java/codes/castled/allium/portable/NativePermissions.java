@@ -16,6 +16,7 @@ public final class NativePermissions {
     private static final String[] BUILT_IN_PERMISSIONS = {
             "allium.afk", "allium.afk.auto", "allium.afk.kick.exempt",
             "allium.anvil.others", "allium.back.others", "allium.broadcasts.receive",
+            "allium.give", "allium.give.bypass.policy", "allium.give.item.*",
             "allium.help", "allium.help.info", "allium.help.plugins",
             "allium.hide.admin", "allium.hide.bypass", "allium.kits.*", "allium.mods", "allium.nick.others",
             "allium.paytoggle", "allium.msgtoggle", "allium.tptoggle", "allium.pvp",
@@ -32,6 +33,10 @@ public final class NativePermissions {
     private static Method cachedData;
     private static Method permissionData;
     private static Method checkPermission;
+    private static Method queryPermission;
+    private static Method resultValue;
+    private static Method resultNode;
+    private static Method nodeKey;
     private static Method metaData;
     private static Method getPrefix;
     private static Method getSuffix;
@@ -125,6 +130,28 @@ public final class NativePermissions {
         return verdict == null ? fallback : verdict;
     }
 
+    /**
+     * For permissions that restrict an already granted command. Fabric LuckPerms can treat a plain
+     * parent as an implicit wildcard, e.g. allium.give would grant allium.give.bypass.policy.
+     * Keep explicit wildcards and group grants, and respect a negative result from any source.
+     */
+    public static boolean hasExplicit(UUID player, String permission, boolean fallback) {
+        try {
+            Object cached = cachedData(player);
+            if (cached == null || queryPermission == null) return fallback;
+            Object result = queryPermission.invoke(permissionData.invoke(cached), permission);
+            String value = ((Enum<?>) resultValue.invoke(result)).name();
+            if ("FALSE".equals(value)) return false;
+            if (!"TRUE".equals(value)) return fallback;
+            Object node = resultNode.invoke(result);
+            if (node == null) return fallback;
+            String grant = (String) nodeKey.invoke(node);
+            return permission.startsWith(grant + ".") ? fallback : true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return fallback;
+        }
+    }
+
     private static Object api() {
         if (missing) return null;
         try {
@@ -143,6 +170,16 @@ public final class NativePermissions {
                     cachedData = userType.getMethod("getCachedData");
                     permissionData = cacheType.getMethod("getPermissionData");
                     checkPermission = dataType.getMethod("checkPermission", String.class);
+                    try {
+                        Class<?> result = Class.forName("net.luckperms.api.cacheddata.Result", false, loader);
+                        resultValue = result.getMethod("result");
+                        resultNode = result.getMethod("node");
+                        nodeKey = Class.forName("net.luckperms.api.node.Node", false, loader).getMethod("getKey");
+                        queryPermission = dataType.getMethod("queryPermission", String.class);
+                    } catch (ClassNotFoundException | NoSuchMethodException olderApi) {
+                        // Without the deciding node, child grants must use their configured defaults.
+                        queryPermission = null;
+                    }
                     metaData = cacheType.getMethod("getMetaData");
                     getPrefix = metaType.getMethod("getPrefix");
                     getSuffix = metaType.getMethod("getSuffix");

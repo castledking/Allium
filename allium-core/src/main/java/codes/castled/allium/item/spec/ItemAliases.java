@@ -7,10 +7,12 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 /** A snapshot of itemdb aliases. Each platform supplies its own registry and material renames. */
 public final class ItemAliases {
     public static final ItemAliases EMPTY = new ItemAliases(Map.of(), name -> false, UnaryOperator.identity());
+    private static final Pattern NUMERIC = Pattern.compile("[0-9]+(?::[0-9]+)?");
     private static final int MAX_ALIAS_DEPTH = 16;
     private static final int MAX_ALIAS_ITEMS = 64;
     private static final ItemSpecParser ALIAS_PARSER = new ItemSpecParser(true);
@@ -25,7 +27,9 @@ public final class ItemAliases {
         this.adapt = adapt;
     }
 
-    public static boolean numeric(String id) { return id.matches("[0-9]+(?::[0-9]+)?"); }
+    public static boolean numeric(String id) {
+        return !id.isEmpty() && Character.isDigit(id.charAt(0)) && NUMERIC.matcher(id).matches();
+    }
 
     public String lookup(String reference) {
         String id = reference.toLowerCase(Locale.ROOT);

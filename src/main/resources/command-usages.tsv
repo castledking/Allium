@@ -236,9 +236,10 @@ U	<mode>	Changes your gamemode
 U	<mode> <player>	Changes another player's gamemode	allium.gamemode.others
 C	gc	uptime,lag,tps,mem,memory	Display runtime uptime, memory, disk, TPS, and world counts
 U			
-C	give		Give items (M1 item-library harness)
+C	give		Give items or sets to a player
 U	<player> <item> [amount]	Gives a player an item	
 U	<player> <item,item...> [amount]	Gives several items at once	
+U	<player> <set> -e	Gives an item set and equips armor in empty slots	allium.give
 U	<player> <item> [amount] [key:value...]	Gives an item with a name, lore, enchantments or other properties	
 U	<player> <item> [amount] --overflow=<drop|refuse|partial>	Chooses what happens when the inventory is full	
 C	glow		Set your glow colour, or another player's
@@ -278,6 +279,7 @@ U	<player>	Lists another player's homes	allium.homes.others
 C	i	item	Give items to yourself
 U	<item> [amount]	Gives you an item	
 U	<item,item...> [amount]	Gives you several items at once	
+U	<set> -e	Equips a set such as leathergear in empty armor slots	allium.give
 U	<item> [amount] [key:value...]	Gives you an item with a name, lore, enchantments or other properties	
 C	ic		Create and bind interactive commands
 U	list	List saved interactive commands	allium.ic

@@ -43,6 +43,7 @@ val collectJar = tasks.register("collectJar") {
 
 tasks.jar {
     archiveBaseName.set("Addon-Menus")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     from(paper.output)
     finalizedBy(collectJar)
 }

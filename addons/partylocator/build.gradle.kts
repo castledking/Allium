@@ -48,5 +48,6 @@ val collectJar = tasks.register("collectJar") {
 
 tasks.jar {
     archiveBaseName.set("Addon-PartyLocator")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     finalizedBy(collectJar)
 }

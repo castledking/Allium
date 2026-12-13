@@ -48,16 +48,16 @@ jobs:
         run: |
           VERSION=$(awk -F= '$1 == "version" { print $2 }' gradle.properties)
           mkdir -p dist
-          cp "build/platforms/paper/Allium-Paper-${VERSION}.jar" "build/platforms/legacy/Allium-Legacy-${VERSION}.jar" dist/
-          cp "addons/creativemanager/build/libs/Addon-CreativeManager-${VERSION}.jar" dist/
-          cp "addons/crops/build/libs/Addon-Crops-${VERSION}.jar" dist/
-          cp "addons/curios/build/libs/Addon-Curios-${VERSION}.jar" dist/
-          cp "addons/importer/build/libs/Addon-Importer-${VERSION}.jar" dist/
-          cp "addons/menus/build/libs/Addon-Menus-${VERSION}.jar" dist/
-          cp "addons/ores/build/libs/Addon-Ores-${VERSION}.jar" dist/
-          cp "addons/partylocator/build/libs/Addon-PartyLocator-${VERSION}.jar" dist/
-          cp "addons/spawnercraft/build/libs/Addon-SpawnerCraft-${VERSION}.jar" dist/
-          cp "addons/voting/build/libs/Addon-Voting-${VERSION}.jar" dist/
+          cp "build/libs/platforms/Allium-Paper-${VERSION}.jar" "build/libs/platforms/Allium-Legacy-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-CreativeManager-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Crops-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Curios-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Importer-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Menus-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Ores-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-PartyLocator-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-SpawnerCraft-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Voting-${VERSION}.jar" dist/
           (cd dist && sha256sum *.jar | LC_ALL=C sort -k2 > SHA256SUMS.txt)
 
       - name: Upload Allium and Addon jars

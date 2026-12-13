@@ -37,5 +37,5 @@ processResources {
 
 tasks.register('stagePlatformJar', Copy) {
     from tasks.named('jar', Jar).flatMap { it.archiveFile }
-    into '../../build/platforms/adapters/neoforge'
+    into '../../build/libs/platforms/adapters/neoforge'
 }

@@ -72,5 +72,6 @@ val collectJar = tasks.register("collectJar") {
 
 tasks.jar {
     archiveBaseName.set("Addon-CreativeManager")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     finalizedBy(collectJar)
 }

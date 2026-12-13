@@ -85,6 +85,7 @@ val collectJar = tasks.register("collectJar") {
 
 tasks.jar {
     archiveBaseName.set("Addon-Curios")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     dependsOn(resourcePack)
     from(packOutput) {
         rename { "curios-pack.zip" }

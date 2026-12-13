@@ -68,6 +68,7 @@ val collectJar = tasks.register("collectJar") {
 
 tasks.jar {
     archiveBaseName.set("Addon-Crops")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     dependsOn(resourcePack)
     from(packOutput) {
         rename { "crops-pack.zip" }

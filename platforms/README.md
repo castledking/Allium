@@ -213,12 +213,13 @@ Run Gradle with JDK 25. JDK 17 and JDK 21 are also required by the build.
 ./gradlew -PmodPlatforms=true -PdistributablePack=true platformJars
 ```
 
-| Artifact staged in `build/platforms/` | Installation |
+| Artifact staged in `build/libs/platforms/` | Installation |
 | --- | --- |
-| `paper/Allium-Paper-<version>.jar` | `plugins/` on Bukkit, Spigot, Paper, Purpur, or Folia for Minecraft **1.20–26.3** |
-| `legacy/Allium-Legacy-<version>.jar` | `plugins/` on Bukkit, Spigot, or Paper for Minecraft **1.12.2–1.19.4** |
-| `fabric/Allium-Fabric-<version>.jar` | `mods/` on Fabric. See the supported versions below. |
-| `neoforge/Allium-NeoForge-<version>.jar` | `mods/` on NeoForge. See the supported versions below. |
+| `Allium-Paper-<version>.jar` | `plugins/` on Bukkit, Spigot, Paper, Purpur, or Folia for Minecraft **1.20–26.3** |
+| `Allium-Legacy-<version>.jar` | `plugins/` on Bukkit, Spigot, or Paper for Minecraft **1.12.2–1.19.4** |
+| `Allium-Fabric-<version>.jar` | `mods/` on Fabric. See the supported versions below. |
+| `Allium-NeoForge-<version>.jar` | `mods/` on NeoForge. See the supported versions below. |
+| `Allium-Universal-<version>.jar` (in `build/libs/`) | The same jar on any of the above: `plugins/` on Bukkit-family servers, `mods/` on Fabric and NeoForge. Each loader runs its own adapter from the one file. |
 
 `./gradlew paperPlatformJar` stages only the unified Bukkit/Spigot/Paper/Folia artifact. Existing `shadowJar` consumers can continue to use `build/libs/Allium.jar` (identical bytes).
 
@@ -248,7 +249,7 @@ Build only this jar with `./gradlew -PmodPlatforms=true :allium-neoforge:stagePl
 
 ## Development adapters
 
-| Development artifact in `build/platforms/` | Build command | Server dependencies |
+| Development artifact in `build/libs/platforms/` | Build command | Server dependencies |
 | --- | --- | --- |
 | `adapters/fabric/Allium-Fabric-1.14-<version>.jar` | `./gradlew -PmodPlatforms=true :allium-fabric-1.14:stagePlatformJar` | Minecraft 1.14, Java 8, and Fabric Loader 0.16.14 or later. The JAR bundles the matching Fabric API Base and Fabric Commands v0 modules. |
 | `adapters/neoforge/Allium-NeoForge-1.20.2-<version>.jar` | `gradle -p platforms/neoforge-1.20.2 stagePlatformJar` with Gradle 8.14.5 and JDK 17 | Minecraft 1.20.2, Java 17 and NeoForge 20.2.93 |
@@ -260,4 +261,4 @@ The Bukkit artifacts use the same plugin name and data folder. Install the jar f
 | `Allium-Paper-<version>.jar` | 1.20–26.3 | `./gradlew paperPlatformJar` |
 | `Allium-Legacy-<version>.jar` | 1.12.2–1.19.4 | `./gradlew legacyPlatformJar` |
 
-The JARs are staged in `build/platforms/paper/` and `build/platforms/legacy/`. Allium-Paper uses the optional Importer and CreativeManager addons. Allium-Legacy keeps its built-in Essentials importer and CreativeManager.
+The JARs are staged in `build/libs/platforms/`. Allium-Paper uses the optional Importer and CreativeManager addons. Allium-Legacy keeps its built-in Essentials importer and CreativeManager.

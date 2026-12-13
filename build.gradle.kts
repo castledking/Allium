@@ -385,7 +385,7 @@ val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.s
     group = "build"
     description = "Builds the Minecraft 1.12.2-1.19.4 artifact (Allium-Legacy-<version>.jar)."
     archiveFileName.set("Allium-Legacy-${project.version}.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("platforms/legacy"))
+    destinationDirectory.set(layout.buildDirectory.dir("libs/platforms"))
     from(legacyRuntimeProject.extensions.getByType<SourceSetContainer>()["main"].output)
     from(project(":allium-text").extensions.getByType<SourceSetContainer>()["main"].output)
     configurations.set(setOf(legacyBstats))
@@ -419,16 +419,64 @@ val paperPlatformJar by tasks.registering(Copy::class) {
     description = "Stages the versioned Paper artifact (also used on Spigot, Purpur and Folia)."
     val paperJar = tasks.named<Jar>("shadowJar")
     from(paperJar.flatMap { it.archiveFile })
-    into(layout.buildDirectory.dir("platforms/paper"))
+    into(layout.buildDirectory.dir("libs/platforms"))
     rename { "Allium-Paper-${project.version}.jar" }
 }
 
 if (findProject(":allium-fabric") != null) {
-    tasks.register("platformJars") {
+    // Allium-Universal-<version>.jar: the four platform artifacts in one file. Each loader reads
+    // only its own metadata (plugin.yml, fabric.mod.json, META-INF/neoforge.mods.toml) and
+    // entry point, and the Bukkit bootstrap already picks the modern or legacy runtime by
+    // server version, so the jars only have to share one class space. Where two jars carry
+    // the same entry the first copy below wins: Legacy first, so shared classes are the
+    // Java 8 bytecode every platform's JVM can load; Fabric next for the same reason (its
+    // shared brigadier/portable classes are Java 8, which Fabric 1.14's JVM needs), except
+    // its minecraft and voting packages, which are Java 25 bytecode only a Fabric 26.x
+    // server could load — NeoForge's Java 17 copies of those loader-agnostic packages win
+    // instead; Paper last.
+    val universalPlatformJar by tasks.registering(Jar::class) {
         group = "build"
-        description = "Stages the versioned Paper, Legacy, Fabric and NeoForge artifacts."
+        description = "Builds Allium-Universal-<version>.jar: Paper, Legacy, Fabric and NeoForge in one jar."
+        archiveFileName.set("Allium-Universal-${project.version}.jar")
+        destinationDirectory.set(layout.buildDirectory.dir("libs"))
         dependsOn(paperPlatformJar, legacyPlatformJar, ":allium-fabric-universal:stagePlatformJar",
             ":allium-neoforge:stagePlatformJar")
+        fun staged(name: String) = layout.buildDirectory.file("libs/platforms/$name")
+        from(zipTree(staged("Allium-Legacy-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
+        from(zipTree(staged("Allium-Fabric-${project.version}.jar"))) {
+            exclude("META-INF/MANIFEST.MF", "codes/castled/allium/minecraft/**", "codes/castled/allium/voting/**")
+        }
+        from(zipTree(staged("Allium-NeoForge-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
+        // The Paper jar shades Hikari's slf4j-api. The universal jar must not carry it: every
+        // host server provides slf4j, and a second copy on a mod loader's classpath breaks
+        // NeoForge's classloader constraints.
+        from(zipTree(staged("Allium-Paper-${project.version}.jar"))) {
+            exclude("META-INF/MANIFEST.MF", "org/slf4j/**")
+        }
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        doLast {
+            ZipFile(archiveFile.get().asFile).use { zip ->
+                val names = zip.entries().asSequence().map { it.name }.toSet()
+                val required = listOf(
+                    "plugin.yml", "fabric.mod.json", "META-INF/neoforge.mods.toml",
+                    "codes/castled/allium/AlliumBootstrap.class",
+                    "codes/castled/allium/PluginStart.class",
+                    "codes/castled/allium/legacy/LegacyBukkitRuntime.class",
+                    "codes/castled/allium/fabric/bootstrap/FabricBootstrap.class",
+                    "codes/castled/allium/neoforge/AlliumNeoForge.class"
+                )
+                val missing = required.filter { it !in names }
+                check(missing.isEmpty()) { "Allium-Universal is missing entries: $missing" }
+            }
+        }
+    }
+
+    tasks.register("platformJars") {
+        group = "build"
+        description = "Stages the versioned Paper, Legacy, Fabric, NeoForge and Universal artifacts."
+        dependsOn(paperPlatformJar, legacyPlatformJar, ":allium-fabric-universal:stagePlatformJar",
+            ":allium-neoforge:stagePlatformJar", universalPlatformJar)
     }
 }
 

@@ -151,6 +151,18 @@ class NativeKitCommandsTest {
     }
 
     @Test
+    void essentialsEnchantmentNamesBecomeRegistryKeys() {
+        NativeKitCommands.Delivery sword = NativeKitCommands.deliveries(
+                "diamond_sword 1 fire_aspect:2 damage_all:4 durability:3 sweeping:2").get(0);
+        assertEquals("minecraft:diamond_sword[minecraft:enchantments={\"minecraft:fire_aspect\":2,\"minecraft:sharpness\":4,"
+                + "\"minecraft:unbreaking\":3,\"minecraft:sweeping_edge\":2}]", sword.forms.get(0));
+        assertEquals("minecraft:diamond_sword{Enchantments:[{id:\"minecraft:fire_aspect\",lvl:2s},{id:\"minecraft:sharpness\",lvl:4s},"
+                + "{id:\"minecraft:unbreaking\",lvl:3s},{id:\"minecraft:sweeping\",lvl:2s}]}", sword.forms.get(2));
+        assertTrue(NativeKitCommands.deliveries("diamond_helmet 1 water_worker:1 protection_environmental:3").get(0).forms.get(0)
+                .contains("{\"minecraft:aqua_affinity\":1,\"minecraft:protection\":3}"));
+    }
+
+    @Test
     void kitFilesKeepPaperKeys() throws Exception {
         Files.createDirectories(folder.resolve("kits"));
         Files.writeString(folder.resolve("kits/vip.yml"), "name: vip\nenabled: true\ncooldown-seconds: 60\none-time: false\n"

@@ -7,6 +7,7 @@ import codes.castled.allium.item.spec.ItemSpecLexer;
 import codes.castled.allium.item.spec.ItemSpecParser;
 import codes.castled.allium.item.spec.MetaToken;
 import codes.castled.allium.item.spec.RawItemData;
+import codes.castled.allium.portable.LegacyEnchantments;
 import codes.castled.allium.portable.NativeEconomyBackend;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativePlayerInfo;
@@ -485,7 +486,7 @@ public final class NativeKitCommands {
                 } catch (NumberFormatException notLevel) {
                     throw new IllegalArgumentException("unknown token '" + key + "'; use name, lore, unbreakable or an enchantment such as sharpness:5");
                 }
-                enchantments.put(key.contains(":") ? key : "minecraft:" + key, level);
+                enchantments.put(key.contains(":") ? key : "minecraft:" + LegacyEnchantments.modern(key), level);
             }
         }
         ProviderKey key = reference.key();
@@ -549,7 +550,7 @@ public final class NativeKitCommands {
                 StringBuilder list = new StringBuilder();
                 for (Map.Entry<String, Integer> entry : enchantments.entrySet()) {
                     if (list.length() > 0) list.append(',');
-                    list.append("{id:\"").append(entry.getKey()).append("\",lvl:").append(entry.getValue()).append("s}");
+                    list.append("{id:\"").append(LegacyEnchantments.before1205(entry.getKey())).append("\",lvl:").append(entry.getValue()).append("s}");
                 }
                 nbt.add("Enchantments:[" + list + "]");
             }

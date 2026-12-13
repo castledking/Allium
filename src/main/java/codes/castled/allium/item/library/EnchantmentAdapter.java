@@ -7,8 +7,11 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 
+import codes.castled.allium.portable.LegacyEnchantments;
+
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * {@code <enchantment>:<level>} tokens ({@code sharpness:5}) through the Bukkit enchantment
@@ -23,9 +26,35 @@ public final class EnchantmentAdapter {
     }
 
     public static Optional<Enchantment> find(String key) {
+        return find(key, Registry.ENCHANTMENT::get, Registry.ENCHANTMENT);
+    }
+
+    /**
+     * Registry keys first. Names from before 1.20.5 ({@code damage_all}, {@code durability}) and
+     * EssentialsX aliases ({@code sharp}, {@code eff}) are read too, so imported kits and old configs
+     * keep working; suggestions only ever list registry keys.
+     */
+    static Optional<Enchantment> find(String key, Function<NamespacedKey, Enchantment> exact, Iterable<Enchantment> all) {
+        Optional<Enchantment> current = registered(key, exact, all);
+        if (current.isPresent() || key.contains(":")) return current;
+        for (String renamed : LegacyEnchantments.keys(key)) {
+            Optional<Enchantment> found = registered(renamed, exact, all);
+            if (found.isPresent()) return found;
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Enchantment> registered(String key, Function<NamespacedKey, Enchantment> exact, Iterable<Enchantment> all) {
         NamespacedKey namespaced = NamespacedKey.fromString(key.toLowerCase(Locale.ROOT));
-        Enchantment exact=namespaced==null?null:Registry.ENCHANTMENT.get(namespaced);if(exact!=null)return Optional.of(exact);
-        if(key.contains(":"))return Optional.empty();Enchantment found=null;for(var enchant:Registry.ENCHANTMENT)if(enchant.getKey().getKey().equalsIgnoreCase(key)){if(found!=null)return Optional.empty();found=enchant;}return Optional.ofNullable(found);
+        Enchantment found = namespaced == null ? null : exact.apply(namespaced);
+        if (found != null) return Optional.of(found);
+        if (key.contains(":")) return Optional.empty();
+        for (Enchantment enchant : all) {
+            if (!enchant.getKey().getKey().equalsIgnoreCase(key)) continue;
+            if (found != null) return Optional.empty();
+            found = enchant;
+        }
+        return Optional.ofNullable(found);
     }
 
     public static java.util.List<String> validateRaw(ItemStack stack,boolean unsafe){

@@ -476,7 +476,8 @@ public final class UpdateManager implements Listener, AutoCloseable {
 
     private ChangelogView view(String title, UpdateService.Digest digest, List<ChangelogView.Button> buttons) {
         List<ChangelogView.Line> lines = new ArrayList<>(ChangelogView.releaseLines(digest.releases, service.platform(),
-                release -> text(Messages.CHANGELOG_RELEASE_HEADER, "{release}", release.version.toString(), "{date}", release.date())));
+                release -> text(release.date().isEmpty() ? Messages.CHANGELOG_RELEASE_HEADER_UNDATED : Messages.CHANGELOG_RELEASE_HEADER,
+                        "{release}", release.version.toString(), "{date}", release.date())));
         if (digest.omitted > 0) {
             lines.add(new ChangelogView.Line(ChangelogView.Style.NOTE, 0, List.of(new ChangelogView.Run(
                     text(Messages.CHANGELOG_OMITTED, "{count}", Integer.toString(digest.omitted)), false, false)), true));

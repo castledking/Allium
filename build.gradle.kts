@@ -394,7 +394,7 @@ val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.s
         include(
             "plugin.yml", "config.yml", "modules/*.yml", "lang/*.yml", "command-usages.tsv",
             "startups.txt", "info.txt", "rules.txt", "motd.txt", "custom.txt",
-            "broadcasts.txt", "kits/**", "tools/**"
+            "broadcasts.txt", "kits/**", "tools/**", "changelogs/*.md"
         )
     }
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")

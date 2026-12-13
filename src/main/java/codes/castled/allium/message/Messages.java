@@ -1251,6 +1251,7 @@ public enum Messages {
     CHANGELOG_TITLE_AVAILABLE("core.changelog.title-available", "&dAllium {release} is available"),
     CHANGELOG_TITLE_RELEASE("core.changelog.title-release", "&dAllium {release} release notes"),
     CHANGELOG_RELEASE_HEADER("core.changelog.release-header", "&d&lAllium {release} &8· &7{date}"),
+    CHANGELOG_RELEASE_HEADER_UNDATED("core.changelog.release-header-undated", "&d&lAllium {release}"),
     CHANGELOG_OMITTED("core.changelog.omitted", "&8{count} older releases are not shown. See them on GitHub."),
     CHANGELOG_BUTTON_DOWNLOAD("core.changelog.button-download", "&aDownload {release}"),
     CHANGELOG_BUTTON_DOWNLOAD_HOVER("core.changelog.button-download-hover", "&7Downloads and checks the new JARs. They install at the next restart."),

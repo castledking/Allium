@@ -341,8 +341,10 @@ public final class NativeUpdates<S, P> {
         for (Release release : digest.releases) {
             if (notes.size() > MAX_CHANGELOG_LINES) break;
             String date = release.date();
-            notes.add(config.format("core.changelog.release-header", "&dAllium {release} &7{date}",
-                    "{release}", release.version.toString(), "{date}", date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") ? date : ""));
+            boolean dated = date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}");
+            notes.add(config.format(dated ? "core.changelog.release-header" : "core.changelog.release-header-undated",
+                    dated ? "&dAllium {release} &7{date}" : "&dAllium {release}",
+                    "{release}", release.version.toString(), "{date}", dated ? date : ""));
             for (ReleaseNotes.Block block : ReleaseNotes.parse(release.body, service.platform())) {
                 if (notes.size() > MAX_CHANGELOG_LINES) break;
                 notes.add(note(block));
@@ -365,9 +367,10 @@ public final class NativeUpdates<S, P> {
                     "/allium changelog mute", null));
         }
         Release first = digest.releases.get(0);
-        URI notesLink = URI.create(RELEASE_URL.matcher(first.pageUrl).matches() ? first.pageUrl : RELEASE_PAGE + "v" + first.version);
-        String notesLabel = config.format("core.changelog.button-notes", "&bFull notes");
-        actions.add(new Button(notesLabel, config.format("core.changelog.button-notes-hover", "&7Opens the release on GitHub"), null, notesLink));
+        if (RELEASE_URL.matcher(first.pageUrl).matches()) {
+            actions.add(new Button(config.format("core.changelog.button-notes", "&bFull notes"),
+                    config.format("core.changelog.button-notes-hover", "&7Opens the release on GitHub"), null, URI.create(first.pageUrl)));
+        }
 
         P player = platform.playerOrNull(source);
         if (player != null && platform.showUpdateChangelog(player, new Changelog(title, notes, actions,
@@ -375,9 +378,11 @@ public final class NativeUpdates<S, P> {
 
         platform.reply(source, title);
         for (String note : notes) platform.reply(source, note);
-        platform.reply(source, notesLabel + " §7" + notesLink);
         NativeText buttons = NativeText.of("");
-        for (Button button : actions) if (button.command != null) appendButton(buttons, button);
+        for (Button button : actions) {
+            if (button.command != null) appendButton(buttons, button);
+            else if (button.link != null) platform.reply(source, button.label + " §7" + button.link);
+        }
         if (!buttons.plain().isEmpty()) line(platform, source, buttons);
     }
 

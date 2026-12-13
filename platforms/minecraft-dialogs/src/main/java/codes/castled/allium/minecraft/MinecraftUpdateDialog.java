@@ -9,6 +9,7 @@ import net.minecraft.server.dialog.CommonButtonData;
 import net.minecraft.server.dialog.CommonDialogData;
 import net.minecraft.server.dialog.DialogAction;
 import net.minecraft.server.dialog.MultiActionDialog;
+import net.minecraft.server.dialog.NoticeDialog;
 import net.minecraft.server.dialog.action.StaticAction;
 import net.minecraft.server.dialog.body.DialogBody;
 import net.minecraft.server.dialog.body.PlainMessage;
@@ -39,7 +40,12 @@ public final class MinecraftUpdateDialog {
             actions.add(new ActionButton(data, Optional.of(new StaticAction(click))));
         }
         CommonButtonData close = new CommonButtonData(MinecraftLanguageText.component(changelog.close), Optional.empty(), BUTTON_WIDTH);
-        player.openDialog(Holder.direct(new MultiActionDialog(base, actions,
-                Optional.of(new ActionButton(close, Optional.empty())), actions.size() == 1 ? 1 : 2)));
+        ActionButton closeButton = new ActionButton(close, Optional.empty());
+        if (actions.isEmpty()) {
+            player.openDialog(Holder.direct(new NoticeDialog(base, closeButton)));
+        } else {
+            player.openDialog(Holder.direct(new MultiActionDialog(base, actions,
+                    Optional.of(closeButton), actions.size() == 1 ? 1 : 2)));
+        }
     }
 }

@@ -1,5 +1,6 @@
 package codes.castled.allium.portable.update;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -48,6 +49,7 @@ public final class UpdateService {
     private final ReleaseVersion current;
     private final UpdatePlatform platform;
     private final UpdateHttp http;
+    private final Release bundledNotes;
     private final Properties state = new Properties();
     private volatile String feedUrl = DEFAULT_FEED;
     private volatile boolean beta;
@@ -60,6 +62,7 @@ public final class UpdateService {
         this.current = parsed == null ? ReleaseVersion.parse("0") : parsed;
         this.platform = platform;
         this.http = http;
+        this.bundledNotes = loadBundledNotes(current);
     }
 
     public void configure(String feedUrl, boolean beta) {
@@ -151,8 +154,8 @@ public final class UpdateService {
     public Release find(String version) {
         ReleaseVersion wanted = ReleaseVersion.parse(version);
         if (wanted == null) return null;
-        for (Release release : feed) if (release.version.equals(wanted)) return release;
-        return null;
+        for (Release release : feed) if (release.version.equals(wanted)) return withBundledNotes(release);
+        return bundledNotes != null && current.equals(wanted) ? bundledNotes : null;
     }
 
     /** The newest release newer than the running one, or null. */
@@ -174,9 +177,8 @@ public final class UpdateService {
         ReleaseVersion from = ReleaseVersion.parse(seen != null ? seen : state.getProperty("baseline"));
         boolean inclusive = seen == null && "true".equals(state.getProperty("baseline.includes"));
         List<Release> out = new ArrayList<Release>();
-        for (Release release : releases()) {
+        for (Release release : installedNotes()) {
             ReleaseVersion version = release.version;
-            if (version.compareTo(current) > 0) continue;
             int compare = from == null ? 1 : version.compareTo(from);
             if (compare > 0 || (inclusive && compare == 0)) out.add(release);
         }
@@ -186,11 +188,46 @@ public final class UpdateService {
     /** The releases from {@code fromExclusive} (or the start) up to the running one. */
     public Digest since(ReleaseVersion fromExclusive) {
         List<Release> out = new ArrayList<Release>();
-        for (Release release : releases()) {
-            if (release.version.compareTo(current) > 0) continue;
+        for (Release release : installedNotes()) {
             if (fromExclusive == null || release.version.compareTo(fromExclusive) > 0) out.add(release);
         }
         return digest(out);
+    }
+
+    /** Curated notes belong to the running build. Download metadata still comes from the feed. */
+    private Release withBundledNotes(Release release) {
+        if (bundledNotes == null || !current.equals(release.version)) return release;
+        return new Release(release.tag, release.version, release.title, bundledNotes.body,
+                release.prerelease, release.pageUrl, release.publishedAt, release.assets);
+    }
+
+    private List<Release> installedNotes() {
+        List<Release> out = new ArrayList<Release>();
+        boolean includesCurrent = false;
+        for (Release release : releases()) {
+            if (release.version.compareTo(current) > 0) continue;
+            if (current.equals(release.version)) includesCurrent = true;
+            out.add(withBundledNotes(release));
+        }
+        if (!includesCurrent && bundledNotes != null) out.add(0, bundledNotes);
+        return out;
+    }
+
+    private static Release loadBundledNotes(ReleaseVersion version) {
+        String name = "/changelogs/" + version + ".md";
+        InputStream resource = UpdateService.class.getResourceAsStream(name);
+        if (resource == null) resource = UpdateService.class.getResourceAsStream("/allium-defaults" + name);
+        if (resource == null) return null;
+        try (InputStream in = resource; ByteArrayOutputStream text = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) text.write(buffer, 0, read);
+            String body = new String(text.toByteArray(), StandardCharsets.UTF_8);
+            return body.trim().isEmpty() ? null : new Release("v" + version, version, "", body,
+                    version.isPrerelease(), "", "", Collections.<Release.Asset>emptyList());
+        } catch (IOException unreadable) {
+            return null;
+        }
     }
 
     /** {@code viewer} has read the notes up to the running release. */

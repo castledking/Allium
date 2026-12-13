@@ -72,6 +72,53 @@ class UpdateServiceTest {
     }
 
     @Test
+    void bundledNotesShowTheInstalledPlatformsHighlightsWithoutAReleaseFeed(@TempDir Path dir) {
+        Map<UpdatePlatform, List<String>> headings = Map.of(
+                UpdatePlatform.PAPER, List.of("All platforms", "Paper, Spigot, Purpur and Folia"),
+                UpdatePlatform.LEGACY, List.of("All platforms", "Legacy Bukkit"),
+                UpdatePlatform.FABRIC, List.of("All platforms", "Fabric and NeoForge", "Fabric"),
+                UpdatePlatform.NEOFORGE, List.of("All platforms", "Fabric and NeoForge", "NeoForge"));
+        for (UpdatePlatform platform : UpdatePlatform.values()) {
+            FakeHttp http = new FakeHttp();
+            UpdateService installed = new UpdateService(dir.resolve(platform.name()).toFile(), "1.0.6+test", platform, http);
+            installed.load();
+            assertEquals(List.of("1.0.6"), versions(installed.unreviewed("admin")));
+            Release notes = installed.find("v1.0.6");
+            assertEquals(headings.get(platform), ReleaseNotes.parse(notes.body, platform).stream()
+                    .filter(block -> block.kind == ReleaseNotes.Kind.HEADING)
+                    .map(ReleaseNotes.Block::plain).toList());
+            assertTrue(installed.available().isEmpty());
+            assertTrue(installed.releases().isEmpty());
+            assertEquals(0, http.feedRequests);
+            installed.markReviewed("admin");
+            assertTrue(installed.unreviewed("admin").isEmpty());
+            assertEquals(notes, installed.find("1.0.6"));
+        }
+    }
+
+    @Test
+    void theFeedSuppliesReleaseMetadataAndEarlierHistoryForBundledNotes(@TempDir Path dir) throws IOException {
+        FakeHttp http = new FakeHttp();
+        http.feed = feed("1.0.5");
+        UpdateService old = service(dir, "1.0.5", http);
+        old.refresh();
+        old.markReviewed("admin");
+        assertNull(old.find("1.0.6"));
+
+        UpdateService installed = service(dir, "1.0.6", http);
+        assertEquals(List.of("1.0.6", "1.0.5"), versions(installed.unreviewed("other")));
+        assertEquals(List.of("1.0.6"), versions(installed.unreviewed("admin")));
+        http.etag = "\"two\"";
+        http.feed = feed("1.1.0", "1.0.6", "1.0.5");
+        installed.refresh();
+        Release release = installed.find("1.0.6");
+        assertEquals("https://github.com/castledking/Allium/releases/tag/v1.0.6", release.pageUrl);
+        assertTrue(release.body.contains("Dynamic signs and click actions."));
+        assertEquals(List.of("1.0.6"), versions(installed.unreviewed("admin")));
+        assertEquals(List.of("1.1.0"), versions(installed.available()));
+    }
+
+    @Test
     void theRunningReleaseIsShownOnceThenEachUpdateShowsWhatWasMissed(@TempDir Path dir) throws IOException {
         FakeHttp http = new FakeHttp();
         http.feed = feed("1.1.2", "1.1.1", "1.1.0", "1.0.5");

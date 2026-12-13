@@ -311,6 +311,8 @@ core:
       - "{accent}Allium {release} release notes"
     release-header:
       - "{accent}&lAllium {release} {muted}· {primary}{date}"
+    release-header-undated:
+      - "{accent}&lAllium {release}"
     omitted:
       - "{muted}{count} older releases are not shown. See them on GitHub."
     button-download:

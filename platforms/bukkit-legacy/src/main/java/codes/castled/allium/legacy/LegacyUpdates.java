@@ -456,7 +456,8 @@ final class LegacyUpdates implements Listener {
         List<String> lines = new ArrayList<String>();
         for (Release release : digest.releases) {
             if (!lines.isEmpty()) lines.add(" ");
-            lines.add(color(messages.resolve("core.changelog.release-header", "", "{release}", release.version.toString(), "{date}", release.date())));
+            String header = release.date().isEmpty() ? "core.changelog.release-header-undated" : "core.changelog.release-header";
+            lines.add(color(messages.resolve(header, "&dAllium {release}", "{release}", release.version.toString(), "{date}", release.date())));
             String subtitle = subtitle(release.title);
             if (!subtitle.isEmpty()) lines.add(ChatColor.DARK_GRAY + "" + ChatColor.ITALIC + subtitle);
             for (ReleaseNotes.Block block : ReleaseNotes.parse(release.body, UpdatePlatform.LEGACY)) lines.add(line(block));

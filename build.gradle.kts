@@ -365,6 +365,9 @@ tasks {
         javaLauncher.set(providerTestLauncher)
         useJUnitPlatform()
         jvmArgs("-Xshare:off", "-Dnet.bytebuddy.experimental=true")
+        // Mockito keeps every call made on a live mock, and some tests leave mocks in static fields, so
+        // the suite outgrew Gradle's default 512 MB test heap.
+        maxHeapSize = "1g"
         testLogging {
             exceptionFormat = TestExceptionFormat.FULL
         }

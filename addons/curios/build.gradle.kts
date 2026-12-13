@@ -69,7 +69,12 @@ tasks.test {
 }
 
 sourceSets.main { resources.srcDir(generatedResources) }
-tasks.processResources { dependsOn(resourcePack) }
+tasks.processResources {
+    dependsOn(resourcePack)
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("plugin.yml") { filter { line -> line.replace("\${version}", pluginVersion) } }
+}
 
 
 tasks.jar {

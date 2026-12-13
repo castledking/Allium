@@ -31,6 +31,13 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.release.set(if (name == paper.compileJavaTaskName) 21 else 17)
 }
+tasks.test { useJUnitPlatform() }
+
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("plugin.yml") { filter { line -> line.replace("\${version}", pluginVersion) } }
+}
 
 
 tasks.jar {

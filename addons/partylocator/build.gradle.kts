@@ -34,6 +34,12 @@ tasks.withType<JavaCompile>().configureEach {
 }
 tasks.test { useJUnitPlatform() }
 
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("plugin.yml") { filter { line -> line.replace("\${version}", pluginVersion) } }
+}
+
 
 tasks.jar {
     archiveBaseName.set("Addon-PartyLocator")

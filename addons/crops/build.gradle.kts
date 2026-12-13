@@ -38,6 +38,12 @@ tasks.withType<JavaCompile>().configureEach {
 }
 tasks.test { useJUnitPlatform() }
 
+tasks.processResources {
+    val pluginVersion = project.version.toString()
+    inputs.property("pluginVersion", pluginVersion)
+    filesMatching("plugin.yml") { filter { line -> line.replace("\${version}", pluginVersion) } }
+}
+
 val packOutput = layout.buildDirectory.file("Crops-resource-pack.zip")
 val resourcePack = tasks.register<JavaExec>("resourcePack") {
     group = "build"

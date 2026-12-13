@@ -1,6 +1,6 @@
 name: SpawnerCraft
 main: codes.castled.spawnercraft.SpawnerCraft
-version: '1.0.5'
+version: '${version}'
 api-version: '1.20'
 depend: [Allium]
 softdepend: [Curios, Nexo]

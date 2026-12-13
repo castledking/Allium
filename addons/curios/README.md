@@ -24,8 +24,8 @@ If the inventory is full, make room and run `/curios claim`.
 ```
 
 The pack task requires Python and PyYAML. Outputs are under `addons/curios/build/`, and
-`Addon-Curios-*.jar` bundles `curios-pack.zip` automatically. Every build of the jar also copies it
-to `build/libs/addons/Curios.jar` in the root project, beside `build/libs/Allium.jar`.
+`Addon-Curios-*.jar` bundles `curios-pack.zip` automatically. A root `build` also collects it
+to `build/libs/addons/Addon-Curios-<version>.jar` in the root project, beside `build/libs/Allium.jar`.
 
 ## Resource pack
 

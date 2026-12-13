@@ -32,18 +32,8 @@ tasks.withType<JavaCompile>().configureEach {
     options.release.set(if (name == paper.compileJavaTaskName) 21 else 17)
 }
 
-val collectJar = tasks.register("collectJar") {
-    group = "build"
-    val jar = tasks.jar.flatMap { it.archiveFile }
-    val collected = rootProject.layout.buildDirectory.file("libs/addons/Menus.jar")
-    inputs.file(jar)
-    outputs.file(collected)
-    doLast { jar.get().asFile.copyTo(collected.get().asFile, overwrite = true) }
-}
 
 tasks.jar {
     archiveBaseName.set("Addon-Menus")
-    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
     from(paper.output)
-    finalizedBy(collectJar)
 }

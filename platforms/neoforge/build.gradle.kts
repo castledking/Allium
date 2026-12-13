@@ -104,6 +104,6 @@ val universalJar = tasks.register<Jar>("universalJar") {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(universalJar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("libs/platforms"))
+    into(rootProject.layout.buildDirectory.dir("platforms/neoforge"))
     rename { "Allium-NeoForge-${project.version}.jar" }
 }

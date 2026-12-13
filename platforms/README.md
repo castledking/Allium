@@ -249,7 +249,7 @@ Build only this jar with `./gradlew -PmodPlatforms=true :allium-neoforge:stagePl
 
 ## Development adapters
 
-| Development artifact in `build/libs/platforms/` | Build command | Server dependencies |
+| Development artifact in `build/platforms/` | Build command | Server dependencies |
 | --- | --- | --- |
 | `adapters/fabric/Allium-Fabric-1.14-<version>.jar` | `./gradlew -PmodPlatforms=true :allium-fabric-1.14:stagePlatformJar` | Minecraft 1.14, Java 8, and Fabric Loader 0.16.14 or later. The JAR bundles the matching Fabric API Base and Fabric Commands v0 modules. |
 | `adapters/neoforge/Allium-NeoForge-1.20.2-<version>.jar` | `gradle -p platforms/neoforge-1.20.2 stagePlatformJar` with Gradle 8.14.5 and JDK 17 | Minecraft 1.20.2, Java 17 and NeoForge 20.2.93 |

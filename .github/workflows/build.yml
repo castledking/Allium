@@ -30,7 +30,7 @@ jobs:
         run: |
           python3 -m pip install --disable-pip-version-check pyyaml pillow
           chmod +x gradlew
-          ./gradlew check paperPlatformJar legacyPlatformJar \
+          ./gradlew check platformJars collectAddonJars \
             :addons:creativemanager:build \
             :addons:crops:build \
             :addons:curios:build \

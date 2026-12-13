@@ -166,5 +166,5 @@ tasks.jar {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(tasks.jar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("libs/platforms"))
+    into(rootProject.layout.buildDirectory.dir("platforms/fabric"))
 }

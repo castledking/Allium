@@ -59,19 +59,7 @@ tasks.test {
     jvmArgs("-Xshare:off", "-Dnet.bytebuddy.experimental=true")
 }
 
-// A copy beside Allium.jar, in the root build/libs/addons/, so every jar transfers from one place.
-val collectJar = tasks.register("collectJar") {
-    group = "build"
-    description = "Copies the addon jar to the root build/libs/addons/CreativeManager.jar"
-    val built = tasks.jar.flatMap { it.archiveFile }
-    val collected = rootProject.layout.buildDirectory.file("libs/addons/CreativeManager.jar")
-    inputs.file(built)
-    outputs.file(collected)
-    doLast { built.get().asFile.copyTo(collected.get().asFile, overwrite = true) }
-}
 
 tasks.jar {
     archiveBaseName.set("Addon-CreativeManager")
-    destinationDirectory.set(rootProject.layout.buildDirectory.dir("libs/addons"))
-    finalizedBy(collectJar)
 }

@@ -10,7 +10,7 @@ and interaction entities above the soil. Jade clients read the display item meta
 ./gradlew :addons:crops:build shadowJar
 ```
 
-The jar is collected at `build/libs/addons/Crops.jar`. The pack is bundled in the jar and
+A root `build` collects the jar at `build/libs/addons/Addon-Crops-<version>.jar`. The pack is bundled in the jar and
 also built at `addons/crops/build/Crops-resource-pack.zip`. In `plugins/Allium/addons/Crops/config.yml`, set
 `resource-pack.delivery` to `allium` for Allium's standalone download or a separate mixer ZIP
 when Allium uses `rpm-export`. Set `rspm` to export `Crops_resource_pack.zip` to

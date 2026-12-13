@@ -385,7 +385,7 @@ val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.s
     group = "build"
     description = "Builds the Minecraft 1.12.2-1.19.4 artifact (Allium-Legacy-<version>.jar)."
     archiveFileName.set("Allium-Legacy-${project.version}.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("libs/platforms"))
+    destinationDirectory.set(layout.buildDirectory.dir("platforms/legacy"))
     from(legacyRuntimeProject.extensions.getByType<SourceSetContainer>()["main"].output)
     from(project(":allium-text").extensions.getByType<SourceSetContainer>()["main"].output)
     configurations.set(setOf(legacyBstats))
@@ -412,16 +412,41 @@ val legacyPlatformJar by tasks.registering(com.github.jengelman.gradle.plugins.s
     }
 }
 
-tasks.named("build") { dependsOn(legacyPlatformJar) }
-
 val paperPlatformJar by tasks.registering(Copy::class) {
     group = "build"
     description = "Stages the versioned Paper artifact (also used on Spigot, Purpur and Folia)."
     val paperJar = tasks.named<Jar>("shadowJar")
     from(paperJar.flatMap { it.archiveFile })
-    into(layout.buildDirectory.dir("libs/platforms"))
+    into(layout.buildDirectory.dir("platforms/paper"))
     rename { "Allium-Paper-${project.version}.jar" }
 }
+
+// The platform and addon jars are produced into private directories (above, and each
+// addon's own build/libs) and copied from there by these two tasks. Sharing one
+// destination directory between the producing tasks themselves lets a re-run of one
+// (Gradle cleans stale outputs from a task's output directory) delete the jars the
+// others produced; a single owning Copy per shared directory avoids that.
+val platformJars by tasks.registering(Copy::class) {
+    group = "build"
+    description = "Stages the versioned platform artifacts in build/libs/platforms/."
+    into(layout.buildDirectory.dir("libs/platforms"))
+    from(layout.buildDirectory.file("platforms/paper/Allium-Paper-${project.version}.jar"))
+    from(layout.buildDirectory.file("platforms/legacy/Allium-Legacy-${project.version}.jar"))
+    dependsOn(paperPlatformJar, legacyPlatformJar)
+}
+
+val collectAddonJars by tasks.registering(Copy::class) {
+    group = "build"
+    description = "Copies the versioned addon jars to build/libs/addons/."
+    val addonProjects = listOf(
+        ":addons:crops", ":addons:creativemanager", ":addons:curios", ":addons:importer",
+        ":addons:menus", ":addons:ores", ":addons:partylocator", ":addons:spawnercraft", ":addons:voting"
+    )
+    from(addonProjects.map { project(it).tasks.named<Jar>("jar").flatMap { task -> task.archiveFile } })
+    into(layout.buildDirectory.dir("libs/addons"))
+}
+
+tasks.named("build") { dependsOn(platformJars, collectAddonJars) }
 
 if (findProject(":allium-fabric") != null) {
     // Allium-Universal-<version>.jar: the four platform artifacts in one file. Each loader reads
@@ -441,16 +466,16 @@ if (findProject(":allium-fabric") != null) {
         destinationDirectory.set(layout.buildDirectory.dir("libs"))
         dependsOn(paperPlatformJar, legacyPlatformJar, ":allium-fabric-universal:stagePlatformJar",
             ":allium-neoforge:stagePlatformJar")
-        fun staged(name: String) = layout.buildDirectory.file("libs/platforms/$name")
-        from(zipTree(staged("Allium-Legacy-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
-        from(zipTree(staged("Allium-Fabric-${project.version}.jar"))) {
+        fun staged(name: String) = layout.buildDirectory.file(name)
+        from(zipTree(staged("platforms/legacy/Allium-Legacy-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
+        from(zipTree(staged("platforms/fabric/Allium-Fabric-${project.version}.jar"))) {
             exclude("META-INF/MANIFEST.MF", "codes/castled/allium/minecraft/**", "codes/castled/allium/voting/**")
         }
-        from(zipTree(staged("Allium-NeoForge-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
+        from(zipTree(staged("platforms/neoforge/Allium-NeoForge-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
         // The Paper jar shades Hikari's slf4j-api. The universal jar must not carry it: every
         // host server provides slf4j, and a second copy on a mod loader's classpath breaks
         // NeoForge's classloader constraints.
-        from(zipTree(staged("Allium-Paper-${project.version}.jar"))) {
+        from(zipTree(staged("platforms/paper/Allium-Paper-${project.version}.jar"))) {
             exclude("META-INF/MANIFEST.MF", "org/slf4j/**")
         }
         exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
@@ -472,12 +497,13 @@ if (findProject(":allium-fabric") != null) {
         }
     }
 
-    tasks.register("platformJars") {
-        group = "build"
-        description = "Stages the versioned Paper, Legacy, Fabric, NeoForge and Universal artifacts."
-        dependsOn(paperPlatformJar, legacyPlatformJar, ":allium-fabric-universal:stagePlatformJar",
-            ":allium-neoforge:stagePlatformJar", universalPlatformJar)
+    tasks.named<Copy>("platformJars") {
+        from(layout.buildDirectory.file("platforms/fabric/Allium-Fabric-${project.version}.jar"))
+        from(layout.buildDirectory.file("platforms/neoforge/Allium-NeoForge-${project.version}.jar"))
+        dependsOn(":allium-fabric-universal:stagePlatformJar", ":allium-neoforge:stagePlatformJar")
     }
+
+    tasks.named("build") { dependsOn(universalPlatformJar) }
 }
 
 // DiscordSRV's distribution bundles an older unrelocated SnakeYAML. The server

@@ -9,7 +9,7 @@ left to vanilla.
 ./gradlew :addons:partylocator:build shadowJar
 ```
 
-The jar is collected at `build/libs/addons/PartyLocator.jar`. Configuration lives in
+A root `build` collects the jar at `build/libs/addons/Addon-PartyLocator-<version>.jar`. Configuration lives in
 `plugins/Allium/addons/PartyLocator/config.yml`, and parties in `plugins/Allium/addons/PartyLocator/parties.yml`.
 
 ## The locator bar

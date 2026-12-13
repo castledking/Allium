@@ -50,5 +50,5 @@ tasks.processResources {
 
 tasks.register<Copy>("stagePlatformJar") {
     from(tasks.remapJar.flatMap { it.archiveFile })
-    into(rootProject.layout.buildDirectory.dir("libs/platforms/adapters/fabric"))
+    into(rootProject.layout.buildDirectory.dir("platforms/adapters/fabric"))
 }

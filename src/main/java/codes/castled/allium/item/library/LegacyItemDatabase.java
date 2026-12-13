@@ -1,6 +1,10 @@
 package codes.castled.allium.item.library;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.item.ProviderKey;
+import codes.castled.allium.item.spec.ItemAliases;
+import codes.castled.allium.item.spec.ItemSpecException;
+import codes.castled.allium.item.spec.ItemSpecParser;
 import org.bukkit.Material;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,19 +25,24 @@ public final class LegacyItemDatabase {
             "GRASS", "SHORT_GRASS", "SHORT_GRASS", "GRASS",
             "SCUTE", "TURTLE_SCUTE", "TURTLE_SCUTE", "SCUTE",
             "CHAIN", "IRON_CHAIN", "IRON_CHAIN", "CHAIN");
-    private final Map<String, String> values;
+    private final ItemAliases aliases;
     private final NavigableSet<String> completions;
     private final Map<Material, List<String>> plainAliases;
 
     public LegacyItemDatabase(Map<String, String> aliases) {
-        values = Map.copyOf(aliases);
+        this.aliases = new ItemAliases(aliases, name -> Material.matchMaterial(name) != null, LegacyItemDatabase::adapt);
         var names = new TreeSet<String>();
         var byMaterial = new EnumMap<Material, TreeSet<String>>(Material.class);
         for (var entry : aliases.entrySet()) {
+            if (entry.getValue().contains(",")) {
+                // A set must work on this server version and is never a short name for one piece.
+                if (!ItemAliases.numeric(entry.getKey()) && available(entry.getKey())) names.add(entry.getKey());
+                continue;
+            }
             // "POTION potion:long_swiftness" and "SPAWNER;ZOMBIE" both start with the material.
             String[] parts = adapt(entry.getValue()).split("[; ]", 2);
             Material material = Material.matchMaterial(parts[0]);
-            if (material != null && material.isItem() && !material.isAir() && !numeric(entry.getKey())) {
+            if (material != null && material.isItem() && !material.isAir() && !ItemAliases.numeric(entry.getKey())) {
                 names.add(entry.getKey());
                 if (parts.length == 1 && Material.matchMaterial(entry.getKey()) == null) {
                     byMaterial.computeIfAbsent(material, ignored -> new TreeSet<>()).add(entry.getKey());
@@ -47,6 +56,25 @@ public final class LegacyItemDatabase {
         var index = new EnumMap<Material, List<String>>(Material.class);
         byMaterial.forEach((material, aliasesForMaterial) -> index.put(material, List.copyOf(aliasesForMaterial)));
         plainAliases = Map.copyOf(index);
+    }
+
+    private boolean available(String alias) {
+        try {
+            for (var item : aliases.expand(new ItemSpecParser(true).parse(alias))) {
+                ProviderKey key = item.reference().key();
+                if (!key.provider().equals(ProviderKey.MINECRAFT)) continue;
+                Material material = Material.matchMaterial(key.id());
+                if (material == null || !material.isItem() || material.isAir()) return false;
+            }
+            return true;
+        } catch (ItemSpecException invalid) {
+            // Keep malformed custom aliases out of suggestions. Report the error when used.
+            return false;
+        }
+    }
+
+    ItemAliases aliases() {
+        return aliases;
     }
 
     public static LegacyItemDatabase load(PluginStart plugin) throws IOException, InvalidConfigurationException {
@@ -175,17 +203,8 @@ public final class LegacyItemDatabase {
         } finally { Files.deleteIfExists(temp); }
     }
 
-    private static boolean numeric(String id) { return id.matches("[0-9]+(?::[0-9]+)?"); }
-
     public String lookup(String reference) {
-        String id = reference.toLowerCase(Locale.ROOT);
-        if (id.contains(":") && !numeric(id)) return null;
-        if (Material.matchMaterial(reference) != null) return null;
-        String value = values.get(id);
-        if (value == null && numeric(id)) {
-            value = id.contains(":") && id.endsWith(":0") ? values.get(id.substring(0, id.length() - 2)) : values.get(id + ":0");
-        }
-        return adapt(value);
+        return aliases.lookup(reference);
     }
 
     /** {@code value} with a renamed item's material swapped for the name this server knows. */

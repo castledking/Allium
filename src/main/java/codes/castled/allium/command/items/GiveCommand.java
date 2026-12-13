@@ -15,6 +15,7 @@ import codes.castled.allium.item.library.ItemBuildException;
 import codes.castled.allium.item.library.ItemLibrary;
 import codes.castled.allium.item.spec.GiveItemPolicy;
 import codes.castled.allium.item.spec.GiveSpec;
+import codes.castled.allium.item.spec.ItemAliases.ResolvedItem;
 import codes.castled.allium.item.spec.ItemReference;
 import codes.castled.allium.item.spec.ItemSpecException;
 import codes.castled.allium.item.spec.ItemSpecParser;
@@ -134,8 +135,10 @@ public final class GiveCommand implements SpecCommandHandler {
             return;
         }
         GiveSpec spec;
+        List<ResolvedItem> expanded;
         try {
             spec = parser.get().parse(specText);
+            expanded = library.expand(spec);
         } catch (ItemSpecException e) {
             send(sender, "invalid", "{reason}", e.getMessage());
             return;
@@ -149,8 +152,8 @@ public final class GiveCommand implements SpecCommandHandler {
             }
         }
         GiveItemPolicy giveItemPolicy = itemPolicy.get();
-        for (ItemReference reference : spec.items()) {
-            ProviderKey canonical = library.canonicalKey(reference);
+        for (ResolvedItem item : expanded) {
+            ProviderKey canonical = item.reference().key();
             if (plugin.getItemService() != null && plugin.getItemService().hiddenFromGive(canonical)) {
                 send(sender, "policy-denied", "{item}", canonical.asString(), "{reason}", "internal display model");
                 return;
@@ -165,12 +168,13 @@ public final class GiveCommand implements SpecCommandHandler {
             }
         }
         String itemText = spec.items().stream().map(ItemReference::text).collect(Collectors.joining(","));
-        warnDisabledTools(sender, spec);
+        warnDisabledTools(sender, expanded);
         boolean mayGivePrivileged = sender.hasPermission(PERMISSION_PRIVILEGED);
         for (Player target : targets) {
             ItemLibrary.Prepared prepared;
             try {
-                prepared = library.buildForGive(spec, mayGivePrivileged,plugin.getConfig().getBoolean("allow-unsafe-enchants",false)&&sender.hasPermission("allium.enchant.unsafe"));
+                prepared = library.buildForGive(expanded, mayGivePrivileged,
+                        plugin.getConfig().getBoolean("allow-unsafe-enchants", false) && sender.hasPermission("allium.enchant.unsafe"));
             } catch (ItemBuildException.Privileged e) {
                 send(sender, "privileged", "{item}", itemText, "{behavior}", e.behavior(), "{permission}", PERMISSION_PRIVILEGED);
                 return;
@@ -200,12 +204,12 @@ public final class GiveCommand implements SpecCommandHandler {
      * Giving the item of a tool whose definition is disabled works, but the item then acts as its
      * plain carrier (the Lazy Axe ships disabled): say so, rather than leave the giver guessing.
      */
-    private void warnDisabledTools(CommandSender sender, GiveSpec spec) {
+    private void warnDisabledTools(CommandSender sender, List<ResolvedItem> items) {
         if (!(plugin.getModuleManager().getModule("tools") instanceof codes.castled.allium.module.ToolsModule tools)) {
             return;
         }
-        for (ItemReference item : spec.items()) {
-            tools.disabledDefinitionFor(item.key()).ifPresent(definition -> send(sender, "warning", "{warning}",
+        for (ResolvedItem item : items) {
+            tools.disabledDefinitionFor(item.reference().key()).ifPresent(definition -> send(sender, "warning", "{warning}",
                     definition.name() + " is disabled (" + definition.file() + ": enabled: false), so it works as a plain "
                             + "item until you set enabled: true and restart."));
         }

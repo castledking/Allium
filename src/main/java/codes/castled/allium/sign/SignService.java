@@ -936,7 +936,7 @@ public final class SignService implements Listener,AutoCloseable {
                 var parsed=new codes.castled.allium.item.spec.ItemSpecParser(true).parse(trimmed);
                 if(parsed.items().size()==1){
                     var built=itemsModule.library().build(parsed,false);
-                    if(!built.items().isEmpty()){
+                    if(built.items().size()==1){
                         var stack=built.items().get(0).stack();
                         if(stack!=null&&!stack.getType().isAir()){
                             stack.setAmount(1);

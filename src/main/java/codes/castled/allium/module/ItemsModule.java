@@ -186,7 +186,7 @@ public final class ItemsModule extends AbstractModule {
         Material material = Material.matchMaterial(name);
         if (material == null && database != null) {
             String alias = database.lookup(name);
-            if (alias != null) material = Material.matchMaterial(alias.split("[; ]", 2)[0]);
+            if (alias != null && !alias.contains(",")) material = Material.matchMaterial(alias.split("[; ]", 2)[0]);
         }
         return material != null && material.isItem() && !material.isAir() ? material : null;
     }

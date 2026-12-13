@@ -5,6 +5,8 @@ import codes.castled.allium.item.ItemService;
 import codes.castled.allium.item.ProviderKey;
 import codes.castled.allium.item.ResolutionResult;
 import codes.castled.allium.item.spec.GiveSpec;
+import codes.castled.allium.item.spec.ItemAliases;
+import codes.castled.allium.item.spec.ItemAliases.ResolvedItem;
 import codes.castled.allium.item.spec.ItemReference;
 import codes.castled.allium.item.spec.MetaToken;
 import org.bukkit.Material;
@@ -37,8 +39,12 @@ public final class ItemLibrary {
     /** Signed items are minted one per stack; this caps how many one request may mint. */
     public static final int MAX_SIGNED_STACKS = 36;
 
-    private LegacyItemDatabase database;
-    public void database(LegacyItemDatabase database){this.database=database;}
+    private volatile ItemAliases aliases = ItemAliases.EMPTY;
+
+    public void database(LegacyItemDatabase database) {
+        aliases = database.aliases();
+    }
+
     private final ItemService items;
     private final ComponentAdapter components;
     private final SkullProfiles skulls;
@@ -77,24 +83,9 @@ public final class ItemLibrary {
         }
     }
 
-    /** Resolves legacy item aliases (if loaded) to the canonical provider key used for build and policy checks. */
-    public ProviderKey canonicalKey(ItemReference reference) {
-        if (database == null) {
-            return reference.key();
-        }
-        String raw = reference.text();
-        int open = codes.castled.allium.item.spec.ItemSpecLexer.indexOfOpenGroup(raw);
-        String alias = database.lookup(open < 0 ? raw : raw.substring(0, open));
-        if (alias == null) {
-            return reference.key();
-        }
-        try {
-            var expanded = new codes.castled.allium.item.spec.ItemSpecParser(true)
-                    .parse(alias + (reference.raw().isPresent() ? reference.raw().get().text() : ""));
-            return expanded.items().get(0).key();
-        } catch (codes.castled.allium.item.spec.ItemSpecException ignored) {
-            return reference.key();
-        }
+    /** Expand once so every target receives the same items that passed the give policy. */
+    public List<ResolvedItem> expand(GiveSpec spec) {
+        return aliases.expand(spec);
     }
 
     /**
@@ -103,27 +94,28 @@ public final class ItemLibrary {
      */
     public Prepared build(GiveSpec spec,boolean mayGivePrivileged){return build(spec,mayGivePrivileged,false);}
     public Prepared build(GiveSpec spec, boolean mayGivePrivileged,boolean allowUnsafe) {
-        return build(spec, mayGivePrivileged, allowUnsafe, OptionalInt.of(1));
+        return build(expand(spec), mayGivePrivileged, allowUnsafe, OptionalInt.of(1));
     }
 
     public Prepared buildForGive(GiveSpec spec, boolean mayGivePrivileged, boolean allowUnsafe) {
-        return build(spec, mayGivePrivileged, allowUnsafe, OptionalInt.empty());
+        return buildForGive(expand(spec), mayGivePrivileged, allowUnsafe);
     }
 
-    private Prepared build(GiveSpec spec, boolean mayGivePrivileged, boolean allowUnsafe,
+    public Prepared buildForGive(List<ResolvedItem> items, boolean mayGivePrivileged, boolean allowUnsafe) {
+        return build(items, mayGivePrivileged, allowUnsafe, OptionalInt.empty());
+    }
+
+    private Prepared build(List<ResolvedItem> items, boolean mayGivePrivileged, boolean allowUnsafe,
                            OptionalInt defaultAmount) {
-        OptionalInt amount = spec.amount().isPresent() ? spec.amount() : defaultAmount;
         List<PreparedItem> out = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        for (ItemReference reference : spec.items()) {
-            var localTokens=new ArrayList<MetaToken>();
-            OptionalInt count = reference.amount().isPresent() ? reference.amount() : amount;
-            if(database!=null){String raw=reference.text();int open=codes.castled.allium.item.spec.ItemSpecLexer.indexOfOpenGroup(raw);String alias=database.lookup(open<0?raw:raw.substring(0,open));if(alias!=null){if(reference.raw().isPresent()&&alias.contains(";"))throw new ItemBuildException("raw data cannot override a complex item alias");var expanded=new codes.castled.allium.item.spec.ItemSpecParser(true).parse(alias+(reference.raw().isPresent()?reference.raw().get().text():""));reference=expanded.items().get(0);localTokens.addAll(expanded.tokens());}}
-            localTokens.addAll(spec.tokens());
+        for (ResolvedItem item : items) {
+            ItemReference reference = item.reference();
+            OptionalInt count = reference.amount().isPresent() ? reference.amount() : defaultAmount;
             List<ItemStack> stacks = resolve(reference, count, mayGivePrivileged);
             for (ItemStack stack : stacks) {
                 if(reference.raw().isPresent())for(String notice:EnchantmentAdapter.validateRaw(stack,allowUnsafe))if(!warnings.contains(notice))warnings.add(notice);
-                CompletableFuture<SkullProfiles.Resolved> skull = applyTokens(stack, localTokens, warnings,allowUnsafe);
+                CompletableFuture<SkullProfiles.Resolved> skull = applyTokens(stack, item.tokens(), warnings, allowUnsafe);
                 out.add(new PreparedItem(stack, skull));
             }
         }

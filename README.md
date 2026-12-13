@@ -23,6 +23,15 @@ Feature configuration lives under `plugins/Allium/modules/`. At startup, Allium 
   Homes, warps, default & per-group spawns, `/tpa`/`/tpahere`/`/back`/`/rtp`, `/fly` (with persistent timed flight), `/heal`, `/feed`, `/repair`, `/enchant`, `/spawnmob`, `/give` with a full custom item library, `/worth` & `/sell`, kits, custom text pages (`/motd`, `/rules`, `/info`, `/customtext`, kept in `plugins/Allium/customtext/`), scheduled broadcasts, and `/autorestart`.
 
   `/toggles` shows your saved settings for teleport requests, private messages, incoming payments, and timed broadcasts. Players who can fly see their flight there too, unlimited or timed, once they have `allium.toggle.flight`. That permission is off by default and does not grant flight. Use `/toggle broadcast off` to skip the scheduled rotation or `/toggle broadcast on` to rejoin it. `allium.toggle.broadcast` grants access to this setting. `preferences.defaults.receive-broadcasts` sets the default for players without a saved choice. A timed broadcast with a condition in `broadcasts.conditions` goes only to the players who match it, such as `'!permission:group.voted'` or `'%vault_eco_balance% >= 1000 && !afk'`. The Menus addon's `when` reads the same conditions.
+  On modern Bukkit, use `/i leathergear` for a full set, `/i lset -e` to wear it, or `/give Alex gset,gtools -e` for gold armor and all five tools. The `-e` flag fills empty armor slots and puts any extra pieces in inventory. Customize sets under `aliases` in `plugins/Allium/itemdb.yml`, then run `/core reload`. Existing aliases take priority over bundled defaults.
+
+  ```yaml
+  aliases:
+    leathergear: LEATHER_HELMET,LEATHER_CHESTPLATE,LEATHER_LEGGINGS,LEATHER_BOOTS
+    starter: leathergear, wtools, BREAD:8
+  ```
+
+  Armor names end in `gear` or `set`. The prefixes are leather (`l`), chainmail (`ch`), copper (`c`), iron (`i`), gold (`g`), diamond (`d`) and netherite (`n`). Tool sets end in `tools` and use wood (`w`), stone (`s`), copper, iron, gold, diamond or netherite. Copper requires a server with copper gear. Each tool set includes a sword, pickaxe, axe, shovel and hoe. Allium checks every item in a set before giving any of them.
 ####
 - **Journaled Economy & Vault Provider**
   Single-server ledger on SQLite, MySQL, or MariaDB with optional Vault integration, `/bal`, `/pay`, `/baltop`, `/eco`, `/paytoggle`, `/payconfirm`, transaction taxes with refund audit trails, signed physical bank cheques (`/cheque`), and safe cross-module reservations for paid signs, kits, and mail gifts. Any command, other plugins' included, can have a price and a cooldown under `command-policy.commands`. The money is held while the command runs and taken only if it reports success, and cooldowns survive restarts. Full support for Geyser/Floodgate `.`-prefixed Bedrock usernames.

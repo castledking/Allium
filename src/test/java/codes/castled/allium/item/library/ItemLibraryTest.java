@@ -9,6 +9,7 @@ import codes.castled.allium.item.ProviderKey;
 import codes.castled.allium.item.ProviderStatus;
 import codes.castled.allium.item.ResolutionResult;
 import codes.castled.allium.item.ResolutionStatus;
+import codes.castled.allium.item.spec.ItemSpecException;
 import codes.castled.allium.item.spec.ItemSpecParser;
 import codes.castled.allium.item.spec.RawItemData;
 import codes.castled.allium.pack.CoreItems;
@@ -94,6 +95,48 @@ class ItemLibraryTest {
         assertEquals(List.of(1, 1), library.buildForGive(parser.parse("gshovel,stick 1"), false, false)
                 .items().stream().map(item -> item.stack().getAmount()).toList());
         assertEquals(1, library.build(parser.parse("stick"), false).requested());
+    }
+
+    @Test
+    void setsExpandInOrderAndTheCheckedListSurvivesReload() {
+        ItemLibrary library = library("1.21.8");
+        library.database(new LegacyItemDatabase(Map.of(
+                "lgear", "LEATHER_HELMET, LEATHER_CHESTPLATE, LEATHER_LEGGINGS, LEATHER_BOOTS",
+                "extras", "nexo:ruby, stick:2",
+                "starter", "lgear,extras")));
+        var plan = library.expand(parser.parse("starter,diamond:3 -e"));
+        library.database(new LegacyItemDatabase(Map.of("starter", "BEDROCK")));
+        var prepared = library.buildForGive(plan, false, false);
+        assertEquals(List.of(Material.LEATHER_HELMET, Material.LEATHER_CHESTPLATE, Material.LEATHER_LEGGINGS,
+                        Material.LEATHER_BOOTS, Material.DIAMOND_SWORD, Material.STICK, Material.DIAMOND),
+                prepared.items().stream().map(item -> item.stack().getType()).distinct().toList());
+        assertEquals(10, prepared.requested());
+    }
+
+    @Test
+    void setsScopeMetadataAndCountsToTheirOwnMembers() {
+        ItemLibrary library = library("1.21.8");
+        library.database(new LegacyItemDatabase(Map.of("boost", "POTION potion:swiftness",
+                "mixed", "boost,STONE:3,DIAMOND name:\"One, Two\",STICK[damage=1,repair_cost=2]")));
+        var entries = library.expand(parser.parse("mixed 2 unbreakable"));
+        assertEquals(List.of(2, 3, 2, 2), entries.stream().map(item -> item.reference().amount().orElseThrow()).toList());
+        assertEquals(List.of("potion", "unbreakable"), entries.get(0).tokens().stream().map(t -> t.key()).toList());
+        assertEquals(1, entries.get(1).tokens().size());
+        assertEquals("One, Two", entries.get(2).tokens().get(0).value());
+        assertEquals("[damage=1,repair_cost=2]", entries.get(3).reference().raw().orElseThrow().text());
+        assertTrue(library.expand(parser.parse("mixed:4,apple 1")).subList(0, 4).stream()
+                .allMatch(entry -> entry.reference().amount().orElseThrow() == 4));
+    }
+
+    @Test
+    void invalidOrRecursiveAliasesAndUnavailableMembersFailAsAUnit() {
+        ItemLibrary library = library("1.21.8");
+        library.database(new LegacyItemDatabase(Map.of("broken", "DIAMOND,,STONE", "loop", "loop,STONE",
+                "huge", "STICK,".repeat(64) + "STONE", "unknown", "STONE,nexo:unknown", "pair", "STONE,STICK")));
+        for (String name : List.of("broken", "loop", "huge", "pair[damage=1]")) {
+            assertThrows(ItemSpecException.class, () -> library.expand(parser.parse(name)));
+        }
+        assertStatus(library, "unknown", ResolutionStatus.UNKNOWN_ID);
     }
 
     @Test

@@ -106,7 +106,7 @@ public final class RecipeCommand implements SpecCommandHandler {
             try {
                 GiveSpec spec = items.parser().parse(name);
                 ItemLibrary.Prepared prepared = items.library().build(spec, true);
-                if (!prepared.items().isEmpty()) {
+                if (prepared.items().size() == 1) {
                     ItemStack stack = prepared.items().get(0).stack().clone();
                     stack.setAmount(1);
                     return viewer.get() == null ? stack : viewer.get().lookup(stack);

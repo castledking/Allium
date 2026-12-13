@@ -497,10 +497,13 @@ if (findProject(":allium-fabric") != null) {
         }
     }
 
+    // platformJars must also produce the universal jar: release builds invoke
+    // platformJars directly without the root build task.
     tasks.named<Copy>("platformJars") {
         from(layout.buildDirectory.file("platforms/fabric/Allium-Fabric-${project.version}.jar"))
         from(layout.buildDirectory.file("platforms/neoforge/Allium-NeoForge-${project.version}.jar"))
-        dependsOn(":allium-fabric-universal:stagePlatformJar", ":allium-neoforge:stagePlatformJar")
+        dependsOn(":allium-fabric-universal:stagePlatformJar", ":allium-neoforge:stagePlatformJar",
+            universalPlatformJar)
     }
 
     tasks.named("build") { dependsOn(universalPlatformJar) }

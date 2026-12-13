@@ -11,6 +11,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -94,7 +95,8 @@ public final class NativeCommandTree<S> {
         }
     }
 
-    private final CommandDispatcher<S> dispatcher;
+    // Weak, so the map of trees (weak keys) can let go of a dispatcher Minecraft replaced on /reload.
+    private final WeakReference<CommandDispatcher<S>> dispatcher;
     private final CardRenderer<S> renderer;
     final NativeCommandPolicy policy;
     private final Map<String, String> canonicalByLabel = new LinkedHashMap<String, String>();
@@ -103,7 +105,7 @@ public final class NativeCommandTree<S> {
 
     private NativeCommandTree(CommandDispatcher<S> dispatcher, NativeConfig config, CardRenderer<S> renderer) {
         this.policy = new NativeCommandPolicy(config);
-        this.dispatcher = dispatcher;
+        this.dispatcher = new WeakReference<CommandDispatcher<S>>(dispatcher);
         this.renderer = renderer;
     }
 
@@ -154,8 +156,9 @@ public final class NativeCommandTree<S> {
         return check;
     }
 
+    /** The dispatcher these registrations went into; null once Minecraft has dropped it. */
     public CommandDispatcher<S> dispatcher() {
-        return dispatcher;
+        return dispatcher.get();
     }
 
     /**
@@ -186,7 +189,10 @@ public final class NativeCommandTree<S> {
                 if (alias.equals(literal)) continue;
                 CommandNode<S> taken = dispatcher.getRoot().getChild(alias);
                 boolean ours = tree != null && canonical.equals(tree.canonicalOf(alias));
-                if (taken != null && !ours) continue;
+                if (taken != null && !ours) {
+                    if (tree != null && !alias.contains(":")) tree.recordTaken(alias, canonical);
+                    continue;
+                }
                 LiteralArgumentBuilder<S> aliasNode = LiteralArgumentBuilder.<S>literal(alias).requires(node.getRequirement());
                 if (node.getCommand() != null) aliasNode.executes(node.getCommand());
                 for (CommandNode<S> child : node.getChildren()) aliasNode.then(child);
@@ -221,6 +227,23 @@ public final class NativeCommandTree<S> {
             if (!known.contains(label)) known.add(label);
             if (!canonicalByLabel.containsKey(label)) canonicalByLabel.put(label, canonical);
         }
+    }
+
+    /** Labels Allium wanted but found answered already, and which of its commands wanted each. */
+    private final Map<String, String> takenLabels = new LinkedHashMap<String, String>();
+
+    private synchronized void recordTaken(String label, String canonical) {
+        if (!takenLabels.containsKey(label)) takenLabels.put(label, canonical);
+    }
+
+    /** Labels of Allium's that the game or another mod answers instead, each with the Allium command it belongs to. */
+    public synchronized Map<String, String> takenLabels() {
+        return Collections.unmodifiableMap(new LinkedHashMap<String, String>(takenLabels));
+    }
+
+    /** Every Allium command registered here, by its canonical name, in registration order. */
+    public synchronized List<String> canonicalNames() {
+        return Collections.unmodifiableList(new ArrayList<String>(labelsByCanonical.keySet()));
     }
 
     private synchronized void recordPermission(String canonical, Permission<S> permission) {

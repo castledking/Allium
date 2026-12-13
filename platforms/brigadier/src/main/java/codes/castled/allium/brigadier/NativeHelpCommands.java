@@ -214,7 +214,9 @@ final class NativeHelpCommands {
      * plain label, other commands under each usable root label. Mirrored namespaced labels are skipped.
      */
     static <S, P> List<Entry<S>> entries(NativeCommandTree<S> tree, NativePlatform<S, P> platform, S source) {
-        Collection<CommandNode<S>> roots = tree.dispatcher().getRoot().getChildren();
+        CommandDispatcher<S> live = tree.dispatcher();
+        if (live == null) return new ArrayList<Entry<S>>();
+        Collection<CommandNode<S>> roots = live.getRoot().getChildren();
         Map<String, String> namespaces = new HashMap<String, String>();
         for (CommandNode<S> root : roots) {
             String name = root.getName();
@@ -249,7 +251,7 @@ final class NativeHelpCommands {
                 String ownerId = colon >= 0 ? label.substring(0, colon) : registeredOwner(mods, root, source);
                 if (ownerId.isEmpty()) ownerId = namespaces.getOrDefault(label.toLowerCase(Locale.ROOT), "minecraft");
                 if (colon >= 0) {
-                    CommandNode<S> plain = tree.dispatcher().getRoot().getChild(label.substring(colon + 1));
+                    CommandNode<S> plain = live.getRoot().getChild(label.substring(colon + 1));
                     if (plain != null && plain.canUse(source) && (ownerId.equals(registeredOwner(mods, plain, source))
                             || plain.getRedirect() == root || root.getRedirect() == plain)) continue;
                 }

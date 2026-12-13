@@ -1,6 +1,10 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.NativeDiagnostics;
+import codes.castled.allium.portable.NativeMods;
 import codes.castled.allium.portable.NativePermissions;
+import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeServerAccess;
 import codes.castled.allium.portable.NativeText;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -9,9 +13,17 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.tree.CommandNode;
 
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -33,8 +45,9 @@ public final class NativeDiagnosticsCommands {
     static final String PERM = "allium.checkperm";
     static final String PLACEHOLDER = "allium.checkplaceholder";
     private static final Pattern CODES = Pattern.compile("[&§]([0-9a-fk-orx#])", Pattern.CASE_INSENSITIVE);
-    private static final Pattern CLICK = Pattern.compile(
-            "<click:(suggest_command|run_command):([^>]*)>(?:<hover:show_text:'([^']*)'>)?(.*?)(?:</hover>)?</click>");
+    private static final Pattern SPAN = Pattern.compile(
+            "<click:(suggest_command|run_command):([^>]*)>(?:<hover:show_text:'([^']*)'>)?(.*?)(?:</hover>)?</click>"
+                    + "|<hover:show_text:'([^']*)'>(.*?)</hover>");
     private static final Pattern TAGS = Pattern.compile("</?(?:click|hover)(?::[^>]*)?>");
 
     private NativeDiagnosticsCommands() {}
@@ -138,21 +151,35 @@ public final class NativeDiagnosticsCommands {
         return value ? 1 : 0;
     }
 
-    /**
-     * Sends a line authored with one {@code <click:suggest_command:...>} (or {@code run_command})
-     * span, optionally wrapping {@code <hover:show_text:'...'>}, as clickable text; other tags are dropped.
-     */
+    /** Sends a line authored with {@code <click:...>} and {@code <hover:...>} spans as clickable text. */
     static <S, P> void clickable(NativePlatform<S, P> platform, S source, String authored) {
-        Matcher click = CLICK.matcher(authored);
-        if (!click.find()) {
-            NativeMessages.line(platform, source, TAGS.matcher(authored).replaceAll(""));
-            return;
-        }
-        String hover = click.group(3) == null ? null : TAGS.matcher(click.group(3)).replaceAll("");
-        NativeText line = NativeText.of(TAGS.matcher(authored.substring(0, click.start())).replaceAll(""));
-        line.append(TAGS.matcher(click.group(4)).replaceAll(""), click.group(2), click.group(1).equals("run_command"), hover);
-        line.append(TAGS.matcher(authored.substring(click.end())).replaceAll(""));
+        NativeText line = new NativeText();
+        appendAuthored(line, authored);
         NativeMessages.line(platform, source, line);
+    }
+
+    /**
+     * Appends {@code authored} to {@code line}: each {@code <click:suggest_command|run_command:...>} span
+     * (optionally wrapping {@code <hover:show_text:'...'>}) and each lone hover span becomes a part of
+     * its own; other tags are dropped.
+     */
+    static void appendAuthored(NativeText line, String authored) {
+        Matcher span = SPAN.matcher(authored);
+        int at = 0;
+        while (span.find()) {
+            if (span.start() > at) line.append(TAGS.matcher(authored.substring(at, span.start())).replaceAll(""));
+            if (span.group(1) != null) {
+                line.append(TAGS.matcher(span.group(4)).replaceAll(""), span.group(2), span.group(1).equals("run_command"), hover(span.group(3)));
+            } else {
+                line.append(TAGS.matcher(span.group(6)).replaceAll(""), null, false, hover(span.group(5)));
+            }
+            at = span.end();
+        }
+        if (at < authored.length()) line.append(TAGS.matcher(authored.substring(at)).replaceAll(""));
+    }
+
+    private static String hover(String authored) {
+        return authored == null ? null : TAGS.matcher(authored.replace("\\n", "\n")).replaceAll("");
     }
 
     /**
@@ -218,7 +245,7 @@ public final class NativeDiagnosticsCommands {
                     may ? "{prefix} &f{player} &amay run &f/{command}&a." : "{prefix} &f{player} &cmay not run &f/{command}&c.",
                     "{player}", player, "{command}", label);
         }
-        String owner = canonical != null ? "Allium" : "Minecraft or another mod";
+        String owner = canonical != null ? "Allium" : node == null ? "Minecraft or another mod" : ownerName(node);
         if (node != null) {
             say(platform, source, "core.check-command.owner", " &8- &7Answered by &f{owner} &7as &f/{name}&7.",
                     "{owner}", owner, "{name}", canonical != null ? canonical : label);
@@ -251,6 +278,262 @@ public final class NativeDiagnosticsCommands {
             say(platform, source, "core.check-command.namespaced", " &8- &f/allium:{command} &7still runs Allium's.", "{command}", label);
         }
         return may ? 1 : 0;
+    }
+
+    /** The mod whose code answers {@code node}: Minecraft, a mod's name, or "Minecraft or another mod" when it cannot tell. */
+    static <S> String ownerName(CommandNode<S> node) {
+        List<CommandNode<S>> queue = new ArrayList<CommandNode<S>>();
+        queue.add(node);
+        for (int i = 0; i < queue.size() && i < 64; i++) {
+            CommandNode<S> at = queue.get(i);
+            if (at.getCommand() != null) {
+                NativeMods mods = NativeMods.loaded();
+                String id = mods.ownerOf(unwrapCommand(mods, at.getCommand()).getClass());
+                if (id.equals("minecraft")) return "Minecraft";
+                if (id.equals("allium")) return "Allium";
+                NativeMods.Mod mod = id.isEmpty() ? null : mods.byId(id);
+                return mod == null ? "Minecraft or another mod" : mod.name;
+            }
+            // /tell and /xp only redirect to /msg and /experience.
+            if (at.getRedirect() != null) queue.add(at.getRedirect());
+            queue.addAll(at.getChildren());
+        }
+        return "Minecraft or another mod";
+    }
+
+    /**
+     * The command behind Allium's wrappers (the command spy keeps the game's or a mod's in one field),
+     * so its owner can be named; Allium's own commands come back as they are.
+     */
+    static Object unwrapCommand(NativeMods mods, Object command) {
+        Object at = command;
+        for (int depth = 0; depth < 8 && "allium".equals(mods.ownerOf(at.getClass())); depth++) {
+            Field found = null;
+            for (Field field : at.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || !com.mojang.brigadier.Command.class.isAssignableFrom(field.getType())) continue;
+                if (found != null) return at;
+                found = field;
+            }
+            if (found == null) return at;
+            try {
+                found.setAccessible(true);
+                Object inner = found.get(at);
+                if (inner == null) return at;
+                at = inner;
+            } catch (ReflectiveOperationException | RuntimeException closed) {
+                return at;
+            }
+        }
+        return at;
+    }
+
+    // -- /core status, /core commands, /core dump -----------------------------------------------------
+
+    static final String STATUS = "allium.status";
+    static final String DUMP = "allium.dump";
+    static final int COMMANDS_PAGE = 40;
+    private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT);
+    private static final DateTimeFormatter HEADER_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss xxx", Locale.ROOT);
+
+    private static String version(NativeMods mods, String id) {
+        NativeMods.Mod mod = mods.byId(id);
+        return mod == null || mod.version == null ? null : mod.version;
+    }
+
+    /** {@code NeoForge 1.21.11}, {@code Fabric 26.1}, or the game version alone when the loader is unknown. */
+    static String server(NativeMods mods) {
+        String game = version(mods, "minecraft");
+        String loader = mods.byId("neoforge") != null ? "NeoForge" : mods.byId("fabricloader") != null ? "Fabric" : "Minecraft";
+        return game == null ? loader : loader + " " + game;
+    }
+
+    static <S, P> NativeDiagnostics.Facts facts(NativePlatform<S, P> platform, S source) {
+        NativeMods mods = NativeMods.loaded();
+        String version = version(mods, "allium");
+        if (version == null) version = NativeDiagnosticsCommands.class.getPackage().getImplementationVersion();
+        List<String> hooks = new ArrayList<String>();
+        if (NativePermissions.available()) hooks.add("LuckPerms");
+        if (platform.placeholderProvider() != null) hooks.add(platform.placeholderProvider());
+        if (mods.byId("economycraft") != null) hooks.add("EconomyCraft");
+        NativeServerAccess access = platform.supportsLoginGate() ? NativeAccessCommands.state(platform.dataDirectory(source)) : null;
+        NativeUpdates<S, P> updates = platform.updates();
+        List<String> worlds = new ArrayList<String>();
+        for (String world : platform.worldIds(source)) worlds.add(world);
+        long uptime;
+        try {
+            uptime = ManagementFactory.getRuntimeMXBean().getUptime();
+        } catch (RuntimeException | LinkageError unavailable) {
+            uptime = 0;
+        }
+        return new NativeDiagnostics.Facts(version == null ? "?" : version, server(mods), System.getProperty("java.version"), uptime,
+                hooks, access == null ? null : access.active(NativeServerAccess.Mode.LOCKDOWN),
+                access == null ? null : access.active(NativeServerAccess.Mode.MAINTENANCE),
+                updates == null ? null : updates.latestRelease(), updates == null ? null : updates.stagedRelease(),
+                platform.onlinePlayers(source).size(), worlds, System.currentTimeMillis());
+    }
+
+    static <S, P> int status(NativePlatform<S, P> platform, S source) {
+        NativeDiagnostics.Facts facts = facts(platform, source);
+        say(platform, source, "core.status.header", "{prefix} &fAllium &dv{version} &7on &f{server}&7, Java &f{java}&7; up &f{uptime}&7.",
+                "{version}", facts.version, "{server}", facts.server, "{java}", facts.java,
+                "{uptime}", NativePlayerInfo.formatDuration(facts.uptimeMillis));
+        say(platform, source, "core.status.storage", " &8- &7Storage: &f{storage}", "{storage}", "files");
+        if (!facts.hooks.isEmpty()) {
+            say(platform, source, "core.status.hooks", " &8- &7Working with: &f{plugins}", "{plugins}", String.join(", ", facts.hooks));
+        }
+        if (facts.lockdown != null) {
+            say(platform, source, "core.status.lockdown", " &8- &cLockdown has been on for &f{duration}&c, turned on by &f{by}&c.",
+                    "{duration}", NativePlayerInfo.formatDuration(facts.now - facts.lockdown.since), "{by}", facts.lockdown.by);
+        }
+        if (facts.maintenance != null) {
+            say(platform, source, "core.status.maintenance", " &8- &cMaintenance has been on for &f{duration}&c, turned on by &f{by}&c.",
+                    "{duration}", NativePlayerInfo.formatDuration(facts.now - facts.maintenance.since), "{by}", facts.maintenance.by);
+        }
+        if (facts.staged != null) {
+            say(platform, source, "core.status.update-staged", " &8- &7Allium &f{release} &7is downloaded and installs on the next restart.",
+                    "{release}", facts.staged);
+        } else if (facts.update != null) {
+            clickable(platform, source, NativeMessages.text(platform, source, "core.status.update",
+                    " &8- &eAllium &f{release} &eis out: <click:run_command:/allium update><hover:show_text:'&7Click to see it.'>&b/allium update</hover></click>",
+                    "{release}", facts.update));
+        }
+        say(platform, source, "core.status.players", " &8- &7Players online: &f{count}&7; worlds: &f{worlds}",
+                "{count}", String.valueOf(facts.players), "{worlds}", String.join(", ", facts.worlds));
+        return 1;
+    }
+
+    /** Labels of Allium's that the game or another mod answers, as {@code /label (Owner)}. */
+    static <S> List<String> taken(CommandDispatcher<S> dispatcher, NativeCommandTree<S> tree) {
+        List<String> out = new ArrayList<String>();
+        for (String label : tree.takenLabels().keySet()) {
+            CommandNode<S> node = dispatcher.getRoot().getChild(label);
+            if (node == null || tree.canonicalOf(label) != null) continue;
+            String owner = ownerName(node);
+            if (!owner.equals("Allium")) out.add("/" + label + " (" + owner + ")");
+        }
+        return out;
+    }
+
+    static <S, P> int commands(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, int page) {
+        NativeCommandTree<S> tree = NativeCommandTree.of(dispatcher);
+        if (tree == null) return 0;
+        List<String> names = new ArrayList<String>(tree.canonicalNames());
+        Collections.sort(names);
+        int pages = Math.max(1, (names.size() + COMMANDS_PAGE - 1) / COMMANDS_PAGE);
+        int shown = Math.min(Math.max(1, page), pages);
+        say(platform, source, "core.commands.native-header", "{prefix} &f{count} &7Allium commands answer here. Click one to fill it in.",
+                "{count}", String.valueOf(names.size()));
+        NativeText line = NativeText.of("§7");
+        List<String> slice = names.subList((shown - 1) * COMMANDS_PAGE, Math.min(shown * COMMANDS_PAGE, names.size()));
+        for (int i = 0; i < slice.size(); i++) {
+            String canonical = slice.get(i);
+            String label = label(tree, canonical);
+            if (i > 0) line.append("§7, ");
+            NativeCommandTree.Permission<S> permission = tree.permissionOf(label);
+            CommandNode<S> node = dispatcher.getRoot().getChild(label);
+            String needs = permission != null ? permission.node : node != null && operatorOnly(platform, node) ? "operators only" : "none named";
+            appendAuthored(line, NativeMessages.text(platform, source, "core.commands.entry",
+                    "<click:suggest_command:/{command} ><hover:show_text:'&f{usage}\\n&7Permission: &f{permission}'>&f/{command}</hover></click>",
+                    "{command}", label, "{usage}", "/" + label, "{permission}", needs));
+        }
+        NativeMessages.line(platform, source, line);
+        if (pages > 1) NativeHelpCommands.footer(platform, source, shown, pages, "/allium commands ");
+        List<String> disabled = tree.policy.disabledFamilies();
+        if (!disabled.isEmpty()) {
+            List<String> slashed = new ArrayList<String>();
+            for (String name : disabled) slashed.add("/" + name);
+            say(platform, source, "core.commands.disabled", "&7Off in disabled-commands: &f{commands}", "{commands}", String.join(", ", slashed));
+        }
+        List<String> taken = taken(dispatcher, tree);
+        if (!taken.isEmpty()) {
+            say(platform, source, "core.commands.taken", "&7Another plugin answers: &f{commands}", "{commands}", String.join(", ", taken));
+        }
+        return names.size();
+    }
+
+    /** The label that runs {@code canonical}: its own name when Allium holds it, else its {@code allium:} form. */
+    private static <S> String label(NativeCommandTree<S> tree, String canonical) {
+        List<String> labels = tree.labelsOf(canonical);
+        if (labels.contains(canonical)) return canonical;
+        for (String each : labels) if (!each.contains(":")) return each;
+        return "allium:" + canonical;
+    }
+
+    /** The text of {@code /core dump}. */
+    static <S, P> String dumpText(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, ZonedDateTime now) {
+        Path data = platform.dataDirectory(source);
+        NativeMods mods = NativeMods.loaded();
+        StringBuilder out = new StringBuilder();
+        out.append("# Allium dump, ").append(HEADER_TIME.format(now)).append('\n');
+        out.append("# Passwords, tokens, webhook links, hosts and IP addresses are shown as ").append(NativeDiagnostics.HIDDEN)
+                .append(". Read it before you share it.\n");
+        section(out, "Status");
+        for (String line : NativeDiagnostics.plain(facts(platform, source))) out.append(line).append('\n');
+        String loader = mods.byId("neoforge") != null ? "NeoForge " + version(mods, "neoforge")
+                : mods.byId("fabricloader") != null ? "Fabric Loader " + version(mods, "fabricloader") : "unknown";
+        out.append("Loader: ").append(loader).append('\n');
+        out.append("Java: ").append(System.getProperty("java.version")).append(" (").append(System.getProperty("java.vendor"))
+                .append("), ").append(System.getProperty("os.name")).append(' ').append(System.getProperty("os.arch")).append('\n');
+        Runtime runtime = Runtime.getRuntime();
+        out.append("Memory: ").append((runtime.totalMemory() - runtime.freeMemory()) / 1_048_576).append(" MB used of ")
+                .append(runtime.maxMemory() / 1_048_576).append(" MB\n");
+
+        section(out, "Commands");
+        NativeCommandTree<S> tree = NativeCommandTree.of(dispatcher);
+        if (tree != null) {
+            out.append("Allium commands: ").append(tree.canonicalNames().size()).append('\n');
+            List<String> disabled = new ArrayList<String>();
+            for (String name : tree.policy.disabledFamilies()) disabled.add("/" + name);
+            out.append("Off in disabled-commands: ").append(disabled.isEmpty() ? "none" : String.join(", ", disabled)).append('\n');
+            List<String> taken = taken(dispatcher, tree);
+            out.append("Answered by the game or another mod: ").append(taken.isEmpty() ? "none" : String.join(", ", taken)).append('\n');
+        }
+
+        List<NativeMods.Mod> installed = new ArrayList<NativeMods.Mod>(mods.installed());
+        Collections.sort(installed, (a, b) -> String.valueOf(a.name).compareToIgnoreCase(String.valueOf(b.name)));
+        section(out, "Mods (" + installed.size() + ")");
+        for (NativeMods.Mod mod : installed) out.append(mod.name).append(' ').append(mod.version).append(" (").append(mod.id).append(")\n");
+
+        for (String file : NativeDiagnostics.configFiles(data)) {
+            section(out, file);
+            out.append(NativeDiagnostics.redactedFile(data.resolve(file)));
+        }
+        section(out, "Files in plugins/" + data.getFileName());
+        for (String line : NativeDiagnostics.folderListing(data)) out.append(line).append('\n');
+        return out.toString();
+    }
+
+    private static void section(StringBuilder out, String title) {
+        out.append("\n== ").append(title).append(" ==\n");
+    }
+
+    /** Writes {@code plugins/Allium/dumps/dump-<time>.txt} and returns it. */
+    static <S, P> Path writeDump(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, ZonedDateTime now) throws IOException {
+        Path folder = platform.dataDirectory(source).resolve(NativeDiagnostics.FOLDER);
+        Files.createDirectories(folder);
+        Path file = folder.resolve("dump-" + FILE_TIME.format(now) + ".txt");
+        Files.write(file, dumpText(dispatcher, platform, source, now).getBytes(StandardCharsets.UTF_8));
+        return file;
+    }
+
+    static <S, P> int dump(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source) {
+        try {
+            Path file = writeDump(dispatcher, platform, source, ZonedDateTime.now());
+            Path plugins = platform.dataDirectory(source).toAbsolutePath().getParent();
+            Path root = plugins == null ? null : plugins.getParent();
+            String shown = (root == null ? file.toString() : root.relativize(file.toAbsolutePath()).toString()).replace('\\', '/');
+            P actor = platform.playerOrNull(source);
+            System.out.println("[Allium] " + (actor == null ? "Console" : platform.name(actor)) + " wrote a dump to " + shown + ".");
+            say(platform, source, "core.dump.written",
+                    "{prefix} &aWrote &f{file}&a. Passwords, tokens, webhook links, hosts and IP addresses in it are hidden; read it before you share it.",
+                    "{file}", shown);
+            return 1;
+        } catch (IOException | RuntimeException failed) {
+            System.err.println("[Allium] Could not write the dump: " + failed);
+            say(platform, source, "core.dump.failed", "{prefix} &cCould not write the dump (&f{error}&c). The console has more.",
+                    "{error}", failed.getClass().getSimpleName());
+            return 0;
+        }
     }
 
     // -- /checkplaceholder --------------------------------------------------------------------------

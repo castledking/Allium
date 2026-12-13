@@ -91,6 +91,17 @@ public final class NativeUpdates<S, P> {
         install.registerShutdownHook();
     }
 
+    /** A newer release the last check found, or null; for {@code /core status}. */
+    public String latestRelease() {
+        Release latest = service.latest();
+        return latest == null ? null : latest.version.toString();
+    }
+
+    /** A downloaded release that installs on the next restart, or null. */
+    public String stagedRelease() {
+        return install.staged();
+    }
+
     public void configure(NativeConfig config) {
         NativeYaml raw = config.raw();
         check = raw.getBoolean("updates.check", true);

@@ -226,6 +226,7 @@ public enum Messages {
     STATUS_UPDATE_STAGED("core.status.update-staged", " &8- &7Allium &f{release} &7is downloaded and installs on the next restart."),
     STATUS_PLAYERS("core.status.players", " &8- &7Players online: &f{count}&7; worlds: &f{worlds}"),
     COMMANDS_HEADER("core.commands.header", "{prefix} &f{total} &7Allium commands; &f{on} &7answer here. Click a module to list its commands."),
+    COMMANDS_NATIVE_HEADER("core.commands.native-header", "{prefix} &f{count} &7Allium commands answer here. Click one to fill it in."),
     COMMANDS_MODULES("core.commands.modules", "&7Modules: {modules}"),
     COMMANDS_MODULE("core.commands.module", "<click:run_command:/allium commands {module}><hover:show_text:'&7Click to list its commands.'>&f{module} &8({count})</hover></click>"),
     COMMANDS_MODULE_OFF("core.commands.module-off", "<click:run_command:/allium commands {module}><hover:show_text:'&7The module is off. Click to list its commands.'>&7{module} &8(off)</hover></click>"),

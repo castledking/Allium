@@ -148,6 +148,8 @@ core:
   commands:
     header:
       - "{prefix} {highlight}{total} {primary}comandos de Allium; {highlight}{on} {primary}responden aqui. Haz clic en un modulo para ver sus comandos."
+    native-header:
+      - "{prefix} {highlight}{count} {primary}comandos de Allium responden aqui. Haz clic en uno para escribirlo."
     modules:
       - "{primary}Modulos: {modules}"
     module:

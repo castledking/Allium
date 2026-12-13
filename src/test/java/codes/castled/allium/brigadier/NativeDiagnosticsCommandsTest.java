@@ -161,4 +161,98 @@ class NativeDiagnosticsCommandsTest {
         assertFalse(button.run, "it fills the chat box rather than running");
         assertEquals("Click to fill in the command.", button.hover);
     }
+
+    @SuppressWarnings("unchecked")
+    private static com.mojang.brigadier.Command<TestPlatform.Source> foreignCommand() {
+        return (com.mojang.brigadier.Command<TestPlatform.Source>) java.lang.reflect.Proxy.newProxyInstance(
+                com.mojang.brigadier.Command.class.getClassLoader(), new Class<?>[]{com.mojang.brigadier.Command.class},
+                (proxy, method, args) -> method.getName().equals("run") ? 1 : method.invoke(new Object(), args));
+    }
+
+    /** Like the command spy: Allium's wrapper keeping the real command in one field. */
+    private static final class Spying implements com.mojang.brigadier.Command<TestPlatform.Source> {
+        private final com.mojang.brigadier.Command<TestPlatform.Source> delegate;
+
+        Spying(com.mojang.brigadier.Command<TestPlatform.Source> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public int run(com.mojang.brigadier.context.CommandContext<TestPlatform.Source> context)
+                throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+            return delegate.run(context);
+        }
+    }
+
+    @Test
+    void statusCommandsAndDumpAreForStaff() throws Exception {
+        start(null);
+        TestPlatform.Player member = platform.join("Member", false);
+        com.mojang.brigadier.tree.CommandNode<TestPlatform.Source> core = dispatcher.getRoot().getChild("core");
+        for (String sub : List.of("status", "commands", "dump")) {
+            assertNotNull(core.getChild(sub), sub);
+            assertFalse(core.getChild(sub).canUse(member.source()), sub + " is for operators");
+        }
+    }
+
+    @Test
+    void statusReportsServerAccessAndPlayers() throws Exception {
+        start(null);
+        TestPlatform.Player admin = platform.join("Admin", true);
+        platform.join("Member", false);
+        List<String> lines = said(admin, "core status");
+        contains(lines, "Allium v", "Java " + System.getProperty("java.version"), "Storage: files", "Players online: 2");
+        assertFalse(String.join("\n", lines).contains("Lockdown"));
+
+        dispatcher.execute("lockdown", admin.source());
+        contains(said(admin, "allium status"), "Lockdown has been on for", "turned on by Admin.");
+    }
+
+    @Test
+    void commandsListsAlliumsCommandsAndWhatIsOffOrTaken() throws Exception {
+        Files.writeString(folder.resolve("config.yml"), "disabled-commands: [afk]\n");
+        platform = new TestPlatform(folder);
+        dispatcher = new CommandDispatcher<>();
+        platform.dispatcher = dispatcher;
+        dispatcher.register(com.mojang.brigadier.builder.LiteralArgumentBuilder.<TestPlatform.Source>literal("seen")
+                .executes(new Spying(foreignCommand())));
+        NativeCommands.register(dispatcher, platform);
+        TestPlatform.Player admin = platform.join("Admin", true);
+        // Like /tell and /xp: a node that only redirects is owned by whoever owns its target.
+        com.mojang.brigadier.tree.CommandNode<TestPlatform.Source> redirect = com.mojang.brigadier.builder.LiteralArgumentBuilder
+                .<TestPlatform.Source>literal("whisper").redirect(dispatcher.getRoot().getChild("abm")).build();
+        assertEquals("Allium", NativeDiagnosticsCommands.ownerName(redirect));
+
+        List<String> lines = said(admin, "core commands");
+        contains(lines, "Allium commands answer here. Click one to fill it in.", "/actionbarmsg", "Page 1/",
+                "Off in disabled-commands: /afk", "Another plugin answers: /seen (Minecraft or another mod)");
+        NativeText entries = admin.lines.get(admin.lines.size() - 4);
+        NativeText.Part abm = entries.parts().stream().filter(part -> part.text.contains("/actionbarmsg")).findFirst().orElseThrow();
+        assertEquals("/actionbarmsg ", abm.command);
+        assertFalse(abm.run);
+        assertTrue(abm.hover.replaceAll("§.", "").contains("Permission: allium.actionbarmsg"), abm.hover);
+        contains(said(admin, "core commands 2"), "Page 2/");
+        contains(said(admin, "checkcommand seen"), "Answered by Minecraft or another mod as /seen.",
+                "Allium also has /seen; Minecraft or another mod's answers first.", "/allium:seen still runs Allium's.");
+    }
+
+    @Test
+    void dumpWritesAFileWithSecretsHidden() throws Exception {
+        start("disabled-commands: []\nstorage:\n  mysql:\n    host: db.example.com\n    password: hunter2\n");
+        TestPlatform.Player admin = platform.join("Overseer7", true);
+        contains(said(admin, "core dump"), "Wrote ", "dumps/dump-", "are hidden; read it before you share it.");
+        Path dumps = folder.resolve("dumps");
+        List<Path> written;
+        try (var list = Files.list(dumps)) {
+            written = list.toList();
+        }
+        assertEquals(1, written.size());
+        String text = Files.readString(written.get(0));
+        for (String part : List.of("# Allium dump, ", "== Status ==", "Storage: files", "== Commands ==", "Allium commands: ",
+                "== config.yml ==", "host: <hidden>", "password: <hidden>", "== Files in plugins/")) {
+            assertTrue(text.contains(part), "missing " + part + " in:\n" + text);
+        }
+        assertFalse(text.contains("hunter2") || text.contains("db.example.com"));
+        assertFalse(text.contains("Overseer7"), "no player is named: " + text.lines().filter(l -> l.contains("Overseer7")).toList());
+    }
 }

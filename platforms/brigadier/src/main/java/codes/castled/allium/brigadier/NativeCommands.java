@@ -205,7 +205,16 @@ public final class NativeCommands {
                     }
                     return 1;
                 }))
-                .then(hide.adminCommand(platform));
+                .then(hide.adminCommand(platform))
+                .then(LiteralArgumentBuilder.<S>literal("status").requires(platform.operatorPermission(NativeDiagnosticsCommands.STATUS))
+                        .executes(ctx -> NativeDiagnosticsCommands.status(platform, ctx.getSource())))
+                .then(LiteralArgumentBuilder.<S>literal("commands").requires(platform.operatorPermission(NativeDiagnosticsCommands.STATUS))
+                        .executes(ctx -> NativeDiagnosticsCommands.commands(dispatcher, platform, ctx.getSource(), 1))
+                        .then(RequiredArgumentBuilder.<S, Integer>argument("page", IntegerArgumentType.integer(1))
+                                .executes(ctx -> NativeDiagnosticsCommands.commands(dispatcher, platform, ctx.getSource(),
+                                        IntegerArgumentType.getInteger(ctx, "page")))))
+                .then(LiteralArgumentBuilder.<S>literal("dump").requires(platform.operatorPermission(NativeDiagnosticsCommands.DUMP))
+                        .executes(ctx -> NativeDiagnosticsCommands.dump(dispatcher, platform, ctx.getSource())));
         if (platform.updates() != null) platform.updates().register(allium, platform);
         registerAliases(dispatcher, allium, "allium", "core");
     }

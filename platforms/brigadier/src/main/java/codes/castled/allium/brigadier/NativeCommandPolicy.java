@@ -78,6 +78,15 @@ final class NativeCommandPolicy {
         return false;
     }
 
+    /** The command families {@code disabled-commands} turns off now, by name, in registration order. */
+    synchronized List<String> disabledFamilies() {
+        List<String> off = new ArrayList<String>();
+        for (Map.Entry<String, Family> entry : families.entrySet()) {
+            if (!entry.getValue().enabled) off.add(entry.getKey());
+        }
+        return off;
+    }
+
     static final class Family {
         private final Set<String> names = new LinkedHashSet<String>();
         private boolean registered = true;

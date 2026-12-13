@@ -148,6 +148,8 @@ core:
   commands:
     header:
       - "{prefix} {highlight}{total} {primary}Allium commands; {highlight}{on} {primary}answer here. Click a module to list its commands."
+    native-header:
+      - "{prefix} {highlight}{count} {primary}Allium commands answer here. Click one to fill it in."
     modules:
       - "{primary}Modules: {modules}"
     module:

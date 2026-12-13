@@ -1258,6 +1258,36 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public boolean freeze(ServerPlayer player) {
+        player.setTicksFrozen(player.getTicksRequiredToFreeze());
+        return true;
+    }
+
+    @Override
+    public boolean resetRest(ServerPlayer player) {
+        player.resetStat(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.TIME_SINCE_REST));
+        return true;
+    }
+
+    @Override
+    public boolean setScale(ServerPlayer player, double scale) {
+        MinecraftServer server = player.createCommandSourceStack().getServer();
+        CommandSourceStack console = server.createCommandSourceStack().withSuppressedOutput();
+        String value = java.math.BigDecimal.valueOf(scale).toPlainString();
+        // Through the command: Attributes.SCALE is 1.20.5+, named generic.scale until 1.21.2.
+        for (String attribute : new String[]{"minecraft:scale", "minecraft:generic.scale"}) {
+            try {
+                server.getCommands().getDispatcher().execute("attribute " + player.getStringUUID() + " " + attribute
+                        + " base set " + value, console);
+                return true;
+            } catch (com.mojang.brigadier.exceptions.CommandSyntaxException unknown) {
+                // Not this game version's name for it.
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean openMenu(ServerPlayer viewer, String kind, ServerPlayer owner) {
         final ContainerLevelAccess access = ContainerLevelAccess.create(levelOf.apply(viewer), viewer.blockPosition());
         MenuProvider provider;

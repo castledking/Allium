@@ -156,6 +156,7 @@ public final class NativeCommands {
         NativeChatCommands.register(dispatcher, platform, playerSessions, modState, discord);
         NativeRtpCommands.register(dispatcher, platform, rtp, teleports, modState, onlinePlayers);
         NativeGameplayCommands.register(dispatcher, platform, teleports, onlinePlayers);
+        NativeStatusCommands.register(dispatcher, platform, onlinePlayers);
         NativeTravelCommands.register(dispatcher, platform, teleports, modState, onlinePlayers, warpNames);
         NativePreferenceCommands.register(dispatcher, platform, onOff);
         NativeServerCommands.register(dispatcher, platform, modState);

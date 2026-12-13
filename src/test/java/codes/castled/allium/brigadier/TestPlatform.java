@@ -27,6 +27,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         String kickedFor;
         codes.castled.allium.xp.Experience.State experience = codes.castled.allium.xp.Experience.fromTotal(0);
         int heldCount, heldMax, fireSeconds;
+        /** /ice, /rest and /scale: frozen, rested and the base scale (null until set). */
+        boolean frozen, rested;
+        Double scale;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName;
         List<String> lore = new ArrayList<>();
@@ -134,6 +137,15 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     final List<String> broadcasts = new ArrayList<>();
     @Override public void broadcast(Source source, String message) { broadcasts.add(message.replaceAll("§.", "")); }
     @Override public void heal(Player player) { }
+    /** Whether this loader has the scale attribute (1.20.5+). */
+    boolean scaleAttribute = true;
+    @Override public boolean freeze(Player player) { player.frozen = true; return true; }
+    @Override public boolean resetRest(Player player) { player.rested = true; return true; }
+    @Override public boolean setScale(Player player, double scale) {
+        if (!scaleAttribute) return false;
+        player.scale = scale;
+        return true;
+    }
     @Override public boolean ignite(Player player, int seconds) { player.fireSeconds = seconds; return true; }
     @Override public void feed(Player player) { }
     @Override public boolean toggleFly(Player player) { return false; }

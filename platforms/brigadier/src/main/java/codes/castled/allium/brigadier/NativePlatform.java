@@ -567,6 +567,21 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    /** Fills the frost overlay (as many freeze ticks as a player can take); false when unsupported. */
+    default boolean freeze(P player) {
+        return false;
+    }
+
+    /** Resets the time-since-rest statistic phantoms count from; false when unsupported. */
+    default boolean resetRest(P player) {
+        return false;
+    }
+
+    /** Sets the base scale attribute; false when unsupported or the game has none (before 1.20.5). */
+    default boolean setScale(P player, double scale) {
+        return false;
+    }
+
     /**
      * Opens a menu for {@code viewer}: {@code enderchest} (of {@code owner}), {@code workbench}, {@code anvil},
      * {@code grindstone}, {@code stonecutter}, {@code loom}, {@code smithing}, {@code cartography} or

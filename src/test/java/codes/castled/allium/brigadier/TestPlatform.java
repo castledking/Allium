@@ -30,6 +30,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         /** /ice, /rest and /scale: frozen, rested and the base scale (null until set). */
         boolean frozen, rested;
         Double scale;
+        /** /bed: the bed or charged anchor the game would respawn the player at (null: none). */
+        Homes.Position bed;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
@@ -139,6 +141,10 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public void heal(Player player) { }
     /** Whether this loader has the scale attribute (1.20.5+). */
     boolean scaleAttribute = true;
+    /** Whether this loader can read respawn points. */
+    boolean respawns = true;
+    @Override public boolean respawnPointsSupported() { return respawns; }
+    @Override public Homes.Position respawnPoint(Player player) { return respawns ? player.bed : null; }
     @Override public boolean freeze(Player player) { player.frozen = true; return true; }
     @Override public boolean resetRest(Player player) { player.rested = true; return true; }
     @Override public boolean setScale(Player player, double scale) {

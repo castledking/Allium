@@ -29,6 +29,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     public void onInitializeServer() {
         MinecraftNativePlatform.useItemText(new NbtItemText());
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
+        MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -41,6 +42,28 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
                 FabricAdapter::spawnPos,
                 FabricAdapter::teleport,
                 FabricAdapter::clickable);
+    }
+
+    /**
+     * Beds and respawn anchors before respawn points became a {@code RespawnConfig}: the game's static
+     * lookup, told to keep the anchor's charge, facing the block as a respawn does.
+     */
+    private static MinecraftNativePlatform.Respawn respawn(ServerPlayer player) {
+        BlockPos pos = player.getRespawnPosition();
+        if (pos == null || player.getServer() == null) return null;
+        ServerLevel level = player.getServer().getLevel(player.getRespawnDimension());
+        if (level == null) return null;
+        var found = net.minecraft.world.entity.player.Player.findRespawnPositionAndUseSpawnBlock(level, pos,
+                player.getRespawnAngle(), player.isRespawnForced(), true);
+        if (found.isEmpty()) return null;
+        net.minecraft.world.phys.Vec3 at = found.get();
+        float yaw = player.getRespawnAngle();
+        var state = level.getBlockState(pos);
+        if (state.is(net.minecraft.tags.BlockTags.BEDS) || state.is(net.minecraft.world.level.block.Blocks.RESPAWN_ANCHOR)) {
+            net.minecraft.world.phys.Vec3 look = net.minecraft.world.phys.Vec3.atBottomCenterOf(pos).subtract(at).normalize();
+            yaw = (float) net.minecraft.util.Mth.wrapDegrees(net.minecraft.util.Mth.atan2(look.z, look.x) * (180 / Math.PI) - 90.0);
+        }
+        return new MinecraftNativePlatform.Respawn(level, at.x, at.y, at.z, yaw, 0);
     }
 
     /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */

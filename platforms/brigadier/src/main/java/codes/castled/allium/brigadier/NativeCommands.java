@@ -244,7 +244,29 @@ public final class NativeCommands {
                                             NativeMessages.sayer(platform, source));
                                 })));
         registerAliases(dispatcher, rename, "renamehome");
+
+        NativeCommandTree.Permission<S> bedPermission = NativeCommandTree.permission(platform, BED_PERMISSION, true);
+        LiteralArgumentBuilder<S> bed = LiteralArgumentBuilder.<S>literal("allium:bed")
+                .requires(bedPermission)
+                .executes(ctx -> {
+                    S source = ctx.getSource();
+                    if (!platform.respawnPointsSupported()) {
+                        say(platform, source, "error.unsupported-version",
+                                "{prefix} &cThis feature is not supported on this server version.");
+                        return 0;
+                    }
+                    Homes homes = homesFor(platform, teleports, source);
+                    if (homes == null) {
+                        say(platform, source, "error.player-only", "{prefix} &cThis command can only be used by players.");
+                        return 0;
+                    }
+                    return homes.visitBed(NativeMessages.sayer(platform, source));
+                });
+        NativeCommandTree.register(dispatcher, bed, "bed");
     }
+
+    /** {@code /bed}, {@code /home bed} and the bed entry of {@code /homes}; everyone by default, as on Paper. */
+    static final String BED_PERMISSION = "allium.home.bed";
 
     private static <S, P> Homes homesFor(NativePlatform<S, P> platform, TeleportRequests teleports, S source) {
         P player = platform.playerOrNull(source);
@@ -255,7 +277,9 @@ public final class NativeCommands {
                 platform.id(player),
                 limit,
                 () -> platform.positionOf(player),
-                dest -> teleportWithBack(platform, teleports, source, player, dest)
+                dest -> teleportWithBack(platform, teleports, source, player, dest),
+                platform.respawnPointsSupported() && codes.castled.allium.portable.NativePermissions.has(platform.id(player), BED_PERMISSION, true)
+                        ? () -> platform.respawnPoint(player) : null
         );
     }
 

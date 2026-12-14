@@ -88,12 +88,38 @@ public final class Homes {
     private final int limit;
     private final Supplier<Position> current;
     private final Predicate<Position> teleport;
+    /** The player's bed or charged respawn anchor (null when it is gone); null leaves bed out. */
+    private final Supplier<Position> bed;
 
     public Homes(Path directory, UUID owner, int limit, Supplier<Position> current, Predicate<Position> teleport) {
+        this(directory, owner, limit, current, teleport, null);
+    }
+
+    /**
+     * With {@code bed}, {@code /home bed} visits the bed, {@code /home} does too while no home is
+     * set, and {@code /homes} lists it last.
+     */
+    public Homes(Path directory, UUID owner, int limit, Supplier<Position> current, Predicate<Position> teleport,
+                 Supplier<Position> bed) {
         this.file = directory.resolve(owner + ".properties");
         this.limit = Math.max(0, Math.min(MAX_LIMIT, limit));
         this.current = current;
         this.teleport = teleport;
+        this.bed = bed;
+    }
+
+    /** {@code /bed} and {@code /home bed}: the bed or charged respawn anchor, checked as the player leaves. */
+    public int visitBed(NativeSay say) {
+        Position point = bed == null ? null : bed.get();
+        if (point == null) {
+            return fail(say, "home.bed-missing", "You have no bed or charged respawn anchor, or it is blocked.");
+        }
+        if (!teleport.test(point)) {
+            return fail(say, "teleport.failed",
+                    "Could not teleport to home '{name}'. The destination may be unavailable.", "{name}", "bed");
+        }
+        say.say("teleport.success", "Teleported to home '{name}'.", "{name}", "bed", "{target}", "bed");
+        return 1;
     }
 
     public int execute(Action action, String raw, Consumer<String> reply) {
@@ -106,6 +132,7 @@ public final class Homes {
         if (action.acceptsName() && name.isEmpty()) {
             return fail(say, "travel.name-invalid", "Use 1–32 letters, digits, underscores or hyphens for a home name.");
         }
+        if (action == Action.VISIT && name.equals("bed") && bed != null) return visitBed(say);
         if (action.acceptsName() && name.equals("bed")) {
             return fail(say, "home.bed-reserved", "The name 'bed' is reserved.");
         }
@@ -124,6 +151,9 @@ public final class Homes {
                     return 1;
                 case VISIT:
                     String saved = homes.getProperty(name);
+                    if (saved == null && homes.isEmpty() && name.equals("home") && bed != null && bed.get() != null) {
+                        return visitBed(say);
+                    }
                     if (saved == null) return fail(say, "home.not-found", "Home '{name}' was not found.", "{name}", name);
                     if (!teleport.test(Position.decode(saved))) {
                         return fail(say, "teleport.failed",
@@ -137,10 +167,15 @@ public final class Homes {
                     say.say("home.deleted", "Home '{name}' deleted.", "{name}", name);
                     return 1;
                 case LIST:
-                    if (homes.isEmpty()) {
+                    List<String> listed = names(homes, "");
+                    if (bed != null && bed.get() != null) {
+                        listed = new java.util.ArrayList<String>(listed);
+                        listed.add("bed");
+                    }
+                    if (listed.isEmpty()) {
                         say.say("home.none", "You have no homes.");
                     } else {
-                        say.say("home.list", "Homes: {homes}", "{homes}", String.join(", ", names(homes, "")));
+                        say.say("home.list", "Homes: {homes}", "{homes}", String.join(", ", listed));
                     }
                     return 1;
                 default:

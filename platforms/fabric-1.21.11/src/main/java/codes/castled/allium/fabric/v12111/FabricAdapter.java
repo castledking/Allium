@@ -34,6 +34,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     public void onInitializeServer() {
         MinecraftNativePlatform.useItemText(new ComponentItemText());
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
+        MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
@@ -45,6 +46,19 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch, true),
                 FabricAdapter::clickable);
+    }
+
+    /** Beds and respawn anchors: the game's own respawn lookup, told not to use up an anchor charge. */
+    private static MinecraftNativePlatform.Respawn respawn(ServerPlayer player) {
+        ServerPlayer.RespawnConfig config = player.getRespawnConfig();
+        if (config == null) return null;
+        var found = player.findRespawnPositionAndUseSpawnBlock(false,
+                net.minecraft.world.level.portal.TeleportTransition.DO_NOTHING);
+        if (found == null || found.missingRespawnBlock()) return null;
+        // Without its world the game falls back to world spawn, which is not a bed.
+        if (!found.newLevel().dimension().equals(config.respawnData().dimension())) return null;
+        return new MinecraftNativePlatform.Respawn(found.newLevel(), found.position().x, found.position().y,
+                found.position().z, found.yRot(), found.xRot());
     }
 
     /** Item names and lore from 1.20.5: the custom_name and lore data components. */

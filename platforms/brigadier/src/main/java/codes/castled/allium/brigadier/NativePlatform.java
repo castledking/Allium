@@ -582,6 +582,19 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    /**
+     * The player's bed or charged respawn anchor as the game would respawn them there, without using
+     * up a charge; null when there is none, it is blocked, or this loader cannot tell.
+     */
+    default Homes.Position respawnPoint(P player) {
+        return null;
+    }
+
+    /** Whether {@link #respawnPoint} works on this loader and game version. */
+    default boolean respawnPointsSupported() {
+        return false;
+    }
+
     /** Fills the frost overlay (as many freeze ticks as a player can take); false when unsupported. */
     default boolean freeze(P player) {
         return false;

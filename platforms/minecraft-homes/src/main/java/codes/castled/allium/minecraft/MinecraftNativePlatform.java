@@ -226,6 +226,35 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         String rawData(ItemStack stack, ServerPlayer holder);
     }
 
+    /** Where this game version would respawn a player at their bed or charged anchor. */
+    public interface Respawns {
+        /** The spot, without using up an anchor charge; null when there is none or it is blocked. */
+        Respawn find(ServerPlayer player);
+    }
+
+    /** A respawn spot: its world and where and which way the player stands. */
+    public static final class Respawn {
+        final ServerLevel level;
+        final double x, y, z;
+        final float yaw, pitch;
+
+        public Respawn(ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+            this.level = level;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.yaw = yaw;
+            this.pitch = pitch;
+        }
+    }
+
+    private static volatile Respawns respawns;
+
+    /** Set once by the loader adapter; without it /bed reports an unsupported version. */
+    public static void useRespawns(Respawns lookup) {
+        respawns = lookup;
+    }
+
     /** How this game version tells one player the time and reads a world's day time (/ptime). */
     public interface PlayerClock {
         /** The world's day time in ticks, or -1 when it has no clock of its own (the Nether). */
@@ -1280,6 +1309,24 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                 ? "effect give " + name + " minecraft:night_vision infinite 0 true"
                 : "effect clear " + name + " minecraft:night_vision");
         return true;
+    }
+
+    @Override
+    public boolean respawnPointsSupported() {
+        return respawns != null;
+    }
+
+    @Override
+    public Homes.Position respawnPoint(ServerPlayer player) {
+        Respawns lookup = respawns;
+        if (lookup == null) return null;
+        try {
+            Respawn found = lookup.find(player);
+            if (found == null || found.level == null) return null;
+            return new Homes.Position(worldId.apply(found.level), found.x, found.y, found.z, found.yaw, found.pitch);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
     }
 
     @Override

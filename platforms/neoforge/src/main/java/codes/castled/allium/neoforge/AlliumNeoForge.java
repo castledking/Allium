@@ -114,6 +114,7 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
         MinecraftNativePlatform.useClickEvents(Clicks.forThisVersion());
         MinecraftNativePlatform.useItemText(new codes.castled.allium.minecraft.MinecraftItemText());
         MinecraftNativePlatform.usePlayerClock(new codes.castled.allium.minecraft.MinecraftPlayerClock());
+        MinecraftNativePlatform.useRespawns(codes.castled.allium.minecraft.MinecraftRespawns.forThisVersion());
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", game), dataDir, GAMEMASTER,
                 AlliumNeoForge::levelOf,
                 AlliumNeoForge::worldId,

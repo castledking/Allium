@@ -12,7 +12,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** /checkperm, /checkcommand and /checkplaceholder on the shared Fabric/NeoForge command layer. */
+/** Diagnostic checks and searches on the shared Fabric/NeoForge command layer. */
 class NativeDiagnosticsCommandsTest {
     @TempDir
     Path folder;
@@ -51,7 +51,8 @@ class NativeDiagnosticsCommandsTest {
         start(null);
         TestPlatform.Player member = platform.join("Member", false);
         for (String label : List.of("checkperm", "allium:checkperm", "checkcommand", "allium:checkcommand",
-                "checkplaceholder", "allium:checkplaceholder")) {
+                "checkplaceholder", "allium:checkplaceholder", "searchperm", "allium:searchperm",
+                "searchcommand", "allium:searchcommand", "searchplaceholder", "allium:searchplaceholder")) {
             assertNotNull(dispatcher.getRoot().getChild(label), label);
             assertFalse(dispatcher.getRoot().getChild(label).canUse(member.source()), label + " is for operators");
         }
@@ -157,14 +158,16 @@ class NativeDiagnosticsCommandsTest {
         platform.placeholderIds = List.of("player:name", "server:tps", "allium:nickname");
         int before = platform.placeholderExpansions;
 
-        contains(said(admin, "checkplaceholder NAME"), "%allium:nickname%, %player:name%");
-        contains(console("allium:checkplaceholder --search %player:name%"), "%player:name%");
-        contains(said(admin, "checkplaceholder unknown"), "No names match unknown.");
-        contains(said(admin, "checkcommand --search /lockdown"), "/allium:lockdown, /lockdown");
-        contains(console("checkperm --search afk.message"), "allium.afk.message");
+        contains(said(admin, "searchplaceholder NAME"), "%allium:nickname%, %player:name%");
+        contains(console("allium:searchplaceholder %player:name%"), "%player:name%");
+        contains(said(admin, "searchplaceholder unknown"), "No names match unknown.");
+        contains(said(admin, "searchcommand /lockdown"), "/allium:lockdown, /lockdown");
+        contains(console("searchperm afk.message"), "allium.afk.message");
+        contains(console("searchperm"), "/searchperm <keyword>");
         assertEquals(before, platform.placeholderExpansions);
 
         contains(said(admin, "checkplaceholder Member %player:name%"), "%player:name% for Member: Member");
+        contains(said(admin, "checkplaceholder NAME"), "%NAME% for Admin: %NAME%");
         contains(said(admin, "checkcommand Member lockdown"), "Member may not run /lockdown.");
         contains(said(admin, "checkperm Member allium.afk"), "Member has allium.afk.");
     }

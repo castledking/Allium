@@ -8,14 +8,9 @@ import java.util.TreeSet;
 
 /** Literal name matching for the diagnostic catalogues. */
 public final class DiagnosticSearch {
-    public static final String FLAG = "--search";
     private static final int MAX_SHOWN = 12;
 
     private DiagnosticSearch() {}
-
-    public static boolean barePlaceholderKeyword(String text, char separator) {
-        return text.indexOf(separator) < 0 && text.matches("[a-zA-Z0-9_.-]+");
-    }
 
     public static List<String> matches(Collection<String> names, String keyword) {
         String query = normalize(keyword);

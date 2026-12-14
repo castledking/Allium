@@ -71,6 +71,7 @@ public final class CommandManager {
                 codes.castled.allium.command.moderation.ServerAccessCommand.LOCKDOWN, codes.castled.allium.command.moderation.ServerAccessCommand.MAINTENANCE,
                 CondenseCommand.SPEC, BookCommand.SPEC, EditSignCommand.SPEC, UnlimitedCommand.SPEC));
         all.addAll(codes.castled.allium.command.diagnostics.CheckCommand.SPECS);
+        all.addAll(codes.castled.allium.command.diagnostics.SearchCommand.SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {
             all.add(action.spec());
         }

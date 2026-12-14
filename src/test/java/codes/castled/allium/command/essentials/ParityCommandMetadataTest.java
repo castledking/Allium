@@ -26,6 +26,7 @@ class ParityCommandMetadataTest {
                 codes.castled.allium.command.diagnostics.CheckCommand.CHECKPLACEHOLDER,
                 CoreCommandSpecs.CLEAR_CONFIRM_TOGGLE, CoreCommandSpecs.SPEED, CoreCommandSpecs.WEATHER));
         specs.addAll(CoreCommandSpecs.UTILITY_SPECS);
+        specs.addAll(codes.castled.allium.command.diagnostics.SearchCommand.SPECS);
         for (var action : PlayerUtilityCommand.Action.values()) {
             specs.add(action.spec());
         }

@@ -59,6 +59,9 @@ public final class NativeDiagnosticsCommands {
         registerOne(dispatcher, platform, onlinePlayers, "checkperm", PERM, "/checkperm [player] <permission>");
         registerOne(dispatcher, platform, onlinePlayers, "checkcommand", PERM, "/checkcommand [player] <command>");
         registerOne(dispatcher, platform, onlinePlayers, "checkplaceholder", PLACEHOLDER, "/checkplaceholder [player] <text>");
+        registerSearch(dispatcher, platform, "searchperm", PERM);
+        registerSearch(dispatcher, platform, "searchcommand", PERM);
+        registerSearch(dispatcher, platform, "searchplaceholder", PLACEHOLDER);
     }
 
     private static <S, P> void registerOne(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
@@ -69,12 +72,22 @@ public final class NativeDiagnosticsCommands {
                         .suggests((ctx, builder) -> builder.getRemaining().indexOf(' ') < 0
                                 ? onlinePlayers.getSuggestions(ctx, builder) : builder.buildFuture())
                         .executes(ctx -> run(dispatcher, platform, ctx.getSource(), name, usage,
-                                StringArgumentType.getString(ctx, "arguments"))))
-                .then(LiteralArgumentBuilder.<S>literal(DiagnosticSearch.FLAG)
-                        .executes(ctx -> usage(platform, ctx.getSource(), "/" + name + " --search <keyword>"))
-                        .then(RequiredArgumentBuilder.<S, String>argument("keyword", StringArgumentType.greedyString())
-                                .executes(ctx -> search(dispatcher, platform, ctx.getSource(), name,
-                                        StringArgumentType.getString(ctx, "keyword"))))), name);
+                                StringArgumentType.getString(ctx, "arguments")))), name);
+    }
+
+    private static <S, P> void registerSearch(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
+                                              String name, String permission) {
+        NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<S>literal("allium:" + name)
+                .requires(platform.operatorPermission(permission))
+                .executes(ctx -> {
+                    S source = ctx.getSource();
+                    NativeMessages.line(platform, source, platform.config(source).format("error.invalid-args",
+                            "{prefix} &cUsage: &f{usage}", "{usage}", "/" + name + " <keyword>"));
+                    return 0;
+                })
+                .then(RequiredArgumentBuilder.<S, String>argument("keyword", StringArgumentType.greedyString())
+                        .executes(ctx -> search(dispatcher, platform, ctx.getSource(), name,
+                                StringArgumentType.getString(ctx, "keyword")))), name);
     }
 
     static <S, P> int run(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, String name,
@@ -84,9 +97,6 @@ public final class NativeDiagnosticsCommands {
         if (name.equals("checkplaceholder")) {
             if (words.length == 0) return usage(platform, source, usage);
             if (words.length == 1 && words[0].equalsIgnoreCase("list")) return list(platform, source);
-            if (words.length == 1 && DiagnosticSearch.barePlaceholderKeyword(words[0], ':')) {
-                return search(dispatcher, platform, source, name, words[0]);
-            }
             P named = words.length >= 2 ? exact(platform, source, words[0]) : null;
             P target = named != null ? named : self;
             if (target == null) return usage(platform, source, usage);
@@ -114,12 +124,12 @@ public final class NativeDiagnosticsCommands {
                                      String name, String keyword) {
         Collection<String> names = new ArrayList<>();
         switch (name) {
-            case "checkperm":
+            case "searchperm":
                 names.addAll(NativePermissions.builtInNodes());
                 NativeCommandTree<S> tree = NativeCommandTree.of(dispatcher);
                 if (tree != null) names.addAll(tree.permissionNodes());
                 break;
-            case "checkcommand":
+            case "searchcommand":
                 for (CommandNode<S> node : dispatcher.getRoot().getChildren()) names.add("/" + node.getName());
                 break;
             default:

@@ -689,8 +689,20 @@ commands:
     usage: /<command> [player] <command>
     permission: allium.checkperm
   checkplaceholder:
-    description: Find placeholder names and fill placeholders in text for a player
-    usage: /<command> <keyword> or /<command> [player] <text>
+    description: Fill placeholders in text for a player
+    usage: /<command> [player] <text>
+    permission: allium.checkplaceholder
+  searchperm:
+    description: Find known permission nodes by name
+    usage: /<command> <keyword>
+    permission: allium.checkperm
+  searchcommand:
+    description: Find registered command labels by name
+    usage: /<command> <keyword>
+    permission: allium.checkperm
+  searchplaceholder:
+    description: Find placeholder names
+    usage: /<command> <keyword>
     permission: allium.checkplaceholder
 
   lockdown:
@@ -1311,10 +1323,10 @@ permissions:
     description: Allows /allium debug [type] [on|off], which turns types of debug lines on or off in config.yml and reloads the configuration
     default: op
   allium.checkperm:
-    description: Allows /checkperm, /checkcommand and /allium perm, which show an online player's permissions and the commands they may run
+    description: Allows /checkperm, /checkcommand, /allium perm, /searchperm and /searchcommand
     default: op
   allium.checkplaceholder:
-    description: Allows /checkplaceholder and /allium placeholder to find placeholder names and fill them for an online player
+    description: Allows /searchplaceholder to find names and /checkplaceholder and /allium placeholder to evaluate placeholders
     default: op
   allium.status:
     description: Allows /allium status and /allium commands

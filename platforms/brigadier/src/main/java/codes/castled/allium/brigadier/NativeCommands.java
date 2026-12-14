@@ -846,6 +846,8 @@ public final class NativeCommands {
 
         // /clearinventory [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self, silent) -> {
+            // As on Paper, the same clear has to be run twice within 30 seconds unless turned off.
+            if (!NativeClearConfirmation.confirmed(platform, source, platform.id(target) + (silent ? " -s" : ""))) return;
             platform.clearInventory(target);
             if (!self) {
                 say(platform, source, "utility.inventory-cleared-other", "{prefix} &aCleared &f{player}&a's inventory.",
@@ -854,6 +856,21 @@ public final class NativeCommands {
             notifyTarget(platform, source, target, self, silent, "utility.inventory-cleared", "{prefix} &aYour inventory has been cleared.",
                     "{prefix} &f{staff} &acleared your inventory.");
         }, "clearinventory", "ci");
+
+        // /clearinventoryconfirmtoggle (/clearconfirm), /clearconfirmon, /clearconfirmoff (/clearinventoryconfirmoff)
+        NativeCommandTree.Permission<S> clearConfirmPermission =
+                NativeCommandTree.permission(platform, "allium.clearinventoryconfirmtoggle", true);
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:clearinventoryconfirmtoggle")
+                .requires(clearConfirmPermission)
+                .executes(ctx -> setClearConfirmation(platform, ctx.getSource(), null)),
+                "clearinventoryconfirmtoggle", "clearconfirm");
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:clearconfirmon")
+                .requires(clearConfirmPermission)
+                .executes(ctx -> setClearConfirmation(platform, ctx.getSource(), true)), "clearconfirmon");
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:clearconfirmoff")
+                .requires(clearConfirmPermission)
+                .executes(ctx -> setClearConfirmation(platform, ctx.getSource(), false)),
+                "clearconfirmoff", "clearinventoryconfirmoff");
 
         // Gamemode shortcuts: /gmc, /gms, /gma, /gmsp
         registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gmc", "creative", "gmc", "creativemode");
@@ -1114,6 +1131,22 @@ public final class NativeCommands {
                         .executes(ctx -> changeToggle(platform, ctx.getSource(), toggle,
                                 StringArgumentType.getString(ctx, "state"))));
         registerAliases(dispatcher, root, labels);
+    }
+
+    private static <S, P> int setClearConfirmation(NativePlatform<S, P> platform, S source, Boolean state) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        UUID id = platform.id(player);
+        boolean on = state != null ? state : !settings.get(id, NativeSettings.Toggle.CLEAR_CONFIRM);
+        if (!settings.set(id, NativeSettings.Toggle.CLEAR_CONFIRM, on)) {
+            say(platform, source, "error.setting-save-failed", "{prefix} &cYour setting could not be saved.");
+            return 0;
+        }
+        NativeClearConfirmation.forget(id);
+        if (on) say(platform, source, "utility.clear-confirm-on", "{prefix} &aInventory clear confirmation enabled.");
+        else say(platform, source, "utility.clear-confirm-off", "{prefix} &eInventory clear confirmation disabled.");
+        return 1;
     }
 
     private static <S, P> int toggleSlowFall(NativePlatform<S, P> platform, S source, String raw) {

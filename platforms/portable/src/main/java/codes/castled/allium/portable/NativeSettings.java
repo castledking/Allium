@@ -29,7 +29,8 @@ public final class NativeSettings {
         REPLY_LAST_RECIPIENT("rtoggle", false, "Reply to last recipient"),
         SOCIAL_SPY("socialspy", false, "Social spy"),
         PVP("pvp", true, "PvP"),
-        SLOW_FALL("slowfall", true, "Slow fall protection");
+        SLOW_FALL("slowfall", true, "Slow fall protection"),
+        CLEAR_CONFIRM("clearconfirm", true, "Inventory clear confirmation");
 
         public final String key;
         public final boolean defaultValue;

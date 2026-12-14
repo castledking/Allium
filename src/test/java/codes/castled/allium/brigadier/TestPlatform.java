@@ -35,6 +35,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         /** Fall protection: in mid-air, and how many slow fall renewals were given. */
         boolean airborne;
         int slowFalls;
+        int clears;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
@@ -166,7 +167,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public int ping(Player player) { return 0; }
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
-    @Override public void clearInventory(Player player) { }
+    @Override public void clearInventory(Player player) { player.clears++; }
     @Override public String heldItemId(Player player) { return player.heldId; }
     @Override public Boolean heldSkullHasOwner(Player player) { return player.heldSkullOwner != null; }
     @Override public boolean setHeldSkullOwner(Player player, String owner) { player.heldSkullOwner = owner; return true; }

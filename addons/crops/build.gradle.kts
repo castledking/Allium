@@ -12,6 +12,8 @@ repositories {
     mavenCentral()
     maven("https://hub.spigotmc.org/nexus/content/repositories/snapshots/")
     maven("https://oss.sonatype.org/content/repositories/snapshots/")
+    mavenLocal()
+    maven("https://repo.codemc.io/repository/maven-releases/")
 }
 
 val packTool by sourceSets.creating
@@ -21,6 +23,8 @@ dependencies {
     compileOnly("org.joml:joml:1.10.5")
     compileOnly("org.spigotmc:spigot-api:$spigotApiVersion")
     compileOnly("org.jetbrains:annotations:26.0.2")
+    // Optional at runtime: pick block on a crop reads the client's packet through PacketEvents.
+    compileOnly("com.github.retrooper:packetevents-api:2.12.1") { isTransitive = false }
     "packToolImplementation"("org.spigotmc:spigot-api:$spigotApiVersion")
     testImplementation(packTool.output)
     testImplementation(project(":allium-api"))

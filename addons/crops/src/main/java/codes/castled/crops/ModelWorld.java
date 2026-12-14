@@ -68,6 +68,8 @@ final class ModelWorld implements Listener {
     private final NamespacedKey key;
     private final Map<Cell, Placed> cells = new ConcurrentHashMap<>();
     private final Map<UUID, Placed> hitboxes = new ConcurrentHashMap<>();
+    /** Hitboxes by network entity ID, for packets read off the main thread. */
+    private final Map<Integer, Placed> entityIds = new ConcurrentHashMap<>();
     private Consumer<Placed> onLoad;
 
     ModelWorld(CropsPlugin plugin) {
@@ -98,6 +100,7 @@ final class ModelWorld implements Listener {
     Placed at(Block block) { return cells.get(Cell.of(block.getLocation())); }
     Placed at(Cell cell) { return cells.get(cell); }
     Placed get(Entity entity) { return hitboxes.get(entity.getUniqueId()); }
+    Placed byEntityId(int id) { return entityIds.get(id); }
     Collection<Placed> active() { return List.copyOf(hitboxes.values()); }
 
     Placed place(Block cell, String kind, String type, String path, int stage, long due, Catalog.Visual visual) {
@@ -236,18 +239,21 @@ final class ModelWorld implements Listener {
     private void remember(Placed placed) {
         cells.put(placed.cell, placed);
         hitboxes.put(placed.hitbox.getUniqueId(), placed);
+        entityIds.put(placed.hitbox.getEntityId(), placed);
     }
 
     void forgetRetired(Placed placed) {
         placed.active = false;
         cells.remove(placed.cell, placed);
         hitboxes.remove(placed.hitbox.getUniqueId());
+        entityIds.remove(placed.hitbox.getEntityId(), placed);
     }
 
     private void forget(Placed placed) {
         placed.active = false;
         cells.remove(placed.cell, placed);
         hitboxes.remove(placed.hitbox.getUniqueId());
+        entityIds.remove(placed.hitbox.getEntityId(), placed);
         if (!plugin.connection().isFolia() || plugin.connection().ownsEntity(placed.hitbox)) {
             if (placed.display != null) placed.display.remove();
             clearLabel(placed);

@@ -16,7 +16,12 @@ also built at `addons/crops/build/Crops-resource-pack.zip`. In `plugins/Allium/a
 when Allium uses `rpm-export`. Set `rspm` to export `Crops_resource_pack.zip` to
 ResourcePackManager's mixer independently of Allium's pack owner. `crop-model-in-jade` defaults to `false`
 so Jade shows each planted crop's seed icon (matching vanilla crops); set it to `true` to show the
-planted crop's stage model icon instead.
+planted crop's stage model icon instead. Jade cannot show a planted crop's Growth line: its client
+only reads growth from a real crop block, and a planted crop has none.
+
+With [PacketEvents](https://modrinth.com/plugin/packetevents) installed, pick block on a planted crop
+on 1.21.4 or later selects its seeds as vanilla crops do. It moves seeds from your inventory to the
+hotbar, or in creative adds them.
 
 ## Commands
 

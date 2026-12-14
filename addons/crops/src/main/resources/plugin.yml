@@ -3,6 +3,7 @@ main: codes.castled.crops.CropsPlugin
 version: '${version}'
 api-version: '1.20'
 depend: [Allium]
+softdepend: [packetevents]
 allium-api: '^1.12'
 allium-addon-dir: true
 allium-pack: crops-pack.zip

@@ -31,6 +31,7 @@ public final class CropsPlugin extends AlliumAddon {
     private ModelWorld world;
     private LegacyHarvestMigrationService migration;
     private boolean cropModelInJade;
+    private AutoCloseable picker;
 
     @Override
     protected void onAddonEnable(AddonConnection core) {
@@ -106,6 +107,13 @@ public final class CropsPlugin extends AlliumAddon {
             getServer().getPluginManager().registerEvents(crops, this);
             getServer().getPluginManager().registerEvents(kitchen, this);
             getServer().getPluginManager().registerEvents(farm, this);
+            if (getServer().getPluginManager().isPluginEnabled("packetevents")) {
+                try {
+                    picker = new CropPicker(this, world, crops);
+                } catch (LinkageError | RuntimeException unavailable) {
+                    getLogger().warning("Pick block on crops is unavailable: " + unavailable);
+                }
+            }
             world.start(placement -> {
                 switch (placement.kind) {
                     case "crop" -> crops.restore(placement);
@@ -146,6 +154,13 @@ public final class CropsPlugin extends AlliumAddon {
 
     @Override
     protected void onAddonDisable() {
+        if (picker != null) {
+            try {
+                picker.close();
+            } catch (Exception ignored) {
+            }
+            picker = null;
+        }
         if (migration != null) {
             migration.close();
             migration = null;

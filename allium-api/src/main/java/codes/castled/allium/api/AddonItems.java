@@ -27,6 +27,17 @@ public interface AddonItems {
         throw new UnsupportedOperationException("Stackable signing is unavailable");
     }
 
+    /**
+     * Publishes an owned item as {@code <addon>:<id>} in /give and /i, with optional short aliases.
+     * Allium derives the namespace from the plugin name. The original reference and signed identity
+     * keep working. Vanilla names are reserved and operator itemdb aliases take priority.
+     *
+     * @throws IllegalArgumentException if the item is not owned or a requested alias is unavailable
+     */
+    default void registerReferences(String id, Collection<String> aliases) {
+        throw new UnsupportedOperationException("Addon item references are unavailable");
+    }
+
     /** Keeps an owned item available to addon code while excluding it from /give and /i. */
     default void hideFromGive(String id) {
         throw new UnsupportedOperationException("Internal item definitions are unavailable");
@@ -64,7 +75,8 @@ public interface AddonItems {
     /**
      * Creates a stack from any item reference Allium understands: {@code allium:<id>},
      * {@code minecraft:<id>} or a bare vanilla name, or a provider reference such as
-     * {@code nexo:<id>}. Allium items with registered variants accept {@code allium:<id>;<variant>}.
+     * {@code nexo:<id>} or an addon's registered reference. Allium items with registered variants
+     * accept {@code <reference>;<variant>}.
      */
     ItemResult create(String reference, int amount);
 

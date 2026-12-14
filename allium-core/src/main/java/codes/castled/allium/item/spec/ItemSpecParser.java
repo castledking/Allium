@@ -38,14 +38,20 @@ public final class ItemSpecParser {
 
     private final boolean legacySemicolonSyntax;
     private final Predicate<String> hasVariants;
+    private final Predicate<String> additionalProvider;
 
     public ItemSpecParser(boolean legacySemicolonSyntax) {
         this(legacySemicolonSyntax, ignored -> false);
     }
 
     public ItemSpecParser(boolean legacySemicolonSyntax, Predicate<String> hasVariants) {
+        this(legacySemicolonSyntax, hasVariants, ignored -> false);
+    }
+
+    public ItemSpecParser(boolean legacySemicolonSyntax, Predicate<String> hasVariants, Predicate<String> additionalProvider) {
         this.legacySemicolonSyntax = legacySemicolonSyntax;
         this.hasVariants = hasVariants;
+        this.additionalProvider = additionalProvider;
     }
 
     public GiveSpec parse(String arguments) {
@@ -150,12 +156,17 @@ public final class ItemSpecParser {
             // "1:1" is a legacy numeric id (granite), not one stone; "1:1:5" is five granite.
             String base = colon > 0 ? trimmed.substring(0, colon) : "";
             if (colon > 0 && AMOUNT.matcher(trimmed.substring(colon + 1)).matches()
-                    && !PROVIDERS.contains(base.toLowerCase(Locale.ROOT)) && !base.chars().allMatch(Character::isDigit)) {
+                    && !isProvider(base) && !base.chars().allMatch(Character::isDigit)) {
                 own = OptionalInt.of(amount(trimmed.substring(colon + 1)));
                 trimmed = trimmed.substring(0, colon);
             }
         }
         return parseReference(trimmed).withAmount(own);
+    }
+
+    private boolean isProvider(String name) {
+        String normalized = name.toLowerCase(Locale.ROOT);
+        return PROVIDERS.contains(normalized) || additionalProvider.test(normalized);
     }
 
     /** Parses one reference, optionally ending in a single raw {@code [...]} or {@code {...}} group. */

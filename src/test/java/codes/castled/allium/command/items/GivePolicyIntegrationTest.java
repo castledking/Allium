@@ -45,7 +45,7 @@ class GivePolicyIntegrationTest {
     void setUp() {
         plugin = mock(PluginStart.class);
         messages = mock(MessageManager.class);
-        ItemService items = mock(ItemService.class);
+        ItemService items = spy(new ItemService());
         when(plugin.getItemService()).thenReturn(items);
         library = spy(new ItemLibrary(items, mock(ComponentAdapter.class), mock(SkullProfiles.class)));
         library.database(new LegacyItemDatabase(Map.of(
@@ -124,6 +124,22 @@ class GivePolicyIntegrationTest {
         verifyNoInteractions(delivery);
         verify(messages).sendByKey(eq(giver), eq("item.give.policy-denied"),
                 eq("{item}"), eq("minecraft:diamond"), eq("{reason}"), eq("internal display model"));
+    }
+
+    @Test
+    void eitherNamespaceCanProtectAnAddonItemRegardlessOfWhichAliasWasTyped() {
+        var items = plugin.getItemService();
+        items.registerAlliumItem(new codes.castled.allium.item.AlliumItemDefinition("orange", org.bukkit.Material.PAPER,
+                "crops:orange", 42, "Orange", java.util.Map.of()));
+        items.registerAddonReferences("crops", "orange", List.of("orange"));
+        for (String denied : List.of("allium:orange", "crops:orange")) {
+            var policy = new GiveItemPolicy(GiveItemPolicy.Mode.DENYLIST, List.of(denied), List.of(), false);
+            var cmd = new GiveCommand(plugin, () -> new ItemSpecParser(false), library, delivery,
+                    () -> OverflowPolicy.DROP, () -> policy);
+            for (String alias : List.of("orange", "crops:orange", "allium:orange")) cmd.give(giver, List.of(target), alias);
+        }
+        verify(library, never()).buildForGive(anyList(), anyBoolean(), anyBoolean());
+        verifyNoInteractions(delivery);
     }
 
     @Test

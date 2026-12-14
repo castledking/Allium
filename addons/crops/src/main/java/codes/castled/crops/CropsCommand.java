@@ -156,7 +156,7 @@ final class CropsCommand {
     }
 
     private List<String> completeGiveItems(String prefix) {
-        String namespace = prefix.contains(":") ? "allium:" : "";
+        String namespace = prefix.startsWith("allium:") ? "allium:" : prefix.contains(":") ? "crops:" : "";
         return itemIds.stream().map(id -> namespace + id).filter(id -> id.startsWith(prefix)).toList();
     }
 
@@ -261,8 +261,7 @@ final class CropsCommand {
             target = p;
             itemIndex = 1;
         }
-        String rawItem = args[itemIndex].toLowerCase(Locale.ROOT);
-        String itemId = rawItem.startsWith("allium:") ? rawItem.substring("allium:".length()) : rawItem;
+        String itemId = localItemId(args[itemIndex]);
         if (!itemIdSet.contains(itemId)) {
             tell(sender, "&cUnknown Crops item '" + args[itemIndex] + "'.");
             return;
@@ -278,9 +277,9 @@ final class CropsCommand {
         int remaining = amount;
         while (remaining > 0) {
             int batch = Math.min(64, remaining);
-            ItemStack stack = plugin.item("allium:" + itemId, batch);
+            ItemStack stack = plugin.item("crops:" + itemId, batch);
             if (stack == null) {
-                tell(sender, "&cCould not create allium:" + itemId + ".");
+                tell(sender, "&cCould not create crops:" + itemId + ".");
                 return;
             }
             plugin.give(target, stack);
@@ -468,9 +467,15 @@ final class CropsCommand {
     }
 
     private boolean isKnownItem(String raw) {
+        return itemIdSet.contains(localItemId(raw));
+    }
+
+    private static String localItemId(String raw) {
         String normalized = raw.toLowerCase(Locale.ROOT);
-        if (normalized.startsWith("allium:")) normalized = normalized.substring("allium:".length());
-        return itemIdSet.contains(normalized);
+        if (normalized.startsWith("allium:") || normalized.startsWith("crops:")) {
+            return normalized.substring(normalized.indexOf(':') + 1);
+        }
+        return normalized;
     }
 
     private static boolean isAdmin(CommandSender sender) {

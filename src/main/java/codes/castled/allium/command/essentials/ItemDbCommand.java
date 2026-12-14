@@ -74,12 +74,16 @@ public final class ItemDbCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin,context.sender(),Messages.ITEMDB_ENCHANTS,"{enchantments}",joiner.toString());
         }
 
-        if (plugin.getItemService() != null) {
-            var identified = plugin.getItemService().identify(held);
+        var items = plugin.getItemService();
+        if (items != null) {
+            var identified = items.identify(held);
             if (identified.isPresent()) {
                 var ref = identified.get();
                 if (!ref.appearance().isVanilla() || ref.behaviorId().isPresent()) {
-                    UtilitySupport.send(plugin,context.sender(),ref.behaviorId().isPresent()?Messages.ITEMDB_BEHAVIOR:Messages.ITEMDB_ID,"{id}",ref.appearance().asString(),"{behavior}",ref.behaviorId().orElse(""));
+                    String reference = items.publicItemKey(ref.appearance()).asString();
+                    UtilitySupport.send(plugin, context.sender(),
+                            ref.behaviorId().isPresent() ? Messages.ITEMDB_BEHAVIOR : Messages.ITEMDB_ID,
+                            "{id}", reference, "{behavior}", ref.behaviorId().orElse(""));
                 }
             }
         }

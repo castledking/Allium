@@ -8,6 +8,8 @@ import codes.castled.allium.item.spec.GiveSpec;
 import codes.castled.allium.item.spec.ItemAliases;
 import codes.castled.allium.item.spec.ItemAliases.ResolvedItem;
 import codes.castled.allium.item.spec.ItemReference;
+import codes.castled.allium.item.spec.ItemSpecLexer;
+import codes.castled.allium.item.spec.ItemSpecParser;
 import codes.castled.allium.item.spec.MetaToken;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
@@ -85,7 +87,15 @@ public final class ItemLibrary {
 
     /** Expand once so every target receives the same items that passed the give policy. */
     public List<ResolvedItem> expand(GiveSpec spec) {
-        return aliases.expand(spec);
+        var parser = new ItemSpecParser(true, ref -> !items.variantNames(ref).isEmpty(), items::hasAddonItemNamespace);
+        return aliases.expand(spec, parser).stream().map(item -> {
+            ItemReference ref = item.reference();
+            int raw = ItemSpecLexer.indexOfOpenGroup(ref.text());
+            String name = raw < 0 ? ref.text() : ref.text().substring(0, raw);
+            ProviderKey key = items.canonicalItemKey(ref.key(), !name.contains(":"));
+            return key.equals(ref.key()) ? item
+                    : new ResolvedItem(new ItemReference(ref.text(), key, ref.raw(), ref.amount()), item.tokens());
+        }).toList();
     }
 
     /**

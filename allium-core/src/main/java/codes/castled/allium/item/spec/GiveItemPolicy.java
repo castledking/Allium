@@ -184,13 +184,19 @@ public final class GiveItemPolicy {
      * @param hasPermission permission predicate for the command sender
      */
     public Decision evaluate(ProviderKey key, boolean bypassPolicy, Predicate<String> hasPermission) {
+        return evaluate(key, key, bypassPolicy, hasPermission);
+    }
+
+    /** Applies the same rules to an addon's public namespace and the item's stored key. */
+    public Decision evaluate(ProviderKey key, ProviderKey publicKey, boolean bypassPolicy, Predicate<String> hasPermission) {
         Objects.requireNonNull(key, "key");
+        Objects.requireNonNull(publicKey, "publicKey");
         Objects.requireNonNull(hasPermission, "hasPermission");
         if (bypassPolicy) {
             return Decision.permit();
         }
-        Rule bestDeny = bestMatch(deny, key);
-        Rule bestAllow = bestMatch(allow, key);
+        Rule bestDeny = bestMatch(deny, key, publicKey);
+        Rule bestAllow = bestMatch(allow, key, publicKey);
 
         if (mode == Mode.DENYLIST) {
             if (bestDeny != null && (bestAllow == null || bestDeny.rankScore() >= bestAllow.rankScore())) {
@@ -207,11 +213,14 @@ public final class GiveItemPolicy {
         }
 
         if (permissionBasedSpawn) {
-            List<String> accepted = requiredPermissionNodes(key);
+            List<String> accepted = requiredPermissionNodes(publicKey);
             for (String node : accepted) {
                 if (hasPermission.test(node)) {
                     return Decision.permit();
                 }
+            }
+            if (!key.equals(publicKey) && requiredPermissionNodes(key).stream().anyMatch(hasPermission)) {
+                return Decision.permit();
             }
             return Decision.refuse("requires permission " + accepted.get(0), accepted.get(0));
         }
@@ -250,10 +259,11 @@ public final class GiveItemPolicy {
         return List.copyOf(compiled);
     }
 
-    private static Rule bestMatch(List<Rule> rules, ProviderKey key) {
+    private static Rule bestMatch(List<Rule> rules, ProviderKey key, ProviderKey publicKey) {
         Rule best = null;
         for (Rule rule : rules) {
-            if (rule.matches(key) && (best == null || rule.rankScore() > best.rankScore())) {
+            if ((rule.matches(key) || !key.equals(publicKey) && rule.matches(publicKey))
+                    && (best == null || rule.rankScore() > best.rankScore())) {
                 best = rule;
             }
         }

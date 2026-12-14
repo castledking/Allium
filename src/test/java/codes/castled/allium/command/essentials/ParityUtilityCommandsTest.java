@@ -382,14 +382,16 @@ class ParityUtilityCommandsTest {
         when(pick.getItemMeta()).thenReturn(dmg);
         when(inv.getItemInMainHand()).thenReturn(pick);
         ItemService items = mock(ItemService.class);
-        when(items.identify(pick)).thenReturn(Optional.of(
-                codes.castled.allium.item.ItemRef.parse("allium:ruby_pickaxe")));
+        var identity = codes.castled.allium.item.ItemRef.parse("allium:ruby_pickaxe");
+        when(items.identify(pick)).thenReturn(Optional.of(identity));
+        when(items.publicItemKey(identity.appearance())).thenReturn(
+                codes.castled.allium.item.ProviderKey.of("smithing", "ruby_pickaxe"));
         when(plugin.getItemService()).thenReturn(items);
 
         itemDb.onCommand(alice, command, "itemdb", new String[0]);
         verify(alice).sendMessage(contains("Diamond Pickaxe"));
         verify(alice).sendMessage(contains("Durability:"));
-        verify(alice).sendMessage(contains("Allium ID: §dallium:ruby_pickaxe"));
+        verify(alice).sendMessage(contains("Allium ID: §dsmithing:ruby_pickaxe"));
 
         when(console.hasPermission("allium.gc")).thenReturn(true);
         when(world.getLoadedChunks()).thenReturn(new Chunk[3]);

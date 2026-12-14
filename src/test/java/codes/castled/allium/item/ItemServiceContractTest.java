@@ -469,6 +469,31 @@ class ItemServiceContractTest {
     }
 
     @Test
+    void addonReferencesKeepTheOriginalSignedIdentityAndDisappearOnUnregister() {
+        var definition = new AlliumItemDefinition("orange_seeds", Material.PAPER, "crops:orange_seeds",
+                true, 42, "Orange Seeds", Map.of("quality", "regular"));
+        itemService.registerStackableSignedItem(definition);
+        itemService.registerAddonReferences("crops", definition.id(), List.of("orange_seeds", "orangeseeds"));
+        for (String name : List.of("crops:orange_seeds", "CROPS:ORANGE_SEEDS", "orange_seeds", "orangeseeds",
+                "allium:orange_seeds")) {
+            var stack = itemService.create(itemService.parseRef(name)).itemStack().orElseThrow();
+            var identity = itemService.identify(stack).orElseThrow();
+            assertEquals(ProviderKey.allium("orange_seeds"), identity.appearance(), name);
+            assertEquals(Optional.of("crops:orange_seeds"), identity.behaviorId(), name);
+            assertEquals("regular", identity.stateData().get("quality"));
+        }
+        assertEquals(ProviderKey.minecraft("orange_seeds"), itemService.parseRef("minecraft:orange_seeds").appearance());
+        assertTrue(itemService.completionIds().containsAll(List.of("crops:orange_seeds", "orange_seeds", "orangeseeds")));
+        assertFalse(itemService.completionIds().contains("allium:orange_seeds"));
+        itemService.hideFromGive("orange_seeds");
+        assertTrue(itemService.hiddenFromGive(ProviderKey.of("crops", "orange_seeds")));
+        assertFalse(itemService.completionIds().contains("orangeseeds"));
+        itemService.unregisterAlliumItem(definition.id());
+        assertEquals(ProviderKey.minecraft("orangeseeds"), itemService.parseRef("orangeseeds").appearance());
+        assertEquals(ResolutionStatus.PROVIDER_ABSENT, itemService.create(ItemRef.parse("crops:orange_seeds")).status());
+    }
+
+    @Test
     void anAddonDefinitionsDefaultStateAppliesHoweverTheStackIsCreatedAndUnregisterRemovesIt() {
         itemService.registerAlliumItem(new AlliumItemDefinition("gate_wand", Material.STICK, "addongate:gate_wand", false,
                 7_700_001, "Gate Wand", Map.of("uses", "3"), true));

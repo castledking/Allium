@@ -152,15 +152,17 @@ public final class GiveCommand implements SpecCommandHandler {
             }
         }
         GiveItemPolicy giveItemPolicy = itemPolicy.get();
+        var itemService = plugin.getItemService();
         for (ResolvedItem item : expanded) {
             ProviderKey canonical = item.reference().key();
-            if (plugin.getItemService() != null && plugin.getItemService().hiddenFromGive(canonical)) {
+            ProviderKey publicKey = itemService == null ? canonical : itemService.publicItemKey(canonical);
+            if (itemService != null && itemService.hiddenFromGive(canonical)) {
                 send(sender, "policy-denied", "{item}", canonical.asString(), "{reason}", "internal display model");
                 return;
             }
             if (giveItemPolicy != null && !giveItemPolicy.isDefaultPermissive()) {
                 boolean bypassPolicy = !(sender instanceof Player) || sender.hasPermission(GiveItemPolicy.PERMISSION_BYPASS);
-                GiveItemPolicy.Decision decision = giveItemPolicy.evaluate(canonical, bypassPolicy, sender::hasPermission);
+                GiveItemPolicy.Decision decision = giveItemPolicy.evaluate(canonical, publicKey, bypassPolicy, sender::hasPermission);
                 if (!decision.allowed()) {
                     send(sender, "policy-denied", "{item}", canonical.asString(), "{reason}", decision.reason());
                     return;

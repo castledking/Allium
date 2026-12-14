@@ -256,6 +256,12 @@ final class AddonSession implements AddonConnection {
         }
 
         @Override
+        public void registerReferences(String id, java.util.Collection<String> aliases) {
+            requireOwnedItem(id);
+            allium.getItemService().registerAddonReferences(namespace, id, aliases);
+        }
+
+        @Override
         public void hideFromGive(String id) {
             requireOpen();
             if (!definedItems.contains(id)) throw new IllegalArgumentException("Define your item first: " + id);

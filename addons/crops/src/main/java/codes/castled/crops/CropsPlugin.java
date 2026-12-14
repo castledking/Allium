@@ -16,6 +16,7 @@ import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.logging.Level;
@@ -68,11 +69,16 @@ public final class CropsPlugin extends AlliumAddon {
                 var item = new ItemDefinition(id, Material.PAPER, displayName, cmd, Map.of(), true);
                 if (id.equals(bagId)) core.items().define(item);
                 else core.items().defineStackableSigned(item);
-                if (cropStage || row.getString("gui", "").contains("/crop_stage_icons/") || displayModels.contains("allium:" + id) || isBundledPieDisplay(id, row.getString("model", ""))) {
+                boolean internal = cropStage || row.getString("gui", "").contains("/crop_stage_icons/")
+                        || displayModels.contains("allium:" + id) || displayModels.contains("crops:" + id)
+                        || isBundledPieDisplay(id, row.getString("model", ""));
+                if (internal) {
                     core.items().hideFromGive(id);
                 } else {
                     itemIds.add(id);
                 }
+                core.items().registerReferences(id, !internal && id.matches("[a-z_][a-z0-9_]*")
+                        && Material.matchMaterial(id) == null ? List.of(id) : List.of());
                 core.items().decorate(id, stack -> {
                     ensureNotItalic(stack);
                     JadeLabel.apply(stack, "crops:" + id);

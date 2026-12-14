@@ -81,6 +81,25 @@ class ItemLibraryTest {
     }
 
     @Test
+    void addonReferencesResolveAfterOperatorAliasesAndKeepBatchAmounts() {
+        items.registerAlliumItem(new codes.castled.allium.item.AlliumItemDefinition("orange", Material.PAPER,
+                "crops:orange", 42, "Orange", Map.of()));
+        items.registerAddonReferences("crops", "orange", List.of("orange", "citrus"));
+        items.registerAlliumItem(new codes.castled.allium.item.AlliumItemDefinition("42", Material.PAPER,
+                "crops:42", 43, "Special Crop", Map.of()));
+        items.registerAddonReferences("crops", "42", List.of());
+        var library = library("1.20.1");
+        library.database(new LegacyItemDatabase(Map.of("citrus", "CARROT", "fruit", "crops:42")));
+
+        var result = library.expand(parser.parse("orange:2,crops:orange:3,allium:orange:4,minecraft:orange,citrus,fruit"));
+        assertEquals(List.of(ProviderKey.allium("orange"), ProviderKey.allium("orange"), ProviderKey.allium("orange"),
+                        ProviderKey.minecraft("orange"), ProviderKey.minecraft("carrot"), ProviderKey.allium("42")),
+                result.stream().map(item -> item.reference().key()).toList());
+        assertEquals(List.of(2, 3, 4), result.subList(0, 3).stream()
+                .map(item -> item.reference().amount().orElseThrow()).toList());
+    }
+
+    @Test
     void giveUsesEachResolvedStackLimitWhenAmountIsOmitted() {
         ItemService vanilla = new ItemService(material -> {
             ItemStack stack = MockItemStacks.create(material);

@@ -120,7 +120,8 @@ public final class ItemsModule extends AbstractModule {
         });
         int perMinute = give == null ? 30 : give.getInt("skull.max-lookups-per-minute", 30);
         boolean legacy = give != null && give.getBoolean("legacy-semicolon-syntax", false);
-        parser = new ItemSpecParser(legacy, reference -> !plugin.getItemService().variantNames(reference).isEmpty());
+        var items = plugin.getItemService();
+        parser = new ItemSpecParser(legacy, reference -> !items.variantNames(reference).isEmpty(), items::hasAddonItemNamespace);
         try {
             itemPolicy = readItemPolicy(plugin.getConfig());
         } catch (IllegalArgumentException invalid) {

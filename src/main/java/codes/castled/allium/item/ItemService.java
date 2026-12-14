@@ -19,6 +19,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -29,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Central S04/S05 item contract service for parsing, creating, signing, identifying,
@@ -52,8 +55,13 @@ public final class ItemService {
 
     private final Map<String, ItemProviderAdapter> providers = new ConcurrentHashMap<>();
     private record ItemVariants(Set<String> names, BiConsumer<ItemStack, String> initialize) {}
+    private record AddonReferences(ProviderKey preferred, Set<String> aliases) {}
+    private static final Set<String> RESERVED_NAMESPACES = Set.of("minecraft", "allium", "nexo", "oraxen",
+            "craftengine", "ce", "ci", "custom", "vanilla", LEGACY_CARDS_NAMESPACE);
 
     private final Map<String, ItemVariants> variantsByItem = new ConcurrentHashMap<>();
+    private final Map<String, AddonReferences> addonReferences = new ConcurrentHashMap<>();
+    private final Map<String, String> addonAliasIds = new ConcurrentHashMap<>();
     private final Map<NamespacedKey, Recipe> addonRecipes = new ConcurrentHashMap<>();
     private final Map<NamespacedKey, Set<ItemRef>> addonRecipeAllowedIngredients = new ConcurrentHashMap<>();
     private final Map<String, Consumer<ItemStack>> decorations = new ConcurrentHashMap<>();
@@ -143,12 +151,14 @@ public final class ItemService {
      * Removes an Allium item definition (an addon's, when the addon disables). Existing stacks keep
      * their stamps; they identify again once the definition is registered again.
      */
-    public void unregisterAlliumItem(String id) {
+    public synchronized void unregisterAlliumItem(String id) {
         AlliumItemDefinition definition = alliumDefinitions.remove(id.trim().toLowerCase(Locale.ROOT));
         if (definition == null || definition.behaviorId() == null) {
             return;
         }
         internalItems.remove(definition.id());
+        AddonReferences references = addonReferences.remove(definition.id());
+        if (references != null) references.aliases().forEach(alias -> addonAliasIds.remove(alias, definition.id()));
         variantsByItem.remove(definition.id());
         decorations.remove(definition.id());
         appearanceToBehavior.remove(definition.providerKey(), definition.behaviorId());
@@ -273,9 +283,13 @@ public final class ItemService {
     }
 
     public Set<String> variantNames(String reference) {
-        if (!reference.startsWith("allium:")) return Set.of();
-        ItemVariants variants = variantsByItem.get(reference.substring("allium:".length()));
-        return variants == null ? Set.of() : variants.names();
+        try {
+            ProviderKey key = canonicalItemKey(ProviderKey.parse(reference), !reference.contains(":"));
+            ItemVariants variants = key.isAllium() ? variantsByItem.get(key.id()) : null;
+            return variants == null ? Set.of() : variants.names();
+        } catch (IllegalArgumentException invalid) {
+            return Set.of();
+        }
     }
 
     public boolean applyVariant(ItemStack stack, String name) {
@@ -483,12 +497,62 @@ public final class ItemService {
     }
 
     public boolean hiddenFromGive(ProviderKey key) {
-        return ProviderKey.ALLIUM.equals(key.provider()) && internalItems.contains(key.id());
+        ProviderKey canonical = canonicalItemKey(key, false);
+        return canonical.isAllium() && internalItems.contains(canonical.id());
     }
 
-    public java.util.List<String> completionIds() {
+    /** References are alternate spellings for the existing signed Allium item, not new providers. */
+    public synchronized void registerAddonReferences(String namespace, String id, Collection<String> aliases) {
+        AlliumItemDefinition definition = alliumDefinitions.get(id);
+        if (definition == null || !definition.behaviorId().equals(namespace + ":" + id)) {
+            throw new IllegalArgumentException("Item does not belong to addon " + namespace + ": " + id);
+        }
+        if (!namespace.matches("[a-z0-9_.-]+") || RESERVED_NAMESPACES.contains(namespace) || providers.containsKey(namespace)) {
+            throw new IllegalArgumentException("Reserved or invalid addon item namespace: " + namespace);
+        }
+        if (addonReferences.containsKey(id)) {
+            throw new IllegalArgumentException("References already registered for " + namespace + ":" + id);
+        }
+        Set<String> normalized = new LinkedHashSet<>();
+        for (String raw : aliases) {
+            String alias = raw.trim().toLowerCase(Locale.ROOT);
+            if (!alias.matches("[a-z_][a-z0-9_.-]{0,47}") || Material.matchMaterial(alias) != null
+                    || addonAliasIds.containsKey(alias)) {
+                throw new IllegalArgumentException("Invalid or occupied item alias: " + raw);
+            }
+            normalized.add(alias);
+        }
+        addonReferences.put(id, new AddonReferences(ProviderKey.of(namespace, id), Set.copyOf(normalized)));
+        normalized.forEach(alias -> addonAliasIds.put(alias, id));
+    }
+
+    public boolean hasAddonItemNamespace(String namespace) {
+        return addonReferences.values().stream().anyMatch(ref -> ref.preferred().provider().equals(namespace));
+    }
+
+    public ProviderKey canonicalItemKey(ProviderKey key, boolean allowBareAlias) {
+        if (key.isAllium()) return key;
+        if (key.isVanilla()) {
+            String id = allowBareAlias ? addonAliasIds.get(key.id()) : null;
+            return id == null ? key : ProviderKey.allium(id);
+        }
+        String id = key.id().toLowerCase(Locale.ROOT);
+        AddonReferences references = addonReferences.get(id);
+        return references != null && references.preferred().provider().equals(key.provider()) ? ProviderKey.allium(id) : key;
+    }
+
+    public ProviderKey publicItemKey(ProviderKey canonical) {
+        AddonReferences references = canonical.isAllium() ? addonReferences.get(canonical.id()) : null;
+        return references == null ? canonical : references.preferred();
+    }
+
+    public List<String> completionIds() {
         return alliumDefinitions.keySet().stream().filter(id -> !internalItems.contains(id))
-                .map(id -> "allium:" + id).sorted().toList();
+                .flatMap(id -> {
+                    AddonReferences references = addonReferences.get(id);
+                    return references == null ? Stream.of("allium:" + id)
+                            : Stream.concat(Stream.of(references.preferred().asString()), references.aliases().stream());
+                }).sorted().toList();
     }
 
     /** Snapshot of registered appearance bindings for startup provider diagnostics. */
@@ -501,17 +565,17 @@ public final class ItemService {
      * behavior binding and default state for that item.
      */
     public ItemRef parseRef(String rawReference) {
-        ProviderKey key = ProviderKey.parse(rawReference, false, this::warnDiagnosticOnce);
-        return refForKey(key);
+        return parseRef(rawReference, false);
     }
 
     public ItemRef parseRef(String rawReference, boolean allowDeprecatedCe) {
         ProviderKey key = ProviderKey.parse(rawReference, allowDeprecatedCe, this::warnDiagnosticOnce);
-        return refForKey(key);
+        return refForKey(canonicalItemKey(key, !rawReference.contains(":")));
     }
 
     public ItemRef refForKey(ProviderKey key) {
         Objects.requireNonNull(key, "key");
+        key = canonicalItemKey(key, false);
         String boundBehavior = appearanceToBehavior.get(key);
         Map<String, String> defaultState = Collections.emptyMap();
 
@@ -575,7 +639,7 @@ public final class ItemService {
             boolean preserveSignature
     ) {
         Objects.requireNonNull(ref, "ref");
-        ProviderKey appearance = ref.appearance();
+        ProviderKey appearance = canonicalItemKey(ref.appearance(), false);
         ItemProviderAdapter adapter = providers.get(appearance.provider());
 
         if (adapter == null || adapter.status() == ProviderStatus.ABSENT) {

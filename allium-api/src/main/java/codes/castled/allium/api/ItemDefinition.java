@@ -9,7 +9,8 @@ import java.util.Objects;
 /**
  * An item an addon defines. It becomes {@code allium:<id>}: {@code /give}, kits and every other
  * item-bearing feature can create it, and {@link AddonItems#identify} recognizes it by its stamped
- * identity, never by its carrier material.
+ * identity, never by its carrier material. Use {@link AddonItems#registerReferences} to publish
+ * the addon's namespace and short aliases for the same item.
  *
  * @param id           local id ({@code a-z0-9_}); must not collide with Allium's or another addon's
  * @param carrier      the vanilla material the item is built on; never air

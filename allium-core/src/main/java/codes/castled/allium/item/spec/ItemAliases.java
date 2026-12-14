@@ -50,15 +50,19 @@ public final class ItemAliases {
     }
 
     public List<ResolvedItem> expand(GiveSpec request) {
+        return expand(request, ALIAS_PARSER);
+    }
+
+    public List<ResolvedItem> expand(GiveSpec request, ItemSpecParser parser) {
         List<ResolvedItem> result = new ArrayList<>();
         for (ItemReference reference : request.items()) {
-            expand(reference, request.amount(), request.tokens(), result, 0, result.size() + MAX_ALIAS_ITEMS);
+            expand(reference, request.amount(), request.tokens(), result, 0, result.size() + MAX_ALIAS_ITEMS, parser);
         }
         return List.copyOf(result);
     }
 
     private void expand(ItemReference reference, OptionalInt fallback, List<MetaToken> tokens,
-                        List<ResolvedItem> result, int depth, int limit) {
+                        List<ResolvedItem> result, int depth, int limit, ItemSpecParser parser) {
         if (result.size() >= limit) throw new ItemSpecException("an item alias may contain at most " + MAX_ALIAS_ITEMS + " items");
         String text = reference.text();
         int open = ItemSpecLexer.indexOfOpenGroup(text);
@@ -74,7 +78,7 @@ public final class ItemAliases {
             throw new ItemSpecException("raw data cannot override a complex item alias");
         }
         for (String member : members) {
-            GiveSpec parsed = ALIAS_PARSER.parse(adapt.apply(member.trim()) + (open < 0 ? "" : text.substring(open)));
+            GiveSpec parsed = parser.parse(adapt.apply(member.trim()) + (open < 0 ? "" : text.substring(open)));
             if (parsed.equip() || parsed.overflow().isPresent()) {
                 throw new ItemSpecException("put delivery flags on the command, outside the item alias");
             }
@@ -83,7 +87,7 @@ public final class ItemAliases {
             for (ItemReference child : parsed.items()) {
                 OptionalInt amount = child.amount().isPresent() ? child.amount() : parsed.amount();
                 if (reference.amount().isPresent()) amount = reference.amount();
-                expand(child.withAmount(amount), fallback, local, result, depth + 1, limit);
+                expand(child.withAmount(amount), fallback, local, result, depth + 1, limit, parser);
             }
         }
     }

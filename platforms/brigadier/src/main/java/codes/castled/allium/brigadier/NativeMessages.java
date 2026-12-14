@@ -39,7 +39,8 @@ final class NativeMessages {
                             String... placeholders) {
         if (player == null) return;
         S context = platform.sourceOf(player);
-        platform.tell(player, platform.config(source).messageExpanded(key, fallback,
+        // The player's own language file when settings.per-player-locale is on.
+        platform.tell(player, platform.config(context).messageExpanded(key, fallback,
                 template -> platform.expandPlaceholders(context, template), placeholders));
     }
 

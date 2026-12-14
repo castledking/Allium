@@ -11,32 +11,43 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 public final class LanguageManager {
 
     public static final String DEFAULT_LOCALE = "en_US";
     private static final String LANG_DIR = "lang";
+    /** The language files in the JAR, loaded for {@code settings.per-player-locale} with the operator's own. */
+    static final List<String> BUNDLED_LOCALES = List.of("en_US", "es_ES", "zh_CN");
 
     private final PluginStart plugin;
     private final ResourceSyncManager syncManager;
-    private volatile LocaleSnapshot locales = new LocaleSnapshot(DEFAULT_LOCALE, Map.of(), Map.of(), LanguagePalette.DEFAULT);
+    private volatile LocaleSnapshot locales = new LocaleSnapshot(DEFAULT_LOCALE, Map.of(), Map.of(), Map.of(), false,
+            new ConcurrentHashMap<>());
 
     /** Each configuration is prepared before publication and read only afterward. */
     private record LocaleSnapshot(String active, Map<String, FileConfiguration> loaded,
-                                  Map<String, FileConfiguration> bundled, LanguagePalette palette) {
-        LanguageEntry activeEntry(String key) { return readEntry(loaded.get(active), key); }
+                                  Map<String, FileConfiguration> bundled, Map<String, LanguagePalette> palettes,
+                                  boolean perPlayer, Map<String, String> clientMatches) {
+        String known(String locale) { return locale != null && loaded.containsKey(locale) ? locale : active; }
+        LanguageEntry entry(String locale, String key) { return readEntry(loaded.get(known(locale)), key); }
+        LanguageEntry activeEntry(String key) { return entry(active, key); }
         LanguageEntry defaultEntry(String key) { return readEntry(loaded.get(DEFAULT_LOCALE), key); }
 
-        String resolve(String key, String fallback, Function<LanguageEntry, String> surface) {
-            LanguageEntry entry = activeEntry(key);
-            String source = entry != null ? active : DEFAULT_LOCALE;
+        String resolve(String locale, String key, String fallback, Function<LanguageEntry, String> surface) {
+            locale = known(locale);
+            LanguageEntry entry = entry(locale, key);
+            String source = entry != null ? locale : DEFAULT_LOCALE;
             if (entry == null) entry = defaultEntry(key);
             if (entry == null && fallback != null) entry = LanguageEntry.read(fallback);
             String text = entry == null ? null : surface.apply(entry);
             LanguageEntry stock = text != null && text.indexOf('&') >= 0 ? readEntry(bundled.get(source), key) : null;
-            return palette.apply(key, text, stock == null ? null : surface.apply(stock));
+            return palettes.getOrDefault(locale, LanguagePalette.DEFAULT).apply(key, text, stock == null ? null : surface.apply(stock));
         }
     }
 
@@ -47,24 +58,50 @@ public final class LanguageManager {
 
     public synchronized void load() {
         String active = plugin.getConfig().getString("settings.locale", DEFAULT_LOCALE);
+        boolean perPlayer = plugin.getConfig().getBoolean("settings.per-player-locale", false);
         Map<String, FileConfiguration> loaded = new HashMap<>();
         loaded.put(DEFAULT_LOCALE, loadLocale(DEFAULT_LOCALE));
         if (!DEFAULT_LOCALE.equals(active)) {
             loaded.put(active, loadLocale(active));
         }
+        if (perPlayer) {
+            for (String locale : availableLocales()) {
+                if (!loaded.containsKey(locale)) loaded.put(locale, loadLocale(locale));
+            }
+        }
         syncAllMissingKeys(loaded);
-        locales = snapshot(active, Map.copyOf(loaded));
+        locales = snapshot(active, Map.copyOf(loaded), perPlayer);
     }
 
-    private LocaleSnapshot snapshot(String active, Map<String, FileConfiguration> loaded) {
-        LanguagePalette palette = palette(LanguagePalette.DEFAULT, loaded.get(DEFAULT_LOCALE));
-        if (!DEFAULT_LOCALE.equals(active)) palette = palette(palette, loaded.get(active));
-        Map<String, FileConfiguration> bundled = new HashMap<>();
-        if (palette != LanguagePalette.DEFAULT) {
-            bundled.put(DEFAULT_LOCALE, loadBundled(DEFAULT_LOCALE));
-            if (!DEFAULT_LOCALE.equals(active)) bundled.put(active, loadBundled(active));
+    /** The bundled locales and every {@code lang/<locale>.yml} the operator added. */
+    private Set<String> availableLocales() {
+        Set<String> names = new TreeSet<>(BUNDLED_LOCALES);
+        File[] files = new File(plugin.getDataFolder(), LANG_DIR).listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (!file.isFile() || !name.endsWith(".yml")) continue;
+                name = name.substring(0, name.length() - ".yml".length());
+                if (name.matches("[A-Za-z0-9_-]{2,16}")) names.add(name);
+            }
         }
-        return new LocaleSnapshot(active, loaded, bundled, palette);
+        return names;
+    }
+
+    private LocaleSnapshot snapshot(String active, Map<String, FileConfiguration> loaded, boolean perPlayer) {
+        LanguagePalette base = palette(LanguagePalette.DEFAULT, loaded.get(DEFAULT_LOCALE));
+        Map<String, LanguagePalette> palettes = new HashMap<>();
+        Map<String, FileConfiguration> bundled = new HashMap<>();
+        for (String locale : loaded.keySet()) {
+            LanguagePalette palette = DEFAULT_LOCALE.equals(locale) ? base : palette(base, loaded.get(locale));
+            palettes.put(locale, palette);
+            if (palette != LanguagePalette.DEFAULT) {
+                bundled.computeIfAbsent(DEFAULT_LOCALE, this::loadBundled);
+                bundled.computeIfAbsent(locale, this::loadBundled);
+            }
+        }
+        bundled.values().removeIf(java.util.Objects::isNull);
+        return new LocaleSnapshot(active, loaded, Map.copyOf(bundled), Map.copyOf(palettes), perPlayer, new ConcurrentHashMap<>());
     }
 
     private static LanguagePalette palette(LanguagePalette base, FileConfiguration config) {
@@ -152,7 +189,28 @@ public final class LanguageManager {
 
     /** The text at {@code key} in the active locale, then the default locale, else {@code defaultText}. */
     public String get(String key, String defaultText) {
-        return locales.resolve(key, defaultText, LanguageEntry::text);
+        return get(key, defaultText, null);
+    }
+
+    /** {@link #get(String, String)} in {@code locale}, a loaded locale ({@link #localeFor}); null is the active one. */
+    public String get(String key, String defaultText, @Nullable String locale) {
+        return locales.resolve(locale, key, defaultText, LanguageEntry::text);
+    }
+
+    /** Whether {@code settings.per-player-locale} is on: players read the file for their client's language. */
+    public boolean isPerPlayer() {
+        return locales.perPlayer();
+    }
+
+    /**
+     * The loaded locale for a client language such as {@code zh_cn} ({@link ClientLocales}), or the
+     * active locale when {@code settings.per-player-locale} is off.
+     */
+    public String localeFor(@Nullable String clientLocale) {
+        LocaleSnapshot current = locales;
+        if (!current.perPlayer() || clientLocale == null || clientLocale.isBlank()) return current.active();
+        return current.clientMatches().computeIfAbsent(clientLocale,
+                client -> ClientLocales.match(client, current.loaded().keySet(), current.active()));
     }
 
     @Nullable
@@ -167,7 +225,12 @@ public final class LanguageManager {
 
     @Nullable
     public String getActionBar(String key, @Nullable String defaultText) {
-        return locales.resolve(key, defaultText, LanguageEntry::actionBar);
+        return getActionBar(key, defaultText, null);
+    }
+
+    @Nullable
+    public String getActionBar(String key, @Nullable String defaultText, @Nullable String locale) {
+        return locales.resolve(locale, key, defaultText, LanguageEntry::actionBar);
     }
 
     @Nullable
@@ -177,10 +240,16 @@ public final class LanguageManager {
 
     @Nullable
     public MessageSoundSpec getSound(String key) {
+        return getSound(key, null);
+    }
+
+    @Nullable
+    public MessageSoundSpec getSound(String key, @Nullable String locale) {
         LocaleSnapshot current = locales;
-        LanguageEntry active = current.activeEntry(key);
+        String reading = current.known(locale);
+        LanguageEntry active = current.entry(reading, key);
         // A translation without a sound line keeps the default locale's sound; [sound] none silences it.
-        if (active != null && (active.soundDeclared() || DEFAULT_LOCALE.equals(current.active()))) return active.sound();
+        if (active != null && (active.soundDeclared() || DEFAULT_LOCALE.equals(reading))) return active.sound();
 
         LanguageEntry fallback = current.defaultEntry(key);
         return fallback != null ? fallback.sound() : active == null ? null : active.sound();
@@ -212,7 +281,7 @@ public final class LanguageManager {
             updated.put(locale, loadLocale(locale));
             loaded = Map.copyOf(updated);
         }
-        locales = snapshot(locale, loaded);
+        locales = snapshot(locale, loaded, locales.perPlayer());
     }
 
     public void validateLocaleFiles(FileConfiguration candidateConfig) throws IOException, org.bukkit.configuration.InvalidConfigurationException {

@@ -299,6 +299,17 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         enchanting = rules;
     }
 
+    private static volatile java.util.function.Function<ServerPlayer, String> clientLanguage;
+
+    /**
+     * Installs how to read a player's client language ({@code zh_cn}) for
+     * {@code settings.per-player-locale}; 1.20.1 does not keep it, so it leaves this unset and
+     * every player reads the server's locale.
+     */
+    public static void useClientLanguage(java.util.function.Function<ServerPlayer, String> language) {
+        clientLanguage = language;
+    }
+
     /** Installs this game version's crafting lookup; null leaves {@code /condense} unsupported. */
     public static void useCrafting(Crafting lookup) {
         crafting = lookup;
@@ -955,7 +966,9 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     @Override
     public NativeConfig config(CommandSourceStack source) {
-        return config;
+        java.util.function.Function<ServerPlayer, String> language = clientLanguage;
+        ServerPlayer player = language == null || source == null || !config.perPlayerLocale() ? null : source.getPlayer();
+        return player == null ? config : config.forClient(language.apply(player));
     }
 
     @Override

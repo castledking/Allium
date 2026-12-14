@@ -1,0 +1,3722 @@
+# Allium 语言文件：每条消息由文本行和可选的 "[sound] 音效ID [音调] [音量]" 组成。
+# 下方省略音量时，使用服务器配置的默认值。
+
+# 修改这些颜色代码即可为使用下列命名占位符的消息重新着色。
+# 可使用 '&7'、'&#FCD05C' 或 '<#FCD05C>' 等代码。
+# 如果消息已用 {name} 表示某个值，请改用 {color:name}。
+# 行内颜色和格式代码依然有效。
+colors:
+  primary: '&7'
+  secondary: '&5'
+  highlight: '&f'
+  accent: '&d'
+  muted: '&8'
+  heading: '&6'
+  action: '&b'
+  success: '&a'
+  warning: '&e'
+  error: '&c'
+  critical: '&4'
+
+prefix: "{primary}[{accent}Allium{primary}]"
+core:
+  disabled-commands-restart:
+    - "{prefix} {warning}请重启服务器，以释放或收回 {highlight}{commands}{warning} 的命令标签。"
+  reload-success:
+    - "{prefix} {success}配置已重新加载。"
+    - "[sound] block.note_block.chime 1.35"
+  reload-failed:
+    - "{prefix} {error}重新加载失败，详情请查看控制台。"
+    - "[sound] block.note_block.bass 0.75"
+  debug-on:
+    - "{prefix} {success}{type} 调试输出已开启，配置已重新加载。"
+    - "[sound] block.note_block.chime 1.35"
+  debug-off:
+    - "{prefix} {warning}{type} 调试输出已关闭，配置已重新加载。"
+    - "[sound] block.note_block.chime 1.0"
+  debug-status:
+    - "{prefix} {highlight}调试输出：{types}"
+    - "{primary}点击类型即可开启或关闭，也可使用 {highlight}/core debug <type> [on|off]{primary}。"
+  debug-type-on:
+    - "<click:run_command:/allium debug {type} off><hover:show_text:'{primary}已开启。点击关闭 {type} 调试输出。'>{highlight}{type} {success}开</hover></click>"
+  debug-type-off:
+    - "<click:run_command:/allium debug {type} on><hover:show_text:'{primary}已关闭。点击开启 {type} 调试输出。'>{primary}{type} {muted}关</hover></click>"
+  perm:
+    has:
+      - "{prefix} {highlight}{player} {success}拥有 {highlight}{permission}{success}。"
+    lacks:
+      - "{prefix} {highlight}{player} {error}没有 {highlight}{permission}{error}。"
+    attachment:
+      - " {muted}- {primary}由 {highlight}{plugin} {primary}授予。"
+    luckperms:
+      - " {muted}- {primary}由 LuckPerms 决定：<click:suggest_command:/lp user {player} permission check {permission}><hover:show_text:'{primary}点击填入命令。'>{action}/lp user {player} permission check {permission}</hover></click> {primary}可显示原因。"
+    default-op:
+      - " {muted}- {primary}来自其默认值（{highlight}{default}{primary}）；{highlight}{player} {primary}是管理员。"
+    default:
+      - " {muted}- {primary}来自其默认值（{highlight}{default}{primary}）；{highlight}{player} {primary}不是管理员。"
+    unregistered:
+      - " {muted}- {primary}没有插件声明此权限，也没有任何设置，因此只有管理员拥有。"
+    declared:
+      - " {muted}- {primary}由 {highlight}{plugins} {primary}声明，默认值为 {highlight}{default}{primary}。"
+    registered:
+      - " {muted}- {primary}在代码中注册，默认值为 {highlight}{default}{primary}。"
+    parents:
+      - " {muted}- {primary}附带：{highlight}{parents}"
+    groups:
+      - " {muted}- {primary}权限组：{highlight}{groups}"
+  check-command:
+    may:
+      - "{prefix} {highlight}{player} {success}可以执行 {highlight}/{command}{success}。"
+    may-not:
+      - "{prefix} {highlight}{player} {error}不能执行 {highlight}/{command}{error}。"
+    header:
+      - "{prefix} {highlight}/{command}{primary}:"
+    owner:
+      - " {muted}- {primary}由 {highlight}{owner} {primary}以 {highlight}/{name} {primary}响应。"
+    aliases:
+      - " {muted}- {primary}别名：{highlight}{aliases}"
+    permission:
+      - " {muted}- {primary}权限：{highlight}{permission}"
+    no-permission:
+      - " {muted}- {primary}未指定权限；{highlight}{owner} {primary}可能会在执行时检查。"
+    operator:
+      - " {muted}- {primary}仅限管理员；未指定权限。"
+    disabled:
+      - " {muted}- {primary}Allium 的 {highlight}/{command} {primary}已在 {highlight}disabled-commands {primary}中关闭。"
+    module-off:
+      - " {muted}- {primary}Allium 的 {highlight}/{command} {primary}属于 {highlight}{module} {primary}模块，该模块已关闭。"
+    taken:
+      - " {muted}- {primary}Allium 也有 {highlight}/{command}{primary}；但 {highlight}{owner} {primary}的优先响应。"
+    namespaced:
+      - " {muted}- {highlight}/allium:{command} {primary}仍会执行 Allium 的版本。"
+    unknown:
+      - "{prefix} {error}没有注册名为 {highlight}/{command} {error}的命令。"
+      - "[sound] block.note_block.bass 0.8"
+  check-search:
+    empty:
+      - "{prefix} {primary}没有名称匹配 {highlight}{keyword}{primary}。"
+    results:
+      - "{prefix} {primary}{highlight}{keyword} {primary}的匹配项（{shown}/{count}）：{highlight}{matches}"
+  placeholder:
+    result:
+      - "{prefix} {primary}{text} {muted}对于 {highlight}{player}{muted}：{highlight}{result}"
+    raw:
+      - " {muted}- {primary}含代码：{highlight}{raw}"
+    unchanged:
+      - " {muted}- {warning}未填充任何内容：没有匹配的已安装占位符。"
+    no-papi:
+      - " {muted}- {warning}未填充任何内容。未安装 PlaceholderAPI，因此只有 {highlight}%allium_<name>% {warning}占位符会被填充。"
+    no-provider:
+      - " {muted}- {warning}未填充任何内容。未安装 Text Placeholder API，因此占位符保持原样。"
+    list:
+      - "{prefix} {accent}Allium 占位符 {primary}（{highlight}%allium_<name>%{primary}；点击查看你的值）："
+      - "{placeholders}"
+    list-entry:
+      - "<click:run_command:/allium placeholder %allium_{key}%><hover:show_text:'{primary}点击查看你的值。'>{highlight}{key}</hover></click>"
+    list-patterns:
+      - "{primary}带排名或物品：{highlight}baltop_player_<n>{primary}、{highlight}baltop_player_stripped_<n>{primary}、{highlight}baltop_balance_<n> {primary}（以及 {highlight}_commas{primary}、{highlight}_fixed{primary}、{highlight}_formatted{primary}、{highlight}_display{primary}）、{highlight}worth_<item>{primary}、{highlight}worth_display_<item>"
+    list-papi:
+      - "{primary}PlaceholderAPI 扩展：{highlight}{expansions}"
+    list-no-papi:
+      - "{primary}未安装 PlaceholderAPI；Allium 会在自己的消息中填充 {highlight}%allium_<name>%{primary}。"
+    list-native:
+      - "{prefix} {highlight}{provider} {primary}填充 {highlight}{format}{primary}，例如 {highlight}{examples}{primary}。Allium 额外提供 {highlight}{nickname}{primary}。"
+    list-no-provider:
+      - "{prefix} {primary}未安装 Text Placeholder API，因此占位符保持原样。"
+  status:
+    header:
+      - "{prefix} {highlight}Allium {accent}v{version} {primary}运行于 {highlight}{server}{primary}，Java {highlight}{java}{primary}；已运行 {highlight}{uptime}{primary}。"
+    modules-all:
+      - " {muted}- {primary}全部 {highlight}{count} {primary}个模块均已开启。"
+    modules:
+      - " {muted}- {primary}已开启模块：{highlight}{count}{primary}；已关闭：{highlight}{off}{primary}。"
+    failed:
+      - " {muted}- {error}启动失败的模块：{highlight}{modules}{error}。原因请查看日志。"
+    addons:
+      - " {muted}- {primary}扩展：{highlight}{addons}"
+    storage:
+      - " {muted}- {primary}存储：{highlight}{storage}"
+    hooks:
+      - " {muted}- {primary}已对接：{highlight}{plugins}"
+    debug:
+      - " {muted}- {primary}已开启的调试输出：{highlight}{types}"
+    lockdown:
+      - " {muted}- {error}封锁模式已开启 {highlight}{duration}{error}，由 {highlight}{by} {error}开启。"
+    maintenance:
+      - " {muted}- {error}维护模式已开启 {highlight}{duration}{error}，由 {highlight}{by} {error}开启。"
+    update:
+      - " {muted}- {warning}Allium {highlight}{release} {warning}已发布：<click:run_command:/allium update><hover:show_text:'{primary}点击查看。'>{action}/allium update</hover></click>"
+    update-staged:
+      - " {muted}- {primary}Allium {highlight}{release} {primary}已下载，将在下次重启时安装。"
+    players:
+      - " {muted}- {primary}在线玩家：{highlight}{count}{primary}；世界：{highlight}{worlds}"
+  commands:
+    header:
+      - "{prefix} {primary}共 {highlight}{total} {primary}个 Allium 命令；其中 {highlight}{on} {primary}个在此响应。点击模块可列出其命令。"
+    native-header:
+      - "{prefix} {primary}共 {highlight}{count} {primary}个 Allium 命令在此响应。点击即可填入。"
+    modules:
+      - "{primary}模块：{modules}"
+    module:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'{primary}点击列出其命令。'>{highlight}{module} {muted}({count})</hover></click>"
+    module-off:
+      - "<click:run_command:/allium commands {module}><hover:show_text:'{primary}该模块已关闭。点击列出其命令。'>{primary}{module} {muted}(已关闭)</hover></click>"
+    disabled:
+      - "{primary}已在 disabled-commands 中关闭：{highlight}{commands}"
+    taken:
+      - "{primary}由其他插件响应：{highlight}{commands}"
+    module-header:
+      - "{prefix} {highlight}{module}{primary}：{highlight}{count} {primary}个命令。点击即可填入。"
+    module-header-off:
+      - "{prefix} {highlight}{module}{primary}：{highlight}{count} {primary}个命令；该模块已关闭。"
+    list:
+      - "{primary}{commands}"
+    entry:
+      - "<click:suggest_command:/{command} ><hover:show_text:'{highlight}{usage}\\n{primary}权限：{highlight}{permission}'>{highlight}/{command}</hover></click>"
+    entry-disabled:
+      - "<hover:show_text:'{primary}已在 disabled-commands 中关闭。'>{primary}/{command} {muted}(已关闭)</hover>"
+    entry-off:
+      - "<hover:show_text:'{primary}其模块已关闭。'>{primary}/{command}</hover>"
+    entry-taken:
+      - "<hover:show_text:'{primary}由 {owner} 优先响应。'>{warning}/{command} {muted}({owner})</hover>"
+    unknown-module:
+      - "{prefix} {error}没有名为 {highlight}{module} {error}的模块包含命令。使用 {highlight}/allium commands {error}列出模块。"
+      - "[sound] block.note_block.bass 0.8"
+  dump:
+    written:
+      - "{prefix} {success}已写入 {highlight}{file}{success}。其中的密码、令牌、Webhook 链接、主机和 IP 地址均已隐藏；分享前请先阅读。"
+      - "[sound] block.note_block.chime 1.35"
+    failed:
+      - "{prefix} {color:error}无法写入转储文件（{highlight}{error}{color:error}）。详情请查看控制台。"
+      - "[sound] block.note_block.bass 0.75"
+  version:
+    - "{prefix} {highlight}正在运行 Allium {accent}v{version}{highlight}。"
+    - "[sound] ui.button.click 1.25"
+  startup:
+    author-tag:
+      - "{primary}作者：castledking"
+    plugin-tag:
+      - "{accent}面向 Minecraft 服务器的现代化基础功能套件"
+    details:
+      - "{highlight}启动详情：{0}"
+    boot-finished:
+      - "{primary}启动完成耗时：{success}{0}"
+  modguard:
+    reloaded:
+      - "{prefix} {success}ModGuard 设置已重新加载。"
+      - "[sound] block.note_block.chime 1.35"
+    reload-failed:
+      - "{prefix} {error}ModGuard 重新加载失败，详情请查看控制台。"
+      - "[sound] block.note_block.bass 0.75"
+    alerts-on:
+      - "{prefix} {success}ModGuard 警报已开启。"
+      - "[sound] block.note_block.chime 1.2"
+    alerts-off:
+      - "{prefix} {error}ModGuard 警报已静音。"
+      - "[sound] block.note_block.bass 0.9"
+  addon:
+    unknown:
+      - "{prefix} {error}未知扩展“{highlight}{addon}{error}”。请使用 {highlight}/allium addon list{error}。"
+      - "[sound] block.note_block.bass 0.8"
+    list-header:
+      - "{prefix} {accent}Allium 扩展 {primary}(plugins/Allium/addons/)："
+    list-entry:
+      - " {muted}- {highlight}{addon} {muted}({primary}{key}{muted}): {status} {muted}- {primary}{description}"
+    already-installed:
+      - "{prefix} {warning}{addon} {primary}已安装（{highlight}{file}{primary}）。"
+      - "[sound] block.note_block.bass 0.9"
+    already-installed-disabled:
+      - "{prefix} {warning}{addon} {primary}已安装在 {highlight}addons/ {primary}中但已禁用。请执行 {highlight}/allium addon enable {key} {primary}并重启服务器。"
+      - "[sound] block.note_block.bass 0.9"
+    download-in-progress:
+      - "{prefix} {warning}{addon} {primary}正在下载中。"
+    download-started:
+      - "{prefix} {primary}正在从 GitHub Releases 下载 {highlight}{addon} {primary}(v{version})……"
+    download-complete:
+      - "{prefix} {success}已下载 {highlight}{addon} {primary}（{highlight}{file}{primary}），并在 config.yml 中设置 {highlight}addons.enabled.{key}: true{success}。{warning}请重启服务器以加载它。"
+      - "[sound] block.note_block.chime 1.35"
+    download-failed:
+      - "{prefix} {error}下载 {highlight}{addon} {error}失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    already-enabled:
+      - "{prefix} {warning}{addon} {primary}已在 config.yml 中启用。"
+    already-disabled:
+      - "{prefix} {warning}{addon} {primary}已在 config.yml 中禁用。"
+    enabled-restart:
+      - "{prefix} {success}已启用 {highlight}{addon} {primary}（{highlight}addons.enabled.{key}: true{primary}）。{warning}请重启服务器以启动它。"
+      - "[sound] block.note_block.chime 1.25"
+    enabled-not-installed:
+      - "{prefix} {success}已在 config.yml 中启用 {highlight}{addon}{primary}，但其 jar 尚未放入 {highlight}addons/{primary}。请执行 {highlight}/allium addon download {key} {primary}或开启 {highlight}addons.auto-download {primary}后重启。"
+      - "[sound] block.note_block.chime 1.1"
+    disabled-restart:
+      - "{prefix} {error}已禁用 {highlight}{addon} {primary}（{highlight}addons.enabled.{key}: false{primary}）。其 jar 仍保留在 {highlight}addons/ {primary}中；{warning}重启服务器后更改生效。"
+      - "[sound] block.note_block.bass 0.9"
+    config-save-failed:
+      - "{prefix} {error}更新 {highlight}{addon} {error}时无法保存 config.yml，详情请查看控制台。"
+      - "[sound] block.note_block.bass 0.75"
+  update:
+    available:
+      - "{prefix} {accent}Allium {latest} {primary}已发布 {muted}（{primary}本服务器运行 {current}{muted}）。<click:run_command:/allium changelog new><hover:show_text:'{primary}查看更新内容'>{action}[更新内容]</hover></click>{download}"
+      - "[sound] block.note_block.chime 1.2"
+    download-button:
+      - " <click:run_command:/allium update download><hover:show_text:'{primary}立即下载，将在下次重启时安装。'>{success}[下载]</hover></click>"
+    staged:
+      - "{prefix} {accent}Allium {release} {primary}已下载，将在下次重启时安装。{restart}"
+      - "[sound] block.note_block.chime 1.2"
+    restart-buttons:
+      - " <click:run_command:/autorestart now 1m><hover:show_text:'{primary}1 分钟后重启，并发出常规提醒'>{warning}[1 分钟后重启]</hover></click> <click:run_command:/autorestart now 5m><hover:show_text:'{primary}5 分钟后重启，并发出常规提醒'>{warning}[5 分钟后重启]</hover></click>"
+    up-to-date:
+      - "{prefix} {success}Allium {current} 已是最新版本。"
+      - "[sound] block.note_block.chime 1.35"
+    checking:
+      - "{prefix} {primary}正在 GitHub 上检查 Allium 新版本……"
+    check-failed:
+      - "{prefix} {error}无法检查更新：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    download-started:
+      - "{prefix} {primary}正在下载 {highlight}Allium {release}{primary}，并与发布的 SHA-256 校验值比对……"
+    download-progress:
+      - "[actionbar] {primary}正在下载 Allium {release}：{highlight}{percent}%"
+    downloaded:
+      - "{prefix} {success}Allium {release} 已下载{addons}。{primary}将在下次重启时安装。{restart}"
+      - "[sound] entity.player.levelup 1.4"
+    downloaded-addons:
+      - " {success}（含 {count} 个扩展）"
+    download-failed:
+      - "{prefix} {error}下载失败：{highlight}{reason}{error}。未做任何更改。"
+      - "[sound] block.note_block.bass 0.75"
+    download-busy:
+      - "{prefix} {warning}已有下载正在进行。"
+      - "[sound] block.note_block.bass 0.9"
+    nothing-newer:
+      - "{prefix} {primary}没有可下载的新版本。"
+    rolled-back:
+      - "{prefix} {success}之前的 JAR（{highlight}{file}{success}）已放回更新文件夹。{primary}将在下次重启时安装。"
+      - "[sound] block.note_block.chime 1.1"
+    cancelled:
+      - "{prefix} {success}已移除下载的 Allium {release}。{primary}下次重启后仍保持 {current}。"
+      - "[sound] block.note_block.chime 1.1"
+    rollback-failed:
+      - "{prefix} {error}回滚失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    status:
+      - "{prefix} {primary}正在运行 {highlight}Allium {current}{primary}（{platform}）。最新版本：{highlight}{latest}{primary}。渠道：{highlight}{channel}{primary}。上次检查：{highlight}{checked}{primary}。{staged}"
+    status-staged:
+      - " {accent}Allium {release} 已下载，将在下次重启时安装。"
+    never:
+      - "{highlight}从未"
+    "off":
+      - "{prefix} {primary}更新检查已关闭（config.yml 中的 {highlight}updates.check: false{primary}）。"
+  changelog:
+    title-new:
+      - "{accent}Allium {release} 更新内容"
+    title-available:
+      - "{accent}Allium {release} 已可用"
+    title-release:
+      - "{accent}Allium {release} 发布说明"
+    release-header:
+      - "{accent}&lAllium {release} {muted}· {primary}{date}"
+    release-header-undated:
+      - "{accent}&lAllium {release}"
+    omitted:
+      - "{muted}另有 {count} 个旧版本未显示，请在 GitHub 上查看。"
+    button-download:
+      - "{success}下载 {release}"
+    button-download-hover:
+      - "{primary}下载并校验新的 JAR，将在下次重启时安装。"
+    button-restart-soon:
+      - "{warning}1 分钟后重启"
+    button-restart-later:
+      - "{warning}5 分钟后重启"
+    button-restart-hover:
+      - "{primary}安装 Allium {release}。玩家会收到常规的重启提醒。"
+    button-dismiss:
+      - "{highlight}知道了"
+    button-mute:
+      - "{primary}不再显示"
+    button-mute-hover:
+      - "{primary}在下一个功能版本发布前不再显示更新通知。/allium changelog 仍然可用。"
+    button-notes:
+      - "{action}完整说明"
+    button-notes-hover:
+      - "{primary}在 GitHub 上打开此版本"
+    button-close:
+      - "{primary}关闭"
+    none:
+      - "{prefix} {primary}暂无可显示的发布说明。请尝试 {highlight}/allium update check{primary}。"
+    unknown:
+      - "{prefix} {error}没有“{highlight}{release}{error}”的发布说明。"
+      - "[sound] block.note_block.bass 0.8"
+    muted:
+      - "{prefix} {primary}在下一个功能版本发布前，你不会再收到更新通知。{highlight}/allium changelog {primary}仍可查看。"
+      - "[sound] ui.button.click 1.0"
+  import:
+    lang-no-source:
+      - "{prefix} {error}{highlight}{file} {error}处没有重构前的语言文件。"
+      - "[sound] block.note_block.bass 0.8"
+    lang-report:
+      - "{prefix} {primary}{mode}：{highlight}{write} {primary}条待写入，{highlight}{same} {primary}条已导入，{highlight}{kept} {primary}条保留（已自定义），{highlight}{unmapped} {primary}条暂不可迁移。详情请查看控制台。"
+      - "[sound] item.book.page_turn 1.0"
+    lang-applied:
+      - "{prefix} {success}已将 {highlight}{write} {success}条消息导入 {highlight}{file}{success}；旧文件已备份为 {highlight}{backup}{success}。"
+      - "[sound] entity.player.levelup 1.35"
+    lang-nothing:
+      - "{prefix} {success}无需导入；{highlight}{file} {success}已是最新。"
+      - "[sound] block.note_block.hat 1.15"
+    lang-failed:
+      - "{prefix} {error}语言文件导入失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    vouchers-no-source:
+      - "{prefix} {error}{highlight}{file} {error}处没有旧版兑换券文件。"
+      - "[sound] block.note_block.bass 0.8"
+    vouchers-report:
+      - "{prefix} {primary}{mode}：{highlight}{write} {primary}个强力工具待写入，{highlight}{same} {primary}个已导入，{highlight}{kept} {primary}个保留（已有同名工具），{highlight}{blocked} {primary}个被阻止。详情请查看控制台。"
+      - "[sound] item.book.page_turn 1.0"
+    vouchers-applied:
+      - "{prefix} {success}已将 {highlight}{write} {success}个强力工具写入 {highlight}tools/ {success}并加载；使用 {highlight}/pt give <player> <tool> {success}发放。"
+      - "[sound] entity.player.levelup 1.35"
+    vouchers-nothing:
+      - "{prefix} {success}无需导入；每张兑换券都已有对应的强力工具。"
+      - "[sound] block.note_block.hat 1.15"
+    vouchers-failed:
+      - "{prefix} {error}兑换券导入失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    legacy-started:
+      - "{prefix} {primary}正在读取旧版 Allium 数据库以进行{mode}……"
+      - "[sound] block.note_block.hat 1.15"
+    legacy-dry-run:
+      - "{prefix} {success}试运行 {highlight}{run}{success}。家：{highlight}{homes}{success}。传送点：{highlight}{warps}{success}。下线位置：{highlight}{logouts}{success}。请检查 {highlight}{summary}{success}，然后执行 {highlight}/allium import legacy apply {run}{success}。"
+      - "[sound] item.book.page_turn 1.0"
+    legacy-applied:
+      - "{prefix} {success}已导入 {highlight}{run}{success}。家：{highlight}{homes}{success}。传送点：{highlight}{warps}{success}。下线位置：{highlight}{logouts}{success}。详情见 {highlight}{summary}{success}。"
+      - "[sound] entity.player.levelup 1.35"
+    legacy-refused:
+      - "{prefix} {error}导入被拒绝：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.8"
+    legacy-failed:
+      - "{prefix} {error}旧版数据导入失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    legacy-fence:
+      - "{error}服务器正在导入旧版数据，请一分钟后再试。"
+    essentials-started:
+      - "{prefix} {primary}正在读取 Essentials 数据以进行{mode}……"
+    essentials-dry-run:
+      - "{prefix} {success}Essentials 试运行 {highlight}{run}{success}：{highlight}{import} {success}项待导入，{highlight}{present} {success}项已存在，{highlight}{conflicts} {success}项冲突，{highlight}{blocked} {success}项被阻止。请检查 {highlight}{summary}{success}，然后执行 {highlight}/allium import essentials apply {run}{success}。"
+      - "[sound] item.book.page_turn 1.0"
+    essentials-applied:
+      - "{prefix} {success}Essentials 导入 {highlight}{run} {success}已应用：{highlight}{applied} {success}项已应用，{highlight}{adopted} {success}项已接管，{highlight}{conflicts} {success}项冲突。详情：{highlight}{summary}{success}。"
+      - "[sound] entity.player.levelup 1.35"
+    essentials-refused:
+      - "{prefix} {error}Essentials 导入被拒绝：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.8"
+    essentials-failed:
+      - "{prefix} {error}Essentials 导入失败：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+  adopt-window:
+    opened:
+      - "{prefix} {warning}在接下来的 {highlight}{duration} {warning}内，重构前的特权工具会在首次使用时被接管，每次接管都会记录。可使用 {highlight}/allium adopt-window off {warning}提前关闭。"
+      - "[sound] block.beacon.activate 1.25"
+    closed:
+      - "{prefix} {success}接管窗口已关闭。"
+      - "[sound] block.beacon.deactivate 1.0"
+    status:
+      - "{prefix} {primary}接管窗口状态：{highlight}{state}{primary}。"
+      - "[sound] ui.button.click 1.1"
+  silent:
+    no-permission:
+      - "{prefix} {error}你没有使用 {highlight}-s {error}的权限。"
+error:
+  no-permission:
+    - "{prefix} {error}你没有权限这样做。"
+    - "[sound] entity.villager.no 1.0"
+  player-only:
+    - "{prefix} {error}此命令只能由玩家使用。"
+  console-only:
+    - "{prefix} {error}此命令只能在控制台使用。"
+    - "[sound] entity.villager.no 0.95"
+  invalid-args:
+    - "{prefix} {error}用法：{highlight}{usage}"
+    - "[sound] ui.button.click 0.75"
+  player-not-found:
+    - "{prefix} {error}未找到玩家 {highlight}{player}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  number-invalid:
+    - "{prefix} {error}“{input}”不是有效的数字。"
+    - "[sound] block.note_block.bass 0.8"
+  world-not-found:
+    - "{prefix} {error}未找到世界 {highlight}{world}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  cooldown-active:
+    - "{prefix} {error}请等待 {highlight}{time} {error}后再使用。"
+    - "[sound] block.note_block.hat 0.85"
+  module-disabled:
+    - "{prefix} {error}此功能当前已禁用。"
+    - "[sound] entity.villager.no 0.9"
+teleport:
+  selection:
+    - "{prefix} {warning}{message}"
+  offline-success:
+    - "{prefix} {success}已传送到 {highlight}{target} {success}最后保存的下线位置。"
+    - "[sound] entity.enderman.teleport 1.2"
+  offline-unavailable:
+    - "{prefix} {error}该玩家没有可用的离线位置。"
+    - "[sound] block.note_block.bass 0.8"
+  ungenerated:
+    - "{prefix} {error}目的地位于此世界从未生成过的地形中。"
+    - "[sound] block.note_block.bass 0.8"
+  success:
+    - "{prefix} {success}已传送到 {highlight}{target}{success}。"
+    - "[sound] entity.enderman.teleport 1.15"
+  moved:
+    - "{prefix} {success}已将 {highlight}{player} {success}传送到 {highlight}{target}{success}。"
+  entities-to-target:
+    - "{prefix} {success}已将 {highlight}{count} {success}个实体传送到 {highlight}{target}{success}。"
+  entities-to-position:
+    - "{prefix} {success}已将 {highlight}{count} {success}个实体传送到 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+  position-success:
+    - "{prefix} {success}已传送到 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+    - "[sound] entity.enderman.teleport 1.15"
+  there-success:
+    - "{prefix} {success}已传送到 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+    - "[sound] entity.enderman.teleport 1.15"
+  there-sent:
+    - "{prefix} {success}已将 {highlight}{player} {success}送往 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+    - "[sound] entity.enderman.teleport 1.1"
+  there-target:
+    - "{prefix} {highlight}{player} {success}已将你送往 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+    - "[sound] entity.enderman.teleport 1.15"
+  here-success:
+    - "{prefix} {success}已将 {highlight}{player} {success}传送到你身边。"
+    - "[sound] entity.enderman.teleport 1.1"
+  here-target:
+    - "{prefix} {highlight}{player} {success}已将你拉到其身边。"
+    - "[sound] entity.enderman.teleport 1.15"
+  request-sent:
+    - "{prefix} {success}已向 {highlight}{player} {success}发送传送请求。"
+    - "[sound] block.note_block.pling 1.35"
+  request-received:
+    - "{prefix} {highlight}{player} {success}想要传送到你身边。{highlight}/tpaccept {success}接受，{highlight}/tpdeny {success}拒绝"
+    - "[sound] block.note_block.bell 1.25"
+  accepted:
+    - "{prefix} {success}已接受传送请求。"
+    - "[sound] block.note_block.pling 1.5"
+  denied:
+    - "{prefix} {error}传送请求已被拒绝。"
+    - "[sound] block.note_block.bass 0.8"
+  cancelled:
+    - "{prefix} {error}传送请求已过期。"
+    - "[sound] block.note_block.bass 0.75"
+  back:
+    - "{prefix} {success}已返回上一个位置。"
+    - "[sound] entity.enderman.teleport 0.95"
+  back-death:
+    - "{prefix} {success}已返回死亡位置。"
+    - "[sound] entity.enderman.teleport 0.95"
+  back-by:
+    - "{prefix} {highlight}{staff} {success}已将你送回上一个位置。"
+    - "[sound] entity.enderman.teleport 0.95"
+  back-death-by:
+    - "{prefix} {highlight}{staff} {success}已将你送回死亡位置。"
+    - "[sound] entity.enderman.teleport 0.95"
+  back-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}送回其上一个位置。"
+    - "[sound] entity.enderman.teleport 0.95"
+  no-back-other:
+    - "{prefix} {highlight}{player} {error}没有上一个位置。"
+    - "[sound] block.note_block.bass 0.8"
+  back-on-death:
+    - "{prefix} {warning}使用 {highlight}/back {warning}返回死亡位置。"
+    - "[sound] block.note_block.bell 1.0"
+  no-back:
+    - "{prefix} {error}没有可返回的上一个位置。"
+    - "[sound] block.note_block.bass 0.8"
+  no-pending:
+    - "{prefix} {error}你没有待处理的传送请求。"
+    - "[sound] block.note_block.bass 0.85"
+  here-received:
+    - "{prefix} {highlight}{player} {success}希望你传送到其身边。{highlight}/tpaccept {success}接受，{highlight}/tpdeny {success}拒绝"
+    - "[sound] block.note_block.bell 1.15"
+  request-cancelled:
+    - "{prefix} {error}传送请求已取消。"
+    - "[sound] block.note_block.hat 0.8"
+  warmup:
+    - "[actionbar] {warning}将在 {highlight}{warmup} 秒{warning}后传送。请保持不动并避免受到伤害。"
+    - "[sound] block.note_block.chime 1.0"
+  interrupted:
+    - "{prefix} {error}传送已取消：{reason}。"
+    - "[sound] item.shield.break 1.15"
+  refused:
+    - "{prefix} {error}{player} 目前无法接收传送。"
+    - "[sound] entity.villager.no 1.0"
+  world-denied:
+    - "{prefix} {error}你没有进入世界 {highlight}{world} {error}的权限。"
+    - "[sound] entity.villager.no 0.9"
+  loading:
+    - "{prefix} {error}你的传送数据仍在加载中，请稍后再试。"
+    - "[sound] block.note_block.hat 0.9"
+  storage-failed:
+    - "{prefix} {error}无法保存传送数据，请稍后再试。"
+    - "[sound] block.note_block.bass 0.7"
+  unsafe:
+    - "{prefix} {error}未找到安全的目的地，未进行传送。"
+    - "[sound] item.shield.break 0.95"
+  top-none:
+    - "{prefix} {error}你上方没有可安全站立的位置。"
+    - "[sound] block.note_block.bass 0.8"
+  bottom-none:
+    - "{prefix} {error}你下方没有可安全站立的位置。"
+    - "[sound] block.note_block.bass 0.8"
+  busy:
+    - "{prefix} {error}已有一个待处理的传送，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  self:
+    - "{prefix} {error}你不能向自己发送传送请求。"
+    - "[sound] block.note_block.bass 0.8"
+  toggle-on:
+    - "{prefix} {success}{player} 现在接受传送请求。"
+    - "[sound] block.note_block.pling 1.4"
+  toggle-off:
+    - "{prefix} {error}{player} 不再接受传送请求，待处理的请求已取消。"
+    - "[sound] block.note_block.bass 0.85"
+  tpaall-sent:
+    - "{prefix} {success}已向 {highlight}{count} {success}名玩家发送前往 {highlight}{target} {success}的传送请求。"
+    - "[sound] block.note_block.pling 1.3"
+  tpaall-none:
+    - "{prefix} {primary}没有可接收传送请求的在线玩家。"
+    - "[sound] block.note_block.hat 0.9"
+  auto-on:
+    - "{prefix} {success}已为 {highlight}{player} {success}开启自动接受传送请求。"
+    - "[sound] block.note_block.pling 1.4"
+  auto-off:
+    - "{prefix} {primary}已为 {highlight}{player} {primary}关闭自动接受传送请求。"
+    - "[sound] block.note_block.bass 0.85"
+  auto-accepted:
+    - "{prefix} {success}已自动接受来自 {highlight}{player} {success}的传送请求。"
+    - "[sound] block.note_block.pling 1.5"
+  jump-none:
+    - "{prefix} {error}视线内没有可跳转的方块。"
+    - "[sound] block.note_block.bass 0.8"
+  all:
+    - "{prefix} {success}已将 {highlight}{count} {success}名玩家传送到 {highlight}{player}{success}。"
+    - "[sound] entity.enderman.teleport 1.1"
+  all-none:
+    - "{prefix} {primary}没有其他可传送的在线玩家。"
+    - "[sound] block.note_block.bass 0.85"
+  entity-limit-exceeded:
+    - "{prefix} {error}选择器匹配了 {highlight}{count} {error}个实体，超过上限 {highlight}{limit}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  selector-confirm:
+    - "{prefix} {warning}已选中 {highlight}{count} {warning}个{label}。请在 {highlight}{seconds} 秒{warning}内再次执行 {highlight}{command} {warning}以确认传送。"
+    - "[sound] block.note_block.bell 1.0"
+  entities-moved:
+    - "{prefix} {success}已传送 {highlight}{count} {success}个{label}。"
+    - "[sound] entity.enderman.teleport 1.05"
+  arrival-pvp-target:
+    - "{prefix} {error}{player} {warning}在传送后短暂受到 PvP 保护。"
+    - "[sound] item.shield.block 1.1"
+  arrival-pvp-self:
+    - "{prefix} {warning}你在传送后短暂受到 PvP 保护。"
+    - "[sound] item.shield.block 1.1"
+  world-list:
+    - "{prefix} {highlight}可用世界：{accent}{worlds}"
+    - "[sound] ui.button.click 1.1"
+  world-success:
+    - "{prefix} {success}已传送到世界 {highlight}{world}{success}。"
+    - "[sound] entity.enderman.teleport 1.05"
+spawnmob:
+  list:
+    - "{prefix} {heading}可用生物：{highlight}{mobs}"
+    - "[sound] ui.button.click 1.2"
+  spawned:
+    - "{prefix} {success}已生成 {highlight}{count} {success}个{mob}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  limit:
+    - "{prefix} {warning}数量已降至服务器生成上限（{highlight}{limit}{warning}）。"
+    - "[sound] block.note_block.hat 0.9"
+  invalid-mob:
+    - "{prefix} {error}未知或无法生成的生物：{highlight}{mob}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  no-perm-mob:
+    - "{prefix} {error}你没有生成 {highlight}{mob} {error}的权限。"
+    - "[sound] entity.villager.no 0.9"
+  no-stack:
+    - "{prefix} {error}你没有叠加生物的权限。"
+    - "[sound] entity.villager.no 0.9"
+  invalid-amount:
+    - "{prefix} {error}数量必须是正整数。"
+    - "[sound] block.note_block.bass 0.75"
+  unable:
+    - "{prefix} {error}无法在此处生成该生物。"
+    - "[sound] block.note_block.bass 0.75"
+  data-list:
+    - "{prefix} {primary}{highlight}{mob} {primary}的可用数据：{highlight}{data}"
+    - "[sound] ui.button.click 1.2"
+travel:
+  loading:
+    - "{prefix} {error}传送数据正在加载，请稍后再试。"
+    - "[sound] block.note_block.hat 0.9"
+  busy:
+    - "{prefix} {error}传送存储繁忙，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  storage-failed:
+    - "{prefix} {error}无法保存传送数据，请稍后再试。"
+    - "[sound] block.note_block.bass 0.7"
+  name-invalid:
+    - "{prefix} {error}名称只能使用 1-32 个字母、数字、下划线或连字符。"
+    - "[sound] block.note_block.bass 0.8"
+  confirm:
+    - "{prefix} {warning}此名称已存在。执行 {highlight}{command} {warning}以确认使用当前记录的位置。"
+    - "[sound] block.note_block.bell 1.1"
+  confirm-expired:
+    - "{prefix} {error}当前没有待确认的覆盖操作，请重新执行设置命令。"
+    - "[sound] block.note_block.bass 0.75"
+  changed:
+    - "{prefix} {error}此目的地已更改，请重新执行命令。"
+    - "[sound] block.note_block.bass 0.8"
+  limit:
+    - "{prefix} {error}你已达到家的数量上限（{limit}）。"
+    - "[sound] entity.villager.no 0.95"
+home:
+  set:
+    - "{prefix} {success}已设置家 {highlight}{name}{success}。"
+    - "[sound] block.note_block.chime 1.3"
+  deleted:
+    - "{prefix} {success}已删除家 {highlight}{name}{success}。"
+    - "[sound] item.book.page_turn 0.9"
+  not-found:
+    - "{prefix} {error}未找到家 {highlight}{name}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  limit-reached:
+    - "{prefix} {error}你已达到家的数量上限（{highlight}{limit}{error}）。"
+    - "[sound] entity.villager.no 0.95"
+  list:
+    - "{prefix} {highlight}家：{accent}{homes}"
+    - "[sound] item.book.page_turn 1.1"
+  none:
+    - "{prefix} {error}你还没有设置家。"
+    - "[sound] block.note_block.hat 0.9"
+  bed-entry:
+    - "{accent}bed"
+  bed-missing-entry:
+    - "{primary}&mbed"
+  bed-missing:
+    - "{prefix} {error}你没有床或已充能的重生锚，或者它被阻挡了。"
+    - "[sound] block.note_block.bass 0.8"
+  bed-reserved:
+    - "{prefix} {error}名称 {highlight}bed {error}已被你的床占用；请为这个家换一个名称。"
+    - "[sound] block.note_block.bass 0.8"
+  list-other:
+    - "{prefix} {highlight}{player} 的家：{accent}{homes}"
+    - "[sound] item.book.page_turn 1.1"
+  none-other:
+    - "{prefix} {highlight}{player} {error}还没有设置家。"
+    - "[sound] block.note_block.hat 0.9"
+  not-found-other:
+    - "{prefix} {highlight}{player} {error}没有名为 {highlight}{name} {error}的家。"
+    - "[sound] block.note_block.bass 0.8"
+  deleted-other:
+    - "{prefix} {success}已删除 {highlight}{player} {success}的家 {highlight}{name}{success}。"
+    - "[sound] item.book.page_turn 0.9"
+  bed-missing-other:
+    - "{prefix} {highlight}{player} {error}没有床或已充能的重生锚，或者它被阻挡了。"
+    - "[sound] block.note_block.bass 0.8"
+  bed-set:
+    - "{prefix} {success}你的床位家已更新。"
+    - "[sound] block.note_block.chime 1.3"
+  renamed:
+    - "{prefix} {success}已将家 {highlight}{old} {success}重命名为 {highlight}{name}{success}。"
+    - "[sound] block.note_block.chime 1.25"
+  renamed-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的家 {highlight}{old} {success}重命名为 {highlight}{name}{success}。"
+    - "[sound] block.note_block.chime 1.25"
+  exists:
+    - "{prefix} {error}名为 {highlight}{name} {error}的家已存在。"
+    - "[sound] block.note_block.bass 0.8"
+  limit-info:
+    - "{prefix} {warning}{player} {heading}的家数量上限：{warning}{effective} {primary}（权限：{highlight}{permissions}{primary}，覆盖值：{highlight}{override}{primary}，已设置：{highlight}{count}{primary}）。"
+    - "[sound] item.book.page_turn 1.1"
+  limit-set:
+    - "{prefix} {success}已将 {highlight}{player} {success}的家数量上限覆盖值设为 {warning}{override}{success}（实际：{warning}{effective}{success}）。"
+    - "[sound] block.note_block.pling 1.3"
+  limit-cleared:
+    - "{prefix} {success}已清除 {highlight}{player} {success}的家数量上限覆盖值（实际：{warning}{effective}{success}）。"
+    - "[sound] block.note_block.chime 1.2"
+  limit-unlimited-relative:
+    - "{prefix} {error}{player} 已拥有无限个家；请设置一个具体数值或 -1。"
+    - "[sound] block.note_block.bass 0.8"
+  limit-invalid:
+    - "{prefix} {error}无效的家数量上限。请使用 0-1000、-1 表示清除，或 +N/-N。"
+    - "[sound] block.note_block.bass 0.8"
+customtext:
+  missing:
+    - "{prefix} {error}没有名为 {highlight}{section} {error}的自定义文本。"
+    - "[sound] block.note_block.bass 0.8"
+  failed:
+    - "{prefix} {highlight}{file} {error}无法读取，请查看控制台。"
+    - "[sound] block.note_block.bass 0.8"
+  empty:
+    - "{prefix} {highlight}{file} {primary}暂无可显示的内容。"
+    - "[sound] block.note_block.hat 0.95"
+  sections:
+    - "{prefix} {highlight}/{command} {primary}的章节：{sections}"
+    - "[sound] item.book.page_turn 1.1"
+motd:
+  missing:
+    - "{prefix} {error}没有名为 {highlight}{section} {error}的 MOTD 章节。"
+    - "[sound] block.note_block.bass 0.8"
+rules:
+  missing:
+    - "{prefix} {error}没有名为 {highlight}{section} {error}的规则章节。"
+    - "[sound] block.note_block.bass 0.8"
+info-pages:
+  missing:
+    - "{prefix} {error}没有名为 {highlight}{section} {error}的信息章节。"
+    - "[sound] block.note_block.bass 0.8"
+  inform-sent:
+    - "{prefix} {primary}已向 {highlight}{player} {primary}展示其信息页。"
+    - "[sound] item.book.page_turn 1.1"
+  inform-sent-chapter:
+    - "{prefix} {primary}已向 {highlight}{player} {primary}展示信息章节 {highlight}{section}{primary}。"
+    - "[sound] item.book.page_turn 1.1"
+broadcasts:
+  status:
+    - "{prefix} {primary}定时公告{state}{primary}：每 {highlight}{interval} 秒{primary}，{highlight}{order}{primary}，至少 {highlight}{minimum} {primary}人在线时发送。公告：{highlight}{broadcasts}"
+    - "[sound] item.book.page_turn 1.1"
+  "on":
+    - "{success}已开启"
+  "off":
+    - "{error}已关闭"
+  sent:
+    - "{prefix} {success}已发送公告 {highlight}{name}{success}。"
+    - "[sound] block.note_block.chime 1.2"
+  unknown:
+    - "{prefix} {error}没有名为 {highlight}{name} {error}的公告。"
+    - "[sound] block.note_block.bass 0.8"
+warp:
+  set:
+    - "{prefix} {success}已设置传送点 {highlight}{name}{success}。"
+    - "[sound] block.enchantment_table.use 1.25"
+  deleted:
+    - "{prefix} {success}已删除传送点 {highlight}{name}{success}。"
+    - "[sound] item.book.page_turn 0.9"
+  not-found:
+    - "{prefix} {error}未找到传送点 {highlight}{name}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  list:
+    - "{prefix} {highlight}传送点：{accent}{warps}"
+    - "[sound] item.book.page_turn 1.1"
+  none:
+    - "{prefix} {error}没有可用的传送点。"
+    - "[sound] block.note_block.hat 0.9"
+  info:
+    - "{prefix} {heading}传送点 {warning}{name}{heading}：{highlight}{world} {primary}（{highlight}{x}, {y}, {z}{primary}），朝向 {highlight}{yaw}{primary}/{highlight}{pitch}{primary}，权限 {highlight}{permission}"
+    - "[sound] item.book.page_turn 1.1"
+  other:
+    - "{prefix} {success}已将 {highlight}{player} {success}传送到传送点 {warning}{name}{success}。"
+    - "[sound] entity.enderman.teleport 1.1"
+spawn:
+  group-set:
+    - "{prefix} {success}已为 {highlight}{group} {success}设置出生点。"
+  invalid-group:
+    - "{prefix} {error}组名只能使用 1–58 个字母、数字、下划线或连字符。"
+  set:
+    - "{prefix} {success}已设置出生点。"
+    - "[sound] block.beacon.activate 1.2"
+  teleport:
+    - "{prefix} {success}已传送到出生点。"
+    - "[sound] entity.enderman.teleport 1.25"
+  not-set:
+    - "{prefix} {error}尚未设置出生点。"
+    - "[sound] block.note_block.bass 0.8"
+kit:
+  received:
+    - "{prefix} {success}已领取礼包 {highlight}{name}{success}。"
+    - "[sound] entity.player.levelup 1.4"
+  given:
+    - "{prefix} {success}已将礼包 {highlight}{name} {success}发放给 {highlight}{player}{success}。"
+    - "[sound] entity.item.pickup 1.2"
+  not-found:
+    - "{prefix} {error}未找到礼包 {highlight}{name}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  no-permission:
+    - "{prefix} {error}你没有领取礼包 {highlight}{name} {error}的权限。"
+    - "[sound] entity.villager.no 1.0"
+  list:
+    - "{prefix} {highlight}礼包：{accent}{kits}"
+    - "[sound] item.book.page_turn 1.1"
+  none:
+    - "{prefix} {error}没有可用的礼包。"
+    - "[sound] block.note_block.hat 0.9"
+  cooldown:
+    - "{prefix} {error}礼包 {highlight}{name} {error}冷却中，请等待 {highlight}{time}{error}。"
+    - "[sound] block.note_block.hat 0.85"
+  one-time-claimed:
+    - "{prefix} {error}你已领取过一次性礼包 {highlight}{name}{error}。"
+    - "[sound] entity.villager.no 0.95"
+  paid-denied:
+    - "{prefix} {error}礼包 {highlight}{name} {error}需要付费，而在经济预留功能上线前付费礼包已禁用。"
+    - "[sound] entity.villager.no 0.9"
+  cost-refused:
+    - "{prefix} {error}你无法支付该礼包。"
+    - "[sound] entity.villager.no 0.9"
+  full:
+    - "{prefix} {error}你的背包放不下礼包 {highlight}{name} {error}中的所有物品，未发放任何物品。"
+    - "[sound] item.shield.break 0.95"
+  busy:
+    - "{prefix} {error}已有礼包或背包操作正在进行，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  failed:
+    - "{prefix} {error}礼包发放暂时不可用，未发放或消耗任何物品。"
+    - "[sound] block.note_block.bass 0.7"
+  invalid:
+    - "{prefix} {error}礼包 {highlight}{name} {error}的物品定义无效：{highlight}{reason}"
+    - "[sound] block.note_block.bass 0.75"
+  created:
+    - "{prefix} {success}已创建礼包 {highlight}{name}{success}，包含 {highlight}{items} {success}组物品。"
+    - "[sound] block.anvil.use 1.25"
+  deleted:
+    - "{prefix} {success}已删除礼包 {highlight}{name}{success}。"
+    - "[sound] item.book.page_turn 0.85"
+  already-exists:
+    - "{prefix} {error}礼包 {highlight}{name} {error}已存在。请先使用 {highlight}/delkit {name} {error}删除。"
+    - "[sound] block.note_block.bass 0.85"
+  create-empty:
+    - "{prefix} {error}执行 {highlight}/createkit {error}前，请至少在背包中放入一件物品。"
+    - "[sound] block.note_block.bass 0.8"
+  name-invalid:
+    - "{prefix} {error}礼包名称只能使用 1-32 个小写字母、数字、下划线或连字符。"
+    - "[sound] block.note_block.bass 0.8"
+  capture-privileged:
+    - "{prefix} {error}无法记录槽位 {highlight}{slot}{error}（{highlight}{item}{error} / {highlight}{behavior}{error}）：记录特权物品需要 {highlight}{permission}{error}。"
+    - "[sound] entity.villager.no 0.95"
+  capture-unsupported:
+    - "{prefix} {error}无法创建礼包：槽位 {highlight}{slot} {error}包含不受支持的物品数据（{highlight}{reason}{error}）。请移除或替换该物品，以免礼包内容受损。"
+    - "[sound] block.note_block.bass 0.75"
+  show-header:
+    - "{prefix} {highlight}礼包 {warning}{name} {primary}（{count} 组物品）："
+  show-entry:
+    - "{primary}- {highlight}{amount}x {item}"
+  reset-self:
+    - "{prefix} {success}已清除你的礼包 {highlight}{name} {success}冷却。"
+    - "[sound] block.note_block.pling 1.3"
+  reset-other:
+    - "{prefix} {success}已清除 {highlight}{player} {success}的礼包 {highlight}{name} {success}冷却。"
+    - "[sound] block.note_block.pling 1.3"
+  reset-none:
+    - "{prefix} {primary}{player} 没有礼包 {highlight}{name} {primary}的冷却记录。"
+    - "[sound] block.note_block.hat 0.9"
+economy:
+  pay-confirm:
+    - "{prefix} {warning}确认向 {highlight}{player} {warning}支付 {highlight}{amount}{warning}？请在 {highlight}30 秒{warning}内再次输入 {highlight}/pay {player} {raw_amount}{warning}。"
+    - "[sound] block.note_block.bell 1.0"
+  pay-confirm-on:
+    - "{prefix} {success}已开启付款确认。"
+    - "[sound] block.note_block.pling 1.35"
+  pay-confirm-off:
+    - "{prefix} {primary}已关闭付款确认。"
+    - "[sound] block.note_block.bass 0.85"
+  admin-give:
+    - "{prefix} {success}已向 {highlight}{player} {success}添加 {warning}{amount}{success}。新余额：{warning}{balance}"
+  admin-take:
+    - "{prefix} {success}已从 {highlight}{player} {success}扣除 {warning}{amount}{success}。新余额：{warning}{balance}"
+  admin-set:
+    - "{prefix} {success}{highlight}{player} {success}的余额现为 {warning}{balance}{success}。"
+  admin-received:
+    - "{prefix} {warning}{amount} {success}已存入你的账户。"
+  admin-taken:
+    - "{prefix} {warning}{amount} {success}已从你的账户扣除。"
+  admin-updated:
+    - "{prefix} {success}你的余额现为 {warning}{balance}{success}。"
+  operation-refused:
+    - "{prefix} {error}该经济交易无法完成（{highlight}{reason}{error}）。"
+    - "[sound] block.note_block.bass 0.75"
+  pay-self:
+    - "{prefix} {error}你不能向自己付款。"
+    - "[sound] block.note_block.bass 0.8"
+  refused:
+    insufficient-funds:
+      - "{prefix} {error}你的余额不足。"
+      - "[sound] entity.villager.no 0.9"
+    balance-cap:
+      - "{prefix} {error}该交易会超过允许的最高余额。"
+      - "[sound] block.note_block.bass 0.75"
+    missing-account:
+      - "{prefix} {error}找不到该经济账户。"
+      - "[sound] block.note_block.bass 0.75"
+    settings-changed:
+      - "{prefix} {error}处理期间经济设置已更改，请重试。"
+      - "[sound] block.note_block.hat 0.85"
+    duplicate-request:
+      - "{prefix} {error}该交易与之前的请求冲突，请重试。"
+      - "[sound] block.note_block.bass 0.75"
+    transaction-busy:
+      - "{prefix} {error}该交易暂时无法完成，请稍后再试。"
+      - "[sound] block.note_block.hat 0.85"
+  top:
+    - "{prefix} {highlight}财富排行榜 {primary}[{page}/{pages}]"
+  top-total:
+    - " {highlight}▪ 服务器总计：{success}{total}"
+  top-entry:
+    - "{warning}&l#{rank} {highlight}{player} {primary}─ {success}{balance}"
+  top-empty:
+    - "{primary}未找到任何账户。"
+  top-previous:
+    - "{warning}[← 上一页]"
+  top-next:
+    - "{warning}[↪ 下一页]"
+  reservation-entry:
+    - "{primary}- {highlight}{kind} {primary}预留 {success}{amount}{primary}，来自 {highlight}{payer} {primary}（{warning}{state}{primary}） {muted}{id}"
+  outcome-unknown:
+    - "{prefix} {warning}交易可能未完成，重试前请先检查余额。{primary}（编号 {highlight}{operation}{primary}）"
+  operation-committed:
+    - "{prefix} {success}交易完成。{primary}（编号 {highlight}{operation}{primary}）"
+  payment-received:
+    - "{prefix} {success}收到来自 {highlight}{player} {success}的 {highlight}{amount}{success}。"
+  payment-sent:
+    - "{prefix} {success}已向 {highlight}{player} {success}支付 {highlight}{amount}{success}。"
+  payment-sent-taxed:
+    - "{prefix} {success}已向 {highlight}{player} {success}支付 {highlight}{net} {primary}（税 {tax}）{success}。"
+  cheque-created:
+    - "{prefix} {success}已开出面额 {warning}{amount} {success}的支票。"
+  cheque-created-taxed:
+    - "{prefix} {success}已开出面额 {warning}{amount} {success}的支票 {primary}（税 {tax}）{success}。"
+  cheque-given:
+    - "{prefix} {success}已向 {highlight}{player} {success}发放面额 {warning}{amount} {success}的管理员支票，签发人 {highlight}{signer}{success}。"
+  cheque-received:
+    - "{prefix} {success}你收到一张面额 {warning}{amount} {success}的支票，签发人 {highlight}{signer}{success}。"
+  cheque-redeemed:
+    - "{prefix} {success}已兑现面额 {warning}{amount} {success}的支票 {primary}（签发人 {signer}）{success}。"
+    - "[sound] entity.experience_orb.pickup 0.9"
+  cheque-funds:
+    - "{prefix} {error}你需要 {warning}{amount} {error}才能开出这张支票。"
+  cheque-full:
+    - "{prefix} {error}{player} 的背包已满。"
+  cheque-pending:
+    - "{prefix} {warning}这张支票仍在结算中，请稍后再试。"
+  cheque-spent:
+    - "{prefix} {error}这张支票已被兑现或作废。"
+  cheque-invalid:
+    - "{prefix} {error}这张支票无效。"
+  cheque-recovered:
+    - "{prefix} {primary}一张中断的支票已结算：{highlight}{captured} {primary}已开出，{highlight}{released} {primary}已退还。"
+  tax-info:
+    - "{prefix} {highlight}税率：{warning}{rate} {primary}（{status}；适用于：{applies}） {highlight}账户 {warning}{account}{highlight}：{success}{balance}"
+  tax-info-rate:
+    - "{prefix} {highlight}税率：{warning}{rate} {primary}（{status}；适用于：{applies}）"
+  tax-imposed:
+    - "{prefix} {success}已对 {highlight}{player} {success}征收 {warning}{percent} {success}的税（{warning}{amount}{success}）。"
+  tax-imposed-multi:
+    - "{prefix} {success}已对 {highlight}{count} {success}名玩家征收 {warning}{percent} {success}的税，共收取 {warning}{total}{success}。"
+  tax-imposed-notify:
+    - "{prefix} {warning}你的余额被征收了 {highlight}{percent} {warning}的税（{highlight}{amount}{warning}）。"
+  tax-imposed-mail:
+    - "{warning}{highlight}{imposer} {warning}对你的余额征收了 {highlight}{percent} {warning}的服务器税（{highlight}{amount}{warning}）。"
+  tax-no-balance:
+    - "{prefix} {error}{player} 没有可征税的余额。"
+  tax-history-empty:
+    - "{prefix} {primary}未找到征税记录。"
+  tax-history-header:
+    - "{prefix} {warning}{target} {highlight}的征税记录 {primary}（第 {page}/{pages} 页）："
+  tax-history-entry:
+    - "{primary}[{warning}#{id}{primary}] {highlight}{date} {action}{player} {error}-{amount} {primary}({percent}) {warning}征收人 {imposer} {status}"
+  tax-refund-confirm:
+    - "{prefix} {warning}确认向 {highlight}{player} {warning}退还税款 {heading}#{id} {warning}（{success}{amount}{warning}，{success}{percent}{warning}）：请执行 {highlight}{command}"
+  tax-refunded:
+    - "{prefix} {success}已向 {highlight}{player} {success}退还税款 {heading}#{id} {success}共 {warning}{amount}{success}。"
+  tax-refunded-notify:
+    - "{prefix} {success}你收到了 {warning}{amount} {success}的退税。"
+  tax-refunded-mail:
+    - "{success}你收到了 {highlight}{refunder} {success}退还的 {warning}{amount} {success}服务器税款。"
+  tax-refund-not-found:
+    - "{prefix} {error}未找到 {highlight}{target} {error}可退还的税款记录。"
+  tax-already-refunded:
+    - "{prefix} {error}税款 {heading}#{id} {error}已退还。"
+  tax-funds:
+    - "{prefix} {warning}{account} {error}账户余额不足，无法退款。"
+  payment-refused:
+    - "{prefix} {error}该玩家目前无法接收付款。"
+  resolve-unavailable:
+    - "{prefix} {error}预留解决功能不可用。"
+  resolve-retained:
+    - "{prefix} {warning}已保留原生标记和工作流程；背包核对仍需由管理员处理。"
+  resolve-disconnect:
+    - "{prefix} {error}处理预留前，请先断开付款人的连接，并先保存其背包数据。"
+  reservations-unavailable:
+    - "{prefix} {error}预留存储不可用。"
+  reservations-empty:
+    - "{prefix} {primary}没有预留。"
+  payments-disabled:
+    - "{prefix} {primary}已关闭收款。"
+  payments-enabled:
+    - "{prefix} {success}已开启收款。"
+  preferences-save-failed:
+    - "{prefix} {error}无法保存收款偏好。"
+  preferences-unavailable:
+    - "{prefix} {error}收款偏好不可用。"
+  account-missing:
+    - "{prefix} {error}不存在经济账户。"
+  storage-unavailable:
+    - "{prefix} {error}经济存储不可用。"
+  below-minimum:
+    - "{prefix} {error}金额低于最低付款额。"
+  invalid-arguments:
+    - "{prefix} {error}参数或金额无效。请使用普通小数或 k/m/b/t 缩写，最多两位小数。"
+  busy:
+    - "{prefix} {error}经济系统繁忙，请重试。"
+  unavailable:
+    - "{prefix} {error}经济系统不可用。"
+  balance:
+    - "{prefix} {highlight}余额：{success}{amount}"
+    - "[sound] ui.button.click 1.3"
+  balance-other:
+    - "{prefix} {highlight}{player} {highlight}的余额：{success}{amount}"
+    - "[sound] ui.button.click 1.3"
+  pay-sent:
+    - "{prefix} {success}已向 {highlight}{player} {success}发送 {highlight}{amount}{success}。"
+    - "[sound] entity.experience_orb.pickup 0.95"
+  pay-received:
+    - "{prefix} {success}收到来自 {highlight}{player} {success}的 {highlight}{amount}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.35"
+  insufficient:
+    - "{prefix} {error}余额不足。"
+    - "[sound] block.note_block.bass 0.8"
+  invalid-amount:
+    - "{prefix} {error}金额必须大于零。"
+    - "[sound] block.note_block.bass 0.8"
+redeem:
+  join:
+    - "{prefix} {success}欢迎回来，{warning}{name}{success}。使用 {highlight}/redeem {success}领取你的 {rank} 奖励。"
+  success:
+    - "{prefix} {success}已领取你的 {warning}{rank} {success}奖励。"
+  unavailable:
+    - "{prefix} {error}你没有可领取的等级奖励。"
+  failed:
+    - "{prefix} {error}无法发放你的奖励，请联系管理人员。"
+
+autorestart:
+  help:
+    - "{prefix} {highlight}/ar help {primary}| {highlight}/ar time {primary}| {highlight}/ar now [delay] [--dry-run] {primary}| {highlight}/ar stop {primary}| {highlight}/ar reload {primary}| {highlight}/ar vote [start|yes|no]"
+  time-remaining:
+    - "{prefix} {primary}距离下次重启还有 {highlight}{time}{primary}。"
+  no-restart-scheduled:
+    - "{prefix} {primary}当前没有计划的重启。"
+  scheduled:
+    - "{prefix} {warning}服务器将在 {time} 后重启。"
+  countdown:
+    - "{prefix} {warning}服务器将在 {time} 秒后重启{plural}。"
+  cancelled:
+    - "{prefix} {success}计划的重启已取消。"
+  reloaded:
+    - "{prefix} {success}已重新加载 autorestart.yml。"
+  config-error:
+    - "{prefix} {error}无法加载 autorestart.yml，请查看服务器日志。"
+  invalid-time-format:
+    - "{prefix} {error}请输入延迟时间，例如 30s、5m 或 1h。"
+  dry-run:
+    - "{prefix} {warning}重启演练将在 {time} 后开始。"
+  dry-complete:
+    - "{prefix} {success}重启演练完成。"
+  warning:
+    - "{prefix} {warning}服务器正在重启。"
+  server-stopped-message:
+    - "{prefix} {primary}服务器正在关闭以进行重启。"
+  kick-message:
+    - "{warning}服务器正在重启，请稍后重新加入。"
+  vote-prompt:
+    - "{prefix} {warning}使用 /voterestart yes 或 /voterestart no 投票决定是否重启服务器。"
+  vote-already-active:
+    - "{prefix} {error}已有一场重启投票正在进行。"
+  vote-none-active:
+    - "{prefix} {primary}当前没有进行中的重启投票。"
+  vote-duplicate:
+    - "{prefix} {error}你已经投过票了。"
+  vote-cast:
+    - "{prefix} {success}已记录你的投票：{vote}。"
+  vote-passed:
+    - "{prefix} {success}重启投票通过（{yes} 票赞成，{no} 票反对），将在两分钟内重启。"
+  vote-failed:
+    - "{prefix} {primary}重启投票未通过（{yes} 票赞成，{no} 票反对）。"
+
+chat:
+  argument-error:
+    - "{prefix} {error}{message}"
+  channels-list:
+    - "{prefix} {highlight}频道：{accent}{channels}"
+  channel-join-denied:
+    - "{prefix} {error}你无法加入该频道。"
+  channel-action-invalid:
+    - "{prefix} {error}请选择 join 或 leave。"
+  channel-direction-invalid:
+    - "{prefix} {error}请选择 read 或 write。"
+  channel-unknown:
+    - "{prefix} {error}未知频道。"
+  channels-disabled-use-global:
+    - "{prefix} {error}聊天频道已禁用；请使用 /g 明确选择全局频道。"
+  channel-player-only:
+    - "{prefix} {error}频道功能需要玩家使用。"
+  nick-console-target:
+    - "{prefix} {error}控制台必须指定一名玩家。"
+  nick-invalid:
+    - "{prefix} {error}昵称无效，或缺少格式权限。"
+  nick-control-text:
+    - "{prefix} {error}昵称包含禁止使用的控制字符。"
+  nick-save-failed:
+    - "{prefix} {error}无法保存昵称。"
+  profile-busy:
+    - "{prefix} {error}聊天资料正忙。"
+  nick-unavailable:
+    - "{prefix} {error}该昵称不可用。"
+  nick-lookup-unavailable:
+    - "{prefix} {error}昵称身份检查不可用。"
+  player-lookup-failed:
+    - "{prefix} {error}未找到玩家。"
+  module-disabled:
+    - "{prefix} {error}聊天模块已禁用。"
+  message-length-invalid:
+    - "{prefix} {error}聊天消息长度无效。"
+  channel-write-denied:
+    - "{prefix} {error}你无法在该频道发言。"
+  url-denied:
+    - "{prefix} {error}你没有在聊天中发送链接的权限。"
+    - "[sound] entity.villager.no 0.9"
+  mention-cooldown:
+    - "{prefix} {warning}你的消息已发送，但未包含提及。{time} 秒后可再次提及玩家。"
+    - "[sound] block.note_block.bass 0.8"
+  mention-limit:
+    - "{prefix} {warning}只有你提及的前 {count} 名玩家收到了提醒。"
+  item-cooldown:
+    - "{prefix} {warning}你的消息已发送，但未包含物品。{time} 秒后可再次展示物品。"
+  snapshot-gone:
+    - "{prefix} {error}该共享背包已不可用。"
+  filter:
+    phrase-blocked:
+      - "{prefix} {error}你的消息被聊天过滤器拦截了。"
+      - "[sound] entity.villager.no 0.9"
+    repeat-blocked:
+      - "{prefix} {error}请不要过快地重复发送相似的消息。"
+      - "[sound] entity.villager.no 0.9"
+    rate-blocked:
+      - "{prefix} {error}你发送消息过快，请等待 {time} 秒。"
+      - "[sound] entity.villager.no 0.9"
+    staff-alert:
+      - "{muted}[聊天过滤] {error}{player} {primary}({rule}) {muted}» {highlight}{message}"
+  question-denied:
+    - "{prefix} {error}你没有在聊天中提出全局问题的权限。"
+    - "[sound] entity.villager.no 0.9"
+  local-spy:
+    - "{muted}[本地监听] {primary}[{highlight}{player}{primary}] {highlight}{message}"
+  commandspy-on:
+    - "{prefix} {success}命令监听已开启。"
+    - "[sound] block.note_block.pling 1.35"
+  commandspy-off:
+    - "{prefix} {primary}命令监听已关闭。"
+    - "[sound] block.note_block.bass 0.85"
+  commandspy-format:
+    - "{muted}[命令监听] {highlight}{player}{primary}：{warning}{command}"
+  spy-header:
+    - "{heading}&l监听 {muted}─ {warning}{player}"
+  spy-header-own:
+    - "{heading}&l监听 {muted}─ {warning}所有人"
+  spy-messages:
+    - "{heading}▪ {highlight}私信（SocialSpy）：{state}"
+  spy-local:
+    - "{heading}▪ {highlight}本地聊天（ChatSpy）：{state}"
+  spy-commands:
+    - "{heading}▪ {highlight}命令（CommandSpy）：{state}"
+  spy-on:
+    - "{success}开启"
+  spy-on-global:
+    - "{success}开启 {primary}（全局）"
+  spy-off:
+    - "{error}关闭"
+  spy-denied:
+    - "{muted}无权限"
+  spectate-started:
+    - "{prefix} {success}正在旁观 {highlight}{player}{success}。"
+    - "[sound] entity.enderman.teleport 1.1"
+  spectate-self:
+    - "{prefix} {error}你不能旁观自己。"
+    - "[sound] block.note_block.bass 0.8"
+  channels-disabled-select-global:
+    - "{prefix} {error}频道已禁用；发言前请明确选择全局频道。"
+  vanished-public:
+    - "{prefix} {error}隐身时无法使用公共聊天。"
+  muted-or-loading:
+    - "{prefix} {error}禁言期间或管理数据加载时无法聊天。"
+  profile-not-ready:
+    - "{prefix} {error}聊天资料尚未就绪。"
+  profile-load-failed:
+    - "{prefix} {error}聊天资料加载失败，请重新连接后重试。"
+  write-channel-removed:
+    - "{prefix} {error}你的发言频道已被移除；发言前请选择一个频道。"
+  channel-saved:
+    - "{prefix} {success}频道偏好已保存：{highlight}{channel}{success}。"
+    - "[sound] block.note_block.hat 1.0"
+  channel-save-failed:
+    - "{prefix} {error}无法保存频道偏好。"
+  clear:
+    success:
+      - "{prefix} {success}聊天已清空。"
+    disabled:
+      - "{prefix} {error}清空聊天功能已禁用。"
+  delete:
+    success:
+      - "{prefix} {success}消息已删除。"
+      - "[sound] item.book.page_turn 1.0"
+    multiple:
+      - "{prefix} {success}消息已删除。"
+      - "[sound] item.book.page_turn 1.0"
+    not-found:
+      - "{prefix} {error}未找到消息。"
+    amount:
+      - "{prefix} {error}数量必须在 1 到 200 之间。"
+  player-not-found:
+    - "{prefix} {error}未找到玩家。"
+  msg-format:
+    - "{primary}[{highlight}{sender} {primary}-> {highlight}{receiver}{primary}] {highlight}{message}"
+  no-reply:
+    - "{prefix} {error}没有可回复的对象。"
+    - "[sound] block.note_block.bass 0.85"
+  socialspy-toggle:
+    - "{prefix} {highlight}私信监听{state}{highlight}。"
+    - "[sound] ui.button.click 1.15"
+  broadcast:
+    - "{critical}[公告] {error}{message}"
+    - "[sound] block.note_block.bell 1.05"
+moderation:
+  discipline:
+    unavailable:
+      - "{prefix} {error}管理数据不可用，请稍后再试。"
+      - "[sound] block.note_block.bass 0.7"
+    busy:
+      - "{prefix} {error}已有管理操作正在进行或受到频率限制，请稍后再试。"
+      - "[sound] block.note_block.hat 0.85"
+    exempt:
+      - "{prefix} {error}根据管理层级，你无法对该玩家执行操作。"
+      - "[sound] entity.villager.no 0.9"
+    offline-target:
+      - "{prefix} {error}该玩家不在线。对离线玩家操作需要 {highlight}allium.moderation.bypass{error}。"
+      - "[sound] entity.villager.no 0.9"
+    success:
+      - "{prefix} {success}已对 {highlight}{player} {success}执行 {highlight}{action}{success}。"
+      - "[sound] block.note_block.pling 1.25"
+    not-active:
+      - "{prefix} {error}{player} 没有匹配的有效记录。"
+      - "[sound] block.note_block.bass 0.85"
+    ip-disabled:
+      - "{prefix} {error}配置中已禁用 IP 封禁。"
+      - "[sound] entity.villager.no 0.9"
+    jail-not-found:
+      - "{prefix} {error}未找到监狱 {jail}。"
+      - "[sound] block.note_block.bass 0.8"
+    unsafe-location:
+      - "{prefix} {error}监狱或返回位置不可用或不安全。"
+      - "[sound] item.shield.break 0.95"
+    ban-denied:
+      - "{error}你已被封禁：{message}"
+    login-unavailable:
+      - "{error}管理数据不可用，请稍后再试。"
+    kick-notice:
+      - "{error}你已被踢出：{message}"
+    warning-notice:
+      - "{prefix} {warning}警告：{message}"
+      - "[sound] block.note_block.bell 0.9"
+    list-header:
+      - "{prefix} {highlight}管理记录（{count}）："
+      - "[sound] item.book.page_turn 1.0"
+    list-entry:
+      - "{primary}- {player}，执行人 {actor}：{message}"
+    note-entry:
+      - "{primary}[#{id}] {player}，执行人 {actor}：{message}"
+    note-removed:
+      - "{prefix} {success}已删除 {highlight}{player} {success}的管理备注 {highlight}#{id}{success}，审计记录已保留。"
+      - "[sound] entity.experience_orb.pickup 1.1"
+    note-not-found:
+      - "{prefix} {error}未找到管理备注 {highlight}#{id}{error}。"
+      - "[sound] block.note_block.bass 0.8"
+    note-invalid-id:
+      - "{prefix} {error}无效的备注 ID：{highlight}{id}{error}。"
+      - "[sound] block.note_block.bass 0.8"
+    list-empty:
+      - "{prefix} {primary}未找到管理记录。"
+      - "[sound] block.note_block.hat 0.95"
+    jail-in-use:
+      - "{prefix} {error}监狱 {highlight}{jail} {error}中仍关押着玩家，无法删除。"
+      - "[sound] block.note_block.bass 0.8"
+    jail-set:
+      - "{prefix} {success}已设置监狱 {highlight}{jail}{success}。"
+      - "[sound] block.enchantment_table.use 1.25"
+    jail-deleted:
+      - "{prefix} {success}已删除监狱 {highlight}{jail}{success}。"
+      - "[sound] item.book.page_turn 0.9"
+    already-jailed:
+      - "{prefix} {error}{player} 已被关押在 {highlight}{jail}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    jail-released:
+      - "{prefix} {success}你的刑期已满，已被释放。"
+      - "[sound] entity.player.levelup 1.2"
+    jails-list:
+      - "{prefix} {highlight}监狱 {primary}（{count}）：{warning}{jails}"
+      - "[sound] item.book.page_turn 1.0"
+    jails-empty:
+      - "{prefix} {primary}尚未设置任何监狱。"
+      - "[sound] block.note_block.hat 0.95"
+    jailed-players-header:
+      - "{prefix} {highlight}被关押的玩家 {primary}（{count}）："
+      - "[sound] item.book.page_turn 1.0"
+    jailed-players-entry:
+      - "{primary}- {highlight}{player} {primary}关押于 {warning}{jail} {primary}（{remaining}）"
+    jailed-players-empty:
+      - "{prefix} {primary}当前没有被关押的玩家。"
+      - "[sound] block.note_block.hat 0.95"
+    kickall-success:
+      - "{prefix} {success}已踢出 {highlight}{count} {success}名玩家。"
+      - "[sound] block.note_block.pling 1.2"
+    kickall-none:
+      - "{prefix} {primary}没有踢出任何玩家。"
+      - "[sound] block.note_block.hat 0.95"
+  inspect:
+    self:
+      - "{prefix} {error}你不能对自己使用 /invsee。"
+      - "[sound] block.note_block.bass 0.8"
+    busy:
+      - "{prefix} {error}该背包正忙，请稍后再试。"
+      - "[sound] block.note_block.hat 0.85"
+    offline-required:
+      - "{prefix} {error}离线查看需要 {highlight}{permission}{error}。"
+      - "[sound] entity.villager.no 0.95"
+    offline-unavailable:
+      - "{prefix} {error}{highlight}{player} {error}的离线数据暂时不可用。"
+      - "[sound] block.note_block.bass 0.75"
+    offline-corrupt:
+      - "{prefix} {error}无法安全读取 {highlight}{player} {error}的离线数据，未做任何修改。"
+      - "[sound] item.shield.break 0.85"
+    offline-newer-version:
+      - "{prefix} {error}{highlight}{player} {error}的离线数据由更新版本的 Minecraft 保存，未做任何修改。"
+      - "[sound] item.shield.break 0.9"
+    offline-version-rewrite:
+      - "{prefix} {error}{highlight}{player} {error}的离线数据使用了不同的 Minecraft DataVersion；为避免重写，已拒绝离线编辑。"
+      - "[sound] item.shield.break 0.9"
+    offline-hold:
+      - "{prefix} {error}存在待处理的工作流程锁定，已拒绝对 {highlight}{player} {error}进行离线编辑。"
+      - "[sound] entity.villager.no 0.9"
+    offline-edit-disabled:
+      - "{prefix} {error}由于编解码器自检失败，离线玩家数据编辑已禁用。"
+      - "[sound] block.anvil.break 0.9"
+    conflict:
+      - "{prefix} {error}{highlight}{player} {error}的离线数据已被外部修改；查看已关闭且未保存。"
+      - "[sound] item.shield.break 0.95"
+    target-online:
+      - "{prefix} {warning}{player} {warning}已加入服务器；离线查看已关闭。"
+      - "[sound] block.chest.close 1.15"
+    target-offline:
+      - "{prefix} {warning}{player} {warning}已下线；实时查看已关闭。"
+      - "[sound] block.chest.close 0.9"
+    target-died:
+      - "{prefix} {warning}{player} {warning}已死亡；实时背包查看已关闭。"
+      - "[sound] block.chest.close 0.8"
+    unavailable:
+      - "{prefix} {error}查看功能暂时不可用，请稍后再试。"
+      - "[sound] block.note_block.bass 0.75"
+    target-dead:
+      - "{prefix} {warning}{player} {warning}已死亡（处于重生界面）；实时背包查看已关闭。"
+      - "[sound] block.chest.close 0.8"
+    target-dead-open:
+      - "{prefix} {warning}{player} {warning}已死亡（处于重生界面），请在其重生后再试。"
+      - "[sound] block.note_block.bass 0.75"
+    offline-opened:
+      - "{prefix} {warning}已打开 {highlight}{player} {warning}保存的{inventory}{warning}（离线，{access}{warning}）。"
+      - "[sound] block.chest.open 1.0"
+    offline-saved:
+      - "{prefix} {success}已将 {highlight}{changes} {success}处槽位更改保存到 {highlight}{player} {success}的离线{inventory}{success}。"
+      - "[sound] entity.experience_orb.pickup 1.2"
+  ban:
+    - "{prefix} {highlight}{player} {error}已被封禁。原因：{highlight}{reason}"
+    - "[sound] block.anvil.use 0.85"
+  tempban:
+    - "{prefix} {highlight}{player} {error}已被封禁 {highlight}{duration}{error}。原因：{highlight}{reason}"
+    - "[sound] block.anvil.use 0.95"
+  kick:
+    - "{prefix} {highlight}{player} {error}已被踢出。原因：{highlight}{reason}"
+    - "[sound] entity.arrow.hit_player 0.9"
+  mute:
+    - "{prefix} {highlight}{player} {error}已被禁言。原因：{highlight}{reason}"
+    - "[sound] block.note_block.bass 0.75"
+  tempmute:
+    - "{prefix} {highlight}{player} {error}已被禁言 {highlight}{duration}{error}。原因：{highlight}{reason}"
+    - "[sound] block.note_block.bass 0.8"
+  unmute:
+    - "{prefix} {highlight}{player} {success}已被解除禁言。"
+    - "[sound] block.note_block.chime 1.25"
+  warn:
+    - "{prefix} {highlight}{player} {error}已被警告：{highlight}{reason}"
+    - "[sound] block.note_block.bell 0.9"
+  unban:
+    - "{prefix} {highlight}{player} {success}已被解除封禁。"
+    - "[sound] block.note_block.chime 1.25"
+  ipban:
+    - "{prefix} {highlight}{player} {error}已被封禁 IP。原因：{highlight}{reason}"
+    - "[sound] block.anvil.use 0.85"
+  tempbanip:
+    - "{prefix} {highlight}{player} {error}已被封禁 IP {highlight}{duration}{error}。原因：{highlight}{reason}"
+    - "[sound] block.anvil.use 0.95"
+  unbanip:
+    - "{prefix} {success}已解除 {highlight}{player} {success}的 IP 封禁。"
+    - "[sound] block.note_block.chime 1.25"
+  freeze:
+    - "{prefix} {highlight}{player} {error}已被冻结。"
+    - "[sound] block.glass.place 0.8"
+  unfreeze:
+    - "{prefix} {highlight}{player} {success}已被解除冻结。"
+    - "[sound] block.note_block.chime 1.25"
+  frozen-notice:
+    - "{prefix} {action}你已被管理人员冻结，请勿下线。"
+    - "[sound] block.glass.place 0.8"
+  frozen-notice-by:
+    - "{prefix} {highlight}{staff} {action}冻结了你，请勿下线。"
+    - "[sound] block.glass.place 0.8"
+  unfrozen-notice:
+    - "{prefix} {success}你已被解除冻结。"
+    - "[sound] block.note_block.chime 1.25"
+  unfrozen-notice-by:
+    - "{prefix} {highlight}{staff} {success}解除了你的冻结。"
+    - "[sound] block.note_block.chime 1.25"
+  jailed:
+    - "{prefix} {highlight}{player} {error}被关押在 {highlight}{jail} {error}（{duration}）：{highlight}{reason}"
+    - "[sound] block.iron_door.close 0.9"
+  unjailed:
+    - "{prefix} {success}已将 {highlight}{player} {success}从监狱释放。"
+    - "[sound] block.iron_door.open 1.1"
+  note-added:
+    - "{prefix} {success}已为 {highlight}{player} {success}添加备注 {highlight}#{id}{success}。"
+    - "[sound] ui.button.click 1.2"
+  muted-chat:
+    - "{prefix} {error}你已被禁言，无法聊天。"
+    - "[sound] entity.villager.no 0.9"
+  vanish-on:
+    - "{prefix} {success}隐身已开启。没有 {highlight}allium.vanish.see {success}权限的玩家将看不到你。"
+    - "[sound] entity.illusioner.mirror_move 1.2"
+  vanish-off:
+    - "{prefix} {primary}隐身已关闭，你现在可见。"
+    - "[sound] entity.illusioner.cast_spell 1.1"
+  vanish-other-on:
+    - "{prefix} {success}已为 {highlight}{player} {success}开启隐身。"
+    - "[sound] entity.illusioner.mirror_move 1.2"
+  vanish-other-off:
+    - "{prefix} {primary}已为 {highlight}{player} {primary}关闭隐身。"
+    - "[sound] entity.illusioner.cast_spell 1.1"
+  vanish-silent-container:
+    - "{prefix} {primary}已静默打开容器（隐身期间只读）。"
+    - "[sound] block.chest.open 1.3"
+  mute-target-notice:
+    - "{prefix} {error}你已被禁言（剩余 {highlight}{remaining}{error}）。原因：{highlight}{reason}"
+    - "[sound] entity.villager.no 0.85"
+  unmute-target-notice:
+    - "{prefix} {success}你已被解除禁言。"
+    - "[sound] block.note_block.chime 1.3"
+  unmute-not-muted:
+    - "{prefix} {error}{player} 未被禁言。"
+    - "[sound] block.note_block.bass 0.85"
+  mute-self:
+    - "{prefix} {error}你不能禁言自己。"
+    - "[sound] block.note_block.bass 0.8"
+  lockdown:
+    "on":
+      - "{prefix} {success}封锁模式已开启。没有 {highlight}{permission} {success}权限且不在允许列表中的玩家将看到：{highlight}{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} {success}封锁模式已关闭，所有人均可再次加入。"
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} {primary}封锁模式未开启。"
+      - "[sound] block.note_block.hat 0.85"
+  maintenance:
+    "on":
+      - "{prefix} {success}维护模式已开启。没有 {highlight}{permission} {success}权限且不在允许列表中的玩家将看到：{highlight}{message}"
+      - "[sound] block.note_block.pling 1.25"
+    "off":
+      - "{prefix} {success}维护已结束，所有人均可再次加入。"
+      - "[sound] block.note_block.pling 1.25"
+    already-off:
+      - "{prefix} {primary}维护模式未开启。"
+      - "[sound] block.note_block.hat 0.85"
+  server-access:
+    kicked:
+      - "{prefix} {primary}已断开 {highlight}{count} {primary}名无法留下的在线玩家。"
+      - "[sound] block.note_block.hat 0.85"
+    save-failed:
+      - "{prefix} {error}无法保存到 server-access.yml，此设置仅在服务器停止前有效。"
+      - "[sound] block.note_block.bass 0.8"
+  # moderation.group-lengths in modules/moderation.yml shortened a ban or mute (or gave one with no time its length).
+  group-length:
+    ban:
+      - "{prefix} {warning}你以 {highlight}{group} {warning}身份给出的封禁最长为 {highlight}{time}{warning}，因此本次封禁持续 {highlight}{time}{warning}。"
+      - "[sound] block.note_block.hat 0.85"
+    mute:
+      - "{prefix} {warning}你以 {highlight}{group} {warning}身份给出的禁言最长为 {highlight}{time}{warning}，因此本次禁言持续 {highlight}{time}{warning}。"
+      - "[sound] block.note_block.hat 0.85"
+  mute-blocked:
+    - "{prefix} {error}你已被禁言（剩余 {highlight}{remaining}{error}）。原因：{highlight}{reason}"
+    - "[sound] entity.villager.no 0.9"
+  mutes-empty:
+    - "{prefix} {primary}当前没有生效的禁言。"
+    - "[sound] block.note_block.hat 0.95"
+  mutes-header:
+    - "{prefix} {highlight}生效中的禁言 {primary}（{count}）："
+    - "[sound] item.book.page_turn 1.0"
+  mutes-entry:
+    - "{primary}- {highlight}{player} {primary}（{warning}{remaining}{primary}，执行人 {highlight}{actor}{primary}）：{highlight}{reason}"
+  storage-failed:
+    - "{prefix} {error}无法保存管理状态，更改已撤销。"
+    - "[sound] block.note_block.bass 0.7"
+  vanish-chat-blocked:
+    - "{prefix} {error}隐身时无法发送公共聊天。请使用 {highlight}/vanish off {error}或 {highlight}/msg{error}。"
+    - "[sound] entity.villager.no 0.95"
+  mute-unavailable:
+    - "{prefix} {error}你的管理状态仍在加载中，聊天和私信暂时不可用，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+info:
+  filtered-list:
+    - "{prefix} {primary}当前在线 {highlight}{online} {primary}人，上限 {highlight}{max} {primary}人：{highlight}{players}"
+  list:
+    empty:
+      - "{prefix} {primary}当前在线 {highlight}0{primary}/{highlight}{max} {primary}人。"
+      - "[sound] item.book.page_turn 0.95"
+    header:
+      - "{prefix} {highlight}在线玩家 {primary}（{online}/{max}）："
+      - "[sound] item.book.page_turn 1.15"
+    group:
+      - "{primary}{group} {muted}({count}){primary}: {highlight}{players}"
+  playtime:
+    self:
+      - "{prefix} {success}你已游玩 {highlight}{playtime}{success}。首次加入于 {highlight}{first_join}{success}。"
+      - "[sound] block.note_block.chime 1.2"
+    other:
+      - "{prefix} {highlight}{player} {success}已游玩 {highlight}{playtime}{success}。首次加入于 {highlight}{first_join}{success}。"
+      - "[sound] block.note_block.chime 1.2"
+  seen:
+    online:
+      - "{prefix} {highlight}{player} {success}在线{tags} {primary}（已在线 {highlight}{duration}{primary}）。首次加入：{highlight}{first_join}"
+      - "[sound] block.note_block.chime 1.25"
+    offline:
+      - "{prefix} {highlight}{player} {primary}离线（最后上线于 {highlight}{last_seen} {primary}前，{highlight}{last_seen_date}{primary}）。首次加入：{highlight}{first_join}"
+      - "[sound] item.book.page_turn 1.0"
+    unknown:
+      - "{prefix} {error}没有名为 {highlight}{player} {error}的玩家在此游玩过。"
+      - "[sound] block.note_block.bass 0.8"
+  whois:
+    header:
+      - "{prefix} {highlight}玩家信息 {warning}{player} {primary}（{status}{tags}）："
+      - "[sound] item.book.page_turn 1.15"
+    uuid:
+      - "{primary}UUID：{highlight}{uuid}"
+    dates:
+      - "{primary}首次加入：{highlight}{first_join}"
+      - "{primary}{seen_label}: {highlight}{seen_value}"
+    location:
+      - "{primary}位置：{highlight}{world} {primary}（{highlight}{x}{primary}, {highlight}{y}{primary}, {highlight}{z}{primary}）"
+    names:
+      - "{primary}曾用名：{highlight}{names}"
+    state:
+      - "{primary}游戏模式：{highlight}{gamemode}"
+      - "{primary}飞行权限：{fly}"
+      - "{primary}正在飞行：{flying}"
+      - "{primary}无敌：{god}"
+      - "{primary}隐身：{vanished}"
+      - "{primary}挂机：{afk}"
+    vitals:
+      - "{primary}生命值：{highlight}{health}{primary}/{highlight}{max_health}"
+      - "{primary}饱食度：{highlight}{food}"
+      - "{primary}等级：{highlight}{level}"
+      - "{primary}延迟：{highlight}{ping}ms"
+      - "{primary}行走速度：{highlight}{speed}"
+    flags:
+      - "{primary}管理员：{op}"
+      - "{primary}禁言：{muted}"
+      - "{primary}封禁：{banned}"
+      - "{primary}白名单：{whitelisted}"
+      - "{primary}冻结：{frozen}"
+      - "{primary}关押：{jailed}"
+    ip:
+      - "{primary}IP：{highlight}{ip}"
+    alts:
+      - "{primary}小号：{highlight}{accounts}"
+    actions:
+      - "{primary}操作 {muted}（点击）："
+  near:
+    list:
+      - "{prefix} {highlight}附近的玩家 {primary}（{highlight}{radius} 米{primary}内，{count} 人）：{highlight}{players}"
+      - "[sound] block.note_block.chime 1.3"
+    empty:
+      - "{prefix} {primary}{highlight}{radius} 米{primary}内没有玩家。"
+      - "[sound] block.note_block.hat 0.95"
+    invalid-radius:
+      - "{prefix} {error}半径必须是正数。"
+      - "[sound] block.note_block.bass 0.8"
+    too-far:
+      - "{prefix} {error}半径不能超过 {highlight}{max}{error} 格。"
+      - "[sound] block.note_block.bass 0.8"
+  afk:
+    enter:
+      - "{prefix} {primary}{player} 正在挂机。"
+    enter-reason:
+      - "{prefix} {primary}{player} 正在挂机：{highlight}{message}"
+    leave:
+      - "{prefix} {primary}{player} 不再挂机。"
+    self-enter:
+      - "{prefix} {primary}你正在挂机。"
+      - "[sound] ui.button.click 0.85"
+    self-enter-reason:
+      - "{prefix} {primary}你正在挂机：{highlight}{message}"
+      - "[sound] ui.button.click 0.85"
+    message-denied:
+      - "{prefix} {error}你没有设置挂机消息的权限。"
+    self-leave:
+      - "{prefix} {primary}你不再挂机。"
+      - "[sound] ui.button.click 1.2"
+    kick:
+      - "{error}你因挂机被踢出。"
+  player-only:
+    - "{prefix} {error}只有玩家可以使用 /{cmd}。"
+  storage-failed:
+    - "{prefix} {error}暂时无法加载玩家信息，请稍后再试。"
+    - "[sound] block.note_block.bass 0.7"
+  answer-yes:
+    - "{success}是"
+  answer-no:
+    - "{error}否"
+  none:
+    - "{primary}无"
+player:
+  slowfall-toggle:
+    - "{prefix} {success}缓降保护{state}{success}。"
+  gamemode-self:
+    - "{prefix} {success}游戏模式已设为 {highlight}{mode}{success}。"
+    - "[sound] ui.button.click 1.35"
+  gamemode-self-by:
+    - "{prefix} {highlight}{staff} {success}将你的游戏模式设为 {highlight}{mode}{success}。"
+    - "[sound] ui.button.click 1.35"
+  gamemode-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的游戏模式设为 {highlight}{mode}{success}。"
+    - "[sound] ui.button.click 1.25"
+  fly-toggle:
+    - "{prefix} {highlight}已为 {accent}{player} {highlight}{state}飞行模式。"
+    - "[sound] entity.bat.takeoff 1.15"
+  fly-toggle-by:
+    - "{prefix} {accent}{staff} {highlight}已{state}你的飞行模式。"
+    - "[sound] entity.bat.takeoff 1.15"
+  tfly-on:
+    - "{prefix} {success}限时飞行已开启：剩余 {highlight}{time}{success}。"
+    - "[sound] entity.bat.takeoff 1.15"
+  tfly-on-flying:
+    - "{prefix} {success}限时飞行已开启：剩余 {highlight}{time}{success}。仅在飞行时计时。"
+    - "[sound] entity.bat.takeoff 1.15"
+  tfly-off:
+    - "{prefix} {primary}限时飞行已关闭：剩余 {highlight}{time}{primary}。"
+    - "[sound] ui.button.click 0.9"
+  tfly-none:
+    - "{prefix} {error}你没有剩余的限时飞行时间。"
+    - "[sound] block.note_block.bass 0.8"
+  tfly-loading:
+    - "{prefix} {error}你的飞行时间仍在加载中，请稍后再试。"
+    - "[sound] block.note_block.bass 0.8"
+  tfly-warning:
+    - "{prefix} {warning}限时飞行：剩余 {highlight}{time}{warning}。"
+    - "[sound] block.note_block.pling 1.4"
+  tfly-expired:
+    - "{prefix} {error}你的限时飞行时间已用完。"
+    - "[sound] entity.bat.death 1.0"
+  tfly-changed:
+    - "{prefix} {highlight}{player} {success}现有 {highlight}{time} {success}的限时飞行时间。"
+    - "[sound] block.note_block.chime 1.2"
+  tfly-notify:
+    - "{prefix} {primary}你的限时飞行时间现为 {highlight}{time}{primary}。"
+    - "[sound] block.note_block.chime 1.2"
+  tfly-invalid-time:
+    - "{prefix} {highlight}{input} {error}不是有效的时间；请使用秒数或 30m、2h、1d、1h30m 等格式。"
+    - "[sound] block.note_block.bass 0.8"
+  tfly-storage:
+    - "{prefix} {error}无法读取或保存飞行时间，请稍后再试。"
+    - "[sound] block.note_block.bass 0.8"
+  god-toggle:
+    - "{prefix} {highlight}已为 {accent}{player} {highlight}{state}无敌模式。"
+    - "[sound] block.beacon.activate 1.35"
+  god-toggle-by:
+    - "{prefix} {accent}{staff} {highlight}已{state}你的无敌模式。"
+    - "[sound] block.beacon.activate 1.35"
+  heal:
+    - "{prefix} {success}你已被治疗。"
+    - "[sound] entity.player.levelup 1.35"
+  heal-by:
+    - "{prefix} {success}你已被 {highlight}{staff} {success}治疗。"
+    - "[sound] entity.player.levelup 1.35"
+  heal-other:
+    - "{prefix} {success}已治疗 {highlight}{player}{success}。"
+    - "[sound] entity.player.levelup 1.25"
+  feed:
+    - "{prefix} {success}你已吃饱。"
+    - "[sound] entity.generic.eat 1.05"
+  feed-by:
+    - "{prefix} {success}{highlight}{staff} {success}让你吃饱了。"
+    - "[sound] entity.generic.eat 1.05"
+  feed-other:
+    - "{prefix} {success}已让 {highlight}{player} {success}吃饱。"
+    - "[sound] entity.generic.eat 1.05"
+  scale-set:
+    - "{prefix} {success}已将 {highlight}{target} {success}的体型设为 {highlight}{scale}{success}。"
+  scale-mobs:
+    - "{prefix} {success}已将 {highlight}{count} {success}个选中生物的体型设为 {highlight}{scale}{success}。"
+  scale-unavailable:
+    - "{prefix} {error}此目标或服务器版本不支持体型属性。"
+  speed-set:
+    - "{prefix} {success}{type}速度已设为 {highlight}{speed}{success}。"
+    - "[sound] block.note_block.bit 1.4"
+  speed-set-by:
+    - "{prefix} {highlight}{staff} {success}将你的{type}速度设为 {highlight}{speed}{success}。"
+    - "[sound] block.note_block.bit 1.4"
+  speed-set-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的 {highlight}{type} {success}速度设为 {highlight}{speed}{success}。"
+    - "[sound] block.note_block.bit 1.3"
+  vanish-toggle:
+    - "{prefix} {highlight}隐身{state}{highlight}。"
+    - "[sound] entity.illusioner.mirror_move 1.2"
+  afk-toggle:
+    - "{prefix} {highlight}{player} {primary}挂机状态：{state}。"
+    - "[sound] ui.button.click 1.0"
+  nick-set:
+    - "{prefix} {success}昵称已设为 {highlight}{nick}{success}。"
+    - "[sound] block.note_block.chime 1.3"
+  nick-reset:
+    - "{prefix} {success}昵称已重置。"
+    - "[sound] block.note_block.hat 1.0"
+  gamemode-mode-denied:
+    - "{prefix} {error}你没有使用 {highlight}{mode} {error}模式的权限。"
+    - "[sound] entity.villager.no 0.9"
+utility:
+  realname-found:
+    - "{prefix} {success}账户名：{highlight}{players}"
+  realname-not-found:
+    - "{prefix} {error}没有可见玩家使用该昵称。"
+  reply-last-recipient:
+    - "{prefix} {success}回复对象现为你最后私信的玩家。"
+  reply-last-sender:
+    - "{prefix} {success}回复对象现为最后私信你的玩家。"
+  book-hold:
+    - "{prefix} {error}请手持普通的书与笔或成书。"
+  book-updated:
+    - "{prefix} {success}书已更新。"
+  edit-sign-target:
+    - "{prefix} {error}请看向附近的告示牌。"
+  edit-sign-copied:
+    - "{prefix} {success}已复制告示牌文字。"
+  edit-sign-locked:
+    - "{prefix} {error}该告示牌面已涂蜡或由 Allium 管理。"
+  edit-sign-no-copy:
+    - "{prefix} {error}请先复制一个告示牌。"
+  edit-sign-changed:
+    - "{prefix} {success}告示牌文字已更新。"
+  condense-none:
+    - "{prefix} {primary}没有可压缩的物品。"
+  condense-done:
+    - "{prefix} {success}已将你的物品压缩为 {highlight}{count} {success}个方块。"
+  unlimited-list:
+    - "{prefix} {primary}{highlight}{player} {primary}的无限方块：{highlight}{items}"
+  unlimited-cleared:
+    - "{prefix} {success}已清除 {highlight}{player} {success}的无限方块。"
+  unlimited-invalid:
+    - "{prefix} {error}请选择一个可放置的方块物品。"
+  unlimited-on:
+    - "{prefix} {success}已为 {highlight}{player} {success}开启无限 {highlight}{item}{success}。"
+  unlimited-off:
+    - "{prefix} {success}已为 {highlight}{player} {success}关闭无限 {highlight}{item}{success}。"
+  tree-failed:
+    - "{prefix} {error}树无法在那里生长。"
+  tree-grown:
+    - "{prefix} {success}树已生长。"
+  remove-count:
+    - "{prefix} {success}已移除 {highlight}{count} {success}个实体。"
+  block-tool:
+    no-target:
+      - "{prefix} {error}请先看向附近的方块。"
+    denied:
+      - "{prefix} {error}你无法更改该方块。"
+    spawner-target:
+      - "{prefix} {error}请先看向附近的刷怪笼。"
+    spawner-set:
+      - "{prefix} {success}刷怪笼已设为 {highlight}{mob}{success}。"
+  workstation-unavailable:
+    - "{prefix} {error}此服务器版本无法打开虚拟{highlight}{workstation}{error}。"
+  depth:
+    "above":
+      - "{prefix} {primary}你位于海平面以上 {highlight}{blocks} {primary}格。"
+    "below":
+      - "{prefix} {primary}你位于海平面以下 {highlight}{blocks} {primary}格。"
+    "level":
+      - "{prefix} {primary}你正处于海平面。"
+  ice:
+    "self":
+      - "{prefix} {action}你突然感到一阵寒意。"
+    "other":
+      - "{prefix} {action}已对 {highlight}{player} {action}施加冰冻。"
+    self-by:
+      - "{prefix} {action}你突然感到一阵寒意，来自 {highlight}{staff}{action}。"
+  rest:
+    "self":
+      - "{prefix} {success}你感到精神饱满。"
+    "other":
+      - "{prefix} {success}已重置 {highlight}{player} {success}的未休息时间。"
+    self-by:
+      - "{prefix} {success}多亏了 {highlight}{staff}{success}，你感到精神饱满。"
+  thunder:
+    "on":
+      - "{prefix} {success}已在 {highlight}{world} {success}中开启雷暴。"
+    "off":
+      - "{prefix} {success}已在 {highlight}{world} {success}中关闭雷暴。"
+  actionbarmsg:
+    shown:
+      - "{prefix} {success}正在 {highlight}{targets} {success}的动作栏中显示该内容{duration}。"
+    for:
+      - " {success}，持续 {highlight}{time}"
+    cleared:
+      - "{prefix} {success}已清除 {highlight}{targets} {success}的动作栏消息。"
+    no-targets:
+      - "{prefix} {error}没有匹配的在线玩家。"
+    everyone:
+      - "{highlight}所有人"
+    players:
+      - "{highlight}{count} 名玩家"
+  itemdb-short-names:
+    - "{prefix} {highlight}物品简称：{accent}{names}"
+  itemdb-behavior:
+    - "{prefix} {highlight}Allium ID：{accent}{id} {primary}（行为：{highlight}{behavior}{primary}）"
+  itemdb-id:
+    - "{prefix} {highlight}Allium ID：{accent}{id}"
+  itemdb-enchantments:
+    - "{prefix} {highlight}附魔：{accent}{enchantments}"
+  itemdb-durability:
+    - "{prefix} {highlight}耐久度：{success}{remaining}/{max} {primary}（已损耗 {highlight}{damage}{primary}）"
+  itemdb-item-other:
+    - "{prefix} {highlight}物品：{warning}{item} {primary}（{highlight}{key}{primary}），数量 {highlight}{amount}/{max} {primary}（持有者 {highlight}{player}{primary}）"
+  itemdb-item:
+    - "{prefix} {highlight}物品：{warning}{item} {primary}（{highlight}{key}{primary}），数量 {highlight}{amount}/{max}"
+  repair-held:
+    - "{prefix} {success}已修复 {highlight}{items}{success}。"
+    - "[sound] block.anvil.use 1.2"
+  repair-hold-damaged:
+    - "{prefix} {error}请手持需要修复的受损物品。"
+    - "[sound] block.note_block.bass 0.8"
+  gc:
+    runtime:
+      - "{prefix} {primary}运行时间：{highlight}{uptime}{primary}，TPS：{highlight}{tps}"
+    memory:
+      - "{prefix} {primary}内存：已用 {highlight}{used} MB {primary}/ 已分配 {highlight}{allocated} MB {primary}/ 最大 {highlight}{max} MB{primary}{disk}"
+    disk:
+      - "{primary}，磁盘剩余：{highlight}{disk}"
+    players:
+      - "{prefix} {primary}玩家：{highlight}{online}/{max}{primary}，世界（{highlight}{worlds}{primary}）："
+    world:
+      - "{primary}  - {highlight}{world}{primary}：{highlight}{chunks} {primary}个区块，{highlight}{entities} {primary}个实体{paused}"
+    paused:
+      - " {warning}[时间已暂停]"
+  time-set:
+    - "{prefix} {success}已将 {highlight}{world} {success}的时间设为 {highlight}{time}{success}。"
+    - "[sound] block.note_block.bell 1.2"
+  time-add:
+    - "{prefix} {success}已在 {highlight}{world} {success}中增加 {highlight}{delta} 刻{success}（现为 {highlight}{time}{success}）。"
+    - "[sound] block.note_block.chime 1.25"
+  time-query:
+    - "{prefix} {highlight}{world}{primary} 的时间：{warning}{time}{status}"
+    - "[sound] ui.button.click 1.2"
+  time-pause:
+    - "{prefix} {highlight}已在 {warning}{world} {highlight}中{state}昼夜循环 {primary}（当前 {highlight}{time}{primary}）。"
+    - "[sound] block.beacon.deactivate 1.25"
+  weather-set:
+    - "{prefix} {success}已将 {highlight}{world} {success}的天气设为 {highlight}{weather}{success}。"
+    - "[sound] block.note_block.chime 1.05"
+  ptime:
+    set-self:
+      - "{prefix} {success}你的时间已设为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    set-fixed-self:
+      - "{prefix} {success}你的时间已固定为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    set-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的时间设为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    set-fixed-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的时间固定为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    set-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的时间设为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    set-fixed-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的时间固定为 {highlight}{time}{success}。"
+      - "[sound] block.note_block.bell 1.2"
+    reset-self:
+      - "{prefix} {success}你的时间已重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.1"
+    reset-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的时间重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.1"
+    reset-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的时间重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.1"
+    status-normal:
+      - "{prefix} {highlight}{player} {primary}的时间与世界同步（{warning}{time}{primary}）。"
+    status-fixed:
+      - "{prefix} {highlight}{player} {primary}的时间固定为 {warning}{time}{primary}。"
+    status-relative:
+      - "{prefix} {highlight}{player} {primary}的时间设为 {warning}{time} {primary}（流动中）。"
+    list-empty:
+      - "{prefix} {primary}当前没有在线玩家。"
+  pweather:
+    set-clear-self:
+      - "{prefix} {success}你的天气已设为{highlight}晴天{success}。"
+      - "[sound] block.note_block.chime 1.1"
+    set-storm-self:
+      - "{prefix} {success}你的天气已设为{highlight}雷雨{success}。"
+      - "[sound] block.note_block.chime 0.9"
+    set-clear-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的天气设为{highlight}晴天{success}。"
+      - "[sound] block.note_block.chime 1.1"
+    set-storm-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的天气设为{highlight}雷雨{success}。"
+      - "[sound] block.note_block.chime 0.9"
+    set-clear-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的天气设为{highlight}晴天{success}。"
+      - "[sound] block.note_block.chime 1.1"
+    set-storm-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的天气设为{highlight}雷雨{success}。"
+      - "[sound] block.note_block.chime 0.9"
+    reset-self:
+      - "{prefix} {success}你的天气已重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.05"
+    reset-other:
+      - "{prefix} {success}已将 {highlight}{player} {success}的天气重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.05"
+    reset-all:
+      - "{prefix} {success}已将 {highlight}{count} {success}名玩家的天气重置为与世界同步。"
+      - "[sound] block.note_block.chime 1.05"
+    status-normal:
+      - "{prefix} {highlight}{player} {primary}的天气与世界同步。"
+    status-clear:
+      - "{prefix} {highlight}{player} {primary}的天气设为{warning}晴天{primary}。"
+    status-storm:
+      - "{prefix} {highlight}{player} {primary}的天气设为{warning}雷雨{primary}。"
+    list-empty:
+      - "{prefix} {primary}当前没有在线玩家。"
+  inventory-busy:
+    - "{prefix} {error}{player} 的背包正忙于邮件或礼包恢复，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  hold-item:
+    - "{prefix} {error}请用主手持一件物品。"
+    - "[sound] block.note_block.bass 0.85"
+  ping-self:
+    - "{prefix} {success}你的延迟：{highlight}{ping}ms{success}。"
+    - "[sound] block.note_block.bit 1.5"
+  ping-other:
+    - "{prefix} {highlight}{player} {success}的延迟：{highlight}{ping}ms{success}。"
+    - "[sound] block.note_block.bit 1.4"
+  coords-self:
+    - "{prefix} {success}你在 {highlight}{world} {success}中的位置："
+    - "{primary}X：{highlight}{x} {muted}（+东 <-> -西）"
+    - "{primary}Y：{highlight}{y} {muted}（+上 <-> -下）"
+    - "{primary}Z：{highlight}{z} {muted}（+南 <-> -北）"
+    - "{primary}偏航角：{highlight}{yaw} {muted}（朝向）"
+    - "{primary}俯仰角：{highlight}{pitch} {muted}（头部角度）"
+    - "[sound] ui.cartography_table.take_result 1.2"
+  coords-other:
+    - "{prefix} {highlight}{player} {success}在 {highlight}{world} {success}中的位置："
+    - "{primary}X：{highlight}{x} {muted}（+东 <-> -西）"
+    - "{primary}Y：{highlight}{y} {muted}（+上 <-> -下）"
+    - "{primary}Z：{highlight}{z} {muted}（+南 <-> -北）"
+    - "{primary}偏航角：{highlight}{yaw} {muted}（朝向）"
+    - "{primary}俯仰角：{highlight}{pitch} {muted}（头部角度）"
+    - "[sound] ui.cartography_table.take_result 1.2"
+  compass-bearing:
+    - "{prefix} {success}你正面向{direction} {primary}（{degrees} 度）{success}。"
+    - "[sound] item.lodestone_compass.lock 1.3"
+  compass-direction:
+    north:
+      - "{highlight}北"
+    north-east:
+      - "{highlight}东北"
+    east:
+      - "{highlight}东"
+    south-east:
+      - "{highlight}东南"
+    south:
+      - "{highlight}南"
+    south-west:
+      - "{highlight}西南"
+    west:
+      - "{highlight}西"
+    north-west:
+      - "{highlight}西北"
+  ext-self:
+    - "{prefix} {success}你身上的火已被扑灭。"
+    - "[sound] entity.generic.extinguish_fire 1.1"
+  ext-self-by:
+    - "{prefix} {success}{highlight}{staff} {success}扑灭了你身上的火。"
+    - "[sound] entity.generic.extinguish_fire 1.1"
+  ext-other:
+    - "{prefix} {success}已扑灭 {highlight}{player} {success}身上的火。"
+    - "[sound] entity.generic.extinguish_fire 1.1"
+  burn:
+    - "{prefix} {error}已让 {highlight}{player} {error}燃烧 {highlight}{seconds} 秒{error}。"
+    - "[sound] item.firecharge.use 1.05"
+  burn-notice:
+    - "{prefix} {error}你被点燃了 {highlight}{seconds} 秒{error}。"
+    - "[sound] item.firecharge.use 1.05"
+  burn-notice-by:
+    - "{prefix} {highlight}{staff} {error}让你燃烧了 {highlight}{seconds} 秒{error}。"
+    - "[sound] item.firecharge.use 1.05"
+  anvil-opened:
+    - "{prefix} {success}已为 {highlight}{player} {success}打开铁砧。"
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice:
+    - "{prefix} {success}已为你打开铁砧。"
+    - "[sound] block.note_block.pling 1.05"
+  anvil-notice-by:
+    - "{prefix} {highlight}{staff} {success}为你打开了铁砧。"
+    - "[sound] block.note_block.pling 1.05"
+  burn-invalid:
+    - "{prefix} {error}燃烧时间必须在 1 到 300 秒之间。"
+    - "[sound] block.note_block.bass 0.8"
+  recipe:
+    unknown-item:
+      - "{prefix} {error}未知物品 {highlight}{item}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    none:
+      - "{prefix} {error}没有配方可以制作 {highlight}{item}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    bad-number:
+      - "{prefix} {highlight}{item} {error}有 {highlight}{count} {error}个配方。"
+      - "[sound] block.note_block.bass 0.85"
+  potion:
+    list:
+      - "{prefix} {accent}可用的药水效果：{highlight}{effects}"
+    none-allowed:
+      - "{prefix} {error}你没有任何药水效果的权限。"
+      - "[sound] entity.villager.no 0.9"
+    hold:
+      - "{prefix} {error}请用主手持药水、喷溅药水、滞留药水或药箭。"
+      - "[sound] block.note_block.bass 0.85"
+    cleared:
+      - "{prefix} {success}已清除手持药水的所有自定义效果。"
+      - "[sound] block.brewing_stand.brew 1.0"
+    no-effects:
+      - "{prefix} {error}该药水没有可应用的自定义效果。"
+      - "[sound] block.note_block.bass 0.85"
+    applied:
+      - "{prefix} {success}已应用手持药水中的 {highlight}{count} {success}个自定义效果。"
+      - "[sound] entity.generic.drink 1.1"
+    updated:
+      - "{prefix} {success}已更新手持药水：{highlight}{summary}{success}。"
+      - "[sound] block.brewing_stand.brew 1.2"
+    invalid:
+      - "{prefix} {error}请提供 effect:<name>、power:<level>（或 amplifier:<n>）和 duration:<seconds>。"
+      - "[sound] block.note_block.bass 0.85"
+    invalid-meta:
+      - "{prefix} {error}无效的药水选项 {highlight}{value}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    no-effect-perm:
+      - "{prefix} {error}你没有 {highlight}{effect} {error}效果的权限。"
+      - "[sound] entity.villager.no 0.9"
+    no-multiple:
+      - "{prefix} {error}你没有为药水添加多个效果的权限。"
+      - "[sound] entity.villager.no 0.9"
+  firework:
+    hold:
+      - "{prefix} {error}请用主手持烟花火箭。"
+      - "[sound] block.note_block.bass 0.85"
+    cleared:
+      - "{prefix} {success}已清除手持烟花的所有效果。"
+      - "[sound] block.note_block.pling 1.1"
+    power-set:
+      - "{prefix} {success}已将手持烟花的飞行时长设为 {highlight}{power}{success}。"
+      - "[sound] block.note_block.pling 1.2"
+    invalid-power:
+      - "{prefix} {error}烟花飞行时长必须是 {highlight}{min} {error}到 {highlight}{max} {error}之间的整数。"
+      - "[sound] block.note_block.bass 0.85"
+    fired:
+      - "{prefix} {success}已发射 {highlight}{count} {success}枚烟花。"
+    fire-limit:
+      - "{prefix} {warning}烟花发射数量已限制为上限 {highlight}{limit}{warning}。"
+    added:
+      - "{prefix} {success}已为手持烟花添加 {highlight}{count} {success}个效果（共 {highlight}{total} {success}个）。"
+      - "[sound] entity.firework_rocket.twinkle 1.1"
+    invalid-format:
+      - "{prefix} {error}{highlight}{key} {error}的烟花值 {highlight}{value} {error}无效。"
+      - "[sound] block.note_block.bass 0.85"
+    color-required:
+      - "{prefix} {error}烟花效果至少需要一种颜色（例如 {highlight}color:red,blue{error}）。"
+      - "[sound] block.note_block.bass 0.85"
+    no-multiple:
+      - "{prefix} {error}你没有为烟花添加多个效果的权限。"
+      - "[sound] entity.villager.no 0.9"
+    too-many:
+      - "{prefix} {error}一枚烟花最多只能有 {highlight}{max} {error}个效果。"
+      - "[sound] block.note_block.bass 0.85"
+  smite:
+    - "{prefix} {warning}已用闪电劈中 {highlight}{player}{warning}。"
+    - "[sound] entity.lightning_bolt.thunder 1.1"
+  smite-here:
+    - "{prefix} {warning}已在 {highlight}{x}, {y}, {z} {warning}处召唤闪电。"
+    - "[sound] entity.lightning_bolt.thunder 1.1"
+  smite-no-target:
+    - "{prefix} {error}视线内没有可劈中的方块。"
+    - "[sound] block.note_block.bass 0.85"
+  smited:
+    - "{prefix} {error}你被闪电劈中了。"
+    - "[sound] entity.lightning_bolt.impact 1.0"
+  smited-by:
+    - "{prefix} {error}你被 {highlight}{staff} {error}召唤的闪电劈中了。"
+    - "[sound] entity.lightning_bolt.impact 1.0"
+  nv-toggle:
+    - "{prefix} {highlight}已为 {accent}{player} {highlight}{state}夜视。"
+    - "[sound] entity.generic.drink 1.2"
+  nv-toggle-by:
+    - "{prefix} {accent}{staff} {highlight}已{state}你的夜视。"
+    - "[sound] entity.generic.drink 1.2"
+  clear-confirm:
+    - "{prefix} {warning}请在 30 秒内再次执行相同的清空命令以确认。"
+  clear-confirm-on:
+    - "{prefix} {success}已开启清空背包确认。"
+  clear-confirm-off:
+    - "{prefix} {warning}已关闭清空背包确认。"
+  clear-offline:
+    - "{prefix} {success}已从 {highlight}{players} {success}个离线背包中清除 {highlight}{count} {success}件物品，跳过 {highlight}{skipped}{success}。"
+  clear-offline-unavailable:
+    - "{prefix} {error}此服务器版本不支持离线玩家数据编辑。"
+  clear-self:
+    - "{prefix} {success}已从你的背包中清除 {highlight}{count} {success}件物品。"
+    - "[sound] block.grindstone.use 1.15"
+  clear-self-by:
+    - "{prefix} {highlight}{staff} {success}清除了你背包中的 {highlight}{count} {success}件物品。"
+    - "[sound] block.grindstone.use 1.15"
+  clear-other:
+    - "{prefix} {success}已从 {highlight}{player} {success}的背包中清除 {highlight}{count} {success}件物品。"
+    - "[sound] block.grindstone.use 1.15"
+  clear-invalid-material:
+    - "{prefix} {error}未知材料 {highlight}{material}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  more-self:
+    - "{prefix} {success}已将手持物品堆叠补满至 {highlight}{amount}{success}。"
+    - "[sound] entity.item.pickup 1.35"
+  more-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的手持物品堆叠补满至 {highlight}{amount}{success}。"
+    - "[sound] entity.item.pickup 1.25"
+  more-cannot-stack:
+    - "{prefix} {error}该物品的堆叠数量不能超过 {highlight}{max}{error}。"
+    - "[sound] entity.villager.no 0.95"
+  hat-equipped:
+    - "{prefix} {success}已将 {highlight}{item} {success}戴在头上。"
+    - "[sound] item.armor.equip_generic 1.15"
+  skull-pending:
+    - "{prefix} {primary}正在获取头颅 {highlight}{owner} {primary}的皮肤……"
+    - "[sound] ui.button.click 1.0"
+  skull-given:
+    - "{prefix} {success}已将 {highlight}{owner} {success}的头颅给予 {highlight}{player}{success}。"
+    - "[sound] entity.item.pickup 1.2"
+  skull-changed:
+    - "{prefix} {success}已将手持头颅的主人设为 {highlight}{owner}{success}。"
+  skull-spawn-denied:
+    - "{prefix} {error}你没有创建新头颅的权限。"
+  skull-modify-denied:
+    - "{prefix} {error}你没有更改此头颅主人的权限。"
+  skull-hand-changed:
+    - "{prefix} {error}你手持的头颅已变化，请重新执行 /skull。"
+  skull-degraded:
+    - "{prefix} {warning}{highlight}{owner} {warning}的皮肤查询受限（{reason}），已使用备用资料。"
+    - "[sound] block.note_block.hat 0.9"
+  skull-invalid:
+    - "{prefix} {error}无效的头颅主人 {highlight}{owner}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  repair-all:
+    - "{prefix} {success}已修复 {highlight}{items}{success}。"
+    - "[sound] block.anvil.use 1.2"
+  repair-none:
+    - "{prefix} {primary}没有找到需要修复的受损物品。"
+    - "[sound] block.note_block.hat 0.9"
+  enchant-applied:
+    - "{prefix} {success}已为 {highlight}{player} {success}的 {highlight}{item} {success}附魔 {highlight}{enchant} {level}{success}。"
+    - "[sound] block.enchantment_table.use 1.15"
+  enchant-removed:
+    - "{prefix} {success}已移除 {highlight}{player} {success}的 {highlight}{item} {success}上的 {highlight}{enchant}{success}。"
+    - "[sound] block.grindstone.use 1.05"
+  enchant-unknown:
+    - "{prefix} {error}未知附魔 {highlight}{enchant}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  enchant-unsafe-denied:
+    - "{prefix} {error}不安全的附魔或等级需要 {highlight}allium.enchant.unsafe{error}。"
+    - "[sound] entity.villager.no 0.95"
+  seen-online:
+    - "{prefix} {highlight}{player} {success}当前在线，已加入 {highlight}{time}{success}。"
+    - "[sound] block.note_block.chime 1.25"
+  seen-offline:
+    - "{prefix} {highlight}{player} {error}最后上线于 {highlight}{time} {error}前。"
+    - "[sound] item.book.page_turn 1.0"
+  near:
+    - "{prefix} {highlight}附近的玩家：{accent}{players}"
+    - "[sound] block.note_block.chime 1.3"
+  near-none:
+    - "{prefix} {error}附近没有玩家。"
+    - "[sound] block.note_block.hat 0.95"
+  rename-set:
+    - "{prefix} {success}已将 {highlight}{item} {success}重命名为 {highlight}{name}{success}。"
+    - "[sound] block.anvil.use 1.3"
+  rename-cleared:
+    - "{prefix} {success}已移除自定义名称，它又变回了 {highlight}{item}{success}。"
+    - "[sound] item.book.page_turn 1.0"
+  rename-nothing:
+    - "{prefix} {primary}你的 {highlight}{item} {primary}没有自定义名称。"
+    - "[sound] block.note_block.hat 0.95"
+  rename-too-long:
+    - "{prefix} {error}名称最多只能有 {highlight}{max} {error}个字符。"
+    - "[sound] block.note_block.bass 0.8"
+  lore-added:
+    - "{prefix} {success}已为你的 {highlight}{item} {success}添加第 {highlight}{line} {success}行描述。"
+    - "[sound] item.book.page_turn 1.2"
+  lore-set:
+    - "{prefix} {success}已替换你的 {highlight}{item} {success}的第 {highlight}{line} {success}行描述。"
+    - "[sound] item.book.page_turn 1.2"
+  lore-inserted:
+    - "{prefix} {success}已在你的 {highlight}{item} {success}中插入第 {highlight}{line} {success}行描述。"
+    - "[sound] item.book.page_turn 1.2"
+  lore-removed:
+    - "{prefix} {success}已从你的 {highlight}{item} {success}中移除第 {highlight}{line} {success}行描述。"
+    - "[sound] item.book.page_turn 1.0"
+  lore-cleared:
+    - "{prefix} {success}已移除你的 {highlight}{item} {success}的所有描述。"
+    - "[sound] item.book.page_turn 1.0"
+  lore-none:
+    - "{prefix} {primary}你的 {highlight}{item} {primary}没有描述。"
+    - "[sound] block.note_block.hat 0.95"
+  lore-no-line:
+    - "{prefix} {error}没有第 {highlight}{line} {error}行描述；该物品只有 {highlight}{count} {error}行。"
+    - "[sound] block.note_block.bass 0.8"
+  lore-too-long:
+    - "{prefix} {error}每行描述最多只能有 {highlight}{max} {error}个字符。"
+    - "[sound] block.note_block.bass 0.8"
+  lore-full:
+    - "{prefix} {error}物品最多只能有 {highlight}{max} {error}行描述。"
+    - "[sound] block.note_block.bass 0.8"
+  lore-copied:
+    - "{prefix} {success}已从你的 {highlight}{item} {success}复制 {highlight}{count} {success}行描述。"
+    - "[sound] item.book.page_turn 1.3"
+  lore-pasted:
+    - "{prefix} {success}已将 {highlight}{count} {success}行描述粘贴到你的 {highlight}{item}{success}。"
+    - "[sound] item.book.page_turn 1.2"
+  lore-clipboard-empty:
+    - "{prefix} {error}尚未复制任何内容：请手持带有描述的物品并执行 {highlight}/lore copy{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  xp-self:
+    - "{prefix} {primary}你有 {highlight}{points} {primary}点经验：等级 {highlight}{level}{primary}，距下一级还需 {highlight}{next}{primary}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  xp-other:
+    - "{prefix} {highlight}{player} {primary}有 {highlight}{points} {primary}点经验：等级 {highlight}{level}{primary}，距下一级还需 {highlight}{next}{primary}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  xp-changed:
+    - "{prefix} {highlight}{player} {success}现有 {highlight}{points} {success}点经验（等级 {highlight}{level}{success}）。"
+    - "[sound] entity.experience_orb.pickup 1.0"
+  xp-notify:
+    - "{prefix} {primary}你的经验已变更：{highlight}{points} {primary}点（等级 {highlight}{level}{primary}）。"
+    - "[sound] entity.experience_orb.pickup 1.0"
+  xp-invalid:
+    - "{prefix} {highlight}{input} {error}不是有效的数量：请使用点数（如 {highlight}100{error}）或等级（如 {highlight}5L{error}，最高 {highlight}{max} {error}级）。"
+    - "[sound] block.note_block.bass 0.8"
+  xpbottle-created:
+    - "{prefix} {success}已制作一瓶 {highlight}{points} 点经验{success}的附魔之瓶。"
+    - "[sound] entity.experience_orb.pickup 1.15"
+  xpbottle-given:
+    - "{prefix} {success}已将一瓶 {highlight}{points} 点经验{success}的附魔之瓶给予 {highlight}{player}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.15"
+  xpbottle-received:
+    - "{prefix} {success}你收到了 {highlight}{signer} {success}给予的一瓶 {highlight}{points} 点经验{success}的附魔之瓶。"
+    - "[sound] entity.experience_orb.pickup 1.15"
+  xpbottle-not-enough:
+    - "{prefix} {error}你需要 {highlight}{points} 点经验{error}，但只有 {highlight}{current} 点{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  xpbottle-inventory-full:
+    - "{prefix} {error}{player} 的背包已满。"
+    - "[sound] block.note_block.bass 0.8"
+  xpbottle-redeemed:
+    - "{prefix} {success}已兑换 {highlight}{points} 点经验{success}。"
+    - "[sound] entity.experience_orb.pickup 1.15"
+  xpbottle-max-xp:
+    - "{prefix} {error}你的经验已达到上限。"
+    - "[sound] block.note_block.bass 0.8"
+  xpbottle-capacity:
+    - "{prefix} {error}你无法容纳这瓶中的全部经验。"
+  xpbottle-unavailable:
+    - "{prefix} {error}此服务器不支持附魔之瓶元数据。"
+  command-policy:
+    charged:
+      - "{prefix} {primary}已为 {highlight}{command} {primary}收取 {highlight}{price}{primary}。"
+    insufficient-funds:
+      - "{prefix} {error}使用 {highlight}{command} {error}需要 {highlight}{price}{error}。"
+      - "[sound] block.note_block.bass 0.8"
+    cooldown:
+      - "{prefix} {error}请等待 {highlight}{time} {error}后再使用 {highlight}{command}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    busy:
+      - "{prefix} {error}请等待当前的付费操作完成。"
+      - "[sound] block.note_block.bass 0.85"
+    loading:
+      - "{prefix} {error}你的命令冷却数据仍在加载中，请稍后再试。"
+      - "[sound] block.note_block.hat 0.9"
+tool:
+  mob-disarmer:
+    disarmed:
+      - "{prefix} {success}已缴械 {highlight}{target}{success}：移除 {highlight}{removed}{success}，掉落 {highlight}{dropped}{success}。次数：{highlight}{charges}{primary}/{highlight}{max}"
+    disarmed-bypass:
+      - "{prefix} {success}已缴械 {highlight}{target}{success}：移除 {highlight}{removed}{success}，掉落 {highlight}{dropped}{success}。"
+    last-charge:
+      - "{prefix} {error}这是最后一次使用次数，将在 {highlight}{time} {error}后完全恢复。"
+      - "[sound] block.note_block.hat 0.75"
+    broke:
+      - "{prefix} {error}生物缴械器在使用中损坏了。"
+      - "[sound] entity.item.break 0.9"
+    broken:
+      - "{prefix} {error}此生物缴械器已损坏。"
+      - "[sound] item.shield.break 0.85"
+    recharging:
+      - "{prefix} {error}生物缴械器正在充能，将在 {highlight}{time} {error}后就绪。"
+      - "[sound] block.note_block.hat 0.85"
+    status:
+      - "{prefix} {warning}右键点击生物将其缴械。{primary}次数：{success}{charges}{primary}/{max}"
+      - "[sound] ui.button.click 1.15"
+    status-bypass:
+      - "{prefix} {warning}右键点击生物将其缴械。{primary}次数：{success}无限"
+      - "[sound] ui.button.click 1.25"
+    player-target:
+      - "{prefix} {error}生物缴械器对玩家无效。"
+      - "[sound] entity.villager.no 1.0"
+    excluded:
+      - "{prefix} {error}生物缴械器对 {highlight}{target} {error}无效。"
+      - "[sound] entity.villager.no 0.95"
+    too-far:
+      - "{prefix} {error}该生物距离太远。"
+      - "[sound] block.note_block.bass 0.85"
+    protected:
+      - "{prefix} {error}你不能在此处缴械该生物。"
+      - "[sound] entity.villager.no 0.9"
+    protected-reason:
+      - "{prefix} {error}{reason}"
+      - "[sound] entity.villager.no 0.9"
+    single-item:
+      - "{prefix} {error}请只手持一个生物缴械器，不要整组手持。"
+      - "[sound] block.note_block.bass 0.8"
+    update-failed:
+      - "{prefix} {error}无法更新生物缴械器，因此未消耗任何次数。"
+      - "[sound] block.note_block.bass 0.75"
+  phantom-obliterator:
+    obliterated:
+      - "{prefix} {secondary}已消灭 {accent}{count} {secondary}只未命名的幻翼。{primary}次数：{success}{charges}{primary}/{max}"
+    obliterated-bypass:
+      - "{prefix} {secondary}已消灭 {accent}{count} {secondary}只未命名的幻翼。"
+    nothing-in-range:
+      - "{prefix} {primary}{accent}{radius} {primary}格内没有未命名的幻翼。次数：{success}{charges}{primary}/{max}"
+      - "[sound] block.note_block.hat 0.9"
+    protected:
+      - "{prefix} {error}这些幻翼在此处受到保护，未消耗任何次数。"
+      - "[sound] entity.villager.no 0.9"
+    last-charge:
+      - "{prefix} {error}这是最后一次使用次数，将在 {highlight}{time} {error}后完全恢复。"
+      - "[sound] block.note_block.hat 0.75"
+    broke:
+      - "{prefix} {error}幻翼歼灭器在使用中损坏了。"
+      - "[sound] entity.item.break 0.85"
+    broken:
+      - "{prefix} {error}此幻翼歼灭器已损坏。"
+      - "[sound] item.shield.break 0.85"
+    recharging:
+      - "{prefix} {error}幻翼歼灭器正在充能，将在 {highlight}{time} {error}后就绪。"
+      - "[sound] block.note_block.hat 0.85"
+    single-item:
+      - "{prefix} {error}请只手持一个幻翼歼灭器，不要整组手持。"
+      - "[sound] block.note_block.bass 0.8"
+    update-failed:
+      - "{prefix} {error}无法更新幻翼歼灭器，因此未消耗任何次数。"
+      - "[sound] block.note_block.bass 0.75"
+  lazy-axe:
+    too-large:
+      - "{prefix} {error}这棵树太大，无法砍倒（超过 {max} 个方块）。"
+      - "[sound] entity.villager.no 0.9"
+    busy:
+      - "{prefix} {error}你已经在砍树了。"
+      - "[sound] block.note_block.hat 0.85"
+    stopped-axe:
+      - "{prefix} {error}已停止砍伐，以免你的斧头损坏。"
+      - "[sound] item.shield.break 1.05"
+  powertool:
+    cooldown:
+      - "[actionbar] {error}充能中：{highlight}{time}"
+      - "[sound] block.note_block.hat 0.85"
+    no-uses:
+      - "{prefix} {error}此强力工具已没有剩余使用次数。"
+      - "[sound] block.note_block.bass 0.8"
+    recharging:
+      - "[actionbar] {error}充能中：{highlight}{time}"
+      - "[sound] block.note_block.hat 0.85"
+    single-item:
+      - "{prefix} {error}请只手持一个物品，不要整组手持。"
+      - "[sound] block.note_block.bass 0.8"
+    unavailable:
+      - "{prefix} {error}强力工具暂时不可用。"
+      - "[sound] block.note_block.bass 0.8"
+    hold-item:
+      - "{prefix} {error}请用主手持一件物品。"
+      - "[sound] block.note_block.bass 0.85"
+    not-a-powertool:
+      - "{prefix} {error}你手中的物品没有绑定强力工具。"
+      - "[sound] block.note_block.hat 0.9"
+    invalid-trigger:
+      - "{prefix} {error}未知触发器 {highlight}{trigger}{error}。可用：{highlight}{triggers}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    invalid-action:
+      - "{prefix} {error}未知动作 {highlight}{action}{error}。可用：{highlight}{actions}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    invalid-value:
+      - "{prefix} {error}无效的强力工具设置：{reason}。"
+      - "[sound] block.note_block.bass 0.85"
+    console-blocked:
+      - "{prefix} {error}控制台命令 {highlight}{command} {error}不在 powertools.console-allowlist 中。"
+      - "[sound] entity.villager.no 0.9"
+    selector-blocked:
+      - "{prefix} {error}控制台强力工具命令中禁止使用目标选择器（@a、@e 等）。"
+      - "[sound] entity.villager.no 0.9"
+    granted:
+      - "{prefix} {success}你获得了 {heading}{permission}{success}。"
+      - "[sound] entity.player.levelup 1.2"
+    grant-nothing:
+      - "{prefix} {warning}你已经拥有此物品提供的全部内容。"
+      - "[sound] block.note_block.bass 0.85"
+    grant-unavailable:
+      - "{prefix} {error}暂时无法授予权限，请告知管理人员。"
+      - "[sound] block.note_block.bass 0.85"
+    grant-failed:
+      - "{prefix} {highlight}{permission} {error}无法保存，请告知管理人员。"
+      - "[sound] block.note_block.bass 0.85"
+    grant-refunded:
+      - "{prefix} {highlight}{permission} {error}无法保存，物品已退还给你。"
+      - "[sound] block.note_block.bass 0.85"
+    legacy-voucher:
+      - "{prefix} {warning}这张兑换券来自 Allium 更新之前；管理人员转换后即可再次使用。"
+      - "[sound] block.note_block.bass 0.85"
+    action-added:
+      - "{prefix} {success}已在 {highlight}{trigger} {success}上添加动作 #{index}：{primary}{action}"
+      - "[sound] block.note_block.pling 1.2"
+    action-set:
+      - "{prefix} {success}已替换 {highlight}{trigger} {success}上的动作 #{index}：{primary}{action}"
+      - "[sound] block.note_block.pling 1.15"
+    no-binding:
+      - "{prefix} {error}触发器 {highlight}{trigger} {error}没有绑定强力工具。"
+      - "[sound] block.note_block.bass 0.85"
+    removed:
+      - "{prefix} {success}已更新触发器 {highlight}{trigger} {success}的绑定。"
+      - "[sound] ui.button.click 1.0"
+    cleared:
+      - "{prefix} {success}已清除手持物品的所有强力工具绑定。"
+      - "[sound] ui.button.click 1.0"
+    updated:
+      - "{prefix} {success}已将 {highlight}{setting} {success}设为 {highlight}{value}{success}。"
+      - "[sound] ui.button.click 1.1"
+    saved:
+      - "{prefix} {success}已将强力工具 {highlight}{name} {success}保存到 {highlight}{file}{success}。使用 {highlight}/pt get {name} {success}获取。"
+      - "[sound] entity.experience_orb.pickup 1.15"
+    save-failed:
+      - "{prefix} {error}无法保存强力工具：{reason}"
+      - "[sound] entity.villager.no 0.9"
+    deleted:
+      - "{prefix} {success}已删除强力工具 {highlight}{name}{success}。"
+      - "[sound] ui.button.click 0.9"
+    bound:
+      - "{prefix} {success}已将强力工具 {highlight}{name} {success}绑定到你的手持物品。"
+      - "[sound] block.note_block.pling 1.15"
+    not-found:
+      - "{prefix} {error}没有名为 {highlight}{name} {error}的已保存工具。"
+      - "[sound] block.note_block.bass 0.85"
+    given-self:
+      - "{prefix} {success}已给予自己 {highlight}{amount}x {name}{success}。"
+      - "[sound] entity.item.pickup 1.25"
+    given-other:
+      - "{prefix} {success}已将 {highlight}{amount}x {name} {success}给予 {highlight}{player}{success}。"
+      - "[sound] entity.item.pickup 1.25"
+    info-header:
+      - "{prefix} {accent}强力工具 {highlight}{name} {primary}({id})"
+    info-uses:
+      - "{primary}次数：{highlight}{max}{primary}，充能：{highlight}{recharge}{primary}，用尽后消耗：{consume}"
+    info-perm:
+      - "{primary}使用权限：{highlight}{permission}"
+    info-binding:
+      - "{warning}触发器 {highlight}{trigger} {primary}({meta})："
+    info-action:
+      - "  {muted}{index}. {highlight}{action}"
+    list:
+      - "{prefix} {success}已保存的工具（{highlight}{count}{success}）：{highlight}{tools}"
+    list-empty:
+      - "{prefix} {primary}没有找到已保存的工具。"
+    toggle-on:
+      - "{prefix} {success}已为你{highlight}启用{success}强力工具。"
+      - "[sound] ui.button.click 1.15"
+    toggle-off:
+      - "{prefix} {warning}已为你{highlight}禁用{warning}强力工具。"
+      - "[sound] ui.button.click 0.85"
+    enabled:
+      - "{prefix} {success}已启用工具 {highlight}{name}{success}。"
+      - "[sound] entity.experience_orb.pickup 1.15"
+    disabled:
+      - "{prefix} {warning}已禁用工具 {highlight}{name}{warning}。"
+      - "[sound] ui.button.click 0.85"
+    already-enabled:
+      - "{prefix} {primary}工具 {highlight}{name} {primary}已处于启用状态。"
+      - "[sound] block.note_block.hat 0.9"
+    already-disabled:
+      - "{prefix} {primary}工具 {highlight}{name} {primary}已处于禁用状态。"
+      - "[sound] block.note_block.hat 0.9"
+    enable-failed:
+      - "{prefix} {error}无法更新工具状态：{reason}"
+      - "[sound] entity.villager.no 0.9"
+    reloaded:
+      - "{prefix} {success}已重新加载 {highlight}{count} {success}个工具定义。"
+      - "[sound] entity.experience_orb.pickup 1.1"
+    help-triggers:
+      - "{prefix} {accent}触发器：{highlight}{triggers}"
+    help-actions:
+      - "{prefix} {accent}动作：{highlight}{actions}"
+    help-placeholders:
+      - "{prefix} {accent}占位符：{highlight}{placeholders}"
+  ride:
+    carrying:
+      - "{prefix} {success}你抱起了 {highlight}{target}{success}。"
+      - "[sound] entity.item.pickup 0.8"
+    carried:
+      - "{prefix} {highlight}{player} {success}抱起了你。潜行即可下来。"
+    restrained:
+      - "{prefix} {success}你束缚了 {highlight}{target}{success}。"
+      - "[sound] block.chain.place 1.2"
+    restrained-target:
+      - "{prefix} {error}你被 {highlight}{player} {error}束缚了！"
+      - "[sound] block.chain.place 0.8"
+    restrained-title:
+      - "{error}&l已被束缚"
+    restrained-subtitle:
+      - "{primary}束缚者：{highlight}{player}"
+    busy:
+      - "{prefix} {highlight}{target} {error}已经在骑乘或携带他人。"
+      - "[sound] block.note_block.bass 0.8"
+    full:
+      - "{prefix} {error}你一次最多只能携带 {highlight}{max}{error}。"
+      - "[sound] block.note_block.bass 0.8"
+    exempt:
+      - "{prefix} {highlight}{target} {error}无法被束缚或抱起。"
+      - "[sound] block.note_block.bass 0.8"
+    protected:
+      - "{prefix} {error}你不能在此处对 {highlight}{target} {error}这样做。"
+      - "[sound] block.note_block.bass 0.8"
+    players-only:
+      - "{prefix} {error}只能束缚玩家。"
+      - "[sound] block.note_block.bass 0.8"
+    released:
+      - "{prefix} {success}你释放了 {highlight}{target}{success}。"
+      - "[sound] block.chain.break 1.2"
+    released-target:
+      - "{prefix} {success}{highlight}{player} {success}释放了你。"
+      - "[sound] block.chain.break 1.0"
+    no-commands:
+      - "{prefix} {error}被束缚时无法使用命令！"
+      - "[sound] block.note_block.bass 0.8"
+    no-dismount:
+      - "{prefix} {error}被束缚时无法下来！"
+    logged-out:
+      - "{prefix} {highlight}{target} {warning}在被束缚时下线了。"
+  unrestrain:
+    released:
+      - "{prefix} {success}已释放 {highlight}{count} {success}名玩家。"
+    none:
+      - "{prefix} {primary}没有人被束缚。"
+    not-restrained:
+      - "{prefix} {highlight}{player} {primary}未被束缚或携带。"
+  claim-cuffs:
+    unavailable:
+      - "{prefix} {error}领地手铐需要 GPExpansion 和 GriefPrevention。"
+      - "[sound] block.note_block.bass 0.8"
+    not-in-claim:
+      - "{prefix} {highlight}{target} {error}不在领地内。"
+      - "[sound] block.note_block.bass 0.8"
+    no-claim-id:
+      - "{prefix} {error}无法确定 {highlight}{target} {error}所在的领地。"
+      - "[sound] block.note_block.bass 0.8"
+    not-manager:
+      - "{prefix} {error}你必须拥有该领地或拥有其管理者信任。"
+      - "[sound] block.note_block.bass 0.8"
+    trusted:
+      - "{prefix} {error}领地手铐只对未受信任的玩家有效。"
+      - "[sound] block.note_block.bass 0.8"
+    already-banned:
+      - "{prefix} {highlight}{target} {error}已被禁止进入该领地。"
+      - "[sound] block.note_block.bass 0.8"
+    ban-started:
+      - "{prefix} {warning}在 {highlight}{seconds} {warning}秒内丢出领地手铐即可取消。"
+    ban-started-target:
+      - "{prefix} {error}正在准备领地封禁，束缚者可以取消。"
+    ban-title:
+      - "{error}&l丢出物品以取消封禁"
+    ban-target-title:
+      - "{critical}&l领地束缚中"
+    ban-countdown:
+      - "{heading}领地封禁倒计时 {warning}{seconds} 秒"
+    ban-cancelled:
+      - "{prefix} {warning}束缚已结束，领地封禁已取消。"
+    ban-left:
+      - "{prefix} {warning}{highlight}{target} {warning}离开了领地，领地封禁已取消。"
+    ban-changed:
+      - "{prefix} {error}领地封禁已取消：领地已变更，因此 {highlight}{target} {error}已被释放。"
+      - "[sound] block.note_block.bass 0.8"
+    ban-done:
+      - "{prefix} {highlight}{target} {success}已被禁止进入该领地。"
+      - "[sound] block.beacon.activate 0.75"
+    ban-done-title:
+      - "{heading}&l领地封禁完成"
+    ban-done-subtitle:
+      - "{warning}{target} 已被禁止进入该领地"
+    banned-title:
+      - "{error}&l已被禁止进入领地"
+    banned-subtitle:
+      - "{primary}你无法再进入此领地"
+    ban-failed:
+      - "{prefix} {error}束缚已结束，但 GPExpansion 无法保存对 {highlight}{target} {error}的领地封禁。"
+      - "[sound] block.note_block.bass 0.8"
+    ban-failed-target:
+      - "{prefix} {warning}领地封禁失败，你已被释放。"
+item:
+  dye:
+    invalid:
+      - "{prefix} {error}请使用染料名称、#RRGGBB、R,G,B、random、clear、rainbow、day、biome 或 health。"
+    need-armor:
+      - "{prefix} {highlight}{player} {error}必须手持或穿戴皮革盔甲。"
+    set:
+      - "{prefix} {success}已将 {highlight}{player} {success}的 {highlight}{item} {success}染色设为 {highlight}{style}{success}。"
+    notice:
+      - "{prefix} {success}已为你的 {highlight}{item} {success}应用 {highlight}{style}{success}。"
+    notice-by:
+      - "{prefix} {highlight}{staff} {success}使用 {highlight}{style} {success}为你的 {highlight}{item} {success}染色。"
+  give:
+    delivered:
+      - "{prefix} {success}已将 {highlight}{amount} 个{item} {success}给予 {highlight}{player}{success}。"
+      - "[sound] entity.item.pickup 1.25"
+    dropped:
+      - "{prefix} {success}已将 {highlight}{amount}x {item} {success}中的 {highlight}{given} {success}个给予 {highlight}{player}{success}；{highlight}{dropped} {success}个放不下，已掉落在其脚下。"
+      - "[sound] entity.item.pickup 1.0"
+    degraded:
+      - "{prefix} {warning}已将 {highlight}{amount} 个{item} {warning}给予 {highlight}{player}{warning}，但其中的头颅没有皮肤。"
+      - "[sound] block.note_block.hat 0.9"
+    refused-unresolved:
+      - "{prefix} {error}无法获取 {item} 的皮肤，因此未给予 {player} 任何物品。"
+      - "[sound] block.note_block.bass 0.8"
+    partial:
+      - "{prefix} {warning}已将 {highlight}{amount}x {item} {warning}中的 {highlight}{given} {warning}个给予 {highlight}{player}{warning}；{highlight}{leftover} {warning}个放不下，未给予。"
+      - "[sound] entity.item.pickup 0.9"
+    refused:
+      - "{prefix} {error}{player} 的背包放不下 {highlight}{amount}x {item}{error}，因此未给予任何物品。"
+      - "[sound] item.shield.break 0.95"
+    offline:
+      - "{prefix} {error}{player} 在物品准备好之前离开了，因此未给予任何物品。"
+      - "[sound] block.note_block.bass 0.8"
+    cancelled:
+      - "{prefix} {error}其他插件取消了向 {player} 给予 {item}。"
+      - "[sound] block.note_block.bass 0.8"
+    failed:
+      - "{prefix} {error}无法给予 {item}：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.75"
+    no-target:
+      - "{prefix} {error}{reason}"
+      - "[sound] block.note_block.bass 0.8"
+    invalid:
+      - "{prefix} {error}无效的物品规格：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.8"
+    unresolved:
+      - "{prefix} {error}无法给予 {item}（{status}）：{highlight}{reason}"
+      - "[sound] block.note_block.bass 0.8"
+    privileged:
+      - "{prefix} {error}给予 {item}（{behavior}）需要 {highlight}{permission}{error}。"
+      - "[sound] entity.villager.no 0.95"
+    policy-denied:
+      - "{prefix} {error}物品策略禁止给予 {highlight}{item}{error}：{highlight}{reason}"
+      - "[sound] entity.villager.no 0.95"
+    pending:
+      - "{prefix} {primary}正在为 {player} 获取头颅资料……"
+      - "[sound] ui.button.click 1.0"
+    warning:
+      - "{prefix} {color:warning}警告：{warning}"
+      - "[sound] block.note_block.bell 0.95"
+    received:
+      - "{prefix} {success}你收到了 {highlight}{amount} 个{item}{success}。"
+      - "[sound] entity.item.pickup 1.35"
+mail:
+  sent:
+    - "{prefix} {success}已向 {highlight}{player} {success}发送邮件。"
+    - "[sound] entity.experience_orb.pickup 1.3"
+  gift-sent:
+    - "{prefix} {success}已向 {highlight}{player} {success}发送包含 {highlight}{amount} {success}件物品的礼物。"
+    - "[sound] entity.experience_orb.pickup 1.45"
+  gift-delayed:
+    - "{prefix} {warning}你送给 {highlight}{player} {warning}的礼物安全无虞，很快就会送达。"
+    - "[sound] block.note_block.chime 1.05"
+  too-long:
+    - "{prefix} {error}内容过长；邮件最多只能包含 {highlight}{max} {error}个字符。"
+    - "[sound] block.note_block.bass 0.8"
+  cost-unknown:
+    - "{prefix} {warning}付款结果 {highlight}{id} {warning}未知。核实前请勿重新发送。"
+    - "[sound] block.note_block.bell 0.9"
+  cost-refused:
+    - "{prefix} {error}你无法支付该邮件的费用。"
+    - "[sound] entity.villager.no 0.9"
+  failed:
+    - "{prefix} {error}邮件暂时不可用，未发送或扣除任何内容，请稍后再试。"
+    - "[sound] block.note_block.bass 0.7"
+  busy:
+    - "{prefix} {error}你上一份礼物仍在发送中。"
+    - "[sound] block.note_block.hat 0.85"
+  gift-empty-hand:
+    - "{prefix} {error}请手持你要发送的物品。"
+    - "[sound] block.note_block.bass 0.85"
+  gift-too-many:
+    - "{prefix} {error}一份礼物最多只能包含 {highlight}{max} {error}件物品。"
+    - "[sound] entity.villager.no 0.95"
+  empty:
+    - "{prefix} {primary}你没有邮件。"
+    - "[sound] block.chest.open 0.95"
+  header:
+    - "{prefix} {highlight}你的邮件 {primary}（{count}）："
+    - "[sound] item.book.page_turn 1.1"
+  entry-text:
+    - "{primary}[{highlight}{id}{primary}] {highlight}来自 {sender} {primary}（{age}）：{highlight}{message}"
+  entry-gift:
+    - "{primary}[{highlight}{id}{primary}] {accent}来自 {sender} 的礼物 {primary}（{age}），{count} 组物品：{highlight}{message} {primary}- {highlight}/mail claim {id}"
+  entry-claiming:
+    - "{primary}[{highlight}{id}{primary}] {accent}来自 {sender} 的礼物 {primary}（{age}）：领取中。{highlight}{message}"
+  deleted:
+    - "{prefix} {success}已删除邮件 {highlight}{id}{success}。"
+    - "[sound] item.book.page_turn 0.85"
+  delete-gift:
+    - "{prefix} {error}礼物 {highlight}{id} {error}中仍有物品，请先领取。"
+    - "[sound] entity.villager.no 0.95"
+  not-found:
+    - "{prefix} {error}你没有编号为 {highlight}{id} {error}的邮件。"
+    - "[sound] block.note_block.bass 0.8"
+  cleared:
+    - "{prefix} {success}已删除 {highlight}{count} {success}封已读邮件。"
+    - "[sound] item.book.page_turn 0.95"
+  no-gifts:
+    - "{prefix} {primary}你没有可领取的礼物。"
+    - "[sound] block.note_block.hat 0.95"
+  not-a-gift:
+    - "{prefix} {error}邮件 {highlight}{id} {error}不是礼物。"
+    - "[sound] block.note_block.bass 0.8"
+  claim-taken:
+    - "{prefix} {error}礼物 {highlight}{id} {error}正在领取中。"
+    - "[sound] block.note_block.hat 0.85"
+  claim-full:
+    - "{prefix} {error}你的背包已满；礼物 {highlight}{id} {error}仍保留在邮箱中。"
+    - "[sound] item.shield.break 0.95"
+  claimed:
+    - "{prefix} {success}已领取礼物 {highlight}{id}{success}：{highlight}{given} {success}件物品。"
+    - "[sound] entity.player.levelup 1.35"
+  claimed-part:
+    - "{prefix} {warning}已领取礼物 {highlight}{id} {warning}中的 {highlight}{given} {warning}件物品；{highlight}{kept} {warning}件放不下，仍保留在邮箱中。"
+    - "[sound] entity.item.pickup 1.05"
+  unreadable:
+    - "{prefix} {error}礼物 {highlight}{id} {error}无法在此服务器上领取：{reason}。它仍保留在你的邮箱中。"
+    - "[sound] item.shield.break 0.85"
+  unread:
+    - "{prefix} {warning}你有 {highlight}{count} {warning}封未读邮件。{highlight}/mail read"
+    - "[sound] entity.experience_orb.pickup"
+  new:
+    - "{prefix} {warning}收到来自 {highlight}{sender} {warning}的新邮件。{highlight}/mail read"
+    - "[sound] entity.experience_orb.pickup"
+  new-gift:
+    - "{prefix} {accent}收到来自 {highlight}{sender} {accent}的新礼物。{highlight}/mail read"
+    - "[sound] entity.experience_orb.pickup"
+  unknown-player:
+    - "{prefix} {error}没有名为 {highlight}{player} {error}的玩家在此游玩过。"
+    - "[sound] block.note_block.bass 0.8"
+  self:
+    - "{prefix} {error}你不能给自己发邮件。"
+    - "[sound] block.note_block.bass 0.8"
+  cannot-receive:
+    - "{prefix} {error}{player} 目前无法接收邮件。"
+    - "[sound] entity.villager.no 1.0"
+  unavailable:
+    - "{prefix} {error}{player} 目前无法接收邮件，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  mailbox-full:
+    - "{prefix} {error}{player} 的邮箱已满。"
+    - "[sound] entity.villager.no 0.9"
+  rate-limited:
+    - "{prefix} {error}你每 {highlight}{seconds} {error}秒最多只能发送 {highlight}{sends} {error}封邮件。"
+    - "[sound] block.note_block.hat 0.85"
+  disabled:
+    - "{prefix} {error}此服务器已禁用邮件。"
+    - "[sound] entity.villager.no 0.9"
+preferences:
+  unavailable:
+    - "{prefix} {error}{player} 的设置仍在加载中，请稍后再试。"
+    - "[sound] block.note_block.hat 0.85"
+  toggles:
+    header:
+      - "{accent}玩家设置"
+    tpa:
+      - "{highlight}传送请求"
+    tpa-help:
+      - "{primary}接收其他玩家的传送请求。"
+    msg:
+      - "{highlight}私信"
+    msg-help:
+      - "{primary}接收其他玩家的私信。"
+    pay:
+      - "{highlight}收款"
+    pay-help:
+      - "{primary}接收其他玩家的付款。"
+    broadcast:
+      - "{highlight}定时公告"
+    broadcast-help:
+      - "{primary}接收服务器的定时公告。"
+    flight:
+      - "{highlight}飞行"
+    flight-help:
+      - "{primary}在生存模式中飞行。限时飞行会消耗你储存的时间。"
+    mentions:
+      - "{highlight}提及"
+    mentions-help:
+      - "{primary}当有人在聊天中输入 @<你的名字> 时，高亮显示你的名字并提醒你。"
+    status-on:
+      - "{success}[开]"
+    status-off:
+      - "{error}[关]"
+    status-unavailable:
+      - "{primary}[不可用]"
+    enabled:
+      - "{prefix} {highlight}{setting} {success}已开启。"
+      - "[sound] block.note_block.pling"
+    disabled:
+      - "{prefix} {highlight}{setting} {error}已关闭。"
+      - "[sound] block.note_block.pling"
+    failed:
+      - "{prefix} {error}无法保存你的设置。"
+      - "[sound] block.note_block.hat"
+messaging:
+  socialspy:
+    message:
+      - "{muted}[监听] {primary}[{highlight}{sender} {primary}→ {highlight}{recipient}{primary}] {highlight}{message}"
+    "on":
+      - "{prefix} {success}私信监听已开启。"
+    "off":
+      - "{prefix} {primary}私信监听已关闭。"
+    disabled:
+      - "{prefix} {error}此服务器已禁用私信监听偏好。"
+    save-failed:
+      - "{prefix} {error}无法保存你的私信监听设置，更改已撤销。"
+  sent:
+    - "{primary}[{highlight}我 {primary}→ {highlight}{recipient}{primary}] {highlight}{message}"
+    - "[sound] ui.button.click 1.45"
+  received:
+    - "{primary}[{highlight}{sender} {primary}→ {highlight}我{primary}] {highlight}{message}"
+    - "[sound] entity.experience_orb.pickup"
+  cannot-receive:
+    - "{prefix} {error}{player} 目前无法接收消息。"
+    - "[sound] entity.villager.no 1.0"
+  no-reply-target:
+    - "{prefix} {error}没有可回复的对象。"
+    - "[sound] block.note_block.bass 0.85"
+  muted:
+    - "{prefix} {error}你已被禁言。"
+    - "[sound] entity.villager.no 0.9"
+  self:
+    - "{prefix} {error}你不能给自己发消息。"
+    - "[sound] block.note_block.bass 0.8"
+  console-name:
+    - "控制台"
+  ignore:
+    added:
+      - "{prefix} {success}你已屏蔽 {highlight}{player}{success}。"
+      - "[sound] block.wooden_door.open 0.85"
+    removed:
+      - "{prefix} {success}你已取消屏蔽 {highlight}{player}{success}。"
+      - "[sound] block.wooden_door.open 1.25"
+    already:
+      - "{prefix} {error}你已经屏蔽了 {highlight}{player}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    not-ignored:
+      - "{prefix} {error}你没有屏蔽 {highlight}{player}{error}。"
+      - "[sound] block.note_block.bass 0.85"
+    self:
+      - "{prefix} {error}你不能屏蔽自己。"
+      - "[sound] block.note_block.bass 0.8"
+    exempt:
+      - "{prefix} {error}你不能屏蔽 {highlight}{player}{error}。"
+      - "[sound] entity.villager.no 0.9"
+    full:
+      - "{prefix} {error}你的屏蔽列表已满。"
+      - "[sound] entity.villager.no 0.9"
+    failed:
+      - "{prefix} {error}无法保存你的屏蔽列表，更改已撤销。"
+      - "[sound] block.note_block.bass 0.7"
+    list:
+      - "{prefix} {primary}你已屏蔽：{highlight}{players}"
+      - "[sound] item.book.page_turn 1.1"
+    list-empty:
+      - "{prefix} {primary}你没有屏蔽任何人。"
+      - "[sound] block.note_block.hat 0.95"
+  toggle:
+    "on":
+      - "{prefix} {success}你现在接收私信。"
+      - "[sound] block.note_block.pling 1.4"
+    "off":
+      - "{prefix} {error}你不再接收私信。"
+      - "[sound] block.note_block.bass 0.85"
+    other-on:
+      - "{prefix} {highlight}{player} {success}现在接收私信。"
+      - "[sound] block.note_block.pling 1.35"
+    other-off:
+      - "{prefix} {highlight}{player} {error}不再接收私信。"
+      - "[sound] block.note_block.bass 0.85"
+    disabled:
+      - "{prefix} {error}此服务器已禁用消息偏好。"
+      - "[sound] entity.villager.no 0.9"
+  sounds:
+    status-override:
+      - "{prefix} {primary}消息音量：{highlight}{volume} {primary}（你的设置）。"
+      - "[sound] ui.button.click 1.15"
+    status-default:
+      - "{prefix} {primary}消息音量：{highlight}{volume} {primary}（服务器默认值）。"
+      - "[sound] ui.button.click 1.1"
+    status-muted:
+      - "{prefix} {primary}消息音效已{error}静音{primary}。{highlight}/mfx toggle {primary}可将其恢复为 {highlight}{volume}{primary}。"
+      - "[sound] ui.button.click 0.85"
+    usage:
+      - "{prefix} {primary}请使用 {highlight}/mfx volume <0-1>{primary}、{highlight}/mfx toggle {primary}或 {highlight}/mfx reset{primary}。"
+    volume-set:
+      - "{prefix} {success}消息音量已设为 {highlight}{volume}{success}。"
+      - "[sound] block.note_block.pling 1.35"
+    volume-invalid:
+      - "{prefix} {error}“{input}”不是 0 到 1 之间的音量，未做任何更改。"
+      - "[sound] block.note_block.bass 0.8"
+    muted:
+      - "{prefix} {error}消息音效已静音。{primary}/mfx toggle 可重新开启。"
+      - "[sound] block.note_block.bass 0.75"
+    restored:
+      - "{prefix} {success}消息音效已恢复，音量为 {highlight}{volume}{success}。"
+      - "[sound] block.note_block.pling 1.35"
+    fallback:
+      - "{prefix} {success}消息音效已恢复为服务器默认音量 {highlight}{volume}{success}。"
+      - "[sound] block.note_block.pling 1.2"
+    fallback-silent:
+      - "{prefix} {error}服务器默认音量为 0，因此消息音效保持静音。{primary}请使用 {highlight}/mfx volume <0-1>{primary}。"
+      - "[sound] block.note_block.hat 0.85"
+    reset:
+      - "{prefix} {success}你现在使用服务器的消息音量 {highlight}{volume}{success}。"
+      - "[sound] block.note_block.chime 1.2"
+    disabled:
+      - "{prefix} {error}此服务器已禁用消息音效偏好。"
+      - "[sound] entity.villager.no 0.9"
+
+hide:
+  unknown:
+    - "{prefix} {error}未知命令。输入 {highlight}/help {error}获取帮助。"
+  reloaded:
+    - "{prefix} {success}命令隐藏配置已重新加载。"
+  updated:
+    - "{prefix} {success}命令隐藏配置已更新。"
+  added-following-commands:
+    - "{prefix} {success}已添加到命令列表。Tab 补全遵循命令列表（^）。"
+  busy:
+    - "{prefix} {warning}已有一项隐藏更新正在等待处理，请稍后再试。"
+  failed:
+    - "{prefix} {error}命令隐藏配置被拒绝，详情请查看控制台。"
+  info:
+    - "{prefix} {primary}{message}"
+  permission:
+    - "{prefix} {highlight}{player} {primary}→ {highlight}{command}{primary}：允许 {allowed}{primary}，权限 {highlight}{permission} {primary}（来源 {highlight}{source}{primary}）"
+  check:
+    - "{prefix} {primary}组 {highlight}{group}{primary}，{highlight}{rule}{primary}：可执行 {command}{primary}，Tab 补全显示 {tab}"
+  status:
+    - "{prefix} {primary}命令隐藏已启用：{enabled}{primary}。组：{highlight}{groups}{primary}。数据包过滤器生效：{filter}"
+  hint-failed:
+    - "{prefix} {warning}隐藏规则已生效，但无法导出命令提示包，请查看控制台。"
+
+unknown-command:
+  - "{prefix} {error}未知命令：/{cmd}。输入 {highlight}/help {error}获取帮助。"
+unknown-command-suggestion:
+  - "{prefix} {error}未知命令：/{cmd}。你是想输入 {highlight}/{suggestion}{error} 吗？"
+no-permission:
+  - "{prefix} {error}你没有使用 {highlight}/{cmd} {error}的权限。"
+help:
+  mod-entry:
+    - "{error}▪ [模组] {warning}{mod}"
+  mods-header:
+    - "{prefix} {highlight}已安装的模组 {primary}（{count}）"
+  mods-entry:
+    - "{warning}{mod} {muted}({id}) {highlight}{version}"
+  mods-description:
+    - "{primary}列出服务器上加载的模组"
+  border:
+    - "{muted}&m───────────────────────────────────"
+  header:
+    - "{heading}&l帮助菜单 {muted}─ {warning}第 {page}/{pages} 页"
+  subtitle:
+    - "{primary}你可以使用的命令："
+  plugin-header:
+    - "{heading}&l帮助菜单 {muted}─ {warning}{plugin}"
+  plugin-subtitle:
+    - "{primary}来自 {error}[插件] {warning}{plugin} {primary}的命令："
+  plugin-entry:
+    - "{error}▪ [插件] {warning}{plugin}"
+  entry:
+    - "{heading}▪ {warning}/{command} {primary}─ {highlight}{description}"
+  search-header:
+    - "{heading}&l帮助菜单 {muted}─ {warning}匹配 {highlight}“{query}” {warning}的命令"
+  related-header:
+    - "{warning}匹配“{query}”{primary}的命令："
+  command-header:
+    - "{heading}&l命令帮助 {muted}─ {warning}/{command}"
+  command-plugin:
+    - "{heading}插件：{highlight}{plugin}"
+  command-description:
+    - "{heading}描述：{highlight}{description}"
+  command-usage:
+    - "{heading}用法：{highlight}{usage}"
+  command-permission:
+    - "{heading}权限：{highlight}{permission}"
+  command-usages:
+    - "{heading}用法："
+  usage-line:
+    - "{usage} {primary}- {highlight}{description}"
+  usage-line-plain:
+    - "{highlight}{usage}"
+  usage-literal:
+    - "{highlight}{token}"
+  usage-argument:
+    - "{heading}{token}"
+  none:
+    - "{primary}无"
+  no-description:
+    - "{primary}暂无描述"
+  unknown-header:
+    - "{heading}&l帮助菜单 {muted}─ {warning}{heading}{query} {warning}的帮助"
+  unknown:
+    - "{error}未知命令：{warning}{query}"
+  unknown-plugin:
+    - "{error}未知命令或插件：{warning}{query}"
+  did-you-mean:
+    - "{primary}你是想输入以下命令之一吗？"
+  suggestion:
+    - "{primary}─ {warning}/{command}"
+  empty:
+    - "{primary}没有可用的命令。"
+  page:
+    - "{primary}第 {highlight}{page}/{pages} {primary}页"
+  previous:
+    - "{heading}« 上一页"
+  previous-disabled:
+    - "{muted}« 上一页"
+  next:
+    - "{heading}下一页 »"
+  next-disabled:
+    - "{muted}下一页 »"
+
+give:
+  unsafe-level:
+    - "{prefix} {warning}附魔 {highlight}{enchant} {warning}超过最高等级，已限制为 {highlight}{maxLevel}{warning}。"
+  unsafe-enchant:
+    - "{prefix} {error}附魔 {highlight}{enchant} {error}无法应用于 {highlight}{item}{error}！"
+  conflicting-enchants:
+    - "{prefix} {error}{highlight}{item} {error}上的附魔 {highlight}{enchant} {error}无法与 {highlight}{enchant2} {error}共存！"
+
+signs:
+  enchant-changed:
+    - "{prefix} {error}在告示牌处理完成前，请保持手持同一件物品。"
+  paid-repair-disabled:
+    - "{prefix} {error}付费修复暂时不可用（经济系统尚未就绪）。"
+  invalid-line:
+    - "{prefix} {error}告示牌第 {line} 行无效。{options}"
+  disabled:
+    - "{prefix} {warning}Allium {type} 告示牌已禁用，告示牌文字未更改。"
+  buy-bought:
+    - "{prefix} {success}已花费 {warning}{price} {success}购买 {highlight}{amount}x {item}{success}。"
+  buy-inventory-full:
+    - "{prefix} {error}你的背包没有空间容纳 {highlight}{amount}x {item}{error}。"
+  sell-sold:
+    - "{prefix} {success}已出售 {highlight}{amount}x {item}{success}，获得 {warning}{price}{success}。"
+  sell-not-enough:
+    - "{prefix} {error}使用此告示牌需要 {highlight}{amount}x {item}{error}（你有 {highlight}{available}{error}）。"
+  trade-created:
+    - "{prefix} {success}交易告示牌已创建，库存 {highlight}{stock}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  trade-out-of-stock:
+    - "{prefix} {error}此交易告示牌目前缺货。"
+    - "[sound] block.note_block.bass 0.85"
+  trade-missing:
+    - "{prefix} {error}此交易告示牌已不再注册。"
+    - "[sound] entity.villager.no 0.9"
+  trade-storage-error:
+    - "{prefix} {error}交易告示牌存储暂时不可用，没有任何损失。"
+    - "[sound] entity.villager.no 0.9"
+  trade-not-owner:
+    - "{prefix} {error}只有此交易告示牌的主人才能破坏它。"
+    - "[sound] entity.villager.no 0.9"
+  trade-break-collect-first:
+    - "{prefix} {error}破坏前请先腾出背包空间，或先收取此交易告示牌中的内容。"
+    - "[sound] entity.villager.no 0.9"
+  trade-break-not-empty-other:
+    - "{prefix} {error}{owner} 的交易告示牌中仍有库存或收益。"
+    - "[sound] entity.villager.no 0.9"
+  trade-reclaimed:
+    - "{prefix} {success}已从你的交易告示牌中取回剩余库存和收益。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  trade-restocked:
+    - "{prefix} {success}已向你的交易告示牌添加 {highlight}{added}x {item}{success}（库存：{highlight}{stock}{success}）。"
+    - "[sound] entity.item.pickup 1.1"
+  trade-funded:
+    - "{prefix} {success}已向你的交易告示牌注资 {warning}{amount}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  trade-status:
+    - "{prefix} {primary}交易告示牌库存：{highlight}{stock} {primary}| 收益：{highlight}{earned}{primary}。潜行 + 右键点击即可补货。"
+  trade-collected-money:
+    - "{prefix} {success}已从你的交易告示牌收取 {warning}{amount}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.3"
+  trade-collected-items:
+    - "{prefix} {success}已从你的交易告示牌收取 {highlight}{amount}x {item}{success}。"
+    - "[sound] entity.item.pickup 1.2"
+  trade-traded:
+    - "{prefix} {success}已用 {highlight}{pay_amount}x {pay_item} {success}换取 {highlight}{give_amount}x {give_item}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.25"
+  repair-paid:
+    - "{prefix} {success}已花费 {warning}{price} {success}修复 {highlight}{items}{success}。"
+    - "[sound] block.anvil.use 1.2"
+  repair-funds:
+    - "{prefix} {error}使用此修复告示牌需要 {warning}{price}{error}。未修复任何物品，也未扣费。"
+    - "[sound] entity.villager.no 0.9"
+  repair-changed:
+    - "{prefix} {warning}你的物品在修复前发生了变化；未修复任何物品，预留的 {warning}{price} {warning}已退还。"
+    - "[sound] block.note_block.bass 0.75"
+  repair-pending:
+    - "{prefix} {warning}修复已完成；其付款 {highlight}{operation} {warning}将在你下次加入时根据保存的数据结算。"
+    - "[sound] block.note_block.bass 0.75"
+  repair-recovered:
+    - "{prefix} {primary}一次中断的付费修复已结算：扣费 {highlight}{captured}{primary}，退还 {highlight}{released}{primary}。"
+    - "[sound] ui.button.click 1.25"
+  paid:
+    - "{prefix} {success}已为 {highlight}[{type}] {success}支付 {warning}{price}{success}。"
+  insufficient-funds:
+    - "{prefix} {error}使用此告示牌需要 {warning}{price}{error}。"
+  paid-folia-unavailable:
+    - "{prefix} {error}付费告示牌目前在 Folia 上不可用。"
+  paid-unavailable:
+    - "{prefix} {error}付费告示牌暂时不可用（经济系统尚未就绪）。"
+  unsafe-price:
+    - "{prefix} {error}告示牌价格 {warning}{price} {error}低于配置的费用 {warning}{cost}{error}。启用 {highlight}unsafe-sign-prices {error}以允许折扣告示牌。"
+creative:
+  restricted:
+    - "{prefix} {error}你不能在创造模式下{action}。"
+    - "[sound] block.fire.extinguish 1.2"
+  blacklisted:
+    - "{prefix} {highlight}{target} {error}在创造模式下不被允许。"
+    - "[sound] block.fire.extinguish 1.2"
+  inventory-swapped:
+    - "{prefix} {primary}已加载你的 {highlight}{group} {primary}背包。"
+  inventory-failed:
+    - "{prefix} {error}无法加载你的 {group} 背包；你的游戏模式未更改。"
+    - "[sound] block.note_block.bass 0.75"
+  audit:
+    - "{prefix} {warning}{player} {error}{cause} {primary}（{from} {primary}-> {highlight}{to}{primary}），但没有 {highlight}allium.gamemode.{to}{primary}。"
+    - "[sound] block.note_block.bell 0.8"
+  spectator-teleport-denied:
+    - "{prefix} {error}你不能从旁观者菜单传送。"
+    - "[sound] entity.villager.no 0.9"
+  manage:
+    unavailable:
+      - "{prefix} {error}更改创造模式标志需要 LuckPerms，或 Vault 搭配权限插件。"
+      - "[sound] block.note_block.bass 0.75"
+    unknown-flag:
+      - "{prefix} {error}未知的创造模式标志 {highlight}{flag}{error}。可用标志：{highlight}{flags}"
+      - "[sound] block.note_block.bass 0.75"
+    unknown-group:
+      - "{prefix} {error}没有名为 {highlight}{group} {error}的权限组。"
+      - "[sound] block.note_block.bass 0.75"
+    added:
+      - "{prefix} {success}已为 {highlight}{holder} {success}添加创造模式标志 {highlight}{flag}{success}。"
+      - "[sound] entity.experience_orb.pickup 1.2"
+    removed:
+      - "{prefix} {warning}已从 {highlight}{holder} {warning}移除创造模式标志 {highlight}{flag}{warning}。"
+      - "[sound] ui.button.click 1.25"
+    already:
+      - "{prefix} {highlight}{holder} {warning}已设置 {highlight}{flag}{warning}。"
+      - "[sound] block.note_block.bass 0.75"
+    not-set:
+      - "{prefix} {highlight}{holder} {warning}自身没有可移除的 {highlight}{flag} {warning}标志。"
+      - "[sound] block.note_block.bass 0.75"
+    list:
+      - "{prefix} {highlight}{holder} {accent}的创造模式标志 {primary}（{backend}）{accent}：{highlight}{flags}"
+    list-empty:
+      - "{prefix} {highlight}{holder} {primary}没有设置任何创造模式标志（{backend}）。"
+    check:
+      - "{prefix} {highlight}{flag}{primary}: {state}"
+    failed:
+      - "{prefix} {error}无法更改 {highlight}{holder}{error}：{reason}"
+      - "[sound] block.note_block.bass 0.75"
+rtp:
+  searching:
+    - "{prefix} {primary}正在 {highlight}{world} {primary}中寻找安全位置……"
+    - "[sound] block.amethyst_block.chime 1.2"
+  not-found:
+    - "{prefix} {error}尝试 {highlight}{attempts} {error}次后仍未找到安全位置，请重试。"
+    - "[sound] block.note_block.bass 0.75"
+  busy:
+    - "{prefix} {error}已在寻找随机位置。"
+    - "[sound] block.note_block.bass 0.75"
+  unknown-location:
+    - "{prefix} {error}没有名为 {highlight}{location} {error}的随机传送位置或世界。"
+    - "[sound] block.note_block.bass 0.75"
+  disabled-world:
+    - "{prefix} {error}{highlight}{world} {error}中的随机传送已关闭。"
+    - "[sound] block.note_block.bass 0.75"
+  sent-other:
+    - "{prefix} {success}正在将 {highlight}{player} {success}送往 {highlight}{world} {success}中的随机位置。"
+  set:
+    - "{prefix} {success}已将 {highlight}{location} {success}的 {highlight}{key} {success}设为 {highlight}{value}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  removed:
+    - "{prefix} {warning}已移除随机传送位置 {highlight}{location}{warning}。"
+    - "[sound] ui.button.click 1.25"
+  info:
+    - "{prefix} {accent}{location}{primary}：世界 {highlight}{world}{primary}，中心 {highlight}{center}{primary}，范围 {highlight}{min}{primary}-{highlight}{max}{primary}，形状 {highlight}{shape}{primary}，高度 {highlight}{height}"
+  locations:
+    - "{prefix} {accent}随机传送位置：{highlight}{locations}"
+  invalid-value:
+    - "{prefix} {error}{reason}"
+    - "[sound] block.note_block.bass 0.75"
+  cost-unavailable:
+    - "{prefix} {error}此处的随机传送需要花费金钱，但经济系统不可用。"
+    - "[sound] block.note_block.bass 0.75"
+  insufficient-funds:
+    - "{prefix} {error}随机传送需要 {highlight}{price}{error}；你的余额不足。"
+    - "[sound] block.note_block.bass 0.75"
+  paid:
+    - "{prefix} {success}已为随机传送支付 {highlight}{price}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  unknown-biome:
+    - "{prefix} {error}未知生物群系 {highlight}{biome}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  save-failed:
+    - "{prefix} {error}无法保存 rtp.yml：{reason}"
+    - "[sound] block.note_block.bass 0.75"
+  portal:
+    corner:
+      - "{prefix} {success}传送门角点 {highlight}{corner} {success}已设为 {highlight}{x}, {y}, {z}{success}。"
+      - "[sound] ui.button.click 1.4"
+    ready:
+      - "{prefix} {primary}两个角点均已设置。请执行 {highlight}/rtp portal create <name> [location]{primary}。"
+    no-selection:
+      - "{prefix} {error}请先使用 {highlight}/rtp portal pos1 {error}和 {highlight}/rtp portal pos2 {error}在同一世界中标记两个角点。"
+      - "[sound] block.note_block.bass 0.75"
+    exists:
+      - "{prefix} {error}名为 {highlight}{portal} {error}的传送门已存在，请先移除。"
+      - "[sound] block.note_block.bass 0.75"
+    created:
+      - "{prefix} {success}已创建传送门 {highlight}{portal} {success}（{size} 个方块），会将玩家送往 {highlight}{location}{success}。"
+      - "[sound] entity.experience_orb.pickup 1.2"
+    removed:
+      - "{prefix} {warning}已移除传送门 {highlight}{portal}{warning}。"
+      - "[sound] ui.button.click 1.25"
+    unknown:
+      - "{prefix} {error}没有名为 {highlight}{portal} {error}的传送门。"
+      - "[sound] block.note_block.bass 0.75"
+    none:
+      - "{prefix} {primary}尚无随机传送门。使用 {highlight}/rtp portal pos1 {primary}创建一个。"
+    list:
+      - "{prefix} {accent}随机传送门（{highlight}{count}{accent}）："
+    list-entry:
+      - " {muted}- {highlight}{portal}{primary}：{highlight}{world} {from} {primary}至 {highlight}{to}{primary}，通往 {highlight}{location}"
+    wait:
+      - "{prefix} {error}请等待 {highlight}{time} {error}后再使用传送门。"
+      - "[sound] block.note_block.bass 0.75"
+worth:
+  each:
+    - "{prefix} {highlight}{item} {primary}每个价值 {success}{each}{primary}。"
+  amount:
+    - "{prefix} {highlight}{amount} 个{item} {primary}可卖 {success}{total} {primary}（每个 {each}）。"
+  inventory:
+    - "{prefix} {primary}你的背包可卖 {success}{total}{primary}：{highlight}{items}"
+  blocks:
+    - "{prefix} {primary}你的方块可卖 {success}{total}{primary}：{highlight}{items}"
+  not-sellable:
+    - "{prefix} {highlight}{item} {error}无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  worthless:
+    - "{prefix} {highlight}{item} {error}毫无价值，因此不会出售。"
+    - "[sound] block.note_block.bass 0.75"
+  unknown-item:
+    - "{prefix} {error}未知物品 {highlight}{item}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  invalid-amount:
+    - "{prefix} {error}数量必须是整数：{highlight}10{error}、{highlight}-10 {error}（除十个外全部）或 {highlight}2s {error}（两组）。"
+    - "[sound] block.note_block.bass 0.75"
+  set:
+    - "{prefix} {success}已将 {highlight}{item} {success}的价值设为每个 {highlight}{price}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  removed:
+    - "{prefix} {highlight}{item} {warning}不再可出售。"
+    - "[sound] ui.button.click 1.25"
+  invalid-price:
+    - "{prefix} {error}价格必须是数字，例如 {highlight}2.50{error}；负数价格将使该物品无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  save-failed:
+    - "{prefix} {error}无法保存 worth.yml：{reason}"
+    - "[sound] block.note_block.bass 0.75"
+sell:
+  named:
+    - "{prefix} {error}重命名过的物品无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  custom:
+    - "{prefix} {highlight}{item} {error}是自定义物品，无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  creative-item:
+    - "{prefix} {error}在创造模式下获得的物品无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  container:
+    - "{prefix} {error}请先清空 {highlight}{item}{error}，否则其中的内容会丢失。"
+    - "[sound] block.note_block.bass 0.75"
+  not-enough:
+    - "{prefix} {error}你没有那么多 {highlight}{item}{error}；你只有 {highlight}{available}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  none:
+    - "{prefix} {error}你没有可出售的 {highlight}{item}{error}。"
+    - "[sound] block.note_block.bass 0.75"
+  must-stack:
+    - "{prefix} {highlight}{item} {error}只能按整组 {highlight}{stack} {error}出售：{highlight}2s {error}表示两组。"
+    - "[sound] block.note_block.bass 0.75"
+  nothing:
+    - "{prefix} {error}这里没有可出售的物品。"
+    - "[sound] block.note_block.bass 0.75"
+  gamemode:
+    - "{prefix} {error}你不能在创造或旁观模式下出售。"
+    - "[sound] block.note_block.bass 0.75"
+  unavailable:
+    - "{prefix} {error}经济系统未运行时无法出售。"
+    - "[sound] block.note_block.bass 0.75"
+  confirm:
+    - "{prefix} {warning}以 {success}{total} {warning}出售 {highlight}{items}{warning}？请在 {highlight}{seconds} 秒{warning}内再次输入 {highlight}/{command} {warning}以确认出售。"
+    - "[sound] block.amethyst_block.chime 1.2"
+  sold:
+    - "{prefix} {success}已出售 {highlight}{amount} 个{item}{success}，获得 {highlight}{total} {primary}（每个 {each}）{success}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  sold-bulk:
+    - "{prefix} {success}已出售 {highlight}{items}{success}，获得 {highlight}{total}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  changed:
+    - "{prefix} {warning}你的背包发生了变化，因此未出售任何物品，请重试。"
+    - "[sound] block.note_block.bass 0.75"
+  too-many:
+    - "{prefix} {error}一次出售的数量过多，请减少物品数量。"
+    - "[sound] block.note_block.bass 0.75"
+  returned:
+    - "{prefix} {warning}出售被拒绝，你的物品已退还。"
+  pending:
+    - "{prefix} {warning}你的出售 {primary}({operation}) {warning}已保存；你将在下次加入时收到款项。"
+  recovered-paid:
+    - "{prefix} {success}一次中断的出售已完成：你收到了 {highlight}{total}{success}。"
+    - "[sound] entity.experience_orb.pickup 1.1"
+  recovered-returned:
+    - "{prefix} {warning}一次中断的出售被拒绝，物品已退还。"
+report:
+  sent:
+    - "{prefix} {success}谢谢，你的举报已发送给管理人员。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  cooldown:
+    - "{prefix} {error}你可以在 {highlight}{time} {error}后再次举报。"
+    - "[sound] block.note_block.bass 0.85"
+  self:
+    - "{prefix} {error}你不能举报自己。"
+    - "[sound] block.note_block.bass 0.85"
+  staff:
+    - "{error}[举报] {highlight}{reporter} {primary}举报了 {highlight}{player}{primary}：{highlight}{message} {muted}{where}"
+    - "[sound] block.note_block.bell 1.4"
+  staff-general:
+    - "{error}[举报] {highlight}{reporter}{primary}：{highlight}{message} {muted}{where}"
+    - "[sound] block.note_block.bell 1.4"
+  escalate-sent:
+    - "{prefix} {success}已将升级处理请求发送给管理人员。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  escalate-staff:
+    - "{critical}[升级处理] {highlight}{staff} {primary}将 {highlight}{target} {primary}提交升级处理：{highlight}{message}"
+    - "[sound] block.note_block.bell 0.8"
+
+voucher:
+  not-found:
+    - "{prefix} {error}没有名为 {highlight}{voucher} {error}的兑换券。请查看 {highlight}/voucher list{error}。"
+    - "[sound] block.note_block.bass 0.85"
+  given:
+    - "{prefix} {success}已将 {highlight}{amount}x {voucher} {success}给予 {highlight}{player}{success}。"
+    - "[sound] entity.item.pickup 1.2"
+  received:
+    - "{prefix} {success}你收到了 {highlight}{amount}x {voucher}{success}。"
+    - "[sound] entity.item.pickup 1.2"
+  list-header:
+    - "{prefix} {heading}兑换券 {primary}（{count}）{heading}："
+  list-entry:
+    - "{warning}- {voucher}{primary}: {highlight}{name}"
+  list-empty:
+    - "{prefix} {primary}暂无兑换券：使用 {highlight}/allium import vouchers {primary}导入重构前的兑换券，或使用 {highlight}/pt save voucher_<name> {primary}保存强力工具。"
+  reloaded:
+    - "{prefix} {success}已重新加载强力工具；已加载 {highlight}{count} {success}张兑换券。"
+    - "[sound] block.note_block.chime 1.35"
+
+explosion:
+  cannon-unavailable:
+    - "{prefix} {error}此 Minecraft 版本不支持该生物。"
+  regenerating:
+    - "[actionbar] {warning}该位置正在爆炸后重建中。"
+  no-target:
+    - "{prefix} {error}视线内没有方块。"
+  antioch:
+    - "{highlight}……汝当将安条克圣手榴弹掷向汝敌，"
+    - "{highlight}彼在吾眼中顽劣不堪，必将一命呜呼。"
+  fireball:
+    unknown-type:
+      - "{prefix} {error}未知投射物 {highlight}{type}{error}。可用投射物：{highlight}{types}"
+    no-permission:
+      - "{prefix} {error}你没有投掷 {highlight}{type} {error}的权限。"
+    invalid-speed:
+      - "{prefix} {error}速度必须是 {highlight}0 {error}到 {highlight}{max} {error}之间的数字。"
+  nuke:
+    incoming:
+      - "{prefix} {secondary}愿死亡如雨降临于他们。"
+    sent:
+      - "{prefix} {secondary}已轰炸 {highlight}{players}{secondary}。"
+  explode:
+    self:
+      - "{prefix} {success}以威力 {warning}{power} {success}引爆。"
+    other:
+      - "{prefix} {success}以威力 {warning}{power} {success}引爆 {warning}{player}{success}。"
+    invalid-power:
+      - "{prefix} {error}威力必须是 {highlight}{min} {error}到 {highlight}{max} {error}之间的整数。"
+    title-boom:
+      - "{error}&l*轰*"
+    title-mega:
+      - "{critical}&l超级爆炸"
+      - "{error}&l来了！！！"
+    broadcast:
+      - "{prefix} {critical}&l[!] {heading}{player} {error}引发了一场巨大的爆炸！"
+    title-cataclysm:
+      - "{critical}&l⚠ 天崩地裂 ⚠"
+      - "{error}&l由 {player} 引发"
+
+alts:
+  detected:
+    - "{prefix} {warning}{player} {error}是小号 {primary}（与 {highlight}{accounts} {primary}共用 IP）；上级组 {highlight}{group}{primary}。"
+    - "[sound] block.note_block.bell 0.8"
+  exempt-added:
+    - "{prefix} {success}已将 {highlight}{player} {success}排除在小号检测之外；已移除 {highlight}{group} {success}组。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  exempt-removed:
+    - "{prefix} {success}已移除 {highlight}{player} {success}的小号检测豁免，将在其下次加入时重新生效。"
+    - "[sound] ui.button.click 1.25"
+  exempt-none:
+    - "{prefix} {highlight}{player} {error}未被豁免小号检测。"
+    - "[sound] block.note_block.bass 0.75"
+  exempt-status:
+    - "{prefix} {highlight}{player} {success}已被豁免小号检测 {primary}（执行人 {highlight}{actor}{primary}：{reason}）。"
+    - "[sound] ui.button.click 1.35"
+  unavailable:
+    - "{prefix} {error}小号存储暂时不可用，请稍后再试。"
+    - "[sound] block.note_block.bass 0.75"
+restore:
+  empty:
+    - "{prefix} {primary}{highlight}{player} {primary}没有已保存的快照。"
+    - "[sound] block.note_block.bass 0.75"
+  applied:
+    - "{prefix} {success}你的{highlight}{parts}{success}已从 {highlight}{time} {success}的 {highlight}{reason} {success}快照中恢复。"
+    - "[sound] entity.player.levelup 1.0"
+  applied-other:
+    - "{prefix} {success}已恢复 {highlight}{player} {success}的{highlight}{parts}{success}。"
+    - "[sound] entity.player.levelup 1.2"
+  queued:
+    - "{prefix} {warning}{player} {warning}已离线；其{highlight}{parts}{warning}将在下次加入时恢复。"
+    - "[sound] ui.button.click 1.25"
+  pending-applied:
+    - "{prefix} {success}管理人员在你离开期间恢复了你的{highlight}{parts}{success}。"
+    - "[sound] entity.player.levelup 1.0"
+  saved:
+    - "{prefix} {success}已将此面板保存为 {highlight}{player} {success}的新 {highlight}MANUAL {success}快照。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  failed:
+    - "{prefix} {error}无法加载或保存快照，未做任何更改。"
+    - "[sound] block.note_block.bass 0.75"
+  unreadable:
+    - "{prefix} {error}此服务器无法读取该快照：{reason}"
+    - "[sound] block.note_block.bass 0.75"
+  busy:
+    - "{prefix} {error}{player} 的背包正忙（邮件、礼包、修复或其他编辑器），请稍后再试。"
+    - "[sound] entity.villager.no 0.9"
+  teleported:
+    - "{prefix} {success}已传送到拍摄快照的位置。"
+    - "[sound] entity.enderman.teleport 1.0"
+glow:
+  set:
+    - "{prefix} {success}发光颜色已设为 {color}{success}。"
+    - "[sound] block.amethyst_block.chime 1.3"
+  set-by:
+    - "{prefix} {highlight}{staff} {success}将你的发光颜色设为 {color}{success}。"
+    - "[sound] block.amethyst_block.chime 1.3"
+  set-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的发光颜色设为 {color}{success}。"
+    - "[sound] block.amethyst_block.chime 1.3"
+  "off":
+    - "{prefix} {success}已移除发光效果。"
+    - "[sound] block.amethyst_block.hit 0.9"
+  off-other:
+    - "{prefix} {success}已移除 {highlight}{player} {success}的发光效果。"
+    - "[sound] block.amethyst_block.hit 0.9"
+  invalid:
+    - "{prefix} {error}未知的发光颜色 {highlight}{color}{error}。可用颜色：{highlight}{colors}{error}。"
+    - "[sound] block.note_block.bass 0.8"
+  color-denied:
+    - "{prefix} {error}你没有使用颜色 {color} {error}的权限。"
+    - "[sound] entity.villager.no 0.9"
+  spectator-on:
+    - "{prefix} {success}仅旁观者发光已{warning}开启{success}：你的发光效果仅在旁观模式下显示。"
+    - "[sound] block.note_block.pling 1.3"
+  spectator-on-by:
+    - "{prefix} {highlight}{staff} {success}为你{warning}开启{success}了仅旁观者发光：你的发光效果仅在旁观模式下显示。"
+    - "[sound] block.note_block.pling 1.3"
+  spectator-off:
+    - "{prefix} {success}仅旁观者发光已{error}关闭{success}：你的发光效果在所有游戏模式下显示。"
+    - "[sound] block.note_block.bass 0.85"
+  spectator-off-by:
+    - "{prefix} {highlight}{staff} {success}为你{error}关闭{success}了仅旁观者发光：你的发光效果在所有游戏模式下显示。"
+    - "[sound] block.note_block.bass 0.85"
+  spectator-on-other:
+    - "{prefix} {success}已为 {highlight}{player} {warning}开启{success}仅旁观者发光。"
+    - "[sound] block.note_block.pling 1.3"
+  spectator-off-other:
+    - "{prefix} {success}已为 {highlight}{player} {error}关闭{success}仅旁观者发光。"
+    - "[sound] block.note_block.bass 0.85"
+  spectator-saved:
+    - "{prefix} {success}旁观发光颜色已设为 {color}{success}。"
+  spectator-saved-by:
+    - "{prefix} {highlight}{staff} {success}将你的旁观发光颜色设为 {color}{success}。"
+  spectator-saved-other:
+    - "{prefix} {success}已将 {highlight}{player} {success}的旁观发光颜色设为 {color}{success}。"
+  held:
+    - "{prefix} {primary}它会在你处于旁观模式时显示。"
+  overridden:
+    - "{prefix} {primary}在受限创造模式中，你会显示创造模式的发光；离开后会恢复你自己的发光。"
+  off-by:
+    - "{prefix} {highlight}{staff} {success}移除了你的发光效果。"
+    - "[sound] block.amethyst_block.hit 0.9"
+sudo:
+  run:
+    - "{prefix} {heading}正在强制 {highlight}{player} {heading}执行：{highlight}/{command}"
+    - "[sound] ui.button.click 1.2"
+  chat:
+    - "{prefix} {heading}正在强制 {highlight}{player} {heading}发送：{highlight}{message}"
+    - "[sound] ui.button.click 1.2"
+  exempt:
+    - "{prefix} {error}你不能对 {highlight}{player} {error}使用 sudo。"
+    - "[sound] block.note_block.bass 0.8"
+  self:
+    - "{prefix} {error}你不能对自己使用 sudo，请直接执行。"
+    - "[sound] block.note_block.bass 0.8"
+  none:
+    - "{prefix} {primary}没有其他在线玩家。"
+    - "[sound] block.note_block.bass 0.85"
+pvp:
+  toggle:
+    "on":
+      - "{prefix} {success}你的 PvP 已开启。"
+      - "[sound] block.note_block.pling 1.4"
+    "off":
+      - "{prefix} {error}你的 PvP 已关闭。"
+      - "[sound] block.note_block.bass 0.85"
+    other-on:
+      - "{prefix} {success}已为 {highlight}{player} {success}开启 PvP。"
+      - "[sound] block.note_block.pling 1.35"
+    other-off:
+      - "{prefix} {error}已为 {highlight}{player} {error}关闭 PvP。"
+      - "[sound] block.note_block.bass 0.85"
+    disabled:
+      - "{prefix} {error}此服务器已禁用 PvP 偏好。"
+      - "[sound] entity.villager.no 0.9"
+  blocked:
+    self:
+      - "{prefix} {error}你的 PvP 已关闭。使用 {highlight}/pvp on {error}开启。"
+      - "[sound] block.note_block.bass 0.8"
+    target:
+      - "{prefix} {error}{player} {warning}已关闭 PvP。"
+      - "[sound] block.note_block.bass 0.8"
+    alt:
+      - "{prefix} {error}你不能攻击与你共用 IP 的小号。"
+      - "[sound] entity.villager.no 0.9"
+    loading:
+      - "{prefix} {warning}玩家偏好加载期间，PvP 暂时被禁止。"
+      - "[sound] block.note_block.bass 0.8"
+helpop:
+  sent:
+    - "{prefix} {success}你的求助请求已发送给管理人员。"
+    - "[sound] entity.experience_orb.pickup 1.2"
+  cooldown:
+    - "{prefix} {error}你可以在 {highlight}{time} {error}后再次发送求助请求。"
+    - "[sound] block.note_block.bass 0.85"
+  staff:
+    - "{warning}[求助] {highlight}{player}{primary}：{highlight}{message} {muted}{where}"
+    - "[sound] block.note_block.bell 1.35"
+xray:
+  alerts-on:
+    - "{prefix} {success}矿石警报已开启。"
+  alerts-off:
+    - "{prefix} {warning}矿石警报已静音。"
+  discovery:
+    - "{heading}[矿透] {highlight}{player} {primary}在 {highlight}{world} {primary}中发现了 {highlight}{count} {primary}个{ore} {muted}({coordinates})"
+  tnt:
+    - "{heading}[矿透] {highlight}{player} {primary}在 {highlight}{world} {primary}中炸出了 {highlight}{count} {primary}个{ore} {muted}({coordinates})"
+  rapid:
+    - "{error}[矿透] {highlight}{player} {primary}在 {highlight}{seconds} 秒{primary}内于 {highlight}{world} {primary}中发现了 {error}{count} {primary}个{ore} {muted}({coordinates})"
+  blocks:
+    - "{heading}追踪的矿石组"
+  block-row:
+    - "{highlight}{id} {muted}· {primary}{ore} {muted}· {primary}启用 {state} {muted}· {primary}{materials}"
+  block-threshold:
+    - "  {primary}在 {highlight}{seconds} 秒{primary}内发现 {highlight}{count} {primary}个方块时发出快速发现警报。"
+  unknown-ore:
+    - "{prefix} {error}未知矿石组 {highlight}{ore}{error}。"
+  log:
+    - "{heading}矿石发现记录 {primary}（第 {page} 页）"
+  log-row:
+    - "{muted}{time} {highlight}{player} {primary}在 {highlight}{world} {primary}中发现了 {highlight}{count} {primary}个{ore} {muted}({coordinates})"
+  log-tnt-row:
+    - "{muted}{time} {highlight}{player} {primary}在 {highlight}{world} {primary}中炸出了 {highlight}{count} {primary}个{ore} {muted}({coordinates})"
+  stats:
+    - "{highlight}{player} {heading}的矿石统计"
+  stats-row:
+    - "{highlight}{ore} {muted}· {primary}已挖掘 {highlight}{mined} {muted}· {primary}已发现 {highlight}{found}"
+  top:
+    - "{heading}{metric}最多的{highlight}{ore} {primary}（第 {page} 页）"
+  top-row:
+    - "{heading}#{rank} {highlight}{player} {muted}· {highlight}{count}"
+  mined:
+    - "{heading}挖掘"
+  found:
+    - "{heading}发现"
+  all-ores:
+    - "{highlight}矿石"
+  empty:
+    - "{primary}没有匹配的挖矿记录。"
+  previous:
+    - "{primary}上一页 {highlight}{command}"
+  next:
+    - "{primary}下一页 {highlight}{command}"
+  storage-failed:
+    - "{prefix} {error}挖矿历史暂时不可用。"

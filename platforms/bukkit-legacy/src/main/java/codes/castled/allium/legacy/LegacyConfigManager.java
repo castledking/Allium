@@ -198,6 +198,11 @@ final class LegacyConfigManager {
         return loc == null || loc.trim().isEmpty() ? LegacyLanguageManager.DEFAULT_LOCALE : loc.trim();
     }
 
+    /** {@code settings.per-player-locale}: players read the language file for their client's language. */
+    boolean perPlayerLocale() {
+        return config.getBoolean("settings.per-player-locale", false);
+    }
+
     boolean isModuleEnabled(String moduleKey) {
         if (moduleKey == null || moduleKey.isEmpty()) return true;
         return config.getBoolean("modules." + moduleKey.toLowerCase(Locale.ROOT), true);

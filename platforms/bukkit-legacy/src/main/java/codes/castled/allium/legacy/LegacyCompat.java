@@ -516,6 +516,21 @@ public final class LegacyCompat {
     }
 
     /** Sends an actionbar message safely on Spigot/Paper 1.12.2-1.19.4 (falls back to chat on bare CraftBukkit). */
+    /** The client's language ({@code zh_cn}); null when this server cannot tell. */
+    static String clientLocale(Player player) {
+        try {
+            return player.getLocale();
+        } catch (LinkageError | RuntimeException unavailable) {
+            try {
+                Object spigot = player.getClass().getMethod("spigot").invoke(player);
+                Object locale = spigot.getClass().getMethod("getLocale").invoke(spigot);
+                return locale instanceof String ? (String) locale : null;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError none) {
+                return null;
+            }
+        }
+    }
+
     public static void sendActionBar(Player player, String coloredText) {
         if (player == null || coloredText == null) return;
         if (trySendSpigotActionBar(player, coloredText)) {

@@ -337,6 +337,7 @@ final class LegacyConfigMigration {
         return switch (legacy.toLowerCase(java.util.Locale.ROOT)) {
             case "en", "en_us" -> "en_US";
             case "es", "es_es" -> "es_ES";
+            case "zh", "zh_cn" -> "zh_CN";
             default -> legacy.matches("[a-z]{2}_[A-Z]{2}") ? legacy : "en_US";
         };
     }

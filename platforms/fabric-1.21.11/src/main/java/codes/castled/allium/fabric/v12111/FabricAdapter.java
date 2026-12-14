@@ -37,6 +37,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
         MinecraftNativePlatform.useEnchanting(Enchanting.INSTANCE);
+        MinecraftNativePlatform.useClientLanguage(player -> player.clientInformation().language());
         MinecraftNativePlatform.useFireworks(Fireworks.INSTANCE);
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),

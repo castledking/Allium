@@ -314,6 +314,10 @@ settings:
   #   filter    why each chat line passed the chat filter, skipped it, or had its capitals lowered
   debug-types: []
   locale: en_US
+  # Give each player the language file closest to their client's language (zh_cn reads
+  # lang/zh_CN.yml, es_mx reads lang/es_ES.yml); players with no matching file, and the console,
+  # read the locale above. Bundled: en_US, es_ES, zh_CN; add your own as lang/<locale>.yml.
+  per-player-locale: false
   # Colour Allium's console lines where the console shows colour (Paper on a terminal); the log
   # file stays plain. Spigot's console has no colour, so nothing changes there.
   console-colors: true

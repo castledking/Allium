@@ -37,10 +37,17 @@ public final class NativeConfig {
     private static final List<String> DEFAULT_FILES = Arrays.asList(
             "config.yml",
             "lang/en_US.yml",
-            "lang/es_ES.yml"
+            "lang/es_ES.yml",
+            "lang/zh_CN.yml"
     );
 
     private final Path dataDirectory;
+    /** Set on a per-player view ({@link #forClient}): the config it reads, and the locale it speaks. */
+    private final NativeConfig parent;
+    private final String pinned;
+    private final java.util.concurrent.ConcurrentMap<String, NativeConfig> views = new java.util.concurrent.ConcurrentHashMap<String, NativeConfig>();
+    /** The other language files, loaded when {@code settings.per-player-locale} is on; empty otherwise. */
+    private volatile java.util.Map<String, LocaleState> clientLocales = Collections.emptyMap();
     private volatile NativeYaml config = NativeYaml.empty();
     private volatile AfkTiers afkTiers;
     private volatile LocaleState locale = new LocaleState(DEFAULT_LOCALE, NativeYaml.empty(), NativeYaml.empty(), LanguagePalette.DEFAULT);
@@ -65,7 +72,45 @@ public final class NativeConfig {
 
     public NativeConfig(Path dataDirectory) {
         this.dataDirectory = dataDirectory;
+        this.parent = null;
+        this.pinned = null;
         reload();
+    }
+
+    private NativeConfig(NativeConfig parent, String pinned) {
+        this.dataDirectory = parent.dataDirectory;
+        this.parent = parent;
+        this.pinned = pinned;
+    }
+
+    private NativeConfig root() {
+        return parent == null ? this : parent;
+    }
+
+    private LocaleState state() {
+        if (parent == null) return locale;
+        LocaleState own = parent.clientLocales.get(pinned);
+        return own != null ? own : parent.locale;
+    }
+
+    /**
+     * This config speaking the language file closest to a client's language ({@code zh_cn}) when
+     * {@code settings.per-player-locale} is on; otherwise, or with no closer file, this config.
+     */
+    public NativeConfig forClient(String language) {
+        final NativeConfig root = root();
+        java.util.Map<String, LocaleState> others = root.clientLocales;
+        if (language == null || others.isEmpty()) return root;
+        List<String> names = new ArrayList<String>(others.keySet());
+        names.add(root.locale.name);
+        String match = codes.castled.allium.message.ClientLocales.match(language, names, root.locale.name);
+        if (match.equals(root.locale.name) || !others.containsKey(match)) return root;
+        return root.views.computeIfAbsent(match, name -> new NativeConfig(root, name));
+    }
+
+    /** Whether {@code settings.per-player-locale} is on and there is more than one language file. */
+    public boolean perPlayerLocale() {
+        return !root().clientLocales.isEmpty();
     }
 
     public Path dataDirectory() {
@@ -73,6 +118,10 @@ public final class NativeConfig {
     }
 
     public synchronized void reload() {
+        if (parent != null) {
+            parent.reload();
+            return;
+        }
         extractDefaults();
         // Chat, moderation and the creative manager live in modules/ since 1.1: move them out of an
         // older config.yml once, write any module file that is missing, and read them with config.yml.
@@ -112,9 +161,28 @@ public final class NativeConfig {
         }
         NativeYaml lang = readLang(langFile);
         NativeYaml defaults = DEFAULT_LOCALE.equals(requested) ? lang : readLang(defaultLang);
-        LanguagePalette palette = LanguagePalette.DEFAULT.withOverrides(name -> defaults.getString("colors." + name, null));
-        if (lang != defaults) palette = palette.withOverrides(name -> lang.getString("colors." + name, null));
-        locale = new LocaleState(requested, lang, palette == LanguagePalette.DEFAULT ? NativeYaml.empty() : bundledLang(requested), palette);
+        locale = localeState(requested, lang, defaults);
+        java.util.Map<String, LocaleState> others = new java.util.TreeMap<String, LocaleState>();
+        if (config.getBoolean("settings.per-player-locale", false)) {
+            try (java.nio.file.DirectoryStream<Path> files = Files.newDirectoryStream(langFolder, "*.yml")) {
+                for (Path file : files) {
+                    String name = file.getFileName().toString();
+                    name = name.substring(0, name.length() - ".yml".length());
+                    if (name.equals(requested) || !name.matches("[A-Za-z0-9_-]{2,16}") || !Files.isRegularFile(file)) continue;
+                    NativeYaml other = DEFAULT_LOCALE.equals(name) ? defaults : readLang(file);
+                    others.put(name, localeState(name, other, defaults));
+                }
+            } catch (IOException unreadable) {
+                System.err.println("[Allium] Could not list the language files: " + unreadable.getMessage());
+            }
+        }
+        clientLocales = Collections.unmodifiableMap(others);
+    }
+
+    private static LocaleState localeState(String name, NativeYaml lang, NativeYaml defaults) {
+        LanguagePalette palette = LanguagePalette.DEFAULT.withOverrides(key -> defaults.getString("colors." + key, null));
+        if (lang != defaults) palette = palette.withOverrides(key -> lang.getString("colors." + key, null));
+        return new LocaleState(name, lang, palette == LanguagePalette.DEFAULT ? NativeYaml.empty() : bundledLang(name), palette);
     }
 
     private static NativeYaml readLang(Path file) {
@@ -149,23 +217,23 @@ public final class NativeConfig {
     }
 
     public NativeYaml raw() {
-        return config;
+        return root().config;
     }
 
     public AfkTiers afkTiers() {
-        return afkTiers;
+        return root().afkTiers;
     }
 
     public NativeYaml langRaw() {
-        return locale.lang;
+        return state().lang;
     }
 
     public String activeLocale() {
-        return locale.name;
+        return state().name;
     }
 
     public String prefix() {
-        return formatColors(locale.prefix());
+        return formatColors(state().prefix());
     }
 
     /** Formats a localized message from {@code plugins/Allium/lang/<locale>.yml}, expanding {@code {prefix}}. */
@@ -175,7 +243,7 @@ public final class NativeConfig {
 
     /** Formats the first action-bar line in a localized message. */
     public String actionBar(String key, String fallback, String... placeholders) {
-        LocaleState locale = this.locale;
+        LocaleState locale = state();
         String template = actionBarText(locale.lang, key);
         return formatText(locale, key, template == null ? fallback : template,
                 actionBarText(locale.stock, key), UnaryOperator.identity(), placeholders);
@@ -193,7 +261,7 @@ public final class NativeConfig {
     }
 
     public Message messageExpanded(String key, String fallback, UnaryOperator<String> expand, String... placeholders) {
-        LocaleState locale = this.locale;
+        LocaleState locale = state();
         NativeYaml lang = locale.lang;
         String template = scalarText(lang, key);
         String sound = null;
@@ -229,6 +297,7 @@ public final class NativeConfig {
         if (sound == null || sound.isEmpty() || !Message.SOUND_ID.matcher(sound).matches()) {
             return new Message(text, null, 0F, 0F);
         }
+        NativeYaml config = root().config;
         if (volume < 0F) volume = number(config.getString("sounds.defaults.volume", "1.0"), 1F);
         if (pitch < 0F) pitch = number(config.getString("sounds.defaults.pitch", "1.0"), 1F);
         float authored = Math.max(0F, volume);
@@ -293,7 +362,7 @@ public final class NativeConfig {
 
     /** {@code sounds.messages.fallback-volume} from 0 to 1: the message sound volume of players without their own. */
     public double messageSoundFallback() {
-        float scale = number(config.getString("sounds.messages.fallback-volume", "1.0"), 1F);
+        float scale = number(root().config.getString("sounds.messages.fallback-volume", "1.0"), 1F);
         return Math.max(0F, Math.min(1F, scale));
     }
 
@@ -337,7 +406,7 @@ public final class NativeConfig {
     }
 
     public boolean isModuleEnabled(String module) {
-        return config.getBoolean("modules." + module.toLowerCase(Locale.ROOT), true);
+        return root().config.getBoolean("modules." + module.toLowerCase(Locale.ROOT), true);
     }
 
     private void extractDefaults() {

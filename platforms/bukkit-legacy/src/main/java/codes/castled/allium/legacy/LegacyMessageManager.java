@@ -141,7 +141,7 @@ final class LegacyMessageManager {
 
     /** Sends only the {@code [actionbar]} portion of a message silently. */
     boolean sendActionBarUpdate(Player player, String key, String... replacements) {
-        String bar = resolveActionBar(key, replacements);
+        String bar = resolveActionBarIn(localeOf(player), key, replacements);
         if (bar.isEmpty()) return false;
         LegacyCompat.sendActionBar(player, LegacyCompat.color(bar));
         return true;
@@ -158,8 +158,30 @@ final class LegacyMessageManager {
     }
 
     String resolve(String key, String defaultText, String... replacements) {
-        String raw = lang.getText(key, defaultText);
-        return formatResolved(raw, replacements);
+        return resolveIn(null, key, defaultText, replacements);
+    }
+
+    /**
+     * The locale {@code recipient} reads with {@code settings.per-player-locale}: the language file
+     * closest to a player's client language; null (the server's locale) otherwise.
+     */
+    String localeOf(CommandSender recipient) {
+        if (!(recipient instanceof Player) || !lang.perPlayer()) return null;
+        return lang.localeFor(LegacyCompat.clientLocale((Player) recipient));
+    }
+
+    /** {@link #resolve} in the locale {@code recipient} reads. */
+    String resolveFor(CommandSender recipient, String key, String defaultText, String... replacements) {
+        return resolveIn(localeOf(recipient), key, defaultText, replacements);
+    }
+
+    private String resolveIn(String locale, String key, String defaultText, String... replacements) {
+        return formatResolved(locale, lang.getText(key, defaultText, locale), replacements);
+    }
+
+    private String resolveActionBarIn(String locale, String key, String... replacements) {
+        String raw = lang.getActionBar(key, locale);
+        return raw == null || raw.isEmpty() ? "" : formatResolved(locale, raw, replacements);
     }
 
     String resolveColored(String key, String defaultText, String... replacements) {
@@ -167,8 +189,7 @@ final class LegacyMessageManager {
     }
 
     String resolveActionBar(String key, String... replacements) {
-        String raw = lang.getActionBar(key);
-        return raw == null || raw.isEmpty() ? "" : formatResolved(raw, replacements);
+        return resolveActionBarIn(null, key, replacements);
     }
 
     void playSoundSpec(Player player, LegacyLanguageManager.SoundSpec spec, boolean scaleByMessagePref) {
@@ -333,7 +354,7 @@ final class LegacyMessageManager {
 
     /** Plays a message's configured sound alone, without its text. */
     void playSound(Player player, String key) {
-        LegacyLanguageManager.SoundSpec sound = lang.getSound(key);
+        LegacyLanguageManager.SoundSpec sound = lang.getSound(key, localeOf(player));
         if (sound != null) playSoundSpec(player, sound, false);
     }
 
@@ -348,29 +369,30 @@ final class LegacyMessageManager {
     private void sendInternal(CommandSender sender, String key, String defaultText, boolean scaleSound,
                               String literalBody, String... replacements) {
         if (sender == null) return;
-        String text = resolve(key, defaultText, replacements);
+        String locale = localeOf(sender);
+        String text = resolveIn(locale, key, defaultText, replacements);
         if (!text.isEmpty()) {
             String colored = LegacyCompat.color(text);
             for (String line : colored.split("\n", -1)) {
                 sender.sendMessage(literalBody == null ? line : line.replace("{message}", literalBody));
             }
         }
-        String bar = resolveActionBar(key, replacements);
+        String bar = resolveActionBarIn(locale, key, replacements);
         if (!bar.isEmpty() && sender instanceof Player) {
             String colored = LegacyCompat.color(bar);
             LegacyCompat.sendActionBar((Player) sender, literalBody == null ? colored : colored.replace("{message}", literalBody));
         }
         if (sender instanceof Player) {
-            LegacyLanguageManager.SoundSpec sound = lang.getSound(key);
+            LegacyLanguageManager.SoundSpec sound = lang.getSound(key, locale);
             if (sound != null) {
                 playSoundSpec((Player) sender, sound, scaleSound);
             }
         }
     }
 
-    private String formatResolved(String template, String... replacements) {
+    private String formatResolved(String locale, String template, String... replacements) {
         if (template == null || template.isEmpty()) return "";
-        String out = template.replace("{prefix}", lang.getPrefix());
+        String out = template.replace("{prefix}", lang.getPrefix(locale));
         if (replacements != null) {
             for (int i = 0; i + 1 < replacements.length; i += 2) {
                 String k = replacements[i];

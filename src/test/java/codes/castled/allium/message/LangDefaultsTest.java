@@ -120,7 +120,7 @@ class LangDefaultsTest {
     }
 
     @Test void everyVisibleMessageHasColorExceptTheInlineConsoleLabel()throws Exception{
-        for(String locale:List.of("en_US","es_ES")){var yaml=loadLang("lang/"+locale+".yml");for(Messages message:Messages.values()){
+        for(String locale:List.of("en_US","es_ES","zh_CN")){var yaml=loadLang("lang/"+locale+".yml");for(Messages message:Messages.values()){
             if(message.getKey().equals("messaging.console-name"))continue;
             String text=readVisibleText(yaml,message.getKey());assertTrue(LEGACY_COLOR_PATTERN.matcher(text).find()||text.contains("{prefix}"),locale+": "+message.getKey());
         }}
@@ -190,6 +190,31 @@ class LangDefaultsTest {
 
         for(String key:List.of("messaging.received","mail.unread","mail.new","mail.new-gift")){
             var sound=LanguageEntry.read(en.get(key)).sound();assertEquals("minecraft:entity.experience_orb.pickup",sound.soundId());assertNull(sound.volume());assertNull(sound.pitch());
+        }
+    }
+
+    @Test
+    void everyTranslationHasEnglishKeysPlaceholdersColorsAndSounds() throws Exception {
+        YamlConfiguration en = loadLang("lang/en_US.yml");
+        for (String name : List.of("es_ES", "zh_CN")) {
+            YamlConfiguration lang = loadLang("lang/" + name + ".yml");
+            assertEquals(LanguagePalette.DEFAULT.colors(), lang.getConfigurationSection("colors").getValues(false), name);
+            assertEquals(EXPECTED_KEYS, new LinkedHashSet<>(collectLeafEntryKeys(lang)), name + " keys must match Messages exactly");
+            for (Messages msg : Messages.values()) {
+                String key = msg.getKey();
+                LanguageEntry defEntry = LanguageEntry.read(msg.getDefault());
+                LanguageEntry entry = LanguageEntry.read(lang.get(key));
+                assertNotNull(entry, name + " is missing " + key);
+                String defVisible = defEntry.actionBar() != null && !defEntry.actionBar().isEmpty()
+                        ? (defEntry.text().isEmpty() ? defEntry.actionBar() : defEntry.text() + "\n" + defEntry.actionBar())
+                        : defEntry.text();
+                String visible = readVisibleText(lang, key);
+                assertEquals(defEntry.actionBar() != null, entry.actionBar() != null, name + " actionbar presence: " + key);
+                assertEquals(placeholdersOf(defVisible), placeholdersOf(visible), name + " placeholders: " + key);
+                assertEquals(colorsOf(defVisible), colorsOf(visible), name + " colors: " + key);
+                assertEquals(en.isList(key), lang.isList(key), name + ": " + key);
+                assertEquals(LanguageEntry.read(en.get(key)).sound(), entry.sound(), name + " sound: " + key);
+            }
         }
     }
 }

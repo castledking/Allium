@@ -145,6 +145,9 @@ Set `settings.locale` in `plugins/Allium/config.yml` or customize messages and `
 | --- | --- |
 | `en_US` | English |
 | `es_ES` | Spanish |
+| `zh_CN` | Simplified Chinese |
+
+With `settings.per-player-locale: true`, each player reads the language file closest to their client's language: an exact match first (`zh_cn` reads `zh_CN.yml`), then another file of the same language (`es_mx` reads `es_ES.yml`). Players with no matching file, and the console, read `settings.locale`. Your own `lang/<locale>.yml` files count too. It works on Paper, Spigot, Folia, Legacy, and on Fabric and NeoForge from 1.21 (1.20.1 and 1.14 do not tell the server the client's language).
 
 ---
 

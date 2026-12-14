@@ -123,6 +123,7 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
         MinecraftNativePlatform.useRespawns(codes.castled.allium.minecraft.MinecraftRespawns.forThisVersion());
         MinecraftNativePlatform.useCrafting(codes.castled.allium.minecraft.MinecraftCrafting.forThisVersion());
         MinecraftNativePlatform.useEnchanting(codes.castled.allium.minecraft.MinecraftEnchanting.INSTANCE);
+        MinecraftNativePlatform.useClientLanguage(player -> player.clientInformation().language());
         MinecraftNativePlatform.useFireworks(codes.castled.allium.minecraft.MinecraftFireworks.INSTANCE);
         MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "NeoForge", game), dataDir, GAMEMASTER,
                 AlliumNeoForge::levelOf,

@@ -42,7 +42,7 @@ public final class NotificationRouter implements NotificationService {
             replacements.add(key);
             replacements.add(value);
         });
-        String template = plugin.getMessageManager().resolve(notification.message(), replacements.toArray(String[]::new));
+        String template = plugin.getMessageManager().resolveFor(recipient, notification.message(), replacements.toArray(String[]::new));
         if (!template.isEmpty()) {
             TextSender.sendLiteral(recipient, notification.body() == null ? TextFormatter.parse(template)
                     : UntrustedText.insert(template, notification.body()));
@@ -50,7 +50,8 @@ public final class NotificationRouter implements NotificationService {
         if (!(recipient instanceof Player player) || notification.sound() == Sound.NONE) {
             return;
         }
-        MessageSoundSpec sound = plugin.getLanguageManager().getSound(notification.message());
+        MessageSoundSpec sound = plugin.getLanguageManager().getSound(notification.message().getKey(),
+                plugin.getMessageManager().localeOf(player));
         if (sound == null) {
             return;
         }

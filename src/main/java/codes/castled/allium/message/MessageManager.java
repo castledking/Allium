@@ -32,21 +32,39 @@ public final class MessageManager {
         this.langManager = langManager;
     }
 
+    /**
+     * The locale {@code recipient} reads: with {@code settings.per-player-locale}, the language file
+     * closest to a player's client language; otherwise, and for the console, the server's locale.
+     */
+    public String localeOf(CommandSender recipient) {
+        if (recipient instanceof Player player && langManager.isPerPlayer()) {
+            String client;
+            try {
+                client = player.getLocale();
+            } catch (RuntimeException | LinkageError unavailable) {
+                client = null;
+            }
+            return langManager.localeFor(client);
+        }
+        return langManager.getActiveLocale();
+    }
+
     public void send(CommandSender sender, Messages message, String... replacements) {
-        String text = resolve(message, replacements);
+        String locale = localeOf(sender);
+        String text = resolveIn(locale, message, replacements);
         if (!text.isEmpty()) {
             FormattedText formatted = TextFormatter.parse(text);
             TextSender.send(sender, formatted);
         }
 
-        String actionBar = resolveActionBar(message, replacements);
+        String actionBar = resolveActionBarIn(locale, message, replacements);
         if (!actionBar.isEmpty()) {
             FormattedText formattedBar = TextFormatter.parse(actionBar);
             TextSender.sendActionBar(sender, formattedBar);
         }
 
         if (sender instanceof Player player) {
-            playSoundIfPresent(player, message);
+            playScaled(player, langManager.getSound(message.getKey(), locale));
         }
     }
 
@@ -55,7 +73,7 @@ public final class MessageManager {
      * Returns {@code true} if the message has an action bar configured and it was sent.
      */
     public boolean sendActionBarUpdate(Player player, Messages message, String... replacements) {
-        String actionBar = resolveActionBar(message, replacements);
+        String actionBar = resolveActionBarIn(localeOf(player), message, replacements);
         if (actionBar.isEmpty()) {
             return false;
         }
@@ -65,7 +83,7 @@ public final class MessageManager {
 
     /** Clears a player's action bar when {@code message} is configured with {@code [actionbar]}. */
     public void clearActionBarIfPresent(Player player, Messages message) {
-        String raw = langManager.getActionBar(message);
+        String raw = langManager.getActionBar(message.getKey(), message.getDefault(), localeOf(player));
         if (raw != null && !raw.isEmpty()) {
             TextSender.clearActionBar(player);
         }
@@ -77,22 +95,21 @@ public final class MessageManager {
             send(sender, message.fallback(), replacements);
             return;
         }
-        String text = resolve(message, replacements);
+        String locale = localeOf(sender);
+        String text = resolveIn(locale, message, replacements);
         if (!text.isEmpty()) {
             FormattedText formatted = TextFormatter.parse(text);
             TextSender.send(sender, formatted);
         }
 
-        String actionBar = resolveActionBar(message, replacements);
+        String bar = langManager.getActionBar(message.key(), message.fallback().getDefault(), locale);
+        String actionBar = bar == null ? "" : formatResolved(locale, bar, replacements);
         if (!actionBar.isEmpty()) {
             TextSender.sendActionBar(sender, TextFormatter.parse(actionBar));
         }
 
         if (sender instanceof Player player) {
-            MessageSoundSpec spec = langManager.getSound(message.key());
-            if (spec != null) {
-                playMessageSound(player, spec);
-            }
+            playScaled(player, langManager.getSound(message.key(), locale));
         }
     }
 
@@ -104,16 +121,22 @@ public final class MessageManager {
     }
 
     public void broadcast(Messages message, String... replacements) {
-        String text = resolve(message, replacements);
-        FormattedText formatted = text.isEmpty() ? FormattedText.EMPTY : TextFormatter.parse(text);
-        String actionBar = resolveActionBar(message, replacements);
-        FormattedText formattedBar = actionBar.isEmpty() ? FormattedText.EMPTY : TextFormatter.parse(actionBar);
+        // Each locale's lines are built once; with settings.per-player-locale players read their own.
+        Map<String, FormattedText[]> byLocale = new HashMap<>();
+        java.util.function.Function<String, FormattedText[]> build = locale -> {
+            String text = resolveIn(locale, message, replacements);
+            String actionBar = resolveActionBarIn(locale, message, replacements);
+            return new FormattedText[]{text.isEmpty() ? FormattedText.EMPTY : TextFormatter.parse(text),
+                    actionBar.isEmpty() ? FormattedText.EMPTY : TextFormatter.parse(actionBar)};
+        };
 
         for (Player player : plugin.getServer().getOnlinePlayers()) {
+            String locale = localeOf(player);
+            FormattedText[] lines = byLocale.computeIfAbsent(locale, build);
             Runnable deliver = () -> {
-                if (!formatted.isEmpty()) TextSender.send(player, formatted);
-                if (!formattedBar.isEmpty()) TextSender.sendActionBar(player, formattedBar);
-                playSoundIfPresent(player, message);
+                if (!lines[0].isEmpty()) TextSender.send(player, lines[0]);
+                if (!lines[1].isEmpty()) TextSender.sendActionBar(player, lines[1]);
+                playScaled(player, langManager.getSound(message.getKey(), locale));
             };
             if (BukkitServerThread.isFolia()) {
                 BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> {
@@ -124,10 +147,11 @@ public final class MessageManager {
             }
         }
 
-        if (!formatted.isEmpty()) {
-            plugin.getServer().getConsoleSender().sendMessage(formatted.toPlainText());
-        } else if (!formattedBar.isEmpty()) {
-            plugin.getServer().getConsoleSender().sendMessage(formattedBar.toPlainText());
+        FormattedText[] console = byLocale.computeIfAbsent(langManager.getActiveLocale(), build);
+        if (!console[0].isEmpty()) {
+            plugin.getServer().getConsoleSender().sendMessage(console[0].toPlainText());
+        } else if (!console[1].isEmpty()) {
+            plugin.getServer().getConsoleSender().sendMessage(console[1].toPlainText());
         }
     }
 
@@ -136,7 +160,8 @@ public final class MessageManager {
      * tags ({@link codes.castled.allium.text.InteractiveText}); the console gets the plain text.
      */
     public void sendInteractive(CommandSender sender, Messages message, String... replacements) {
-        String text = resolve(message, replacements);
+        String locale = localeOf(sender);
+        String text = resolveIn(locale, message, replacements);
         if (!text.isEmpty()) {
             for (String line : text.split("\n", -1)) {
                 if (sender instanceof Player player) {
@@ -146,31 +171,46 @@ public final class MessageManager {
                 }
             }
         }
-        String actionBar = resolveActionBar(message, replacements);
+        String actionBar = resolveActionBarIn(locale, message, replacements);
         if (!actionBar.isEmpty()) TextSender.sendActionBar(sender, TextFormatter.parse(actionBar));
-        if (sender instanceof Player player) playSoundIfPresent(player, message);
+        if (sender instanceof Player player) playScaled(player, langManager.getSound(message.getKey(), locale));
     }
 
     public void sendToPlayer(Player player, Messages message, String... replacements) {
         send(player, message, replacements);
     }
 
+    /** The text of {@code message} in the server's locale. */
     public String resolve(Messages message, String... replacements) {
-        String text = langManager.get(message);
-        return formatResolved(text, replacements);
+        return resolveIn(null, message, replacements);
+    }
+
+    /** The text of {@code message} in the locale {@code recipient} reads ({@link #localeOf}). */
+    public String resolveFor(CommandSender recipient, Messages message, String... replacements) {
+        return resolveIn(localeOf(recipient), message, replacements);
     }
 
     public String resolve(LangMessage message, String... replacements) {
+        return resolveIn(null, message, replacements);
+    }
+
+    public String resolveFor(CommandSender recipient, LangMessage message, String... replacements) {
+        return resolveIn(localeOf(recipient), message, replacements);
+    }
+
+    private String resolveIn(String locale, Messages message, String... replacements) {
+        return formatResolved(locale, langManager.get(message.getKey(), message.getDefault(), locale), replacements);
+    }
+
+    private String resolveIn(String locale, LangMessage message, String... replacements) {
         if (message.key().equals(message.fallback().getKey())) {
-            return resolve(message.fallback(), replacements);
+            return resolveIn(locale, message.fallback(), replacements);
         }
-        String text = langManager.get(message.key(), message.fallback().getDefault());
-        return formatResolved(text, replacements);
+        return formatResolved(locale, langManager.get(message.key(), message.fallback().getDefault(), locale), replacements);
     }
 
     public String resolveActionBar(Messages message, String... replacements) {
-        String bar = langManager.getActionBar(message);
-        return bar == null ? "" : formatResolved(bar, replacements);
+        return resolveActionBarIn(null, message, replacements);
     }
 
     public String resolveActionBar(LangMessage message, String... replacements) {
@@ -178,15 +218,20 @@ public final class MessageManager {
             return resolveActionBar(message.fallback(), replacements);
         }
         String bar = langManager.getActionBar(message.key(), message.fallback().getDefault());
-        return bar == null ? "" : formatResolved(bar, replacements);
+        return bar == null ? "" : formatResolved(null, bar, replacements);
     }
 
-    private String formatResolved(String text, String... replacements) {
+    private String resolveActionBarIn(String locale, Messages message, String... replacements) {
+        String bar = langManager.getActionBar(message.getKey(), message.getDefault(), locale);
+        return bar == null ? "" : formatResolved(locale, bar, replacements);
+    }
+
+    private String formatResolved(String locale, String text, String... replacements) {
         if (text == null) {
             return "";
         }
 
-        String prefix = langManager.get(Messages.PREFIX);
+        String prefix = langManager.get(Messages.PREFIX.getKey(), Messages.PREFIX.getDefault(), locale);
         if (prefix != null) {
             text = text.replace("{prefix}", prefix);
         }
@@ -215,7 +260,10 @@ public final class MessageManager {
      * Plays a message's configured sound scaled by the player's {@code /mfx} message sound volume.
      */
     public void playSoundIfPresent(Player player, Messages message) {
-        MessageSoundSpec spec = langManager.getSound(message);
+        playScaled(player, langManager.getSound(message.getKey(), localeOf(player)));
+    }
+
+    private void playScaled(Player player, MessageSoundSpec spec) {
         if (spec != null) {
             playMessageSound(player, spec);
         }

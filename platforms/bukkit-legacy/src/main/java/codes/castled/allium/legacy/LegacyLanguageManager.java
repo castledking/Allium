@@ -15,8 +15,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Java 8 / 1.12.2-1.19.4 language manager reading Allium's real {@code lang/<locale>.yml} files
@@ -154,6 +159,9 @@ final class LegacyLanguageManager {
     private final JavaPlugin plugin;
     private final LegacyConfigManager configManager;
     private volatile Locales locales = new Locales(DEFAULT_LOCALE, null, null, null, null, LanguagePalette.DEFAULT);
+    /** The other language files, loaded when {@code settings.per-player-locale} is on; empty otherwise. */
+    private volatile Map<String, Locales> clientLocales = Collections.emptyMap();
+    private static final String[] BUNDLED_LOCALES = {"en_US", "es_ES", "zh_CN"};
 
     private static final class Locales {
         final String locale;
@@ -197,6 +205,32 @@ final class LegacyLanguageManager {
     synchronized void load() {
         String locale = configManager.locale();
         FileConfiguration defaults = loadLocale(DEFAULT_LOCALE);
+        Locales main = build(locale, defaults);
+        Map<String, Locales> others = new TreeMap<String, Locales>();
+        if (configManager.perPlayerLocale()) {
+            for (String name : availableLocales()) {
+                if (!name.equals(locale)) others.put(name, build(name, defaults));
+            }
+        }
+        locales = main;
+        clientLocales = Collections.unmodifiableMap(others);
+    }
+
+    private Set<String> availableLocales() {
+        Set<String> names = new TreeSet<String>(java.util.Arrays.asList(BUNDLED_LOCALES));
+        File[] files = new File(plugin.getDataFolder(), LANG_DIR).listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (!file.isFile() || !name.endsWith(".yml")) continue;
+                name = name.substring(0, name.length() - ".yml".length());
+                if (name.matches("[A-Za-z0-9_-]{2,16}")) names.add(name);
+            }
+        }
+        return names;
+    }
+
+    private Locales build(String locale, FileConfiguration defaults) {
         FileConfiguration active = DEFAULT_LOCALE.equals(locale) ? defaults : loadLocale(locale);
         LanguagePalette palette = LanguagePalette.DEFAULT.withOverrides(name -> defaults.getString("colors." + name));
         if (active != defaults) palette = palette.withOverrides(name -> active.getString("colors." + name));
@@ -206,7 +240,28 @@ final class LegacyLanguageManager {
             bundledDefault = loadBundledYaml(LANG_DIR + "/" + DEFAULT_LOCALE + ".yml");
             bundledActive = active == defaults ? bundledDefault : loadBundledYaml(LANG_DIR + "/" + locale + ".yml");
         }
-        locales = new Locales(locale, active, defaults, bundledActive, bundledDefault, palette);
+        return new Locales(locale, active, defaults, bundledActive, bundledDefault, palette);
+    }
+
+    /** Whether {@code settings.per-player-locale} is on and there is more than one language file. */
+    boolean perPlayer() {
+        return !clientLocales.isEmpty();
+    }
+
+    /** The loaded locale for a client language such as {@code zh_cn}, or the active locale. */
+    String localeFor(String client) {
+        Locales main = locales;
+        Map<String, Locales> others = clientLocales;
+        if (client == null || others.isEmpty()) return main.locale;
+        List<String> names = new ArrayList<String>(others.keySet());
+        names.add(main.locale);
+        return codes.castled.allium.message.ClientLocales.match(client, names, main.locale);
+    }
+
+    private Locales in(String locale) {
+        if (locale == null) return locales;
+        Locales other = clientLocales.get(locale);
+        return other != null ? other : locales;
     }
 
     void reload() {
@@ -228,20 +283,37 @@ final class LegacyLanguageManager {
     }
 
     String getPrefix() {
-        String prefix = getText("prefix", "&7[&dAllium&7]");
+        return getPrefix(null);
+    }
+
+    String getPrefix(String locale) {
+        String prefix = getText("prefix", "&7[&dAllium&7]", locale);
         return prefix == null || prefix.isEmpty() ? "&7[&dAllium&7]" : prefix;
     }
 
     String getText(String key, String defaultText) {
-        return locales.resolve(key, defaultText == null ? "" : defaultText, false);
+        return getText(key, defaultText, null);
+    }
+
+    /** The text in {@code locale} ({@link #localeFor}); null is the active locale. */
+    String getText(String key, String defaultText, String locale) {
+        return in(locale).resolve(key, defaultText == null ? "" : defaultText, false);
     }
 
     String getActionBar(String key) {
-        return locales.resolve(key, null, true);
+        return getActionBar(key, null);
+    }
+
+    String getActionBar(String key, String locale) {
+        return in(locale).resolve(key, null, true);
     }
 
     SoundSpec getSound(String key) {
-        Locales current = locales;
+        return getSound(key, null);
+    }
+
+    SoundSpec getSound(String key, String locale) {
+        Locales current = in(locale);
         Entry active = readEntry(current.active, key);
         if (active != null && (active.soundDeclared || DEFAULT_LOCALE.equals(current.locale))) {
             return active.sound;

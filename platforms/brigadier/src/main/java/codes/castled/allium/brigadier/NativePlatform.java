@@ -488,6 +488,20 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
+    /** The enchantment ids this game knows ({@code minecraft:sharpness}), empty where /enchant is unsupported. */
+    default java.util.List<String> enchantmentIds(S source) {
+        return java.util.Collections.emptyList();
+    }
+
+    /**
+     * Sets enchantment {@code id} (one of {@link #enchantmentIds}) to {@code level} on the player's held
+     * item, storing it on an enchanted book; level 0 removes it. Unless {@code unsafe}, the item must take
+     * it, it may not clash with another and the level is lowered to the maximum. Null when unsupported.
+     */
+    default NativeEnchanting.Outcome enchantHeld(P player, String id, int level, boolean unsafe) {
+        return null;
+    }
+
     /** Empty slots among the player's 36 storage slots, or null when unsupported. */
     default Integer freeSlots(P player) {
         return null;

@@ -36,6 +36,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
+        MinecraftNativePlatform.useEnchanting(Enchanting.INSTANCE);
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
@@ -47,6 +48,60 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch, true),
                 FabricAdapter::clickable);
+    }
+
+    /**
+     * Data-driven enchantments (1.21.2+): the game's supported items, exclusive sets and maximum levels
+     * decide what is safe, as in the 26.x JAR's MinecraftEnchanting.
+     */
+    static final class Enchanting implements MinecraftNativePlatform.Enchanting {
+        static final Enchanting INSTANCE = new Enchanting();
+
+        private Enchanting() {}
+
+        @Override
+        public List<String> ids(net.minecraft.server.MinecraftServer server) {
+            List<String> ids = new ArrayList<String>();
+            registry(server).listElements().forEach(holder -> ids.add(holder.getRegisteredName()));
+            return ids;
+        }
+
+        @Override
+        public codes.castled.allium.brigadier.NativeEnchanting.Outcome apply(ServerPlayer player, ItemStack held, String id, int level, boolean unsafe) {
+            net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> holder = null;
+            for (net.minecraft.core.Holder.Reference<net.minecraft.world.item.enchantment.Enchantment> candidate : (Iterable<net.minecraft.core.Holder.Reference<net.minecraft.world.item.enchantment.Enchantment>>) registry(player.level().getServer()).listElements()::iterator) {
+                if (candidate.getRegisteredName().equals(id)) holder = candidate;
+            }
+            if (holder == null) return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.UNKNOWN, id, null);
+            final net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> chosen = holder;
+            if (level == 0) {
+                net.minecraft.world.item.enchantment.EnchantmentHelper.updateEnchantments(held, change -> change.set(chosen, 0));
+                return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.REMOVED, id, null);
+            }
+            int applied = level;
+            boolean capped = false;
+            if (!unsafe) {
+                if (held.getItem() != net.minecraft.world.item.Items.ENCHANTED_BOOK && !chosen.value().canEnchant(held)) return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.NOT_APPLICABLE, id, null);
+                net.minecraft.world.item.enchantment.ItemEnchantments current = net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentsForCrafting(held);
+                for (net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> other : current.keySet()) {
+                    if (!other.equals(chosen) && !net.minecraft.world.item.enchantment.Enchantment.areCompatible(chosen, other)) {
+                        return new codes.castled.allium.brigadier.NativeEnchanting.Outcome(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.CONFLICT, 0, false, id, null, other.getRegisteredName());
+                    }
+                }
+                int max = chosen.value().getMaxLevel();
+                if (applied > max) {
+                    applied = max;
+                    capped = true;
+                }
+            }
+            final int finalLevel = applied;
+            net.minecraft.world.item.enchantment.EnchantmentHelper.updateEnchantments(held, change -> change.set(chosen, finalLevel));
+            return new codes.castled.allium.brigadier.NativeEnchanting.Outcome(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.APPLIED, finalLevel, capped, id, null, null);
+        }
+
+        private static net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> registry(net.minecraft.server.MinecraftServer server) {
+            return server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        }
     }
 
     /** Beds and respawn anchors: the game's own respawn lookup, told not to use up an anchor charge. */

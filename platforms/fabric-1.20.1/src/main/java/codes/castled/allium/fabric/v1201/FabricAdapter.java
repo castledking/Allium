@@ -31,6 +31,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
+        MinecraftNativePlatform.useEnchanting(new Enchanting());
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -234,5 +235,69 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         } catch (Throwable ignored) {
         }
         return false;
+    }
+
+    /**
+     * Registry enchantments before 1.20.5: the enchantment's own category, compatibility and maximum
+     * level decide what is safe. Enchanted books keep theirs under {@code StoredEnchantments}, which
+     * {@code EnchantmentHelper.setEnchantments} only adds to, so books are written directly.
+     */
+    static final class Enchanting implements MinecraftNativePlatform.Enchanting {
+        @Override
+        public List<String> ids(net.minecraft.server.MinecraftServer server) {
+            List<String> ids = new ArrayList<String>();
+            for (net.minecraft.resources.ResourceLocation key : net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.keySet()) ids.add(key.toString());
+            return ids;
+        }
+
+        @Override
+        public codes.castled.allium.brigadier.NativeEnchanting.Outcome apply(ServerPlayer player, ItemStack held, String id, int level, boolean unsafe) {
+            net.minecraft.resources.ResourceLocation key = net.minecraft.resources.ResourceLocation.tryParse(id);
+            net.minecraft.world.item.enchantment.Enchantment chosen = key == null ? null
+                    : net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.get(key);
+            if (chosen == null) return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.UNKNOWN, id, null);
+            boolean book = held.is(net.minecraft.world.item.Items.ENCHANTED_BOOK);
+            java.util.Map<net.minecraft.world.item.enchantment.Enchantment, Integer> current =
+                    net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantments(held);
+            if (level == 0) {
+                current.remove(chosen);
+                write(held, book, current);
+                return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.REMOVED, id, null);
+            }
+            int applied = level;
+            boolean capped = false;
+            if (!unsafe) {
+                if (!book && !chosen.canEnchant(held)) {
+                    return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.NOT_APPLICABLE, id, null);
+                }
+                for (net.minecraft.world.item.enchantment.Enchantment other : current.keySet()) {
+                    if (other != chosen && !chosen.isCompatibleWith(other)) {
+                        return new codes.castled.allium.brigadier.NativeEnchanting.Outcome(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.CONFLICT,
+                                0, false, id, null, String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getKey(other)));
+                    }
+                }
+                if (applied > chosen.getMaxLevel()) {
+                    applied = chosen.getMaxLevel();
+                    capped = true;
+                }
+            }
+            current.put(chosen, applied);
+            write(held, book, current);
+            return new codes.castled.allium.brigadier.NativeEnchanting.Outcome(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.APPLIED, applied, capped, id, null, null);
+        }
+
+        private static void write(ItemStack held, boolean book, java.util.Map<net.minecraft.world.item.enchantment.Enchantment, Integer> enchantments) {
+            if (!book) {
+                net.minecraft.world.item.enchantment.EnchantmentHelper.setEnchantments(enchantments, held);
+                return;
+            }
+            ListTag stored = new ListTag();
+            for (java.util.Map.Entry<net.minecraft.world.item.enchantment.Enchantment, Integer> entry : enchantments.entrySet()) {
+                stored.add(net.minecraft.world.item.enchantment.EnchantmentHelper.storeEnchantment(
+                        net.minecraft.core.registries.BuiltInRegistries.ENCHANTMENT.getKey(entry.getKey()), entry.getValue()));
+            }
+            if (stored.isEmpty()) held.removeTagKey("StoredEnchantments");
+            else held.addTagElement("StoredEnchantments", stored);
+        }
     }
 }

@@ -42,6 +42,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
         String openMenu;
+        /** /allium:enchant: the held item's enchantments by id. */
+        final java.util.LinkedHashMap<String, Integer> enchants = new java.util.LinkedHashMap<>();
         final List<NativeText> lines = new ArrayList<>();
 
         Player(String name, boolean op) {
@@ -170,6 +172,48 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { player.clears++; }
+    /** A pretend enchantment table: ids with their maximum level; empty when this loader cannot enchant. */
+    final java.util.LinkedHashMap<String, Integer> enchantMax = new java.util.LinkedHashMap<>();
+    {
+        enchantMax.put("minecraft:sharpness", 5);
+        enchantMax.put("minecraft:smite", 5);
+        enchantMax.put("minecraft:unbreaking", 3);
+        enchantMax.put("minecraft:sweeping_edge", 3);
+        enchantMax.put("minecraft:aqua_affinity", 1);
+    }
+
+    @Override public List<String> enchantmentIds(Source source) { return new ArrayList<>(enchantMax.keySet()); }
+
+    /** Sharpness and smite clash, aqua affinity only goes on helmets, books take anything. */
+    @Override public NativeEnchanting.Outcome enchantHeld(Player player, String id, int level, boolean unsafe) {
+        if (enchantMax.isEmpty()) return null;
+        String item = player.heldName == null ? "" : player.heldName;
+        if (player.heldName == null) return NativeEnchanting.Outcome.of(NativeEnchanting.Outcome.Kind.NO_ITEM, id, item);
+        if (level == 0) {
+            player.enchants.remove(id);
+            return NativeEnchanting.Outcome.of(NativeEnchanting.Outcome.Kind.REMOVED, NativeEnchanting.title(id), item);
+        }
+        boolean capped = false;
+        if (!unsafe) {
+            boolean book = "minecraft:enchanted_book".equals(player.heldId);
+            if (!book && id.equals("minecraft:aqua_affinity") && (player.heldId == null || !player.heldId.endsWith("_helmet"))) {
+                return NativeEnchanting.Outcome.of(NativeEnchanting.Outcome.Kind.NOT_APPLICABLE, NativeEnchanting.title(id), item);
+            }
+            for (String other : player.enchants.keySet()) {
+                boolean clash = (id.equals("minecraft:sharpness") && other.equals("minecraft:smite"))
+                        || (id.equals("minecraft:smite") && other.equals("minecraft:sharpness"));
+                if (clash) return new NativeEnchanting.Outcome(NativeEnchanting.Outcome.Kind.CONFLICT, 0, false,
+                        NativeEnchanting.title(id), item, NativeEnchanting.title(other));
+            }
+            if (level > enchantMax.get(id)) {
+                level = enchantMax.get(id);
+                capped = true;
+            }
+        }
+        player.enchants.put(id, level);
+        return new NativeEnchanting.Outcome(NativeEnchanting.Outcome.Kind.APPLIED, level, capped, NativeEnchanting.title(id), item, null);
+    }
+
     @Override public Integer clearItems(Player player, java.util.function.Predicate<String> matches, int max) {
         if (player.items == null) return null;
         player.clears++;

@@ -260,6 +260,26 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static volatile Respawns respawns;
     private static volatile Crafting crafting;
 
+    /** A game version's enchantment registry and rules, for {@code /allium:enchant}. */
+    public interface Enchanting {
+        /** Every enchantment id the server knows, {@code minecraft:sharpness} first-class. */
+        List<String> ids(MinecraftServer server);
+
+        /**
+         * Sets {@code id} to {@code level} on {@code held} (never empty), storing it on an enchanted book;
+         * level 0 removes it. Unless {@code unsafe}: the item must take it, it may not clash with another
+         * and the level is lowered to the maximum. The outcome names the enchantment and the clash by id.
+         */
+        codes.castled.allium.brigadier.NativeEnchanting.Outcome apply(ServerPlayer player, ItemStack held, String id, int level, boolean unsafe);
+    }
+
+    private static volatile Enchanting enchanting;
+
+    /** Installs this game version's enchantments; null leaves {@code /allium:enchant} unsupported. */
+    public static void useEnchanting(Enchanting rules) {
+        enchanting = rules;
+    }
+
     /** Installs this game version's crafting lookup; null leaves {@code /condense} unsupported. */
     public static void useCrafting(Crafting lookup) {
         crafting = lookup;
@@ -2121,6 +2141,38 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public Integer maxStackSize(CommandSourceStack source, String itemId) {
         Item item = registeredItems.get(itemId);
         return item == null ? null : new ItemStack(item).getMaxStackSize();
+    }
+
+    @Override
+    public List<String> enchantmentIds(CommandSourceStack source) {
+        Enchanting rules = enchanting;
+        if (rules == null) return java.util.Collections.emptyList();
+        try {
+            return rules.ids(source.getServer());
+        } catch (RuntimeException | LinkageError unsupported) {
+            return java.util.Collections.emptyList();
+        }
+    }
+
+    @Override
+    public codes.castled.allium.brigadier.NativeEnchanting.Outcome enchantHeld(ServerPlayer player, String id, int level, boolean unsafe) {
+        Enchanting rules = enchanting;
+        if (rules == null) return null;
+        ItemStack held = player.getMainHandItem();
+        String item = held.isEmpty() ? "" : held.getHoverName().getString();
+        if (held.isEmpty()) {
+            return codes.castled.allium.brigadier.NativeEnchanting.Outcome.of(codes.castled.allium.brigadier.NativeEnchanting.Outcome.Kind.NO_ITEM, id, item);
+        }
+        codes.castled.allium.brigadier.NativeEnchanting.Outcome made;
+        try {
+            made = rules.apply(player, held, id, level, unsafe);
+        } catch (RuntimeException | LinkageError unsupported) {
+            return null;
+        }
+        // The rules name things by id; messages use Paper's title case and the item's own name.
+        return new codes.castled.allium.brigadier.NativeEnchanting.Outcome(made.kind, made.level, made.capped,
+                codes.castled.allium.brigadier.NativeEnchanting.title(id), item,
+                made.other == null ? null : codes.castled.allium.brigadier.NativeEnchanting.title(made.other));
     }
 
     /**

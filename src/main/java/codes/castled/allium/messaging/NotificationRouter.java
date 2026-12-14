@@ -50,8 +50,12 @@ public final class NotificationRouter implements NotificationService {
         if (!(recipient instanceof Player player) || notification.sound() == Sound.NONE) {
             return;
         }
-        MessageSoundSpec sound = plugin.getLanguageManager().getSound(notification.message().getKey(),
-                plugin.getMessageManager().localeOf(player));
+        // The locale overload is only needed when the player reads a different locale than the
+        // server; the single-arg lookup already resolves in the active locale.
+        String locale = plugin.getMessageManager().localeOf(player);
+        MessageSoundSpec sound = locale == null || locale.equals(plugin.getLanguageManager().getActiveLocale())
+                ? plugin.getLanguageManager().getSound(notification.message())
+                : plugin.getLanguageManager().getSound(notification.message().getKey(), locale);
         if (sound == null) {
             return;
         }

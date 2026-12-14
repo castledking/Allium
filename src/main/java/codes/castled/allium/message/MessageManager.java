@@ -64,7 +64,7 @@ public final class MessageManager {
         }
 
         if (sender instanceof Player player) {
-            playScaled(player, langManager.getSound(message.getKey(), locale));
+            playScaled(player, soundIn(locale, message));
         }
     }
 
@@ -83,7 +83,7 @@ public final class MessageManager {
 
     /** Clears a player's action bar when {@code message} is configured with {@code [actionbar]}. */
     public void clearActionBarIfPresent(Player player, Messages message) {
-        String raw = langManager.getActionBar(message.getKey(), message.getDefault(), localeOf(player));
+        String raw = actionBarIn(localeOf(player), message);
         if (raw != null && !raw.isEmpty()) {
             TextSender.clearActionBar(player);
         }
@@ -102,14 +102,14 @@ public final class MessageManager {
             TextSender.send(sender, formatted);
         }
 
-        String bar = langManager.getActionBar(message.key(), message.fallback().getDefault(), locale);
+        String bar = actionBarIn(locale, message.key(), message.fallback().getDefault());
         String actionBar = bar == null ? "" : formatResolved(locale, bar, replacements);
         if (!actionBar.isEmpty()) {
             TextSender.sendActionBar(sender, TextFormatter.parse(actionBar));
         }
 
         if (sender instanceof Player player) {
-            playScaled(player, langManager.getSound(message.key(), locale));
+            playScaled(player, soundIn(locale, message.key()));
         }
     }
 
@@ -136,7 +136,7 @@ public final class MessageManager {
             Runnable deliver = () -> {
                 if (!lines[0].isEmpty()) TextSender.send(player, lines[0]);
                 if (!lines[1].isEmpty()) TextSender.sendActionBar(player, lines[1]);
-                playScaled(player, langManager.getSound(message.getKey(), locale));
+                playScaled(player, soundIn(locale, message));
             };
             if (BukkitServerThread.isFolia()) {
                 BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> {
@@ -173,7 +173,7 @@ public final class MessageManager {
         }
         String actionBar = resolveActionBarIn(locale, message, replacements);
         if (!actionBar.isEmpty()) TextSender.sendActionBar(sender, TextFormatter.parse(actionBar));
-        if (sender instanceof Player player) playScaled(player, langManager.getSound(message.getKey(), locale));
+        if (sender instanceof Player player) playScaled(player, soundIn(locale, message));
     }
 
     public void sendToPlayer(Player player, Messages message, String... replacements) {
@@ -199,14 +199,14 @@ public final class MessageManager {
     }
 
     private String resolveIn(String locale, Messages message, String... replacements) {
-        return formatResolved(locale, langManager.get(message.getKey(), message.getDefault(), locale), replacements);
+        return formatResolved(locale, textIn(locale, message), replacements);
     }
 
     private String resolveIn(String locale, LangMessage message, String... replacements) {
         if (message.key().equals(message.fallback().getKey())) {
             return resolveIn(locale, message.fallback(), replacements);
         }
-        return formatResolved(locale, langManager.get(message.key(), message.fallback().getDefault(), locale), replacements);
+        return formatResolved(locale, textIn(locale, message.key(), message.fallback().getDefault()), replacements);
     }
 
     public String resolveActionBar(Messages message, String... replacements) {
@@ -222,8 +222,45 @@ public final class MessageManager {
     }
 
     private String resolveActionBarIn(String locale, Messages message, String... replacements) {
-        String bar = langManager.getActionBar(message.getKey(), message.getDefault(), locale);
+        String bar = actionBarIn(locale, message);
         return bar == null ? "" : formatResolved(locale, bar, replacements);
+    }
+
+    // The single-arg LanguageManager lookups resolve in the active locale, so they serve both the
+    // no-locale and active-locale cases unchanged; the three-arg overloads are only needed when a
+    // player actually reads a different locale than the server.
+    private boolean isActiveLocale(String locale) {
+        return locale == null || locale.equals(langManager.getActiveLocale());
+    }
+
+    private String textIn(String locale, Messages message) {
+        return isActiveLocale(locale) ? langManager.get(message)
+                : langManager.get(message.getKey(), message.getDefault(), locale);
+    }
+
+    private String textIn(String locale, String key, String defaultText) {
+        return isActiveLocale(locale) ? langManager.get(key, defaultText)
+                : langManager.get(key, defaultText, locale);
+    }
+
+    private String actionBarIn(String locale, Messages message) {
+        return isActiveLocale(locale) ? langManager.getActionBar(message)
+                : langManager.getActionBar(message.getKey(), message.getDefault(), locale);
+    }
+
+    private String actionBarIn(String locale, String key, String defaultText) {
+        return isActiveLocale(locale) ? langManager.getActionBar(key, defaultText)
+                : langManager.getActionBar(key, defaultText, locale);
+    }
+
+    private MessageSoundSpec soundIn(String locale, Messages message) {
+        return isActiveLocale(locale) ? langManager.getSound(message)
+                : langManager.getSound(message.getKey(), locale);
+    }
+
+    private MessageSoundSpec soundIn(String locale, String key) {
+        return isActiveLocale(locale) ? langManager.getSound(key)
+                : langManager.getSound(key, locale);
     }
 
     private String formatResolved(String locale, String text, String... replacements) {
@@ -231,7 +268,7 @@ public final class MessageManager {
             return "";
         }
 
-        String prefix = langManager.get(Messages.PREFIX.getKey(), Messages.PREFIX.getDefault(), locale);
+        String prefix = textIn(locale, Messages.PREFIX);
         if (prefix != null) {
             text = text.replace("{prefix}", prefix);
         }
@@ -260,7 +297,7 @@ public final class MessageManager {
      * Plays a message's configured sound scaled by the player's {@code /mfx} message sound volume.
      */
     public void playSoundIfPresent(Player player, Messages message) {
-        playScaled(player, langManager.getSound(message.getKey(), localeOf(player)));
+        playScaled(player, soundIn(localeOf(player), message));
     }
 
     private void playScaled(Player player, MessageSoundSpec spec) {

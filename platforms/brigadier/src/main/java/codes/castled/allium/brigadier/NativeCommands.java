@@ -848,6 +848,7 @@ public final class NativeCommands {
         NativeClearInventory.register(dispatcher, platform, onlinePlayers);
         NativeEnchanting.register(dispatcher, platform);
         NativeFireworks.register(dispatcher, platform);
+        NativeUnlimited.register(dispatcher, platform);
 
         // /clearinventoryconfirmtoggle (/clearconfirm), /clearconfirmon, /clearconfirmoff (/clearinventoryconfirmoff)
         NativeCommandTree.Permission<S> clearConfirmPermission =

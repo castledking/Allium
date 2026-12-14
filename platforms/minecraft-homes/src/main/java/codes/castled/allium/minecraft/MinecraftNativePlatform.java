@@ -502,6 +502,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         codes.castled.allium.brigadier.NativeAfk.tick(current, console, PLAYER_SESSIONS, MOD_STATE);
         codes.castled.allium.brigadier.NativeActionBarCommands.tick(current, console);
         codes.castled.allium.brigadier.NativeFallProtection.tick(current, console);
+        codes.castled.allium.brigadier.NativeUnlimited.tick(current, console);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -2160,6 +2161,42 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public Integer maxStackSize(CommandSourceStack source, String itemId) {
         Item item = registeredItems.get(itemId);
         return item == null ? null : new ItemStack(item).getMaxStackSize();
+    }
+
+    @Override
+    public Boolean placeableBlock(String itemId) {
+        Item item = registeredItems.get(itemId);
+        // Buckets of powder snow are block items that leave a bucket behind, which Paper refuses too.
+        return item instanceof net.minecraft.world.item.BlockItem && !itemId.endsWith("_bucket");
+    }
+
+    @Override
+    public codes.castled.allium.brigadier.NativeUnlimited.Snapshot unlimitedSnapshot(ServerPlayer player, java.util.Set<String> items) {
+        ItemText text = itemText;
+        if (text == null) return null;
+        Map<String, Integer> uses = new java.util.HashMap<String, Integer>();
+        for (String name : items) {
+            Item item = registeredItems.get(name.contains(":") ? name : "minecraft:" + name);
+            if (item != null) uses.put(name, player.getStats().getValue(net.minecraft.stats.Stats.ITEM_USED.get(item)));
+        }
+        return new codes.castled.allium.brigadier.NativeUnlimited.Snapshot(hand(text, player, InteractionHand.MAIN_HAND),
+                hand(text, player, InteractionHand.OFF_HAND), uses);
+    }
+
+    private codes.castled.allium.brigadier.NativeUnlimited.Hand hand(ItemText text, ServerPlayer player, InteractionHand which) {
+        ItemStack stack = player.getItemInHand(which);
+        if (stack.isEmpty()) return new codes.castled.allium.brigadier.NativeUnlimited.Hand(stack, null, 0, true);
+        String id = itemIdOf.apply(stack.getItem());
+        return new codes.castled.allium.brigadier.NativeUnlimited.Hand(stack, codes.castled.allium.brigadier.NativeUnlimited.shortName(id),
+                stack.getCount(), plain(text, player, stack));
+    }
+
+    @Override
+    public boolean setHeld(ServerPlayer player, boolean offhand, String name, int count) {
+        Item item = registeredItems.get(name.contains(":") ? name : "minecraft:" + name);
+        if (item == null) return false;
+        player.setItemInHand(offhand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, new ItemStack(item, count));
+        return true;
     }
 
     @Override

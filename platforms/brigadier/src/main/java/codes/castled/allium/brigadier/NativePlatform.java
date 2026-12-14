@@ -520,6 +520,21 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    /** Whether {@code itemId} is a placeable block item for {@code /unlimited}; null when unsupported. */
+    default Boolean placeableBlock(String itemId) {
+        return null;
+    }
+
+    /** Both hands and the game's "used" statistic for each of {@code items} (short names); null when unsupported. */
+    default NativeUnlimited.Snapshot unlimitedSnapshot(P player, java.util.Set<String> items) {
+        return null;
+    }
+
+    /** Puts {@code count} plain {@code item} (a short name) in the main or off hand. */
+    default boolean setHeld(P player, boolean offhand, String item, int count) {
+        return false;
+    }
+
     /** Empty slots among the player's 36 storage slots, or null when unsupported. */
     default Integer freeSlots(P player) {
         return null;

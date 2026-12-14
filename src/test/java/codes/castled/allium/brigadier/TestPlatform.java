@@ -7,6 +7,7 @@ import com.mojang.brigadier.CommandDispatcher;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -48,6 +49,12 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         List<NativeFireworks.Explosion> rocket;
         int rocketPower = 1;
         final List<String> launches = new ArrayList<>();
+        /** /unlimited: what each hand holds (a fresh Object stands for a new stack), whether it is plain, and the "used" statistic. */
+        String mainItem, offItem;
+        int mainCount, offCount;
+        Object mainStack = new Object(), offStack = new Object();
+        boolean mainPlain = true;
+        final java.util.Map<String, Integer> uses = new java.util.HashMap<>();
         final List<NativeText> lines = new ArrayList<>();
 
         Player(String name, boolean op) {
@@ -176,6 +183,30 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { player.clears++; }
+    @Override public Boolean placeableBlock(String itemId) {
+        return Arrays.asList("minecraft:stone", "minecraft:dirt", "minecraft:oak_planks").contains(itemId);
+    }
+
+    @Override public NativeUnlimited.Snapshot unlimitedSnapshot(Player player, java.util.Set<String> items) {
+        java.util.Map<String, Integer> counts = new java.util.HashMap<>();
+        for (String item : items) counts.put(item, player.uses.getOrDefault(item, 0));
+        return new NativeUnlimited.Snapshot(new NativeUnlimited.Hand(player.mainStack, player.mainCount > 0 ? player.mainItem : null, player.mainCount, player.mainPlain),
+                new NativeUnlimited.Hand(player.offStack, player.offCount > 0 ? player.offItem : null, player.offCount, true), counts);
+    }
+
+    @Override public boolean setHeld(Player player, boolean offhand, String item, int count) {
+        if (offhand) {
+            player.offItem = item;
+            player.offCount = count;
+            player.offStack = new Object();
+        } else {
+            player.mainItem = item;
+            player.mainCount = count;
+            player.mainStack = new Object();
+        }
+        return true;
+    }
+
     /** False makes /firework unsupported. */
     boolean fireworks = true;
 

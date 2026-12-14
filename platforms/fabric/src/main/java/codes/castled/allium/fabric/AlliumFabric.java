@@ -23,6 +23,7 @@ public final class AlliumFabric implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useVoting(new codes.castled.allium.minecraft.MinecraftVoting(dataDir));
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         MinecraftNativePlatform.useRespawns(codes.castled.allium.minecraft.MinecraftRespawns.forThisVersion());
+        MinecraftNativePlatform.useCrafting(codes.castled.allium.minecraft.MinecraftCrafting.forThisVersion());
         CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) ->
                 MinecraftCommands.register(dispatcher, "Fabric", version, dataDir));
         try {

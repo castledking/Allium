@@ -30,6 +30,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useItemText(new NbtItemText());
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
+        MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -48,6 +49,21 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
      * Beds and respawn anchors before respawn points became a {@code RespawnConfig}: the game's static
      * lookup, told to keep the anchor's charge, facing the block as a respawn does.
      */
+    /** The server's own recipe for a full size-by-size grid of {@code item}, for /condense. */
+    private static ItemStack craft(ServerPlayer player, ItemStack item, int size) {
+        ServerLevel level = player.serverLevel();
+        net.minecraft.core.NonNullList<ItemStack> grid = net.minecraft.core.NonNullList.withSize(size * size, ItemStack.EMPTY);
+        for (int cell = 0; cell < size * size; cell++) grid.set(cell, item.copyWithCount(1));
+        net.minecraft.world.inventory.TransientCraftingContainer input =
+                new net.minecraft.world.inventory.TransientCraftingContainer(null, size, size, grid);
+        java.util.Optional<net.minecraft.world.item.crafting.CraftingRecipe> found = level.getServer().getRecipeManager()
+                .getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level);
+        if (!found.isPresent()) return ItemStack.EMPTY;
+        net.minecraft.world.item.crafting.CraftingRecipe recipe = found.get();
+        for (ItemStack left : recipe.getRemainingItems(input)) if (!left.isEmpty()) return ItemStack.EMPTY;
+        return recipe.assemble(input, level.registryAccess());
+    }
+
     private static MinecraftNativePlatform.Respawn respawn(ServerPlayer player) {
         BlockPos pos = player.getRespawnPosition();
         if (pos == null || player.getServer() == null) return null;

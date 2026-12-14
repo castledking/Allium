@@ -226,6 +226,15 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         String rawData(ItemStack stack, ServerPlayer holder);
     }
 
+    /** This game version's crafting table, for {@code /condense}. */
+    public interface Crafting {
+        /**
+         * What a size-by-size grid (1, 2 or 3) holding one of {@code item} in every cell crafts, or an
+         * empty stack when nothing does or the recipe would leave items behind (as a honey bottle does).
+         */
+        ItemStack craft(ServerPlayer player, ItemStack item, int size);
+    }
+
     /** Where this game version would respawn a player at their bed or charged anchor. */
     public interface Respawns {
         /** The spot, without using up an anchor charge; null when there is none or it is blocked. */
@@ -249,6 +258,12 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     private static volatile Respawns respawns;
+    private static volatile Crafting crafting;
+
+    /** Installs this game version's crafting lookup; null leaves {@code /condense} unsupported. */
+    public static void useCrafting(Crafting lookup) {
+        crafting = lookup;
+    }
 
     /** Set once by the loader adapter; without it /bed reports an unsupported version. */
     public static void useRespawns(Respawns lookup) {
@@ -2089,6 +2104,96 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public Integer maxStackSize(CommandSourceStack source, String itemId) {
         Item item = registeredItems.get(itemId);
         return item == null ? null : new ItemStack(item).getMaxStackSize();
+    }
+
+    /**
+     * {@code /condense}, as on Paper: crafts the plain items among the 36 storage slots into blocks
+     * with the server's own 3x3 (else 2x2) recipes, the most each recipe allows. Without
+     * {@code onlyItem} it only uses recipes the block crafts back from, so nothing is lost for good.
+     * The number of blocks made, or null where this game version cannot craft.
+     */
+    @Override
+    public Integer condense(ServerPlayer player, String onlyItem) {
+        Crafting lookup = crafting;
+        ItemText text = itemText;
+        if (lookup == null || text == null) return null;
+        Inventory inventory = player.getInventory();
+        ItemStack[] planned = new ItemStack[36];
+        Map<Item, ItemStack> sources = new LinkedHashMap<Item, ItemStack>();
+        for (int slot = 0; slot < 36; slot++) {
+            planned[slot] = inventory.getItem(slot).copy();
+            ItemStack stack = planned[slot];
+            if (plain(text, player, stack) && (onlyItem == null || onlyItem.equals(itemIdOf.apply(stack.getItem())))) {
+                if (!sources.containsKey(stack.getItem())) sources.put(stack.getItem(), stack.copyWithCount(1));
+            }
+        }
+        int crafted = 0;
+        for (ItemStack source : sources.values()) {
+            int count = 0;
+            ItemStack result = ItemStack.EMPTY;
+            for (int size = 3; size >= 2 && count == 0; size--) {
+                ItemStack made;
+                try {
+                    made = lookup.craft(player, source, size);
+                } catch (RuntimeException | LinkageError unsupported) {
+                    return null;
+                }
+                if (made.isEmpty() || !plain(text, player, made) || !(made.getItem() instanceof net.minecraft.world.item.BlockItem)
+                        || made.getItem() == source.getItem() || made.getCount() >= size * size) continue;
+                if (onlyItem == null) {
+                    ItemStack back = lookup.craft(player, made.copyWithCount(1), 1);
+                    if (back.isEmpty() || back.getItem() != source.getItem() || back.getCount() * made.getCount() != size * size) continue;
+                }
+                count = size * size;
+                result = made;
+            }
+            if (count == 0) continue;
+            int total = 0;
+            for (ItemStack stack : planned) if (stack.getItem() == source.getItem() && plain(text, player, stack)) total += stack.getCount();
+            int batches = total / count;
+            if (batches == 0) continue;
+            ItemStack[] candidate = new ItemStack[36];
+            for (int slot = 0; slot < 36; slot++) candidate[slot] = planned[slot].copy();
+            int remaining = batches * count;
+            for (int slot = 0; slot < 36 && remaining > 0; slot++) {
+                ItemStack stack = candidate[slot];
+                if (stack.getItem() != source.getItem() || !plain(text, player, stack)) continue;
+                int taken = Math.min(remaining, stack.getCount());
+                remaining -= taken;
+                candidate[slot] = taken == stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - taken);
+            }
+            int produced = batches * result.getCount();
+            if (insert(text, player, candidate, result, produced, Math.min(result.getMaxStackSize(), inventory.getMaxStackSize()))) {
+                planned = candidate;
+                crafted += produced;
+            }
+        }
+        if (crafted > 0) {
+            for (int slot = 0; slot < 36; slot++) inventory.setItem(slot, planned[slot]);
+        }
+        return crafted;
+    }
+
+    private static boolean plain(ItemText text, ServerPlayer player, ItemStack stack) {
+        return !stack.isEmpty() && text.rawData(stack, player).isEmpty();
+    }
+
+    /** Adds {@code count} of {@code result} to the slots, topping up stacks first: false when they do not fit. */
+    private static boolean insert(ItemText text, ServerPlayer player, ItemStack[] slots, ItemStack result, int count, int max) {
+        for (int slot = 0; slot < slots.length && count > 0; slot++) {
+            ItemStack stack = slots[slot];
+            if (stack.getItem() != result.getItem() || !plain(text, player, stack) || stack.getCount() >= max) continue;
+            int added = Math.min(count, max - stack.getCount());
+            slots[slot] = stack.copyWithCount(stack.getCount() + added);
+            count -= added;
+        }
+        for (int slot = 0; slot < slots.length && count > 0; slot++) {
+            if (!slots[slot].isEmpty()) continue;
+            int added = Math.min(count, max);
+            slots[slot] = result.copyWithCount(added);
+            count -= added;
+        }
+        return count == 0;
     }
 
     @Override

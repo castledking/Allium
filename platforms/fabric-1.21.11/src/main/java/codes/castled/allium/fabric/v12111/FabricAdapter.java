@@ -35,6 +35,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useItemText(new ComponentItemText());
         MinecraftNativePlatform.usePlayerClock(new DayTimeClock());
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
+        MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
@@ -49,6 +50,20 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     }
 
     /** Beds and respawn anchors: the game's own respawn lookup, told not to use up an anchor charge. */
+    /** The server's own recipe for a full size-by-size grid of {@code item}, for /condense. */
+    private static ItemStack craft(ServerPlayer player, ItemStack item, int size) {
+        ServerLevel level = (ServerLevel) player.level();
+        List<ItemStack> grid = new ArrayList<ItemStack>();
+        for (int cell = 0; cell < size * size; cell++) grid.add(item.copyWithCount(1));
+        net.minecraft.world.item.crafting.CraftingInput input = net.minecraft.world.item.crafting.CraftingInput.of(size, size, grid);
+        Optional<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.CraftingRecipe>> found =
+                level.recipeAccess().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level);
+        if (!found.isPresent()) return ItemStack.EMPTY;
+        net.minecraft.world.item.crafting.CraftingRecipe recipe = found.get().value();
+        for (ItemStack left : recipe.getRemainingItems(input)) if (!left.isEmpty()) return ItemStack.EMPTY;
+        return recipe.assemble(input, level.registryAccess());
+    }
+
     private static MinecraftNativePlatform.Respawn respawn(ServerPlayer player) {
         ServerPlayer.RespawnConfig config = player.getRespawnConfig();
         if (config == null) return null;

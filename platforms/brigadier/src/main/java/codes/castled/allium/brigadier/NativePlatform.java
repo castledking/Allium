@@ -471,6 +471,15 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
+    /**
+     * Crafts the plain items in the player's storage into blocks, as {@code /condense} does: the number
+     * of blocks made, or null when this game version cannot. {@code onlyItem} (a namespaced id) limits it
+     * to one item.
+     */
+    default Integer condense(P player, String onlyItem) {
+        return null;
+    }
+
     /** Empty slots among the player's 36 storage slots, or null when unsupported. */
     default Integer freeSlots(P player) {
         return null;

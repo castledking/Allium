@@ -287,6 +287,10 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         return itemId.endsWith("_sword") || itemId.endsWith("_pickaxe") ? 1 : 64;
     }
     @Override public Integer freeSlots(Player player) { return free; }
+    /** What /condense makes (null for unsupported) and the item it was limited to. */
+    Integer condensed = 0;
+    String condenseOnly = "unset";
+    @Override public Integer condense(Player player, String onlyItem) { condenseOnly = onlyItem; return condensed; }
     @Override public List<String> storageItemSpecs(Player player) { return new ArrayList<>(storage); }
     final Map<Player, String> glows = new java.util.HashMap<>();
     final java.util.Set<Player> spectatorGlow = new java.util.HashSet<>();

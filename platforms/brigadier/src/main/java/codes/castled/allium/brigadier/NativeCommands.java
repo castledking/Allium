@@ -872,6 +872,22 @@ public final class NativeCommands {
                 .executes(ctx -> setClearConfirmation(platform, ctx.getSource(), false)),
                 "clearconfirmoff", "clearinventoryconfirmoff");
 
+        // /condense [item] (/compact, /blocks, /toblocks)
+        LiteralArgumentBuilder<S> condense = LiteralArgumentBuilder.<S>literal("allium:condense")
+                .requires(platform.operatorPermission("allium.condense"))
+                .executes(ctx -> condense(platform, ctx.getSource(), null))
+                .then(RequiredArgumentBuilder.<S, String>argument("item", StringArgumentType.greedyString())
+                        .suggests((ctx, builder) -> {
+                            String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
+                            for (String id : platform.itemIds()) {
+                                String path = id.startsWith("minecraft:") ? id.substring(10) : id;
+                                if (path.startsWith(typed) || id.startsWith(typed)) builder.suggest(path);
+                            }
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> condense(platform, ctx.getSource(), StringArgumentType.getString(ctx, "item"))));
+        registerAliases(dispatcher, condense, "condense", "compact", "blocks", "toblocks");
+
         // Gamemode shortcuts: /gmc, /gms, /gma, /gmsp
         registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gmc", "creative", "gmc", "creativemode");
         registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gms", "survival", "gms", "survivalmode");
@@ -1131,6 +1147,32 @@ public final class NativeCommands {
                         .executes(ctx -> changeToggle(platform, ctx.getSource(), toggle,
                                 StringArgumentType.getString(ctx, "state"))));
         registerAliases(dispatcher, root, labels);
+    }
+
+    private static <S, P> int condense(NativePlatform<S, P> platform, S source, String item) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        String only = null;
+        if (item != null) {
+            String typed = item.trim().toLowerCase(Locale.ROOT);
+            only = typed.contains(":") ? typed : "minecraft:" + typed;
+            if (typed.contains(" ") || !platform.itemIds().contains(only)) {
+                say(platform, source, "error.invalid-args", "{prefix} &cUsage: {usage}", "{usage}", "/condense [item]");
+                return 0;
+            }
+        }
+        Integer crafted = platform.condense(player, only);
+        if (crafted == null) {
+            say(platform, source, "error.unsupported-version", "{prefix} &cThis feature is not supported on this server version.");
+            return 0;
+        }
+        if (crafted == 0) {
+            say(platform, source, "utility.condense-none", "{prefix} &7No items could be condensed.");
+            return 0;
+        }
+        say(platform, source, "utility.condense-done", "{prefix} &aCondensed your items into &f{count} &ablocks.",
+                "{count}", Integer.toString(crafted));
+        return 1;
     }
 
     private static <S, P> int setClearConfirmation(NativePlatform<S, P> platform, S source, Boolean state) {

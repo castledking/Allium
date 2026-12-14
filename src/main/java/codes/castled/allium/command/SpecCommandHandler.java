@@ -1,5 +1,6 @@
 package codes.castled.allium.command;
 
+import codes.castled.allium.command.spec.CommandNodeSpec;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.spec.CommandUsage;
 import org.bukkit.command.CommandSender;
@@ -29,6 +30,28 @@ public interface SpecCommandHandler {
      * Returns the platform-neutral specification for this command family.
      */
     CommandSpec spec();
+
+    /**
+     * Names the permission for the selected action, independently of the command's base
+     * permission. Handlers with action-specific rules can expose those same rules to Hide.
+     */
+    default @Nullable String subcommandPermission(String[] args) {
+        List<CommandNodeSpec> children = spec().children();
+        String permission = null;
+        for (String arg : args) {
+            CommandNodeSpec child = children.stream().filter(node -> node.matches(arg)).findFirst().orElse(null);
+            if (child == null) break;
+            if (child.permissionNode() != null && !child.permissionNode().isBlank()) {
+                permission = child.permissionNode();
+            }
+            children = child.children();
+        }
+        return permission;
+    }
+
+    default boolean hasSubcommandPermission(CommandSender sender, String permission) {
+        return sender.hasPermission(permission);
+    }
 
     /**
      * Executes the command after base permission and disabled-family checks have passed.

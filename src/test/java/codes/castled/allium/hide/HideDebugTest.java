@@ -48,6 +48,12 @@ class HideDebugTest {
     }
 
     @Test
+    void anAlliumCommandWithoutARootPermissionDoesNotNeedAFix() {
+        debug.unnamed(new Object(), "Steve", new Decision(true, Source.ALLIUM, null, "ar"), "allium");
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
     void newSettingsReportAgain() {
         Decision unknown = new Decision(true, Source.UNKNOWN, null, "warp");
         debug.unnamed(new Object(), "Steve", unknown, null);

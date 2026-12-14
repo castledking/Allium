@@ -1,6 +1,8 @@
 package codes.castled.allium.hide;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.BukkitCommandRenderer;
+import codes.castled.allium.command.SpecCommandHandler;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.Permission;
@@ -10,7 +12,7 @@ import java.util.function.Predicate;
 
 /** Inspects public permission metadata; UNKNOWN delegates to the command's native enforcement. */
 public final class HidePermissionResolver {
-    public enum Source { BUKKIT, PAPER_BASIC, BRIGADIER, NIGHTCORE, LUCKPERMS, REGISTERED, EFFECTIVE, OVERRIDE, HIDE_GROUP, ALT_GROUP, UNKNOWN }
+    public enum Source { BUKKIT, ALLIUM, PAPER_BASIC, BRIGADIER, NIGHTCORE, LUCKPERMS, REGISTERED, EFFECTIVE, OVERRIDE, HIDE_GROUP, ALT_GROUP, UNKNOWN }
     public record Decision(boolean allowed,Source source,String permission,String label) {}
     private final PluginStart plugin;
     private Registered registeredCache=Registered.EMPTY;
@@ -89,6 +91,8 @@ public final class HidePermissionResolver {
         if(command==null)return root;Shape shape=SHAPES.get(command.getClass());
         if(shape.paperBasic())return root;
         if(shape.framework())return normalized;
+        var handler=alliumHandler(command);
+        if(handler!=null)return handler.spec().children().isEmpty()?root:normalized;
         String permission=command.getPermission();if(permission!=null&&!permission.isBlank())return root;
         if(shape.brigadier())return normalized;
         String[] tokens=normalized.split(" ",3);return tokens.length>1?root+" "+tokens[1]:root;
@@ -121,8 +125,15 @@ public final class HidePermissionResolver {
         Decision d=paperBasic(player,command,label);if(d!=null)return reportMapping(d, player, mapped);
         d=framework(batch,command,label,args);if(d!=null)return reportMapping(d, player, mapped);
         String permission=command.getPermission();
-        if(permission!=null&&!permission.isBlank())return new Decision(command.testPermissionSilent(player),Source.BUKKIT,permission,label);
-        if(BukkitCommandPermissions.nativeTestDenies(command,player))return new Decision(false,Source.BUKKIT,mapped,label);
+        if(permission!=null&&!permission.isBlank()){
+            if(!command.testPermissionSilent(player))return new Decision(false,Source.BUKKIT,permission,label);
+        }else{
+            permission=null;
+            if(BukkitCommandPermissions.nativeTestDenies(command,player))return new Decision(false,Source.BUKKIT,mapped,label);
+        }
+        var handler=alliumHandler(command);
+        if(handler!=null)return allium(batch,handler,label,args,permission,mapped);
+        if(permission!=null)return new Decision(true,Source.BUKKIT,permission,label);
         d=brigadier(player,command,label,args);if(d!=null)return reportMapping(d, player, mapped);
         if(mapped!=null)return new Decision(player.hasPermission(mapped),Source.OVERRIDE,mapped,label);
         String owner=BukkitCommandOwners.ownerOf(command,label,commands);
@@ -136,6 +147,31 @@ public final class HidePermissionResolver {
             if(registered.contains(candidate)||effective.contains(candidate))return new Decision(player.hasPermission(candidate),registered.contains(candidate)?Source.REGISTERED:Source.EFFECTIVE,candidate,label);
         }
         return new Decision(true,Source.UNKNOWN,null,label);
+    }
+
+    private static SpecCommandHandler alliumHandler(Command command) {
+        return command instanceof PluginCommand registered
+                && registered.getExecutor() instanceof BukkitCommandRenderer renderer ? renderer.handler() : null;
+    }
+
+    private static Decision allium(Batch batch, SpecCommandHandler handler, String label, List<String> args,
+                                   String bukkitPermission, String mapped) {
+        if (batch.altDenies(bukkitPermission)) {
+            return new Decision(false, Source.ALT_GROUP, bukkitPermission, label);
+        }
+        String base = handler.spec().basePermission();
+        if (base != null && !base.isBlank() && !base.equals(bukkitPermission)) {
+            if (!batch.player.hasPermission(base)) return new Decision(false, Source.ALLIUM, base, label);
+            if (batch.altDenies(base)) return new Decision(false, Source.ALT_GROUP, base, label);
+        }
+        String subcommand = handler.subcommandPermission(args.toArray(String[]::new));
+        if (subcommand != null) {
+            return new Decision(handler.hasSubcommandPermission(batch.player, subcommand), Source.ALLIUM, subcommand, label);
+        }
+        if (bukkitPermission != null) return new Decision(true, Source.BUKKIT, bukkitPermission, label);
+        if (base != null && !base.isBlank()) return new Decision(true, Source.ALLIUM, base, label);
+        if (mapped != null) return new Decision(batch.player.hasPermission(mapped), Source.OVERRIDE, mapped, label);
+        return new Decision(true, Source.ALLIUM, null, label);
     }
 
     private static Decision reportMapping(Decision nativeDecision, Player player, String mapped) {

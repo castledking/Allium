@@ -1,5 +1,10 @@
 package codes.castled.allium.hide;
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.command.AlliumCommand;
+import codes.castled.allium.command.BukkitCommandRenderer;
+import codes.castled.allium.command.SpecCommandHandler;
+import codes.castled.allium.command.spec.CommandFamilyPolicy;
+import codes.castled.allium.restart.AutoRestart;
 import org.bukkit.Server;
 import org.bukkit.command.*;
 import org.bukkit.entity.Player;
@@ -20,6 +25,62 @@ class HidePermissionResolverTest {
  @Test void explicitNativePermissionWinsOverManualOverride(){var f=fixture();var c=mock(Command.class);when(c.getPermission()).thenReturn("real.node");when(c.testPermissionSilent(f.player)).thenReturn(false);var d=f.resolver.resolve(f.player,"test",Map.of("test",c),Map.of("test","fake.allowed"));assertFalse(d.allowed());assertEquals(HidePermissionResolver.Source.BUKKIT,d.source());}
  @Test void unknownExistingCommandDefersButMissingCommandRefuses(){var f=fixture();var c=mock(Command.class);when(c.getName()).thenReturn("test");var d=f.resolver.resolve(f.player,"test",Map.of("test",c),Map.of());assertTrue(d.allowed());assertEquals(HidePermissionResolver.Source.UNKNOWN,d.source());assertFalse(f.resolver.resolve(f.player,"forged:test",Map.of("test",c),Map.of()).allowed());}
  @Test void overridesOnlyUnknownAndNeverGrantWithoutTheirPermission(){var f=fixture();var c=mock(Command.class);when(c.getName()).thenReturn("test");var commands=Map.of("test",c);assertFalse(f.resolver.resolve(f.player,"test",commands,Map.of("test","custom.required")).allowed());when(f.player.hasPermission("custom.required")).thenReturn(true);var d=f.resolver.resolve(f.player,"test",commands,Map.of("test","custom.required"));assertTrue(d.allowed());assertEquals(HidePermissionResolver.Source.OVERRIDE,d.source());}
+
+ @Test void autorestartUsesThePermissionsOfItsRegisteredHandlerAcrossAliases() {
+  var f = fixture();
+  var handler = new AutoRestart(mock(PluginStart.class));
+  var restart = rendered(handler);
+  var commands = Map.<String, Command>of("ar", restart, "autorestart", restart, "allium:ar", restart);
+  for (String path : List.of("/ar now", "/allium:ar delay 30s", "/autorestart now --dry-run")) {
+   var denied = f.resolver.resolve(f.player, path, commands, Map.of());
+   assertFalse(denied.allowed(), path);
+   assertEquals(HidePermissionResolver.Source.ALLIUM, denied.source());
+   assertEquals("allium.autorestart.now", denied.permission(), path);
+  }
+  assertTrue(f.resolver.resolve(f.player, "/ar", commands, Map.of()).allowed());
+  when(f.player.hasPermission("allium.autorestart.vote.yes")).thenReturn(true);
+  assertTrue(f.resolver.resolve(f.player, "/ar vote yes", commands, Map.of()).allowed());
+  var start = f.resolver.resolve(f.player, "/ar vote start", commands, Map.of());
+  assertFalse(start.allowed());
+  assertEquals("allium.autorestart.vote", start.permission());
+  assertNotEquals(f.resolver.decisionKey(restart, "/ar vote start"), f.resolver.decisionKey(restart, "/ar vote yes"));
+
+  when(f.player.hasPermission("allium.autorestart.now")).thenReturn(true);
+  assertTrue(f.resolver.resolve(f.player, "/ar now", commands, Map.of()).allowed());
+  when(f.player.hasPermission("allium.admin")).thenReturn(true);
+  var status = f.resolver.resolve(f.player, "/ar status", commands, Map.of());
+  assertTrue(status.allowed());
+  assertEquals("allium.autorestart.time", status.permission());
+ }
+
+ @Test void nestedActionsUseTheMostSpecificPermissionAndOnlyTheBoundExecutor() {
+  var f = fixture();
+  var allium = rendered(new AlliumCommand(mock(PluginStart.class)));
+  var foreign = mock(PluginCommand.class);
+  when(foreign.getName()).thenReturn("core");
+  var commands = Map.<String, Command>of("core", foreign, "allium:core", allium);
+
+  when(f.player.hasPermission("allium.update.download")).thenReturn(true);
+  var download = f.resolver.resolve(f.player, "/allium:core updates download", commands, Map.of());
+  assertTrue(download.allowed());
+  assertEquals("allium.update.download", download.permission());
+  assertFalse(f.resolver.resolve(f.player, "/allium:core update status", commands, Map.of()).allowed());
+  var version = f.resolver.resolve(f.player, "/allium:core version", commands, Map.of());
+  assertTrue(version.allowed());
+  assertNull(version.permission());
+  assertEquals(HidePermissionResolver.Source.ALLIUM, version.source());
+  var foreignCommand = f.resolver.resolve(f.player, "/core update status", commands, Map.of());
+  assertEquals(HidePermissionResolver.Source.UNKNOWN, foreignCommand.source());
+ }
+
+ private static PluginCommand rendered(SpecCommandHandler handler) {
+  var command = mock(PluginCommand.class);
+  when(command.getName()).thenReturn(handler.spec().canonicalName());
+  var renderer = new BukkitCommandRenderer(mock(PluginStart.class), new CommandFamilyPolicy(), handler);
+  when(command.getExecutor()).thenReturn(renderer);
+  return command;
+ }
+
  @Test void moduleCommandCandidatesPreferSpecificActionAndIgnoreDeniedWildcard(){var f=fixture();var owner=mock(org.bukkit.plugin.Plugin.class);when(owner.getName()).thenReturn("Nights");var c=mock(Command.class,withSettings().extraInterfaces(PluginIdentifiableCommand.class));when(((PluginIdentifiableCommand)c).getPlugin()).thenReturn(owner);when(c.getName()).thenReturn("shop");when(c.getAliases()).thenReturn(List.of("store"));when(f.manager.getPermissions()).thenReturn(Set.of(new Permission("nights.shop.command.open"),new Permission("nights.*")));var d=f.resolver.resolve(f.player,"store",Map.of("store",c),Map.of());assertEquals("nights.shop.command.open",d.permission());assertFalse(d.allowed());assertEquals(HidePermissionResolver.Source.REGISTERED,d.source());}
  @Test void broadDefaultFalseWildcardAloneIsNotACommandRequirement(){var f=fixture();var owner=mock(org.bukkit.plugin.Plugin.class);when(owner.getName()).thenReturn("Nights");var c=mock(Command.class,withSettings().extraInterfaces(PluginIdentifiableCommand.class));when(((PluginIdentifiableCommand)c).getPlugin()).thenReturn(owner);when(c.getName()).thenReturn("shop");when(c.getAliases()).thenReturn(List.of());when(f.manager.getPermissions()).thenReturn(Set.of(new Permission("nights.*")));assertEquals(HidePermissionResolver.Source.UNKNOWN,f.resolver.resolve(f.player,"shop",Map.of("shop",c),Map.of()).source());}
  @Test void ownerLevelCommandNodesWithoutAModuleNeverBreakCandidateDiscovery(){

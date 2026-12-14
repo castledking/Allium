@@ -62,6 +62,19 @@ public final class AutoRestart implements SpecCommandHandler, AutoCloseable {
         return CoreCommandSpecs.AUTORESTART;
     }
 
+    @Override
+    public String subcommandPermission(String[] args) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("vote") && args[1].equalsIgnoreCase("start")) {
+            return PERMISSION + "vote";
+        }
+        return SpecCommandHandler.super.subcommandPermission(args);
+    }
+
+    @Override
+    public boolean hasSubcommandPermission(CommandSender sender, String permission) {
+        return sender.hasPermission(permission) || sender.hasPermission("allium.admin");
+    }
+
     public SpecCommandHandler voteCommand() {
         return new SpecCommandHandler() {
             @Override public CommandSpec spec() { return CoreCommandSpecs.VOTERESTART; }
@@ -469,7 +482,7 @@ public final class AutoRestart implements SpecCommandHandler, AutoCloseable {
     }
 
     private boolean allowed(CommandSender sender, String permission) {
-        return sender.hasPermission(PERMISSION + permission) || sender.hasPermission("allium.admin");
+        return hasSubcommandPermission(sender, PERMISSION + permission);
     }
 
     private void discord(String message) {

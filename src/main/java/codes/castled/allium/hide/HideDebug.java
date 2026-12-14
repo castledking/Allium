@@ -34,7 +34,8 @@ final class HideDebug {
      * is Hide's current settings: a new one forgets what was reported.
      */
     void unnamed(Object settings, String player, HidePermissionResolver.Decision decision, String owner) {
-        if (!on() || decision == null || decision.permission() != null && !decision.permission().isBlank()) return;
+        if (!on() || decision == null || decision.source() == HidePermissionResolver.Source.ALLIUM
+                || decision.permission() != null && !decision.permission().isBlank()) return;
         if (reportedFor != settings) {
             reported.clear();
             reportedFor = settings;

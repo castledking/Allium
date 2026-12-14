@@ -1551,7 +1551,10 @@ class LegacyModulesTest {
 
         clearInvocations(op);
         assertTrue(h.run(op, "allium", "hide", "group", "default", "add", "//set"));
-        verify(op).sendMessage(argThat((String msg) -> msg.contains("updated")));
+        verify(op).sendMessage(argThat((String msg) -> msg.contains("Tab completion follows the commands list (^)")));
+        var editedHide = YamlConfiguration.loadConfiguration(hideFile);
+        assertEquals(List.of("help", "spawn", "//wand", "//set"), editedHide.getStringList("groups.default.commands"));
+        assertEquals(List.of("^"), editedHide.getStringList("groups.default.tabcompletes"));
 
         var guestSetAfter = new org.bukkit.event.player.PlayerCommandPreprocessEvent(guest, "//set stone");
         onCommand.invoke(hideListener, guestSetAfter);

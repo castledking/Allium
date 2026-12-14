@@ -3015,6 +3015,8 @@ hide:
     - "{prefix} {success}Configuración de comandos ocultos recargada."
   updated:
     - "{prefix} {success}Configuración de comandos ocultos actualizada."
+  added-following-commands:
+    - "{prefix} {success}Añadido a commands. El autocompletado sigue la lista de comandos (^)."
   busy:
     - "{prefix} {warning}Hay una actualización pendiente. Inténtalo de nuevo en breve."
   failed:

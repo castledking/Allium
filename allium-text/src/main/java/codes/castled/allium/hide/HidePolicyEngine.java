@@ -223,6 +223,14 @@ public final class HidePolicyEngine {
         return normalizePath(value);
     }
 
+    /** Whether this group's own completion list follows its commands. */
+    public static boolean tabFollowsCommands(Collection<?> rules) {
+        for (Object rule : rules) {
+            if (rule instanceof String && "^".equals(normalize((String) rule))) return true;
+        }
+        return false;
+    }
+
     /**
      * Idempotent path normalization for already-stripped command labels/paths (e.g. from Bukkit's
      * {@code CommandMap}, {@code PlayerCommandSendEvent}, or an already-normalized command line).

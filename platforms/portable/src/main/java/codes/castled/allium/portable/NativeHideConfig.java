@@ -236,12 +236,30 @@ public final class NativeHideConfig {
     /** Adds or removes rules in a group's {@code scopes} ({@code commands}, {@code tabcompletes}). */
     public static List<String> changeRules(List<String> lines, String name, Collection<String> scopes,
                                            List<String> rules, boolean add) {
+        return changeRules(lines, name, scopes, rules, add, false).lines;
+    }
+
+    public static final class EditResult {
+        public final List<String> lines;
+        public final boolean followsCommands;
+
+        public EditResult(List<String> lines, boolean followsCommands) {
+            this.lines = lines;
+            this.followsCommands = followsCommands;
+        }
+    }
+
+    public static EditResult changeRules(List<String> lines, String name, Collection<String> scopes,
+                                         List<String> rules, boolean add, boolean defaultScope) {
         Map<String, Object> groups = groups(lines);
         Map<String, Object> group = group(groups, name);
+        Object tabs = group.get("tabcompletes");
+        boolean follows = add && defaultScope && tabs instanceof List
+                && HidePolicyEngine.tabFollowsCommands((List<?>) tabs);
         List<String> written = new ArrayList<String>();
         // A WorldEdit-style rule (/wand after the dispatch slash) keeps its own slash in the file.
         for (String rule : rules) written.add(rule.startsWith("/") ? "/" + rule : rule);
-        for (String scope : scopes) {
+        for (String scope : follows ? Collections.singletonList("commands") : scopes) {
             Object current = group.get(scope);
             LinkedHashSet<String> values = new LinkedHashSet<String>();
             if (current instanceof List) for (Object value : (List<?>) current) values.add(String.valueOf(value));
@@ -253,7 +271,7 @@ public final class NativeHideConfig {
             }
             group.put(scope, new ArrayList<String>(values));
         }
-        return writeGroups(lines, groups);
+        return new EditResult(writeGroups(lines, groups), follows);
     }
 
     public static List<String> setOverride(List<String> lines, String command, String permission) {

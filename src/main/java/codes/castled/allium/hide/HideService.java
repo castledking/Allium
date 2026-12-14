@@ -20,6 +20,7 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static codes.castled.allium.hide.BukkitHideGroupEdits.groupPath;
 
@@ -476,9 +477,15 @@ public final class HideService implements Listener,AutoCloseable {
     }
     public void reload(){update(null,null);}
     private void update(CommandSender actor,Consumer<YamlConfiguration> edit){
+        updateWithMessage(actor, edit == null ? null : config -> {
+            edit.accept(config);
+            return Messages.HIDE_UPDATED;
+        });
+    }
+    private void updateWithMessage(CommandSender actor, Function<YamlConfiguration, Messages> edit) {
         if(!updating.compareAndSet(false,true)){if(actor!=null)send(actor,Messages.HIDE_BUSY);return;}
         try{io.execute(()->{
-            try{YamlConfiguration next=read();if(edit!=null)edit.accept(next);
+            try{YamlConfiguration next=read();Messages success=edit==null?Messages.HIDE_RELOADED:edit.apply(next);
                 plugin.getScheduler().runOnServer(()->{
                     if(closed){updating.set(false);return;}
                     try{HideSettings prepared=prepare(next,plugin.getConfig());
@@ -498,7 +505,7 @@ public final class HideService implements Listener,AutoCloseable {
                                         });
                                     });
                                 }
-                                if(actor!=null){send(actor,edit==null?Messages.HIDE_RELOADED:Messages.HIDE_UPDATED);audit(actor,"applied");}
+                                if(actor!=null){send(actor,success);audit(actor,"applied");}
                             });
                         }catch(Exception failure){failed(actor,failure);}});
                     }catch(Exception invalid){updating.set(false);plugin.logger().warning("Hide reload refused: "+invalid.getMessage());if(actor!=null)send(actor,Messages.HIDE_FAILED);}
@@ -576,12 +583,14 @@ public final class HideService implements Listener,AutoCloseable {
         }
         if(action.equals("inherit")&&args.length==4&&Set.of("commands","tabcompletes").contains(args[2])){audit(actor,"group-inherit");update(actor,c->c.set(groupPath(c,name)+".inherits."+args[2],Arrays.stream(args[3].split(",")).filter(v->!v.isBlank()).toList()));return;}
         if(!Set.of("add","remove","check").contains(action)||args.length<3){usage.accept("/allium hide group");return;}
-        int start=2;String flag="-tc";if(args[start].startsWith("-")){flag=args[start++];if(!Set.of("-c","-t","-tc","-ct").contains(flag))throw new IllegalArgumentException("scope");}
+        boolean defaultScope = !args[2].startsWith("-");
+        int start=2;String flag="-tc";if(!defaultScope){flag=args[start++];if(!Set.of("-c","-t","-tc","-ct").contains(flag))throw new IllegalArgumentException("scope");}
         if(start>=args.length)throw new IllegalArgumentException("rule missing");List<String> rules=Arrays.stream(String.join(" ",Arrays.copyOfRange(args,start,args.length)).split(",")).map(HidePolicy::normalize).toList();
         var scopes=flag.equals("-c")?List.of("commands"):flag.equals("-t")?List.of("tabcompletes"):List.of("commands","tabcompletes");
         if(action.equals("check")){var g=settings.policy().select(List.of(name)).get(0);for(String rule:rules)send(actor,Messages.HIDE_CHECK,"{group}",name,"{rule}",rule,"{command}",yesNo(g.allowsNormalized(rule,false)),"{tab}",yesNo(g.allowsNormalized(rule,true)));return;}
-        List<String> yamlRules=rules.stream().map(r->r.startsWith("/")?"/"+r:r).toList();
-        audit(actor,"group-"+action);update(actor,c->{for(String scope:scopes){String path=groupPath(c,name)+"."+scope;var values=new LinkedHashSet<>(c.getStringList(path));if(action.equals("add"))values.addAll(yamlRules);else{values.removeAll(yamlRules);values.removeAll(rules);}c.set(path,List.copyOf(values));}});
+        audit(actor, "group-" + action);
+        updateWithMessage(actor, c -> BukkitHideGroupEdits.changeRules(c, name, scopes, rules, action.equals("add"), defaultScope)
+                ? Messages.HIDE_ADDED_FOLLOWING_COMMANDS : Messages.HIDE_UPDATED);
     }
     private void audit(CommandSender actor,String action){plugin.logger().info("Hide settings action="+action+" actor="+(actor instanceof Player p?p.getUniqueId():"CONSOLE"));}
     public List<String> complete(CommandSender actor,String[] args){

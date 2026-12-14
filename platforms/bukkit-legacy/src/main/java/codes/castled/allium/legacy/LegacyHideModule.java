@@ -527,7 +527,8 @@ final class LegacyHideModule implements Listener {
         }
         int start = 2;
         String flag = "-tc";
-        if (args[start].startsWith("-")) {
+        boolean defaultScope = !args[start].startsWith("-");
+        if (!defaultScope) {
             flag = args[start++].toLowerCase(Locale.ROOT);
             if (!"-c".equals(flag) && !"-t".equals(flag) && !"-tc".equals(flag) && !"-ct".equals(flag)) {
                 throw new IllegalArgumentException("scope");
@@ -552,33 +553,20 @@ final class LegacyHideModule implements Listener {
             return true;
         }
 
-        final List<String> yamlRules = new ArrayList<String>(rules.size());
-        for (String r : rules) {
-            yamlRules.add(r.startsWith("/") ? "/" + r : r);
-        }
         final List<String> scopes = "-c".equals(flag)
                 ? Collections.singletonList("commands")
                 : ("-t".equals(flag) ? Collections.singletonList("tabcompletes")
                         : Arrays.asList("commands", "tabcompletes"));
         final boolean adding = "add".equals(action);
-        if (applyConfigUpdate(actor, new Consumer<YamlConfiguration>() {
-            @Override
-            public void accept(YamlConfiguration c) {
-                String base = groupPath(c, name);
-                for (String scope : scopes) {
-                    String path = base + "." + scope;
-                    Set<String> values = new LinkedHashSet<String>(c.getStringList(path));
-                    if (adding) {
-                        values.addAll(yamlRules);
-                    } else {
-                        values.removeAll(yamlRules);
-                        values.removeAll(rules);
-                    }
-                    c.set(path, new ArrayList<String>(values));
-                }
+        boolean[] followsCommands = {false};
+        if (applyConfigUpdate(actor, c -> followsCommands[0] =
+                BukkitHideGroupEdits.changeRules(c, name, scopes, rules, adding, defaultScope))) {
+            if (followsCommands[0]) {
+                messages.send(actor, "hide.added-following-commands",
+                        "{prefix} &aAdded to commands. Tab completion follows the commands list (^).");
+            } else {
+                messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
             }
-        })) {
-            messages.send(actor, "hide.updated", "{prefix} &aHide configuration updated.");
         }
         return true;
     }

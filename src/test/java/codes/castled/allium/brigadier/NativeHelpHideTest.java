@@ -342,6 +342,21 @@ class NativeHelpHideTest {
     }
 
     @Test
+    void unscopedGroupAddUsesTheCommandsListWhenTabsFollowIt() throws Exception {
+        writeHide("settings:", "  enabled: true", "groups:", "  default:", "    commands: [help]",
+                "    tabcompletes: [\"^\", list]");
+        TestPlatform.Player op = platform.join("Admin", true);
+        run(op, "allium hide group default add probe");
+
+        List<String> lines = Files.readAllLines(folder.resolve("modules/hide.yml"));
+        var saved = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(folder.resolve("modules/hide.yml").toFile());
+        assertEquals(List.of("help", "probe"), saved.getStringList("groups.default.commands"));
+        assertEquals(List.of("^", "list"), saved.getStringList("groups.default.tabcompletes"));
+        assertTrue(NativeHideConfig.read(lines).policy.select(List.of("default")).get(0).allowsNormalized("probe", true));
+        assertTrue(op.text().stream().anyMatch(line -> line.contains("Tab completion follows the commands list (^)")));
+    }
+
+    @Test
     void coreHideCreatesAndRemovesGroupsWithInheritedRules() throws Exception {
         writeHide("settings:", "  enabled: false", "groups:", "  default:", "    commands: [help]");
         TestPlatform.Player op = platform.join("Admin", true);

@@ -309,6 +309,7 @@ public enum Messages {
     HELP_NEXT_DISABLED("help.next-disabled", "&8Next »"),
     HIDE_RELOADED("hide.reloaded", "{prefix} &aHide configuration reloaded."),
     HIDE_UPDATED("hide.updated", "{prefix} &aHide configuration updated."),
+    HIDE_ADDED_FOLLOWING_COMMANDS("hide.added-following-commands", "{prefix} &aAdded to commands. Tab completion follows the commands list (^)."),
     HIDE_BUSY("hide.busy", "{prefix} &eA hide update is already pending. Try again shortly."),
     HIDE_FAILED("hide.failed", "{prefix} &cHide configuration was refused. Check console for details."),
     HIDE_INFO("hide.info", "{prefix} &7{message}"),

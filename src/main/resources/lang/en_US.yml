@@ -3015,6 +3015,8 @@ hide:
     - "{prefix} {success}Hide configuration reloaded."
   updated:
     - "{prefix} {success}Hide configuration updated."
+  added-following-commands:
+    - "{prefix} {success}Added to commands. Tab completion follows the commands list (^)."
   busy:
     - "{prefix} {warning}A hide update is already pending. Try again shortly."
   failed:

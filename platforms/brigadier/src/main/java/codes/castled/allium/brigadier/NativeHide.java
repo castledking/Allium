@@ -505,11 +505,18 @@ public final class NativeHide {
 
     /** Applies an edit to hide.yml if the result is valid, keeping the old file as hide.yml.before-edit. */
     private <S, P> int edit(NativePlatform<S, P> platform, S source, String action, Edit edit) {
+        return editWithMessage(platform, source, action, lines -> new NativeHideConfig.EditResult(edit.apply(lines), false));
+    }
+
+    private <S, P> int editWithMessage(NativePlatform<S, P> platform, S source, String action,
+                                      java.util.function.Function<List<String>, NativeHideConfig.EditResult> edit) {
         Path file = ConfigLayout.featureFile(platform.dataDirectory(source), NativeHideConfig.FILE);
+        NativeHideConfig.EditResult result;
         try {
             List<String> before = Files.isRegularFile(file)
                     ? Files.readAllLines(file, StandardCharsets.UTF_8) : new ArrayList<String>();
-            List<String> after = edit.apply(before);
+            result = edit.apply(before);
+            List<String> after = result.lines;
             NativeHideConfig next = NativeHideConfig.read(after);
             if (Files.isRegularFile(file)) {
                 NativeYaml.writeAtomically(file.resolveSibling(NativeHideConfig.FILE + ".before-edit"), before);
@@ -523,7 +530,12 @@ public final class NativeHide {
             return 0;
         }
         audit(platform, source, action);
-        NativeMessages.say(platform, source, "hide.updated", "{prefix} &aHide configuration updated.");
+        if (result.followsCommands) {
+            NativeMessages.say(platform, source, "hide.added-following-commands",
+                    "{prefix} &aAdded to commands. Tab completion follows the commands list (^).");
+        } else {
+            NativeMessages.say(platform, source, "hide.updated", "{prefix} &aHide configuration updated.");
+        }
         return 1;
     }
 
@@ -534,9 +546,8 @@ public final class NativeHide {
             NativeMessages.say(platform, ctx.getSource(), "hide.failed", "{prefix} &cHide configuration was refused. Check console for details.");
             return 0;
         }
-        final Scoped rules = scoped;
-        return edit(platform, ctx.getSource(), add ? "group-add" : "group-remove",
-                lines -> NativeHideConfig.changeRules(lines, name, rules.scopes, rules.rules, add));
+        return editWithMessage(platform, ctx.getSource(), add ? "group-add" : "group-remove",
+                lines -> NativeHideConfig.changeRules(lines, name, scoped.scopes, scoped.rules, add, scoped.defaultScope));
     }
 
     private <S, P> int check(NativePlatform<S, P> platform, CommandContext<S> ctx) {
@@ -560,17 +571,20 @@ public final class NativeHide {
     static final class Scoped {
         final List<String> scopes;
         final List<String> rules;
+        final boolean defaultScope;
 
-        Scoped(List<String> scopes, List<String> rules) {
+        Scoped(List<String> scopes, List<String> rules, boolean defaultScope) {
             this.scopes = scopes;
             this.rules = rules;
+            this.defaultScope = defaultScope;
         }
     }
 
     static Scoped scoped(String input) {
         String text = input.trim();
         String flag = "-tc";
-        if (text.startsWith("-")) {
+        boolean defaultScope = !text.startsWith("-");
+        if (!defaultScope) {
             int space = text.indexOf(' ');
             flag = space < 0 ? text : text.substring(0, space);
             text = space < 0 ? "" : text.substring(space + 1).trim();
@@ -584,7 +598,7 @@ public final class NativeHide {
         if (rules.isEmpty()) return null;
         List<String> scopes = "-c".equals(flag) ? Collections.singletonList("commands")
                 : "-t".equals(flag) ? Collections.singletonList("tabcompletes") : Arrays.asList("commands", "tabcompletes");
-        return new Scoped(scopes, rules);
+        return new Scoped(scopes, rules, defaultScope);
     }
 
     private static List<String> commaList(String value) {

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -64,6 +65,28 @@ public final class BukkitHideGroupEdits {
             if (!group.equalsIgnoreCase(child) && !values.contains(group)) values.add(group);
         }
         return values;
+    }
+
+    /** Edits the selected lists and reports when an unscoped add follows the caret. */
+    public static boolean changeRules(ConfigurationSection config, String name, List<String> scopes,
+                                      List<String> rules, boolean add, boolean defaultScope) {
+        String group = groupPath(config, name);
+        boolean follows = add && defaultScope
+                && HidePolicyEngine.tabFollowsCommands(config.getStringList(group + ".tabcompletes"));
+        List<String> written = new ArrayList<>(rules.size());
+        for (String rule : rules) written.add(rule.startsWith("/") ? "/" + rule : rule);
+        for (String scope : follows ? Collections.singletonList("commands") : scopes) {
+            String path = group + "." + scope;
+            LinkedHashSet<String> values = new LinkedHashSet<>(config.getStringList(path));
+            if (add) {
+                values.addAll(written);
+            } else {
+                values.removeAll(written);
+                values.removeAll(rules);
+            }
+            config.set(path, new ArrayList<>(values));
+        }
+        return follows;
     }
 
     public static String groupPath(ConfigurationSection config, String name) {

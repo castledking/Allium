@@ -622,4 +622,41 @@ class HideFoliaTest {
         assertNotNull(publish, "Hide edit did not reach publication");
         publish.run();
     }
+
+    @Test
+    void implicitAddUsesTheCommandsListWhenTabCompletionFollowsIt(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        Path file = dir.resolve("hide.yml");
+        when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+        var config = YamlConfiguration.loadConfiguration(file.toFile());
+        config.set("groups.default.tabcompletes", List.of("^", "tab-only"));
+        config.set("groups.other.commands", List.of("guarded"));
+        config.set("groups.other.tabcompletes", List.of("guarded"));
+        config.save(file.toFile());
+        var serverTasks = new LinkedBlockingQueue<Runnable>();
+        when(h.scheduler().runOnServer(any())).thenAnswer(call -> {
+            serverTasks.add(call.getArgument(0));
+            return TaskHandle.NONE;
+        });
+
+        try (HideService service = h.service()) {
+            service.prepareReload().publish();
+            service.admin(h.actor(), new String[]{"group", "default", "add", "help"});
+            applyEdit(serverTasks);
+            var saved = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals(List.of("guarded", "help"), saved.getStringList("groups.default.commands"));
+            assertEquals(List.of("^", "tab-only"), saved.getStringList("groups.default.tabcompletes"));
+            assertTrue(service.settings().policy().select(List.of("default")).get(0).allowsNormalized("help", true));
+            verify(h.messages()).send(h.actor(), Messages.HIDE_ADDED_FOLLOWING_COMMANDS);
+
+            service.admin(h.actor(), new String[]{"group", "default", "add", "-tc", "home"});
+            applyEdit(serverTasks);
+            service.admin(h.actor(), new String[]{"group", "other", "add", "help"});
+            applyEdit(serverTasks);
+            saved = YamlConfiguration.loadConfiguration(file.toFile());
+            assertEquals(List.of("^", "tab-only", "home"), saved.getStringList("groups.default.tabcompletes"));
+            assertEquals(List.of("guarded", "help"), saved.getStringList("groups.other.tabcompletes"));
+            verify(h.messages(), times(2)).send(h.actor(), Messages.HIDE_UPDATED);
+        }
+    }
 }

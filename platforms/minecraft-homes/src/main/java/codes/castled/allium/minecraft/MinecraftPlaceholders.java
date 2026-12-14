@@ -7,6 +7,8 @@ import net.minecraft.server.level.ServerPlayer;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 /** Optional Text Placeholder API shared by the mapped Fabric and NeoForge adapters. */
@@ -20,15 +22,28 @@ final class MinecraftPlaceholders {
 
     private final Method context;
     private final Method parse;
+    private final Method registry;
 
-    private MinecraftPlaceholders(Method context, Method parse) {
+    private MinecraftPlaceholders(Method context, Method parse, Method registry) {
         this.context = context;
         this.parse = parse;
+        this.registry = registry;
     }
 
     /** Whether Text Placeholder API is installed. */
     static boolean available() {
         return Integration.HOOK != null;
+    }
+
+    static List<String> ids() {
+        MinecraftPlaceholders hook = Integration.HOOK;
+        if (hook == null || hook.registry == null) return List.of();
+        try {
+            Map<?, ?> entries = (Map<?, ?>) hook.registry.invoke(null);
+            return entries.keySet().stream().map(Object::toString).toList();
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+            return List.of();
+        }
     }
 
     static String expand(CommandSourceStack source, String template) {
@@ -119,9 +134,20 @@ final class MinecraftPlaceholders {
                 Class<?> serverContext = Class.forName(API_PACKAGE + "ServerPlaceholderContext");
                 factory = serverContext.getMethod("of", CommandSourceStack.class);
             }
-            return new MinecraftPlaceholders(factory, parser.getMethod("parseText", Component.class, context));
+            return new MinecraftPlaceholders(factory, parser.getMethod("parseText", Component.class, context), registry(parser));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             return null;
         }
+    }
+
+    private static Method registry(Class<?> api) {
+        for (String name : List.of("getServerPlaceholders", "getPlaceholders")) {
+            try {
+                return api.getMethod(name);
+            } catch (NoSuchMethodException absent) {
+                // The registry has different names in Text Placeholder API 2.x and 3.x.
+            }
+        }
+        return null;
     }
 }

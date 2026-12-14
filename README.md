@@ -108,6 +108,8 @@ Feature configuration lives under `plugins/Allium/modules/`. At startup, Allium 
 ####
 - **Debug Lines**
   `/core debug` lists the types of debug lines and which are on, and `/core debug <type> [on|off]` turns one on or off without a restart. `hide` reports each command Hide cannot find a permission for, with the `/core hide fix` line that names one, and every command it refuses and why. `chat` shows how each line is delivered and how `/delmsg` deletes it. `modguard` shows what each client reports. `general` covers config keys, backups and the resource pack.
+
+  Use `/checkplaceholder balance` to find placeholder names and `/checkplaceholder Alex %allium_balance%` to see Alex's value. Use `--search <keyword>` with `/checkplaceholder`, `/checkcommand`, or `/checkperm` to search by name without evaluating a placeholder or checking a player's access. On Bukkit, search covers Allium's names and the metadata published by installed PlaceholderAPI expansions. `%expansion_…%` marks an installed expansion with no published list.
 ####
 - **Silent Staff Actions**
   Staff with `allium.silent` can suppress the target’s action notice with `-s`, as in `/feed Steve -s`. Set `verbose-receive-messages: true` in `config.yml` to name the staff member. Targets with `allium.silent.bypass` receive that named notice during silent actions too. The flag works with `/feed`, `/heal`, `/fly`, `/god`, `/gamemode` and its shortcuts, `/speed`, `/ext`, `/nv`, `/smite`, `/glow`, `/clearinventory`, `/ice`, `/rest`, `/burn` and `/freeze` on the platforms that support each flag. Put `-s` last for `/freeze` and on Fabric or NeoForge.

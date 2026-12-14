@@ -212,6 +212,8 @@ public enum Messages {
     CHECK_PLACEHOLDER_NO_PROVIDER("core.placeholder.no-provider", " &8- &eNothing was filled. Text Placeholder API is not installed, so placeholders stay as written."),
     CHECK_PLACEHOLDER_LIST_NATIVE("core.placeholder.list-native", "{prefix} &f{provider} &7fills &f{format}&7, such as &f{examples}&7. Allium adds &f{nickname}&7."),
     CHECK_PLACEHOLDER_LIST_NO_PROVIDER("core.placeholder.list-no-provider", "{prefix} &7Text Placeholder API is not installed, so placeholders stay as written."),
+    CHECK_SEARCH_EMPTY("core.check-search.empty", "{prefix} &7No names match &f{keyword}&7."),
+    CHECK_SEARCH_RESULTS("core.check-search.results", "{prefix} &7Matches for &f{keyword} &7({shown}/{count}): &f{matches}"),
     STATUS_HEADER("core.status.header", "{prefix} &fAllium &dv{version} &7on &f{server}&7, Java &f{java}&7; up &f{uptime}&7."),
     STATUS_MODULES_ALL("core.status.modules-all", " &8- &7All &f{count} &7modules are on."),
     STATUS_MODULES("core.status.modules", " &8- &7Modules on: &f{count}&7; off: &f{off}&7."),

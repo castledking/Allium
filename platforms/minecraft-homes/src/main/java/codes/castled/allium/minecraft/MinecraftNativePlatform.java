@@ -866,6 +866,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public Collection<String> placeholderIds() {
+        return MinecraftPlaceholders.ids();
+    }
+
+    @Override
     public int runWithCommandFeedback(Command<CommandSourceStack> command, CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();

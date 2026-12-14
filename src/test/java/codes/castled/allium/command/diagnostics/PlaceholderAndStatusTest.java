@@ -2,6 +2,7 @@ package codes.castled.allium.command.diagnostics;
 
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.moderation.ServerAccess;
+import codes.castled.allium.portable.DiagnosticSearch;
 import codes.castled.allium.text.InteractiveText;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +44,17 @@ class PlaceholderAndStatusTest {
         assertEquals(new Line(Messages.CHECK_PLACEHOLDER_LIST_PAPI, "{expansions}", "player, vault"), lines.get(2));
         assertEquals(new Line(Messages.CHECK_PLACEHOLDER_LIST_NO_PAPI), PlaceholderCheck.list(List.of("afk"), List.of(), false, resolver).get(2));
         assertTrue(PlaceholderCheck.keys(null).containsAll(List.of("afk", "nickname", "balance")));
+    }
+
+    @Test
+    void keywordSearchCombinesDeclaredAndCachedNamesAndShowsUnlistedExpansions() {
+        List<String> names = PlaceholderCheck.expansionNames("player",
+                List.of("%player_name%", "displayname", "player_ping", "%other_name%"),
+                List.of("%player_displayname%", "%player_uuid%"));
+        assertEquals(List.of("%player_displayname%", "%player_name%", "%player_ping%", "%player_uuid%"), names);
+        assertEquals(List.of("%player_displayname%", "%player_name%"), DiagnosticSearch.matches(names, "NAME"));
+        assertEquals(List.of("%player_name%"), DiagnosticSearch.matches(names, "%player_name%"));
+        assertEquals(List.of("%vault_…%"), PlaceholderCheck.expansionNames("vault", List.of(), List.of()));
     }
 
     private static ServerStatus.Facts facts(List<String> off, List<String> failed, ServerAccess.Active lockdown, String update, String staged) {

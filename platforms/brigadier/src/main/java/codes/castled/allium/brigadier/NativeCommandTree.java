@@ -258,6 +258,12 @@ public final class NativeCommandTree<S> {
         return null;
     }
 
+    synchronized List<String> permissionNodes() {
+        List<String> nodes = new ArrayList<>();
+        for (Permission<S> permission : permissionsByCanonical.values()) nodes.add(permission.node);
+        return nodes;
+    }
+
     synchronized Permission<S> permissionOf(String label) {
         return permissionsByCanonical.get(canonicalOf(label));
     }

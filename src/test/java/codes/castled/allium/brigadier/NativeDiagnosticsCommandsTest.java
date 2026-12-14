@@ -149,6 +149,27 @@ class NativeDiagnosticsCommandsTest {
     }
 
     @Test
+    void keywordDiscoveryLeavesPlaceholderHandlersAndTargetsAlone() throws Exception {
+        start(null);
+        TestPlatform.Player admin = platform.join("Admin", true);
+        platform.join("Member", false);
+        platform.placeholders = "Text Placeholder API";
+        platform.placeholderIds = List.of("player:name", "server:tps", "allium:nickname");
+        int before = platform.placeholderExpansions;
+
+        contains(said(admin, "checkplaceholder NAME"), "%allium:nickname%, %player:name%");
+        contains(console("allium:checkplaceholder --search %player:name%"), "%player:name%");
+        contains(said(admin, "checkplaceholder unknown"), "No names match unknown.");
+        contains(said(admin, "checkcommand --search /lockdown"), "/allium:lockdown, /lockdown");
+        contains(console("checkperm --search afk.message"), "allium.afk.message");
+        assertEquals(before, platform.placeholderExpansions);
+
+        contains(said(admin, "checkplaceholder Member %player:name%"), "%player:name% for Member: Member");
+        contains(said(admin, "checkcommand Member lockdown"), "Member may not run /lockdown.");
+        contains(said(admin, "checkperm Member allium.afk"), "Member has allium.afk.");
+    }
+
+    @Test
     void luckPermsLineSuggestsItsCommand() throws Exception {
         start(null);
         TestPlatform.Player admin = platform.join("Admin", true);

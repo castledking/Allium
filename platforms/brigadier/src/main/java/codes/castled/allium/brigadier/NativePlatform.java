@@ -325,6 +325,11 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
+    /** Registered placeholder identifiers, without evaluating their handlers. */
+    default Collection<String> placeholderIds() {
+        return Collections.emptyList();
+    }
+
     /** Whether the loader refuses joining players for /lockdown and /maintenance ({@link NativeAccessCommands#refusal}). */
     default boolean supportsLoginGate() {
         return false;

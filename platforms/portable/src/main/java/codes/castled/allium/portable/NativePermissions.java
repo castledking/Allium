@@ -2,6 +2,7 @@ package codes.castled.allium.portable;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -64,6 +65,10 @@ public final class NativePermissions {
     /** Whether LuckPerms' API can be reached right now. */
     public static boolean available() {
         return api() != null;
+    }
+
+    public static List<String> builtInNodes() {
+        return Collections.unmodifiableList(Arrays.asList(BUILT_IN_PERMISSIONS));
     }
 
     /**

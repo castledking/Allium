@@ -179,8 +179,12 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     }
     /** When set, {@code %player:name%} fills with the viewer's name, as Text Placeholder API would. */
     String placeholders;
+    Collection<String> placeholderIds = List.of();
+    int placeholderExpansions;
     @Override public String placeholderProvider() { return placeholders; }
+    @Override public Collection<String> placeholderIds() { return placeholderIds; }
     @Override public String expandPlaceholders(Source source, String template) {
+        placeholderExpansions++;
         if (placeholders == null || template == null || source == null || source.player == null) return template;
         return template.replace("%player:name%", source.player.name);
     }

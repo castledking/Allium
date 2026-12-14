@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.portable.DiagnosticSearch;
 import codes.castled.allium.portable.NativeDiagnostics;
 import codes.castled.allium.portable.NativeMods;
 import codes.castled.allium.portable.NativePermissions;
@@ -23,6 +24,7 @@ import java.nio.file.Path;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -67,7 +69,12 @@ public final class NativeDiagnosticsCommands {
                         .suggests((ctx, builder) -> builder.getRemaining().indexOf(' ') < 0
                                 ? onlinePlayers.getSuggestions(ctx, builder) : builder.buildFuture())
                         .executes(ctx -> run(dispatcher, platform, ctx.getSource(), name, usage,
-                                StringArgumentType.getString(ctx, "arguments")))), name);
+                                StringArgumentType.getString(ctx, "arguments"))))
+                .then(LiteralArgumentBuilder.<S>literal(DiagnosticSearch.FLAG)
+                        .executes(ctx -> usage(platform, ctx.getSource(), "/" + name + " --search <keyword>"))
+                        .then(RequiredArgumentBuilder.<S, String>argument("keyword", StringArgumentType.greedyString())
+                                .executes(ctx -> search(dispatcher, platform, ctx.getSource(), name,
+                                        StringArgumentType.getString(ctx, "keyword"))))), name);
     }
 
     static <S, P> int run(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source, String name,
@@ -77,6 +84,9 @@ public final class NativeDiagnosticsCommands {
         if (name.equals("checkplaceholder")) {
             if (words.length == 0) return usage(platform, source, usage);
             if (words.length == 1 && words[0].equalsIgnoreCase("list")) return list(platform, source);
+            if (words.length == 1 && DiagnosticSearch.barePlaceholderKeyword(words[0], ':')) {
+                return search(dispatcher, platform, source, name, words[0]);
+            }
             P named = words.length >= 2 ? exact(platform, source, words[0]) : null;
             P target = named != null ? named : self;
             if (target == null) return usage(platform, source, usage);
@@ -98,6 +108,33 @@ public final class NativeDiagnosticsCommands {
         }
         if (name.equals("checkcommand") || asked.startsWith("/")) return command(dispatcher, platform, source, target, asked);
         return permission(dispatcher, platform, source, target, asked);
+    }
+
+    private static <S, P> int search(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform, S source,
+                                     String name, String keyword) {
+        Collection<String> names = new ArrayList<>();
+        switch (name) {
+            case "checkperm":
+                names.addAll(NativePermissions.builtInNodes());
+                NativeCommandTree<S> tree = NativeCommandTree.of(dispatcher);
+                if (tree != null) names.addAll(tree.permissionNodes());
+                break;
+            case "checkcommand":
+                for (CommandNode<S> node : dispatcher.getRoot().getChildren()) names.add("/" + node.getName());
+                break;
+            default:
+                for (String id : platform.placeholderIds()) names.add("%" + id + "%");
+                break;
+        }
+        List<String> matches = DiagnosticSearch.matches(names, keyword);
+        String result = matches.isEmpty()
+                ? platform.config(source).format("core.check-search.empty", "{prefix} &7No names match &f{keyword}&7.",
+                        "{keyword}", keyword)
+                : platform.config(source).format("core.check-search.results", "{prefix} &7Matches for &f{keyword} &7({shown}/{count}): &f{matches}",
+                        "{keyword}", keyword, "{count}", Integer.toString(matches.size()),
+                        "{shown}", Integer.toString(DiagnosticSearch.shownCount(matches)), "{matches}", DiagnosticSearch.shown(matches));
+        NativeMessages.line(platform, source, result);
+        return matches.isEmpty() ? 0 : 1;
     }
 
     private static <S, P> int usage(NativePlatform<S, P> platform, S source, String usage) {

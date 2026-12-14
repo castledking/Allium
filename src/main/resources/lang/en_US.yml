@@ -92,6 +92,11 @@ core:
     unknown:
       - "{prefix} {error}No command {highlight}/{command} {error}is registered."
       - "[sound] block.note_block.bass 0.8"
+  check-search:
+    empty:
+      - "{prefix} {primary}No names match {highlight}{keyword}{primary}."
+    results:
+      - "{prefix} {primary}Matches for {highlight}{keyword} {primary}({shown}/{count}): {highlight}{matches}"
   placeholder:
     result:
       - "{prefix} {primary}{text} {muted}for {highlight}{player}{muted}: {highlight}{result}"

@@ -35,6 +35,7 @@ val alliumApiVersion = providers.gradleProperty("alliumApiVersion").get()
 repositories {
     mavenLocal()
     mavenCentral()
+    maven("https://repo.faststats.dev/releases/")
     maven("https://hub.spigotmc.org/nexus/content/repositories/snapshots/")
     maven("https://repo.papermc.io/repository/maven-public/")
     maven("https://oss.sonatype.org/content/repositories/snapshots/")
@@ -118,6 +119,18 @@ configurations.testRuntimeClasspath {
     attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
 }
 
+// FastStats core/config, shaded unrelocated into the Paper jar below. Gson is provided by the
+// server and excluded here; the shaded core only uses stable JsonObject APIs.
+val faststatsRuntime by configurations.creating {
+    isCanBeConsumed = false
+    exclude(group = "com.google.code.gson")
+    exclude(group = "org.jspecify")
+}
+
+sourceSets.main {
+    compileClasspath += faststatsRuntime
+}
+
 dependencies {
     implementation(coreProject)
     implementation(apiProject)
@@ -154,9 +167,20 @@ dependencies {
 
     // Shaded runtime dependencies (audited for Java 17 bytecode compatibility)
     implementation("com.zaxxer:HikariCP:5.1.0")
+    add("faststatsRuntime", "dev.faststats.metrics:core:0.33.0")
+    add("faststatsRuntime", "dev.faststats.metrics:config:0.33.0")
+    compileOnly("com.google.code.gson:gson:2.11.0")
 
     // Testing
     testImplementation("org.spigotmc:spigot-api:$spigotApiVersion")
+    testImplementation("dev.faststats.metrics:core:0.33.0") {
+        exclude(group = "com.google.code.gson")
+        exclude(group = "org.jspecify")
+    }
+    testImplementation("dev.faststats.metrics:config:0.33.0") {
+        exclude(group = "com.google.code.gson")
+        exclude(group = "org.jspecify")
+    }
     testImplementation("com.nexomc:nexo:1.29.1") { isTransitive = false }
     testImplementation("net.momirealms:craft-engine-core:26.9.1") { isTransitive = false }
     testImplementation("net.momirealms:craft-engine-bukkit:26.9.1") { isTransitive = false }
@@ -254,6 +278,18 @@ tasks {
         // The deterministic core pack and its manifest ship inside the plugin jar.
         from(corePack) { into("pack") }
         from("pack/manifest.json") { into("pack") }
+        // FastStats token, injected at build time so forks don't report to Allium's project:
+        // FASTSTATS_TOKEN env (CI secret), -Pfaststats.token, or the git-ignored faststats.token file.
+        val faststatsToken = providers.environmentVariable("FASTSTATS_TOKEN")
+            .orElse(providers.gradleProperty("faststats.token"))
+            .orElse(providers.fileContents(layout.projectDirectory.file("faststats.token")).asText.map { it.trim() })
+            .orElse("")
+        inputs.property("faststatsToken", faststatsToken)
+        doLast {
+            val tokenFile = destinationDir.resolve("META-INF/faststats/Allium.token")
+            tokenFile.parentFile.mkdirs()
+            tokenFile.writeText(faststatsToken.get())
+        }
     }
 
     val addonChecksumOutput = layout.buildDirectory.file("generated/addon-checksums/addon-checksums.txt")
@@ -308,6 +344,11 @@ tasks {
         providerSources.forEach { from(sourceSets[it].output) }
         hookSources.forEach { from(sourceSets[it].output) }
         paperSources.forEach { from(sourceSets[it].output) }
+        from({ faststatsRuntime.map(::zipTree) }) {
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+            exclude("module-info.class")
+            exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+        }
 
         // Preserve HikariCP internals and all allium-core / allium-api / allium-legacy bootstrap classes
         minimize {
@@ -317,6 +358,7 @@ tasks {
             exclude(project(":allium-text"))
             exclude(dependency("com.zaxxer:HikariCP:.*"))
             exclude(dependency("org.bstats:.*:.*"))
+            exclude(dependency("dev.faststats.metrics:.*:.*"))
         }
 
         exclude("META-INF/maven/**", "org/jetbrains/annotations/**", "org/intellij/lang/**")

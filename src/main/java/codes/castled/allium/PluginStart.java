@@ -131,6 +131,11 @@ public class PluginStart implements Plugin, AlliumRuntime {
         logger.info("Starting Allium...");
         // The one owner of Allium's server-thread tasks, timers and worker pools; closed last.
         scheduler = new AlliumScheduler(BukkitServerThread.global(this), logger::severe);
+        try {
+            FastStatsBootstrap.start(this);
+        } catch (Throwable failure) {
+            logger.warning("Could not start FastStats metrics: " + failure);
+        }
         if (FaultInjection.enabled()) {
             logger.warning("Fault injection is enabled (-D" + FaultInjection.PROPERTY + "=true). This is for disposable "
                     + "test servers only: armed fault points make Allium operations fail on purpose.");
@@ -604,6 +609,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
 
     @Override
     public void onDisable() {
+        FastStatsBootstrap.stop();
         if (addonApi != null) addonApi.closeAll();
         if (packDelivery != null) packDelivery.disable();
         textAnimator.stop();

@@ -1,5 +1,6 @@
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import org.gradle.language.jvm.tasks.ProcessResources
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -13,8 +14,29 @@ java.toolchain.languageVersion.set(JavaLanguageVersion.of(17))
 tasks.withType<JavaCompile>().configureEach { options.release.set(8) }
 
 val loaderVersion = providers.gradleProperty("fabricLoaderVersion").get()
-repositories { maven("https://maven.fabricmc.net/") }
+repositories {
+    mavenCentral()
+    maven("https://maven.fabricmc.net/")
+    maven("https://repo.faststats.dev/releases/")
+}
 dependencies { compileOnly("net.fabricmc:fabric-loader:$loaderVersion") }
+
+// FastStats core/config, shaded unrelocated into the staged Fabric jar. Gson is provided by
+// Minecraft at runtime and excluded here; the bootstrap only uses stable JsonObject APIs.
+val faststatsRuntime by configurations.creating {
+    isCanBeConsumed = false
+    exclude(group = "com.google.code.gson")
+    exclude(group = "org.jspecify")
+}
+dependencies {
+    add("faststatsRuntime", "dev.faststats.metrics:core:0.33.0")
+    add("faststatsRuntime", "dev.faststats.metrics:config:0.33.0")
+    add("compileOnly", "com.google.code.gson:gson:2.11.0")
+    add("compileOnly", "org.slf4j:slf4j-api:2.0.16")
+}
+sourceSets.named("main") {
+    compileClasspath += faststatsRuntime
+}
 
 fun adapterJar(projectPath: String, task: String): Provider<RegularFile> {
     return evaluationDependsOn(projectPath).tasks.named<AbstractArchiveTask>(task).flatMap { it.archiveFile }
@@ -121,9 +143,40 @@ val prepareAdapters by tasks.registering {
     }
 }
 
+// FastStats token, injected at build time (CI secret FASTSTATS_TOKEN, -Pfaststats.token, or
+// the git-ignored faststats.token file in the root project). Empty means FastStats is disabled.
+// Generated into its own directory: this module has no resources of its own, so a plain
+// processResources doLast would be skipped as NO-SOURCE.
+val faststatsToken = providers.environmentVariable("FASTSTATS_TOKEN")
+    .orElse(providers.gradleProperty("faststats.token"))
+    .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("faststats.token")).asText.map { it.trim() })
+    .orElse("")
+val faststatsTokenFile = layout.buildDirectory.file("generated/faststats-token/META-INF/faststats/allium.token")
+val writeFaststatsToken by tasks.registering {
+    inputs.property("faststatsToken", faststatsToken)
+    outputs.file(faststatsTokenFile)
+    doLast {
+        val file = faststatsTokenFile.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(faststatsToken.get())
+    }
+}
+
+tasks.named<ProcessResources>("processResources") {
+    dependsOn(writeFaststatsToken)
+    from(faststatsTokenFile.map { it.asFile.parentFile.parentFile.parentFile }) {
+        include("META-INF/faststats/allium.token")
+    }
+}
+
 tasks.jar {
     dependsOn(prepareAdapters)
     from(prepareAdapters)
+    from({ faststatsRuntime.map(::zipTree) }) {
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        exclude("module-info.class")
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+    }
     from(rootProject.layout.projectDirectory.dir("addons/voting/core/src/main/resources"))
     // The icon launchers and Mod Menu show for Allium.
     from(rootProject.layout.projectDirectory.dir("platforms/icon"))

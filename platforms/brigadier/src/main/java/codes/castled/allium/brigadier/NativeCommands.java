@@ -820,6 +820,7 @@ public final class NativeCommands {
         // /fly [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "fly", true, (source, target, self, silent) -> {
             boolean enabled = platform.toggleFly(target);
+            if (!enabled) NativeFallProtection.flightRemoved(platform, source, target);
             String state = enabled ? "\u00a7aenabled" : "\u00a7cdisabled";
             if (!self) {
                 say(platform, source, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
@@ -828,6 +829,20 @@ public final class NativeCommands {
             notifyTarget(platform, source, target, self, silent, "player.fly-toggle", "{prefix} &fFly mode {state} &ffor &d{player}&f.",
                     "{prefix} &fFly mode {state} &fby &d{staff}&f.", "{state}", state, "{player}", platform.name(target));
         }, "fly");
+
+        // /toggleslowfall [on|off|status]: whether losing flight in mid-air gives slow falling
+        LiteralArgumentBuilder<S> slowFall = LiteralArgumentBuilder.<S>literal("allium:toggleslowfall")
+                .requires(platform.gamemasterRequirement())
+                .executes(ctx -> toggleSlowFall(platform, ctx.getSource(), ""))
+                .then(RequiredArgumentBuilder.<S, String>argument("state", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            for (String option : new String[]{"on", "off", "status"}) {
+                                if (option.startsWith(builder.getRemaining().toLowerCase(Locale.ROOT))) builder.suggest(option);
+                            }
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> toggleSlowFall(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"))));
+        registerAliases(dispatcher, slowFall, "toggleslowfall", "tsf", "slowfalltoggle", "toggleslowfalling");
 
         // /clearinventory [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self, silent) -> {
@@ -1099,6 +1114,34 @@ public final class NativeCommands {
                         .executes(ctx -> changeToggle(platform, ctx.getSource(), toggle,
                                 StringArgumentType.getString(ctx, "state"))));
         registerAliases(dispatcher, root, labels);
+    }
+
+    private static <S, P> int toggleSlowFall(NativePlatform<S, P> platform, S source, String raw) {
+        P player = requirePlayer(platform, source);
+        if (player == null) return 0;
+        NativeSettings settings = new NativeSettings(platform.dataDirectory(source));
+        UUID id = platform.id(player);
+        boolean on = settings.get(id, NativeSettings.Toggle.SLOW_FALL);
+        String input = raw.toLowerCase(Locale.ROOT);
+        if (input.isEmpty()) {
+            on = !on;
+        } else if (input.equals("on") || input.equals("enable") || input.equals("true")) {
+            on = true;
+        } else if (input.equals("off") || input.equals("disable") || input.equals("false")) {
+            on = false;
+        } else if (!input.equals("status") && !input.equals("state")) {
+            say(platform, source, "error.invalid-args", "{prefix} &cUsage: {usage}", "{usage}", "/toggleslowfall [on|off|status]");
+            return 0;
+        }
+        boolean change = !input.equals("status") && !input.equals("state");
+        if (change && !settings.set(id, NativeSettings.Toggle.SLOW_FALL, on)) {
+            say(platform, source, "error.setting-save-failed", "{prefix} &cYour setting could not be saved.");
+            return 0;
+        }
+        if (change && !on) NativeFallProtection.stop(id);
+        say(platform, source, "player.slowfall-toggle", "{prefix} &aSlow fall protection {state}&a.",
+                "{state}", on ? "\u00a7aenabled" : "\u00a7cdisabled");
+        return 1;
     }
 
     private static <S, P> int changeToggle(NativePlatform<S, P> platform, S source,

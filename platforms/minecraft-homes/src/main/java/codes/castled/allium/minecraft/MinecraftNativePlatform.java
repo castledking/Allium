@@ -445,6 +445,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeTextCommands.tick(current, console, BROADCASTS, PLAYER_SESSIONS, MOD_STATE);
         codes.castled.allium.brigadier.NativeAfk.tick(current, console, PLAYER_SESSIONS, MOD_STATE);
         codes.castled.allium.brigadier.NativeActionBarCommands.tick(current, console);
+        codes.castled.allium.brigadier.NativeFallProtection.tick(current, console);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -1308,6 +1309,22 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), on
                 ? "effect give " + name + " minecraft:night_vision infinite 0 true"
                 : "effect clear " + name + " minecraft:night_vision");
+        return true;
+    }
+
+    @Override
+    public boolean airborne(ServerPlayer player) {
+        return !player.onGround() && !player.isInWater() && !player.getAbilities().flying && !player.isPassenger();
+    }
+
+    @Override
+    public boolean giveSlowFall(ServerPlayer player, int seconds) {
+        String name = player.getScoreboardName();
+        if (!name.matches("[A-Za-z0-9_.+-]{1,32}")) return false;
+        MinecraftServer server = player.createCommandSourceStack().getServer();
+        // Through the command, as for night vision: the effect types changed across these versions.
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                "effect give " + name + " minecraft:slow_falling " + seconds + " 0 true");
         return true;
     }
 

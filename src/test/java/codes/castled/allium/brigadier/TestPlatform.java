@@ -32,6 +32,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         Double scale;
         /** /bed: the bed or charged anchor the game would respawn the player at (null: none). */
         Homes.Position bed;
+        /** Fall protection: in mid-air, and how many slow fall renewals were given. */
+        boolean airborne;
+        int slowFalls;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
@@ -141,6 +144,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public void heal(Player player) { }
     /** Whether this loader has the scale attribute (1.20.5+). */
     boolean scaleAttribute = true;
+    @Override public boolean airborne(Player player) { return player.airborne; }
+    @Override public boolean giveSlowFall(Player player, int seconds) { player.slowFalls++; return true; }
     /** Whether this loader can read respawn points. */
     boolean respawns = true;
     @Override public boolean respawnPointsSupported() { return respawns; }

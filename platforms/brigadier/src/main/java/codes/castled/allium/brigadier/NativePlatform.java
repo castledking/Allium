@@ -582,6 +582,16 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    /** Whether the player is in mid-air: not on the ground, in water or flying. False when unknown. */
+    default boolean airborne(P player) {
+        return false;
+    }
+
+    /** Gives slow falling for {@code seconds}, without particles; false when unsupported. */
+    default boolean giveSlowFall(P player, int seconds) {
+        return false;
+    }
+
     /**
      * The player's bed or charged respawn anchor as the game would respawn them there, without using
      * up a charge; null when there is none, it is blocked, or this loader cannot tell.

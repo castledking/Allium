@@ -28,7 +28,8 @@ public final class NativeSettings {
         MSG("msg", true, "Private messages"),
         REPLY_LAST_RECIPIENT("rtoggle", false, "Reply to last recipient"),
         SOCIAL_SPY("socialspy", false, "Social spy"),
-        PVP("pvp", true, "PvP");
+        PVP("pvp", true, "PvP"),
+        SLOW_FALL("slowfall", true, "Slow fall protection");
 
         public final String key;
         public final boolean defaultValue;

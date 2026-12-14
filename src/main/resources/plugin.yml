@@ -282,7 +282,7 @@ commands:
     usage: /<command>
     permission: allium.hat
   skull:
-    description: Get a player's head
+    description: Set a held head's owner or give a player head
     usage: /<command> [owner] [player]
     aliases: [head, playerhead, playerskull]
     permission: allium.skull
@@ -1188,6 +1188,8 @@ permissions:
       allium.more.others: true
       allium.hat: true
       allium.skull: true
+      allium.skull.spawn: true
+      allium.skull.modify: true
       allium.skull.others: true
       allium.itemdb: true
       allium.itemdb.others: true
@@ -2667,6 +2669,12 @@ permissions:
   allium.hat:
     default: op
   allium.skull:
+    default: op
+  allium.skull.spawn:
+    description: Allows creating a new head with /skull
+    default: op
+  allium.skull.modify:
+    description: Allows changing the owner of an already assigned head with /skull
     default: op
   allium.skull.others:
     default: op

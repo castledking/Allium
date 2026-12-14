@@ -361,10 +361,56 @@ class ParityUtilityCommandsTest {
         when(alice.hasPermission("allium.skull.others")).thenReturn(true);
 
         cmd.onCommand(alice, command, "skull", new String[]{"Notch", "Bob"});
+        verify(skulls, never()).resolve(anyString());
+        verify(inv, never()).addItem(any(ItemStack.class));
+        verify(alice).sendMessage(containsPlain("permission to create a new head"));
+
+        when(alice.hasPermission("allium.skull.spawn")).thenReturn(true);
+        cmd.onCommand(alice, command, "skull", new String[]{"Notch", "Bob"});
         verify(meta).setOwnerProfile(same(profile));
         verify(inv).addItem(same(mockHead));
         verify(alice).sendMessage(containsPlain("Gave Notch's head to Bob"));
         verify(alice).sendMessage(containsPlain("degraded"));
+    }
+
+    @Test
+    void skullEditsTheHeldHeadInPlaceAndSeparatelyProtectsExistingOwners() {
+        SkullProfiles skulls = mock(SkullProfiles.class);
+        PlayerProfile profile = mock(PlayerProfile.class);
+        when(skulls.resolve("Notch")).thenReturn(CompletableFuture.completedFuture(new SkullProfiles.Resolved(profile)));
+        ItemStack head = mock(ItemStack.class);
+        SkullMeta meta = mock(SkullMeta.class);
+        when(head.getType()).thenReturn(Material.PLAYER_HEAD);
+        when(head.getItemMeta()).thenReturn(meta);
+        when(head.clone()).thenReturn(head);
+        when(head.setItemMeta(meta)).thenReturn(true);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        when(alice.getInventory()).thenReturn(inventory);
+        when(inventory.getItemInMainHand()).thenReturn(head);
+        when(alice.hasPermission("allium.skull")).thenReturn(true);
+        var cmd = new BukkitCommandRenderer(plugin, policy, new SkullCommand(plugin, () -> skulls));
+
+        cmd.onCommand(alice, command, "head", new String[]{"Notch"});
+        verify(meta).setOwnerProfile(profile);
+        verify(inventory).setItemInMainHand(head);
+
+        when(meta.getOwnerProfile()).thenReturn(profile);
+        cmd.onCommand(alice, command, "skull", new String[]{"Notch"});
+        verify(alice).sendMessage(containsPlain("permission to change this head's owner"));
+        verify(skulls, times(1)).resolve("Notch");
+
+        when(alice.hasPermission("allium.skull.modify")).thenReturn(true);
+        cmd.onCommand(alice, command, "skull", new String[]{"Notch"});
+        verify(inventory, times(2)).setItemInMainHand(head);
+
+        var pending = new CompletableFuture<SkullProfiles.Resolved>();
+        when(skulls.resolve("Alex")).thenReturn(pending);
+        cmd.onCommand(alice, command, "skull", new String[]{"Alex"});
+        when(inventory.getHeldItemSlot()).thenReturn(1);
+        pending.complete(new SkullProfiles.Resolved(profile));
+        verify(alice).sendMessage(containsPlain("Your held head changed"));
+        verify(inventory, times(2)).setItemInMainHand(head);
+        verify(inventory, never()).addItem(any(ItemStack.class));
     }
 
     @Test

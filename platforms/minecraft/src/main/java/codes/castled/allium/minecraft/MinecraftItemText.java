@@ -10,6 +10,7 @@ import java.util.Optional;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
@@ -18,6 +19,16 @@ import java.util.TreeSet;
 
 /** Item names and lore from 1.20.5: the custom_name and lore data components. */
 public final class MinecraftItemText implements MinecraftNativePlatform.ItemText {
+    @Override
+    public boolean hasSkullOwner(ItemStack stack) {
+        return stack.get(DataComponents.PROFILE) != null;
+    }
+
+    @Override
+    public void setSkullOwner(ItemStack stack, String name) {
+        stack.set(DataComponents.PROFILE, ResolvableProfile.createUnresolved(name));
+    }
+
     @Override
     public Component customName(ItemStack stack) {
         return stack.get(DataComponents.CUSTOM_NAME);

@@ -555,9 +555,9 @@ U	<price>	Sets the price of the item you hold	allium.setworth
 U	<item> <price>	Sets an item's price; a negative price stops it selling	allium.setworth
 C	showkit	kitpreview,preview,kitshow	Preview the items in a kit
 U	<kit>	Previews the items in a kit	
-C	skull	head,playerhead,playerskull	Give yourself or another player a player skull
-U		Gives you your own head	
-U	<owner>	Gives you a player's head	
+C	skull	head,playerhead,playerskull	Set a held head's owner or give a player head
+U		Sets the held head to your own skin or creates one	
+U	<owner>	Sets the held head's owner or creates a new head	
 U	<owner> <player>	Gives another player a head	allium.skull.others
 C	smite	lightning,strike,shock,thor	Strike a player or the block you are looking at with visual lightning
 U		Strikes visual lightning where you are looking	

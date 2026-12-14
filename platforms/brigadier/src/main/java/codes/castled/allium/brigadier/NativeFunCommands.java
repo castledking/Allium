@@ -120,7 +120,7 @@ public final class NativeFunCommands {
         NativeCommandTree.register(dispatcher, fireball, "fireball", "fireentity", "fireskull");
 
         LiteralArgumentBuilder<S> skull = LiteralArgumentBuilder.<S>literal("allium:skull")
-                .requires(platform.gamemasterRequirement())
+                .requires(platform.operatorPermission("allium.skull"))
                 .executes(ctx -> skull(platform, ctx.getSource(), null, null))
                 .then(RequiredArgumentBuilder.<S, String>argument("owner", StringArgumentType.word())
                         .suggests(onlinePlayers)
@@ -364,11 +364,32 @@ public final class NativeFunCommands {
     // -- /skull [owner] [player] ------------------------------------------------------------------
 
     private static <S, P> int skull(NativePlatform<S, P> platform, S source, String owner, String recipientName) {
+        if (recipientName != null && !NativeHelpCommands.permitted(platform, source, "allium.skull.others")) {
+            say(platform, source, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
+            return 0;
+        }
         P recipient = recipientName == null ? requirePlayer(platform, source) : resolvePlayer(platform, source, recipientName);
         if (recipient == null) return 0;
         String skullOwner = owner == null ? platform.name(recipient) : owner;
         if (!PLAYER_NAME.matcher(skullOwner).matches()) {
             say(platform, source, "utility.skull-invalid", "{prefix} &cInvalid skull owner &f{owner}&c.", "{owner}", skullOwner);
+            return 0;
+        }
+        P sender = platform.playerOrNull(source);
+        if (sender != null && platform.id(sender).equals(platform.id(recipient))
+                && "minecraft:player_head".equals(platform.heldItemId(sender))) {
+            Boolean hasOwner = platform.heldSkullHasOwner(sender);
+            if (hasOwner == null) return unsupported(platform, source);
+            if (hasOwner && !NativeHelpCommands.permitted(platform, source, "allium.skull.modify")) {
+                say(platform, source, "utility.skull-modify-denied", "{prefix} &cYou don't have permission to change this head's owner.");
+                return 0;
+            }
+            if (!platform.setHeldSkullOwner(sender, skullOwner)) return unsupported(platform, source);
+            say(platform, source, "utility.skull-changed", "{prefix} &aSet your held head's owner to &f{owner}&a.", "{owner}", skullOwner);
+            return 1;
+        }
+        if (!NativeHelpCommands.permitted(platform, source, "allium.skull.spawn")) {
+            say(platform, source, "utility.skull-spawn-denied", "{prefix} &cYou don't have permission to create a new head.");
             return 0;
         }
         Homes.Position at = platform.positionOf(recipient);

@@ -30,6 +30,7 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -707,14 +708,51 @@ final class LegacyUtilitiesModule implements Listener {
             return true;
         }
         Player p = (Player) sender;
+        if (args.length > 2) {
+            LegacyUsageCards.invalid(sender, "/skull [owner] [player]");
+            return true;
+        }
         String ownerName = args.length >= 1 ? args[0] : p.getName();
+        Player target = p;
+        if (args.length == 2) {
+            if (!sender.hasPermission("allium.skull.others")) {
+                send(sender, ChatColor.RED + "You do not have permission to give heads to other players.");
+                return true;
+            }
+            target = findOnline(args[1]);
+            if (target == null || !p.canSee(target)) {
+                send(sender, ChatColor.RED + "Player '" + args[1] + "' is not online.");
+                return true;
+            }
+        }
+        LegacyMessageManager messages = runtime.messageManager();
+        ItemStack held = target == p ? p.getInventory().getItemInMainHand() : null;
+        if (held != null && ("PLAYER_HEAD".equals(held.getType().name())
+                || "SKULL_ITEM".equals(held.getType().name()) && held.getDurability() == 3)
+                && held.getItemMeta() instanceof SkullMeta) {
+            SkullMeta meta = (SkullMeta) held.getItemMeta();
+            if (meta.hasOwner() && !sender.hasPermission("allium.skull.modify")) {
+                messages.send(sender, "utility.skull-modify-denied", "{prefix} &cYou don't have permission to change this head's owner.");
+                return true;
+            }
+            LegacyCompat.setPlayerHeadOwner(meta, ownerName, plugin.getServer().getOfflinePlayer(ownerName));
+            held.setItemMeta(meta);
+            p.getInventory().setItemInMainHand(held);
+            messages.send(sender, "utility.skull-changed", "{prefix} &aSet your held head's owner to &f{owner}&a.", "{owner}", ownerName);
+            return true;
+        }
+        if (!sender.hasPermission("allium.skull.spawn")) {
+            messages.send(sender, "utility.skull-spawn-denied", "{prefix} &cYou don't have permission to create a new head.");
+            return true;
+        }
         OfflinePlayer op = plugin.getServer().getOfflinePlayer(ownerName);
         ItemStack head = LegacyCompat.createPlayerHead(ownerName, op);
-        Map<Integer, ItemStack> overflow = p.getInventory().addItem(head);
+        Map<Integer, ItemStack> overflow = target.getInventory().addItem(head);
         for (ItemStack drop : overflow.values()) {
-            p.getWorld().dropItemNaturally(p.getLocation(), drop);
+            target.getWorld().dropItemNaturally(target.getLocation(), drop);
         }
-        send(sender, ChatColor.GREEN + "Gave you the head of " + ownerName + ".");
+        messages.send(sender, "utility.skull-given", "{prefix} &aGave &f{owner}&a's head to &f{player}&a.",
+                "{owner}", ownerName, "{player}", target.getName());
         return true;
     }
 

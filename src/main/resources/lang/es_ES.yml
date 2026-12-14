@@ -2214,8 +2214,16 @@ utility:
   skull-given:
     - "{prefix} {success}Entregada la cabeza de {highlight}{owner}{success} a {highlight}{player}{success}."
     - "[sound] entity.item.pickup 1.2"
+  skull-changed:
+    - "{prefix} {success}Cambiaste el propietario de la cabeza en tu mano a {highlight}{owner}{success}."
+  skull-spawn-denied:
+    - "{prefix} {error}No tienes permiso para crear una cabeza nueva."
+  skull-modify-denied:
+    - "{prefix} {error}No tienes permiso para cambiar el propietario de esta cabeza."
+  skull-hand-changed:
+    - "{prefix} {error}La cabeza en tu mano cambió. Vuelve a ejecutar /skull."
   skull-degraded:
-    - "{prefix} {warning}La busqueda de skin fallo para {highlight}{owner}{warning} ({reason}); se entrego una cabeza alternativa."
+    - "{prefix} {warning}La busqueda de skin fallo para {highlight}{owner}{warning} ({reason}). Se usó un perfil alternativo."
     - "[sound] block.note_block.hat 0.9"
   skull-invalid:
     - "{prefix} {error}Propietario de cabeza invalido {highlight}{owner}{error}."

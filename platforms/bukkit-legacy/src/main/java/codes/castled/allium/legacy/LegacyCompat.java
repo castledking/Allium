@@ -232,23 +232,26 @@ public final class LegacyCompat {
         ItemMeta meta = stack.getItemMeta();
         if (meta instanceof SkullMeta) {
             SkullMeta skull = (SkullMeta) meta;
-            boolean applied = false;
-            if (SKULL_SET_OWNING_PLAYER != null && offline != null) {
-                try {
-                    SKULL_SET_OWNING_PLAYER.invoke(skull, offline);
-                    applied = true;
-                } catch (Throwable ignored) {
-                }
-            }
-            if (!applied && ownerName != null && !ownerName.isEmpty()) {
-                skull.setOwner(ownerName);
-            }
+            setPlayerHeadOwner(skull, ownerName, offline);
             if (ownerName != null && !ownerName.isEmpty()) {
                 skull.setDisplayName(ChatColor.YELLOW + ownerName + "'s Head");
             }
             stack.setItemMeta(skull);
         }
         return stack;
+    }
+
+    @SuppressWarnings("deprecation")
+    public static void setPlayerHeadOwner(SkullMeta skull, String ownerName, OfflinePlayer offline) {
+        if (SKULL_SET_OWNING_PLAYER != null && offline != null) {
+            try {
+                SKULL_SET_OWNING_PLAYER.invoke(skull, offline);
+                return;
+            } catch (ReflectiveOperationException unavailable) {
+                // Older servers use the profile name in the head's NBT.
+            }
+        }
+        if (ownerName != null && !ownerName.isEmpty()) skull.setOwner(ownerName);
     }
 
     /** Resolves an enchantment by Bukkit name, 1.13+ namespaced key, or friendly alias (e.g. sharpness, unbreaking). */

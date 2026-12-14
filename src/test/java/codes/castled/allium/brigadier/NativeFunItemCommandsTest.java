@@ -143,6 +143,17 @@ class NativeFunItemCommandsTest {
     }
 
     @Test
+    void skullChangesAHeadInTheMainHandWithoutSpawningOne() throws Exception {
+        TestPlatform.Player admin = platform.join("Admin", true);
+        admin.heldId = "minecraft:player_head";
+        assertEquals(1, run(admin, "skull Notch"));
+        assertEquals("Notch", admin.heldSkullOwner);
+        assertEquals(1, run(admin, "head Admin"));
+        assertEquals("Admin", admin.heldSkullOwner);
+        assertTrue(platform.ran.isEmpty());
+    }
+
+    @Test
     void renameSetsAndClearsTheCustomName() throws Exception {
         TestPlatform.Player admin = platform.join("Admin", true);
         assertEquals(0, run(admin, "rename Shiny"));

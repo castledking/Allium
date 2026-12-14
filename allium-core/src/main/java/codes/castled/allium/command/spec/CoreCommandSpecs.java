@@ -1305,7 +1305,7 @@ public final class CoreCommandSpecs {
 
     public static final CommandSpec SKULL = new CommandSpec(
             "skull", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("head", "playerhead", "playerskull"),
-            "Give yourself or another player a player skull",
+            "Set a held head's owner or give a player head",
             "/skull [owner] [player]", "/skull <owner> <player>",
             "allium.skull", "allium.skull.others",
             List.of(

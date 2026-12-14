@@ -22,6 +22,7 @@ import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
@@ -48,6 +49,16 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
 
     /** Item names and lore from 1.20.5: the custom_name and lore data components. */
     static final class ComponentItemText implements MinecraftNativePlatform.ItemText {
+        @Override
+        public boolean hasSkullOwner(ItemStack stack) {
+            return stack.get(DataComponents.PROFILE) != null;
+        }
+
+        @Override
+        public void setSkullOwner(ItemStack stack, String name) {
+            stack.set(DataComponents.PROFILE, ResolvableProfile.createUnresolved(name));
+        }
+
         @Override
         public Component customName(ItemStack stack) {
             return stack.get(DataComponents.CUSTOM_NAME);

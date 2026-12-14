@@ -31,7 +31,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         boolean frozen, rested;
         Double scale;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
-        String heldName, customName;
+        String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
         String openMenu;
         final List<NativeText> lines = new ArrayList<>();
@@ -156,7 +156,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { }
-    @Override public String heldItemId(Player player) { return null; }
+    @Override public String heldItemId(Player player) { return player.heldId; }
+    @Override public Boolean heldSkullHasOwner(Player player) { return player.heldSkullOwner != null; }
+    @Override public boolean setHeldSkullOwner(Player player, String owner) { player.heldSkullOwner = owner; return true; }
     @Override public int heldItemCount(Player player) { return 0; }
     @Override public int consumeHeldItem(Player player) { return 0; }
     @Override public Map<String, Integer> consumeSellableItems(Player player, Predicate<String> sellable) { return Collections.emptyMap(); }

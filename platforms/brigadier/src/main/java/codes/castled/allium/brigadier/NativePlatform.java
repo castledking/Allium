@@ -115,6 +115,16 @@ public interface NativePlatform<S, P> {
 
     int heldItemCount(P player);
 
+    /** Whether the held player head has an assigned profile, or null when unavailable. */
+    default Boolean heldSkullHasOwner(P player) {
+        return null;
+    }
+
+    /** Changes only the held player head's profile. */
+    default boolean setHeldSkullOwner(P player, String owner) {
+        return false;
+    }
+
     int consumeHeldItem(P player);
 
     Map<String, Integer> consumeSellableItems(P player, Predicate<String> sellable);

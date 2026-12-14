@@ -2214,8 +2214,16 @@ utility:
   skull-given:
     - "{prefix} {success}Gave {highlight}{owner}{success}'s head to {highlight}{player}{success}."
     - "[sound] entity.item.pickup 1.2"
+  skull-changed:
+    - "{prefix} {success}Set your held head's owner to {highlight}{owner}{success}."
+  skull-spawn-denied:
+    - "{prefix} {error}You don't have permission to create a new head."
+  skull-modify-denied:
+    - "{prefix} {error}You don't have permission to change this head's owner."
+  skull-hand-changed:
+    - "{prefix} {error}Your held head changed. Run /skull again."
   skull-degraded:
-    - "{prefix} {warning}Skin lookup degraded for {highlight}{owner}{warning} ({reason}); gave fallback head."
+    - "{prefix} {warning}Skin lookup degraded for {highlight}{owner}{warning} ({reason}). Used a fallback profile."
     - "[sound] block.note_block.hat 0.9"
   skull-invalid:
     - "{prefix} {error}Invalid skull owner {highlight}{owner}{error}."

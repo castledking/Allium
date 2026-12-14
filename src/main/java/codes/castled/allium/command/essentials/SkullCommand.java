@@ -13,12 +13,18 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 public final class SkullCommand implements SpecCommandHandler {
+
+    private static final String SPAWN = "allium.skull.spawn";
+    private static final String MODIFY = "allium.skull.modify";
+
+    private record HeldHead(int slot, ItemStack original) {}
 
     private final PluginStart plugin;
     private final Supplier<SkullProfiles> skullsSupplier;
@@ -75,6 +81,18 @@ public final class SkullCommand implements SpecCommandHandler {
             return;
         }
 
+        HeldHead held = null;
+        if (target == context.sender()) {
+            var inventory = target.getInventory();
+            ItemStack item = inventory.getItemInMainHand();
+            if (item != null && item.getType() == Material.PLAYER_HEAD && item.getItemMeta() instanceof SkullMeta meta) {
+                if (!mayModify(context, meta)) return;
+                held = new HeldHead(inventory.getHeldItemSlot(), item.clone());
+            }
+        }
+        if (held == null && !maySpawn(context)) return;
+        HeldHead edit = held;
+
         SkullProfiles skulls = skullsSupplier.get();
         if (skulls == null) {
             UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_INVALID, "{owner}", ownerName);
@@ -90,17 +108,17 @@ public final class SkullCommand implements SpecCommandHandler {
         }
 
         if (future.isDone()) {
-            scheduleDelivery(context, target, ownerName, future.join());
+            scheduleDelivery(context, target, ownerName, edit, future.join());
             return;
         }
 
         UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_PENDING, "{owner}", ownerName);
         future.whenComplete((resolved, error) -> {
             if (BukkitServerThread.isFolia()) {
-                scheduleDelivery(context, target, ownerName, resolved);
+                scheduleDelivery(context, target, ownerName, edit, resolved);
                 return;
             }
-            Runnable finish = () -> deliverOnTarget(context, target, ownerName, resolved);
+            Runnable finish = () -> deliverOnTarget(context, target, ownerName, edit, resolved);
             if (plugin.getScheduler() != null) {
                 plugin.getScheduler().runOnServer(finish);
             } else {
@@ -109,14 +127,16 @@ public final class SkullCommand implements SpecCommandHandler {
         });
     }
 
-    private void scheduleDelivery(BukkitCommandContext context, Player target, String ownerName, SkullProfiles.Resolved resolved) {
+    private void scheduleDelivery(BukkitCommandContext context, Player target, String ownerName,
+                                  @Nullable HeldHead held, SkullProfiles.Resolved resolved) {
         String targetName = target.getName();
         UtilitySupport.onTarget(plugin, context.sender(), target,
-                () -> deliverOnTarget(context, target, ownerName, resolved),
+                () -> deliverOnTarget(context, target, ownerName, held, resolved),
                 () -> UtilitySupport.send(plugin, context.sender(), Messages.PLAYER_NOT_FOUND, "{player}", targetName));
     }
 
-    private void deliverOnTarget(BukkitCommandContext context, Player target, String ownerName, SkullProfiles.Resolved resolved) {
+    private void deliverOnTarget(BukkitCommandContext context, Player target, String ownerName,
+                                 @Nullable HeldHead held, SkullProfiles.Resolved resolved) {
         if (!target.isOnline()) {
             UtilitySupport.send(plugin, context.sender(), Messages.PLAYER_NOT_FOUND, "{player}", target.getName());
             return;
@@ -128,7 +148,47 @@ public final class SkullCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_INVALID, "{owner}", ownerName);
             return;
         }
-        deliver(context, target, ownerName, resolved);
+        if (held != null) {
+            if (!modify(context, target, ownerName, held, resolved)) return;
+        } else {
+            deliver(context, target, ownerName, resolved);
+        }
+        if (resolved.degraded() && resolved.warning() != null) {
+            UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_DEGRADED,
+                    "{owner}", ownerName, "{reason}", resolved.warning());
+        }
+    }
+
+    private boolean maySpawn(BukkitCommandContext context) {
+        if (context.sender().hasPermission(SPAWN)) return true;
+        UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_SPAWN_DENIED);
+        return false;
+    }
+
+    private boolean mayModify(BukkitCommandContext context, SkullMeta meta) {
+        if (context.sender().hasPermission(MODIFY) || !meta.hasOwner() && meta.getOwnerProfile() == null) return true;
+        UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_MODIFY_DENIED);
+        return false;
+    }
+
+    private boolean modify(BukkitCommandContext context, Player target, String ownerName,
+                           HeldHead held, SkullProfiles.Resolved resolved) {
+        var inventory = target.getInventory();
+        ItemStack current = inventory.getItemInMainHand();
+        if (inventory.getHeldItemSlot() != held.slot() || !held.original().equals(current)
+                || !(current.getItemMeta() instanceof SkullMeta meta)) {
+            UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_HAND_CHANGED);
+            return false;
+        }
+        if (!mayModify(context, meta)) return false;
+        meta.setOwnerProfile(resolved.profile());
+        if (!current.setItemMeta(meta)) {
+            UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_INVALID, "{owner}", ownerName);
+            return false;
+        }
+        inventory.setItemInMainHand(current);
+        UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_CHANGED, "{owner}", ownerName);
+        return true;
     }
 
     private void deliver(BukkitCommandContext context, Player target, String ownerName, SkullProfiles.Resolved resolved) {
@@ -154,11 +214,6 @@ public final class SkullCommand implements SpecCommandHandler {
                     "{player}", target.getName());
             UtilitySupport.audit(plugin, context.sender(), "skull",
                     "owner=" + ownerName + " target=" + target.getName() + " degraded=" + resolved.degraded());
-        }
-        if (resolved.degraded() && resolved.warning() != null) {
-            UtilitySupport.send(plugin, context.sender(), Messages.UTILITY_SKULL_DEGRADED,
-                    "{owner}", ownerName,
-                    "{reason}", resolved.warning());
         }
     }
 }

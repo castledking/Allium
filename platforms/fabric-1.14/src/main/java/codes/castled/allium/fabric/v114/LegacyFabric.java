@@ -432,6 +432,20 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         }
 
         @Override
+        public Boolean heldSkullHasOwner(ServerPlayerEntity player) {
+            if (!"minecraft:player_head".equals(heldItemId(player))) return null;
+            ItemStack stack = player.getMainHandStack();
+            return stack.hasTag() && stack.getTag().containsKey("SkullOwner");
+        }
+
+        @Override
+        public boolean setHeldSkullOwner(ServerPlayerEntity player, String owner) {
+            if (!"minecraft:player_head".equals(heldItemId(player))) return false;
+            player.getMainHandStack().getOrCreateTag().putString("SkullOwner", owner);
+            return true;
+        }
+
+        @Override
         public int heldItemCount(ServerPlayerEntity player) {
             ItemStack stack = player.getMainHandStack();
             return stack.isEmpty() ? 0 : stack.getAmount();

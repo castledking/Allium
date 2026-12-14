@@ -183,6 +183,7 @@ class FoliaUtilityCommandsTest {
         when(inv.addItem(any(ItemStack.class))).thenReturn(new HashMap<>());
 
         SkullCommand cmd = new SkullCommand(h.plugin(), () -> skulls, () -> head);
+        when(h.sender().hasPermission("allium.skull.spawn")).thenReturn(true);
 
         try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
             platform.when(BukkitServerThread::isFolia).thenReturn(true);

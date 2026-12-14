@@ -202,8 +202,12 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         clickStyler = styler;
     }
 
-    /** An item's custom name and lore: NBT before 1.20.5, data components after. */
+    /** Item metadata stored in NBT before 1.20.5 and data components after. */
     public interface ItemText {
+        boolean hasSkullOwner(ItemStack stack);
+
+        void setSkullOwner(ItemStack stack, String name);
+
         /** The custom name, or null when the item has none. */
         Component customName(ItemStack stack);
 
@@ -1104,6 +1108,22 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         ItemStack stack = player.getMainHandItem();
         if (stack.isEmpty()) return null;
         return itemIdOf.apply(stack.getItem());
+    }
+
+    @Override
+    public Boolean heldSkullHasOwner(ServerPlayer player) {
+        ItemText text = itemText;
+        return text == null || !"minecraft:player_head".equals(heldItemId(player))
+                ? null : text.hasSkullOwner(player.getMainHandItem());
+    }
+
+    @Override
+    public boolean setHeldSkullOwner(ServerPlayer player, String owner) {
+        ItemText text = itemText;
+        if (text == null || !"minecraft:player_head".equals(heldItemId(player))) return false;
+        text.setSkullOwner(player.getMainHandItem(), owner);
+        player.containerMenu.broadcastChanges();
+        return true;
     }
 
     @Override

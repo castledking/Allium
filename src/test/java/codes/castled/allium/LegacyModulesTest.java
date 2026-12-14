@@ -967,6 +967,34 @@ class LegacyModulesTest {
     }
 
     @Test
+    void legacySkullSeparatelyChecksSpawningAndEditingAnAssignedHead() {
+        Harness h = createHarness();
+        Player player = h.addPlayer("Alice", UUID.randomUUID(), true);
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(player.hasPermission("allium.skull.spawn")).thenReturn(false);
+        when(player.hasPermission("allium.skull.modify")).thenReturn(false);
+        assertTrue(h.run(player, "skull", "Notch"));
+        verify(player).sendMessage(contains("permission to create a new head"));
+
+        var head = mock(org.bukkit.inventory.ItemStack.class);
+        var meta = mock(org.bukkit.inventory.meta.SkullMeta.class);
+        when(inventory.getItemInMainHand()).thenReturn(head);
+        when(head.getType()).thenReturn(Material.PLAYER_HEAD);
+        when(head.getItemMeta()).thenReturn(meta);
+        when(meta.hasOwner()).thenReturn(true);
+        assertTrue(h.run(player, "skull", "Notch"));
+        verify(player).sendMessage(contains("permission to change this head's owner"));
+        verify(meta, never()).setOwner(anyString());
+
+        when(player.hasPermission("allium.skull.modify")).thenReturn(true);
+        assertTrue(h.run(player, "skull", "Notch"));
+        verify(meta).setOwner("Notch");
+        verify(inventory).setItemInMainHand(head);
+        verify(inventory, never()).addItem(any(org.bukkit.inventory.ItemStack.class));
+    }
+
+    @Test
     void playerInfoAfkIgnoreMailNickAndUtilitiesWork() {
         Harness h = createHarness();
         Player alice = h.addPlayer("Alice", UUID.randomUUID(), true);

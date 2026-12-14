@@ -25,6 +25,7 @@ public final class NativePermissions {
             "allium.help", "allium.help.info", "allium.help.plugins",
             "allium.hide.admin", "allium.hide.bypass", "allium.kits.*", "allium.mods", "allium.nick.others",
             "allium.paytoggle", "allium.msgtoggle", "allium.tptoggle", "allium.pvp",
+            "allium.skull", "allium.skull.modify", "allium.skull.others", "allium.skull.spawn",
             SilentActions.PERMISSION, SilentActions.BYPASS, "allium.sudo.exempt",
             "allium.toggle.broadcast", "allium.toggle.msg", "allium.toggle.pay", "allium.toggle.pvp",
             "allium.toggle.tpa", "allium.toggles",

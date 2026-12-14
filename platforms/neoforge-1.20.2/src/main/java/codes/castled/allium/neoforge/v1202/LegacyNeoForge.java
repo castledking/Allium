@@ -110,6 +110,16 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
     /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */
     private static final class NbtItemText implements MinecraftNativePlatform.ItemText {
         @Override
+        public boolean hasSkullOwner(ItemStack stack) {
+            return stack.hasTag() && stack.getTag().contains("SkullOwner");
+        }
+
+        @Override
+        public void setSkullOwner(ItemStack stack, String name) {
+            stack.getOrCreateTag().putString("SkullOwner", name);
+        }
+
+        @Override
         public Component customName(ItemStack stack) {
             return stack.hasCustomHoverName() ? stack.getHoverName() : null;
         }

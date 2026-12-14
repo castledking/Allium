@@ -111,6 +111,14 @@ public interface NativePlatform<S, P> {
 
     void clearInventory(P player);
 
+    /**
+     * Removes up to {@code max} items whose namespaced id {@code matches} from the player's storage,
+     * armor and offhand, in slot order: how many went, or null when this loader cannot count them.
+     */
+    default Integer clearItems(P player, java.util.function.Predicate<String> matches, int max) {
+        return null;
+    }
+
     String heldItemId(P player);
 
     int heldItemCount(P player);

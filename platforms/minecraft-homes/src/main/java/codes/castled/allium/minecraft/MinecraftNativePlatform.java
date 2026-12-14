@@ -1244,6 +1244,20 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     @Override
+    public Integer clearItems(ServerPlayer player, java.util.function.Predicate<String> matches, int max) {
+        Inventory inventory = player.getInventory();
+        int remaining = max;
+        for (int slot = 0; slot < inventory.getContainerSize() && remaining > 0; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty() || !matches.test(itemIdOf.apply(stack.getItem()))) continue;
+            int taken = Math.min(remaining, stack.getCount());
+            remaining -= taken;
+            inventory.setItem(slot, taken == stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - taken));
+        }
+        return max - remaining;
+    }
+
+    @Override
     public String heldItemId(ServerPlayer player) {
         ItemStack stack = player.getMainHandItem();
         if (stack.isEmpty()) return null;

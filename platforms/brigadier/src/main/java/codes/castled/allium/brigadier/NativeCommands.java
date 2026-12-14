@@ -844,18 +844,8 @@ public final class NativeCommands {
                         .executes(ctx -> toggleSlowFall(platform, ctx.getSource(), StringArgumentType.getString(ctx, "state"))));
         registerAliases(dispatcher, slowFall, "toggleslowfall", "tsf", "slowfalltoggle", "toggleslowfalling");
 
-        // /clearinventory [player]
-        registerPlayerAction(dispatcher, platform, onlinePlayers, "clearinventory", true, (source, target, self, silent) -> {
-            // As on Paper, the same clear has to be run twice within 30 seconds unless turned off.
-            if (!NativeClearConfirmation.confirmed(platform, source, platform.id(target) + (silent ? " -s" : ""))) return;
-            platform.clearInventory(target);
-            if (!self) {
-                say(platform, source, "utility.inventory-cleared-other", "{prefix} &aCleared &f{player}&a's inventory.",
-                        "{player}", platform.name(target));
-            }
-            notifyTarget(platform, source, target, self, silent, "utility.inventory-cleared", "{prefix} &aYour inventory has been cleared.",
-                    "{prefix} &f{staff} &acleared your inventory.");
-        }, "clearinventory", "ci");
+        // /clearinventory [player|*] [item] [maxCount] [-s] (/ci, /clean, /clearinvent)
+        NativeClearInventory.register(dispatcher, platform, onlinePlayers);
 
         // /clearinventoryconfirmtoggle (/clearconfirm), /clearconfirmon, /clearconfirmoff (/clearinventoryconfirmoff)
         NativeCommandTree.Permission<S> clearConfirmPermission =

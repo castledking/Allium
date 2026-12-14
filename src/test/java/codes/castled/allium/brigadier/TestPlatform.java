@@ -36,6 +36,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         boolean airborne;
         int slowFalls;
         int clears;
+        /** Items by id in slot order, counted by clearItems; null when this pretend loader cannot count. */
+        java.util.LinkedHashMap<String, Integer> items;
         /** The held item: its own name (null for an empty hand), custom name and lore. */
         String heldName, customName, heldId, heldSkullOwner;
         List<String> lore = new ArrayList<>();
@@ -168,6 +170,19 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { player.clears++; }
+    @Override public Integer clearItems(Player player, java.util.function.Predicate<String> matches, int max) {
+        if (player.items == null) return null;
+        player.clears++;
+        int remaining = max;
+        for (java.util.Map.Entry<String, Integer> entry : player.items.entrySet()) {
+            if (remaining == 0 || !matches.test(entry.getKey())) continue;
+            int taken = Math.min(remaining, entry.getValue());
+            entry.setValue(entry.getValue() - taken);
+            remaining -= taken;
+        }
+        player.items.values().removeIf(count -> count == 0);
+        return max - remaining;
+    }
     @Override public String heldItemId(Player player) { return player.heldId; }
     @Override public Boolean heldSkullHasOwner(Player player) { return player.heldSkullOwner != null; }
     @Override public boolean setHeldSkullOwner(Player player, String owner) { player.heldSkullOwner = owner; return true; }

@@ -100,6 +100,12 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) -> {
             if (!MinecraftNativePlatform.allowDamage(event.getEntity(), event.getSource())) event.setCanceled(true);
         });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem event) -> {
+            if (MinecraftNativePlatform.handleUseItem(event.getEntity(), event.getHand())) {
+                event.setCanceled(true);
+                event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+            }
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
                 MinecraftNativePlatform.handleStopping());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->

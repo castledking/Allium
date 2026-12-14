@@ -115,7 +115,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final NativeHide HIDE = new NativeHide();
     private static final MinecraftGlow GLOW = new MinecraftGlow();
     private static final codes.castled.allium.brigadier.NativeCommandSpy COMMAND_SPY = new codes.castled.allium.brigadier.NativeCommandSpy();
-    private static final AtomicBoolean FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_USE_ITEM_HOOKED = new java.util.concurrent.atomic.AtomicBoolean(), FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
     /** CommandSourceStack's CommandSource: who the output goes to, which /execute as keeps. Null when unreadable. */
     private static final java.lang.reflect.Field OUTPUT = outputField();
     /** How this game version makes text clickable; null sends plain text. */
@@ -411,6 +411,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                 PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, RTP, HIDE);
         registerItemCommands("NativeKitCommands", dispatcher, instance);
         registerItemCommands("NativeGiveCommands", dispatcher, instance);
+        registerItemCommands("NativeXpBottleCommands", dispatcher, instance);
         if (voting != null) voting.register(dispatcher, instance);
     }
 
@@ -419,7 +420,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         return MinecraftLanguageText.component(NativePlayerInfo.translateColorCodes(nickname));
     }
 
-    /** Both command groups use allium-core, which the standalone NeoForge 1.20.2 adapter omits. */
+    /** These command groups use allium-core, which the standalone NeoForge 1.20.2 adapter omits. */
     private static void registerItemCommands(String name, CommandDispatcher<CommandSourceStack> dispatcher,
                                              MinecraftNativePlatform instance) {
         try {
@@ -565,6 +566,95 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         ServerPlayer target = (ServerPlayer) victim;
         return !codes.castled.allium.brigadier.NativePreferenceCommands.refusesPvp(current,
                 target.createCommandSourceStack(), (ServerPlayer) attacker, target);
+    }
+
+    /**
+     * A player used the item in {@code hand}: true when it was one of Allium's XP bottles, redeemed (or
+     * refused) here, so the loader must cancel the throw.
+     */
+    public static boolean handleUseItem(net.minecraft.world.entity.player.Player user, net.minecraft.world.InteractionHand hand) {
+        MinecraftNativePlatform current = active;
+        ItemText text = itemText;
+        if (current == null || text == null || !(user instanceof ServerPlayer) || hand == null) return false;
+        ServerPlayer player = (ServerPlayer) user;
+        final ItemStack stack = player.getItemInHand(hand);
+        if (stack.isEmpty() || stack.getItem() != net.minecraft.world.item.Items.EXPERIENCE_BOTTLE) return false;
+        String raw;
+        try {
+            raw = text.rawData(stack, player);
+        } catch (RuntimeException unreadable) {
+            return false;
+        }
+        return codes.castled.allium.brigadier.NativeXpBottles.redeem(current, player.createCommandSourceStack(), player, raw,
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        stack.shrink(1);
+                    }
+                });
+    }
+
+    /** Reflectively registers Fabric API's {@code UseItemCallback} so Allium's XP bottles are redeemed. */
+    public static void tryHookFabricUseItemEvents() {
+        if (!FABRIC_USE_ITEM_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Class<?> callback = Class.forName("net.fabricmc.fabric.api.event.player.UseItemCallback");
+            Object event = callback.getField("EVENT").get(null);
+            for (Method method : callback.getMethods()) {
+                // Fails here, not on every later use, when this version's result type is not understood.
+                if (!method.isDefault() && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                    useItemResult(method.getReturnType(), true, ItemStack.EMPTY);
+                    useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
+                }
+            }
+            Object proxy = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            boolean cancel = args != null && args.length >= 3
+                                    && args[0] instanceof net.minecraft.world.entity.player.Player
+                                    && args[2] instanceof net.minecraft.world.InteractionHand
+                                    && handleUseItem((net.minecraft.world.entity.player.Player) args[0],
+                                    (net.minecraft.world.InteractionHand) args[2]);
+                            ItemStack held = args != null && args.length >= 3 && args[0] instanceof net.minecraft.world.entity.player.Player
+                                    && args[2] instanceof net.minecraft.world.InteractionHand
+                                    ? ((net.minecraft.world.entity.player.Player) args[0]).getItemInHand((net.minecraft.world.InteractionHand) args[2])
+                                    : ItemStack.EMPTY;
+                            return useItemResult(method.getReturnType(), cancel, held);
+                        }
+                    });
+            fabricEventRegister().invoke(event, proxy);
+        } catch (Throwable unavailable) {
+            System.err.println("[Allium] Fabric API's UseItemCallback is missing, so XP bottles cannot be redeemed: " + unavailable);
+        }
+    }
+
+    /**
+     * FAIL or PASS as the callback's return type wants it: the result itself from 1.21.2, else the
+     * holder of 1.20.1, found by its types because Fabric renames its members.
+     */
+    static Object useItemResult(Class<?> type, boolean cancel, ItemStack stack) throws IllegalStateException {
+        net.minecraft.world.InteractionResult wanted = cancel ? net.minecraft.world.InteractionResult.FAIL
+                : net.minecraft.world.InteractionResult.PASS;
+        if (type.isInstance(wanted)) return wanted;
+        Method result = null;
+        for (Method method : type.getMethods()) {
+            if (!java.lang.reflect.Modifier.isStatic(method.getModifiers()) && method.getParameterTypes().length == 0
+                    && method.getReturnType() == net.minecraft.world.InteractionResult.class) result = method;
+        }
+        if (result != null) {
+            for (Method factory : type.getMethods()) {
+                if (!java.lang.reflect.Modifier.isStatic(factory.getModifiers()) || factory.getReturnType() != type
+                        || factory.getParameterTypes().length != 1 || factory.getParameterTypes()[0] != Object.class) continue;
+                try {
+                    Object holder = factory.invoke(null, stack);
+                    if (result.invoke(holder) == wanted) return holder;
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                }
+            }
+        }
+        throw new IllegalStateException("No " + wanted + " result for " + type.getName());
     }
 
     /** Reflectively registers Fabric API's {@code ServerLivingEntityEvents.ALLOW_DAMAGE} for {@code /pvp}. */

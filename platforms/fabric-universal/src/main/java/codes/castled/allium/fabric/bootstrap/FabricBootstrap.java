@@ -7,6 +7,13 @@ import net.fabricmc.loader.api.metadata.CustomValue;
 public final class FabricBootstrap implements DedicatedServerModInitializer {
     @Override
     public void onInitializeServer() {
+        // FastStats' shaded core needs Java 17; on Java 8 runtimes (Fabric 1.14) loading it
+        // fails and is ignored, so those servers simply send nothing.
+        try {
+            Class.forName("codes.castled.allium.fabric.bootstrap.FastStatsBootstrap")
+                    .getMethod("start").invoke(null);
+        } catch (Throwable ignored) {
+        }
         FabricLoader loader = FabricLoader.getInstance();
         String game = loader.getModContainer("minecraft").get().getMetadata().getVersion().getFriendlyString();
         String entrypoint;

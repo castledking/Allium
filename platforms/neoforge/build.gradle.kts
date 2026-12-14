@@ -30,6 +30,25 @@ dependencies {
     implementation(project(":allium-core"))
 }
 
+repositories {
+    mavenCentral()
+    maven("https://repo.faststats.dev/releases/")
+}
+
+// FastStats core/config, shaded unrelocated into the mod jar. Gson is excluded: NeoForge pins
+// its own Gson version, which the core's stable JsonObject usage is compatible with.
+val faststatsRuntime by configurations.creating {
+    isCanBeConsumed = false
+    exclude(group = "com.google.code.gson")
+}
+sourceSets.named("main") {
+    compileClasspath += faststatsRuntime
+}
+dependencies {
+    add("faststatsRuntime", "dev.faststats.metrics:core:0.33.0")
+    add("faststatsRuntime", "dev.faststats.metrics:config:0.33.0")
+}
+
 tasks.processResources {
     from(rootProject.layout.projectDirectory.dir("addons/voting/core/src/main/resources"))
     val minecraft = supportedVersions.joinToString(",") { "[$it]" }
@@ -39,11 +58,28 @@ tasks.processResources {
     filesMatching("META-INF/neoforge.mods.toml") { expand(metadata) }
     // The icon launchers and mod lists show for Allium.
     from(rootProject.layout.projectDirectory.dir("platforms/icon"))
+    // FastStats token, injected at build time (CI secret FASTSTATS_TOKEN, -Pfaststats.token, or
+    // the git-ignored faststats.token file in the root project). Empty means FastStats is disabled.
+    val faststatsToken = providers.environmentVariable("FASTSTATS_TOKEN")
+        .orElse(providers.gradleProperty("faststats.token"))
+        .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("faststats.token")).asText.map { it.trim() })
+        .orElse("")
+    inputs.property("faststatsToken", faststatsToken)
+    doLast {
+        val tokenFile = destinationDir.resolve("META-INF/faststats/allium.token")
+        tokenFile.parentFile.mkdirs()
+        tokenFile.writeText(faststatsToken.get())
+    }
 }
 
 tasks.jar {
     from(coreJar.flatMap { it.archiveFile }.map { zipTree(it.asFile) }) {
         exclude("META-INF/MANIFEST.MF")
+    }
+    from({ faststatsRuntime.map(::zipTree) }) {
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        exclude("module-info.class")
+        exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
     }
     from(rootProject.layout.projectDirectory.dir("src/main/resources")) {
         include(

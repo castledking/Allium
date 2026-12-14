@@ -62,6 +62,11 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
         if (!isDedicatedServer()) {
             return;
         }
+        try {
+            FastStatsBootstrap.start();
+        } catch (Throwable failure) {
+            System.err.println("Could not start FastStats metrics: " + failure);
+        }
         String game = ModList.get().getModContainerById("minecraft")
                 .map(c -> c.getModInfo().getVersion().toString())
                 .orElse("unknown");

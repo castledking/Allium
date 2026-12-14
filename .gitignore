@@ -3,6 +3,9 @@
 build/
 !gradle/wrapper/gradle-wrapper.jar
 
+# FastStats build-time token for local builds (CI uses the FASTSTATS_TOKEN secret)
+faststats.token
+
 # IDE
 .idea/
 .vscode/

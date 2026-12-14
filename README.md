@@ -50,23 +50,23 @@ Feature configuration lives under `plugins/Allium/modules/`. At startup, Allium 
 ####
 - **Dynamic signs and interactive commands on modern Bukkit**
 
-  Aim at a sign and use `/dsign create` for four clickable text fields, per-viewer placeholders, refresh rate and range. Use `/ic` separately for right-click actions. A sign face can have both. For example, run these commands and aim at the target before binding.
+  Aim at a sign and use `/dsign create` for four clickable text fields, per-viewer placeholders, refresh rate and range. Use `/icmd` separately for right-click actions. A sign face can have both. For example, run these commands and aim at the target before binding.
 
   ```
-  /ic new welcome
-  /ic add [msg] "&aWelcome, [playerName]!"
-  /ic add [sound] BLOCK_NOTE_BLOCK_PLING 1 1
-  /ic add [delay] 20 ticks
-  /ic add [player] /rules
-  /ic save
-  /ic bind
+  /icmd new welcome
+  /icmd add [msg] "&aWelcome, [playerName]!"
+  /icmd add [sound] BLOCK_NOTE_BLOCK_PLING 1 1
+  /icmd add [delay] 20 ticks
+  /icmd add [player] /rules
+  /icmd save
+  /icmd bind
   ```
 
-  `/ic edit welcome` opens the editor. Use `/ic bind entity` for a mob, `/ic unbind [block|entity]` to detach, and `/ic delete welcome` to retire a list. Saved lists live in `Allium/interactive-commands.yml`. Both `[chat]` and `[player]` send ordinary text or run a slash command as the clicker. Use `[msg]` for a private formatted message or tellraw JSON. Other actions include `[console]`, `[broadcast]`, `[actionbar]`, `[title]`, `[subtitle]`, and `[perm] <node>` to stop the remaining actions when the clicker lacks permission.
+  `/icmd edit welcome` opens the editor. Use `/icmd bind entity` for a mob, `/icmd unbind [block|entity]` to detach, and `/icmd delete welcome` to retire a list. Saved lists live in `Allium/interactive-commands.yml`. Both `[chat]` and `[player]` send ordinary text or run a slash command as the clicker. Use `[msg]` for a private formatted message or tellraw JSON. Other actions include `[console]`, `[broadcast]`, `[actionbar]`, `[title]`, `[subtitle]`, and `[perm] <node>` to stop the remaining actions when the clicker lacks permission.
 
-  To make a reusable warp sign, create `/ic new travel`, add `/ic add [player] /warp $1`, set `/ic public on` and `/ic line 1 &aTravel to $1`, then `/ic save`. Write `[ic:travel]` on the first sign line and the warp name on the second. Lines 2–4 supply `$1`, `$2`, and `$3` as single names or numbers. Only publish actions whose arguments you trust sign creators to choose.
+  To make a reusable warp sign, create `/icmd new travel`, add `/icmd add [player] /warp $1`, set `/icmd public on` and `/icmd line 1 &aTravel to $1`, then `/icmd save`. Write `[ic:travel]` on the first sign line and the warp name on the second. Lines 2–4 supply `$1`, `$2`, and `$3` as single names or numbers. Only publish actions whose arguments you trust sign creators to choose.
 
-  Give `allium.ic` only to trusted editors. Console actions also require `allium.ic.console` to manage. Public sign creation requires `allium.interactivesign.<name>` or `allium.interactivesign`. Players have `allium.ic.use` by default. Restrict a list with `/ic permission <node>` or `/ic cooldown <ticks>`, then save.
+  Give `allium.ic` only to trusted editors. Console actions also require `allium.ic.console` to manage. Public sign creation requires `allium.interactivesign.<name>` or `allium.interactivesign`. Players have `allium.ic.use` by default. Restrict a list with `/icmd permission <node>` or `/icmd cooldown <ticks>`, then save.
 ####
 - **Seamless Essentials / EssentialsX & Legacy Migration**
   On Allium-Paper, install the Importer addon and restart before running a read-only dry run. Applying the reviewed plan uses an automatic login fence:

@@ -52,7 +52,7 @@ final class InteractiveCommandStore {
 
     synchronized void save(InteractiveCommand previous, InteractiveCommand updated) throws IOException {
         String name = updated == null ? previous.name() : updated.name();
-        if (commands.get(name) != previous) throw new IllegalArgumentException("This entry changed. Reopen /ic edit " + name + ".");
+        if (commands.get(name) != previous) throw new IllegalArgumentException("This entry changed. Reopen /icmd edit " + name + ".");
         var next = new TreeMap<>(commands);
         if (updated == null) next.remove(name);
         else next.put(name, updated);

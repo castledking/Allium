@@ -16,6 +16,7 @@ import codes.castled.allium.command.spec.CoreCommandSpecs;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.command.TabCompleter;
+import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -108,11 +109,17 @@ public final class CommandManager {
     }
 
     private void initializePolicyFromConfig() {
-        List<String> rawDisabled = plugin.getConfig() != null
-                ? plugin.getConfig().getStringList("disabled-commands")
-                : List.of();
-        CommandFamilyPolicy.PolicyEvaluation evaluation = familyPolicy.initializeStartup(rawDisabled);
+        CommandFamilyPolicy.PolicyEvaluation evaluation = familyPolicy.initializeStartup(disabledLabels(plugin.getConfig()));
         logUnknownDisabledEntries(evaluation.unknownEntries());
+    }
+
+    /** Preserve existing disable entries after releasing the old interactive commands label. */
+    private static List<String> disabledLabels(ConfigurationSection config) {
+        if (config == null) return List.of();
+        return config.getStringList("disabled-commands").stream().map(label -> switch (CommandFamilyPolicy.normalizeEntry(label)) {
+            case "ic", "allium:ic" -> CoreCommandSpecs.IC.canonicalName();
+            default -> label;
+        }).toList();
     }
 
     /**
@@ -166,9 +173,7 @@ public final class CommandManager {
      * when a server restart is required to yield or reclaim Bukkit {@code CommandMap} labels.
      */
     public codes.castled.allium.config.ReloadCoordinator.Prepared prepareReload(org.bukkit.configuration.file.FileConfiguration candidateRoot) {
-        List<String> rawDisabled = candidateRoot != null
-                ? candidateRoot.getStringList("disabled-commands")
-                : List.of();
+        List<String> rawDisabled = disabledLabels(candidateRoot);
         return () -> {
             CommandFamilyPolicy.PolicyEvaluation eval = applyReloadList(rawDisabled);
             List<codes.castled.allium.config.ReloadReport.Entry> notices = new java.util.ArrayList<>();
@@ -189,10 +194,7 @@ public final class CommandManager {
     }
 
     public CommandFamilyPolicy.PolicyEvaluation reload() {
-        List<String> rawDisabled = plugin.getConfig() != null
-                ? plugin.getConfig().getStringList("disabled-commands")
-                : List.of();
-        return applyReloadList(rawDisabled);
+        return applyReloadList(disabledLabels(plugin.getConfig()));
     }
 
     private CommandFamilyPolicy.PolicyEvaluation applyReloadList(List<String> rawDisabled) {

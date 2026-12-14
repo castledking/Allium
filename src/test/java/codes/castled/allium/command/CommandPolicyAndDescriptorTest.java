@@ -42,6 +42,26 @@ import static org.mockito.Mockito.*;
 class CommandPolicyAndDescriptorTest {
 
     @Test
+    void interactiveCommandsReleasesIcButHonorsOlderDisableEntries() {
+        YamlConfiguration config = new YamlConfiguration();
+        config.set("disabled-commands", List.of("/allium:IC"));
+        CommandManager manager = new CommandManager(mockPlugin(config, mock(AlliumLogger.class), List.of()));
+        var policy = manager.getFamilyPolicy();
+        assertTrue(policy.findSpec("ic").isEmpty());
+        assertTrue(policy.findSpec("allium:ic").isEmpty());
+        assertEquals(CoreCommandSpecs.IC, policy.findSpec("icmd").orElseThrow());
+        assertEquals(CoreCommandSpecs.IC, policy.findSpec("interactivecommands").orElseThrow());
+        assertTrue(policy.isDisabled("icmd"));
+
+        config.set("disabled-commands", List.of());
+        manager.reload();
+        assertFalse(policy.isDisabled("interactivecommands"));
+        config.set("disabled-commands", List.of("ic"));
+        manager.reload();
+        assertTrue(policy.isDisabled("interactivecommands"));
+    }
+
+    @Test
     void everyCommandAndAliasInPluginYmlIsKnownToStartupPolicy() {
         YamlConfiguration pluginYml = YamlConfiguration.loadConfiguration(Path.of("src/main/resources/plugin.yml").toFile());
         ConfigurationSection commands = pluginYml.getConfigurationSection("commands");

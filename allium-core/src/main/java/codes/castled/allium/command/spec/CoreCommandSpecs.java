@@ -1475,8 +1475,8 @@ public final class CoreCommandSpecs {
     );
 
     public static final CommandSpec IC = new CommandSpec(
-            "ic", CommandSpec.DEFAULT_NAMESPACE, "signs", List.of(), "Create and bind interactive commands",
-            "/ic [new|edit|list|save|bind|unbind|delete]", "/ic [new|edit|list|save|bind|unbind|delete]",
+            "interactivecommands", CommandSpec.DEFAULT_NAMESPACE, "signs", List.of("icmd"), "Create and bind interactive commands",
+            "/icmd [new|edit|list|save|bind|unbind|delete]", "/icmd [new|edit|list|save|bind|unbind|delete]",
             "allium.ic", null,
             List.of(CommandArgSpec.optional("action", null, SuggestionSpec.literals(
                     List.of("new", "edit", "list", "add", "set", "remove", "line", "public", "permission",

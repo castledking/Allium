@@ -85,9 +85,10 @@ commands:
     usage: /<command> <set|clear|copy|paste> [line] [text]
     permission: allium.editsign
     aliases: [sign]
-  ic:
+  interactivecommands:
     description: Create and bind interactive commands
     usage: /<command> [new|edit|list|save|bind|unbind|delete]
+    aliases: [icmd]
     permission: allium.ic
   dsign:
     description: Create or edit a dynamic sign

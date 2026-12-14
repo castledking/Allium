@@ -38,7 +38,7 @@ public final class CommandUsages {
     private static final Map<String, List<CommandUsage>> USAGES = Map.ofEntries(
             e("heal", u("", "Heals you"), u("<player>", "Heals another player", "allium.heal.others")),
             e("feed", u("", "Fills your hunger"), u("<player>", "Fills another player's hunger", "allium.feed.others")),
-            e("ic",
+            e("interactivecommands",
                     u("list", "List saved interactive commands", "allium.ic"),
                     u("new <name>", "Create a private action list", "allium.ic"),
                     u("edit <name>", "Open the editor for a saved list", "allium.ic"),

@@ -111,7 +111,7 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
         try {
             if (!readable || closed) throw new IllegalArgumentException("Check interactive-commands.yml and reload Allium.");
             if (op.equals("list")) {
-                player.sendMessage("§dInteractive commands §7• §b/ic new <name>");
+                player.sendMessage("§dInteractive commands §7• §b/icmd new <name>");
                 store.commands().keySet().stream().sorted().forEach(key ->
                         player.spigot().sendMessage(button("[" + key + "]", "edit " + key, false)));
                 return;
@@ -122,10 +122,10 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                 return;
             }
             if (List.of("new", "create", "edit", "delete").contains(op)) {
-                if (args.length != 2) throw new IllegalArgumentException("Use /ic " + op + " <name>.");
+                if (args.length != 2) throw new IllegalArgumentException("Use /icmd " + op + " <name>.");
                 InteractiveCommand existing = find(name);
                 if (op.equals("new") || op.equals("create")) {
-                    if (existing != null) throw new IllegalArgumentException("Already saved. Use /ic edit " + name + ".");
+                    if (existing != null) throw new IllegalArgumentException("Already saved. Use /icmd edit " + name + ".");
                     open(player, new Draft(null, create(name)));
                 } else {
                     if (existing == null) throw new IllegalArgumentException("No saved interactive command named " + name + ".");
@@ -143,17 +143,17 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                 targets.bind(player, null, name);
                 return;
             }
-            if (draft == null) throw new IllegalArgumentException("Start with /ic new <name> or /ic edit <name>.");
+            if (draft == null) throw new IllegalArgumentException("Start with /icmd new <name> or /icmd edit <name>.");
             InteractiveCommand current = draft.current;
             authorize(player, current);
             if (op.equals("bind")) {
-                if (current != find(current.name())) throw new IllegalArgumentException("Run /ic save before binding.");
+                if (current != find(current.name())) throw new IllegalArgumentException("Run /icmd save before binding.");
                 targets.bind(player, current, name);
             } else if (op.equals("save")) {
                 if (args.length > 2 || !name.isEmpty() && !name.equals(current.name())) {
-                    throw new IllegalArgumentException("Use /ic save " + current.name() + ".");
+                    throw new IllegalArgumentException("Use /icmd save " + current.name() + ".");
                 }
-                if (current.actions().isEmpty()) throw new IllegalArgumentException("Add an action first with /ic add [msg] Hello!");
+                if (current.actions().isEmpty()) throw new IllegalArgumentException("Add an action first with /icmd add [msg] Hello!");
                 store.save(draft.previous, current);
                 player.sendMessage("§aSaved " + current.name() + ".");
                 open(player, new Draft(current, current));
@@ -184,16 +184,16 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                 if (op.equals("set")) actions.set(index, Action.parse(rest(args, 2)));
                 else actions.remove(index);
             }
-            case "line" -> lines.set(number(args.length < 2 ? "" : args[1], 1, 4, "Use /ic line <1-4> [text].") - 1, rest(args, 2));
+            case "line" -> lines.set(number(args.length < 2 ? "" : args[1], 1, 4, "Use /icmd line <1-4> [text].") - 1, rest(args, 2));
             case "public" -> {
-                if (!List.of("on", "off").contains(value)) throw new IllegalArgumentException("Use /ic public <on|off>.");
+                if (!List.of("on", "off").contains(value)) throw new IllegalArgumentException("Use /icmd public <on|off>.");
                 published = value.equals("on");
             }
             case "permission" -> {
-                if (value.isEmpty()) throw new IllegalArgumentException("Use /ic permission <node|none>.");
+                if (value.isEmpty()) throw new IllegalArgumentException("Use /icmd permission <node|none>.");
                 permission = value.equalsIgnoreCase("none") ? "" : value;
             }
-            case "cooldown" -> cooldown = number(value, 0, 1_728_000, "Use /ic cooldown <ticks>.");
+            case "cooldown" -> cooldown = number(value, 0, 1_728_000, "Use /icmd cooldown <ticks>.");
             default -> throw new IllegalArgumentException("Unknown editor action.");
         }
         return new InteractiveCommand(command.name(), command.id(), published, permission, cooldown, lines, actions);
@@ -232,7 +232,7 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
     private static TextComponent button(String label, String action, boolean suggest) {
         var button = new TextComponent(label);
         button.setColor(net.md_5.bungee.api.ChatColor.AQUA);
-        button.setClickEvent(new ClickEvent(suggest ? ClickEvent.Action.SUGGEST_COMMAND : ClickEvent.Action.RUN_COMMAND, "/ic " + action));
+        button.setClickEvent(new ClickEvent(suggest ? ClickEvent.Action.SUGGEST_COMMAND : ClickEvent.Action.RUN_COMMAND, "/icmd " + action));
         return button;
     }
 

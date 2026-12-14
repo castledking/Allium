@@ -285,7 +285,16 @@ U	<item> [amount]	Gives you an item
 U	<item,item...> [amount]	Gives you several items at once	
 U	<set> -e	Equips a set such as leathergear in empty armor slots	allium.give
 U	<item> [amount] [key:value...]	Gives you an item with a name, lore, enchantments or other properties	
-C	ic		Create and bind interactive commands
+C	ignore		Ignore a player's private messages, or list who you ignore
+U		Lists the players you ignore	
+U	<player>	Ignores a player's private messages	
+C	info	about,ifo,news	Show the server info pages
+U		Shows the server info pages	
+U	<chapter> [page]	Shows a chapter of the info pages	
+C	inform		Show a player the info pages
+U		Shows your own info pages	
+U	<player> [chapter] [page]	Shows a player their info pages	
+C	interactivecommands	icmd	Create and bind interactive commands
 U	list	List saved interactive commands	allium.ic
 U	new <name>	Create a private action list	allium.ic
 U	edit <name>	Open the editor for a saved list	allium.ic
@@ -301,15 +310,6 @@ U	bind [block|entity]	Attach the saved list to the target	allium.ic
 U	unbind [block|entity]	Remove the interaction from the target	allium.ic
 U	cancel	Discard unsaved changes	allium.ic
 U	delete <name>	Delete a list and deactivate its bindings	allium.ic
-C	ignore		Ignore a player's private messages, or list who you ignore
-U		Lists the players you ignore	
-U	<player>	Ignores a player's private messages	
-C	info	about,ifo,news	Show the server info pages
-U		Shows the server info pages	
-U	<chapter> [page]	Shows a chapter of the info pages	
-C	inform		Show a player the info pages
-U		Shows your own info pages	
-U	<player> [chapter] [page]	Shows a player their info pages	
 C	invsee		Inspect (and optionally edit) another player's inventory
 U	<player>		
 C	ipban	banip	Ban a player's IP address

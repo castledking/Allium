@@ -165,7 +165,7 @@ final class InteractiveTargets implements Listener {
         String name = InteractiveCommand.header(event.getLine(0));
         Player player = event.getPlayer();
         try {
-            if (managed(sign, side)) throw new IllegalArgumentException("Use /ic unbind before editing this sign face.");
+            if (managed(sign, side)) throw new IllegalArgumentException("Use /icmd unbind before editing this sign face.");
             if (name == null) return false;
             var command = commands.find(name);
             if (command == null || !command.published() || !(player.hasPermission("allium.interactivesign")

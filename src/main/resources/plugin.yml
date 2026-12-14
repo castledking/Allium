@@ -340,7 +340,7 @@ commands:
     permission: allium.toggle.mentions
 
   dye:
-    description: Dye the leather armor in your hand
+    description: Dye held or worn leather armor
     usage: /<command> [player] <color|hex|rgb|random|clear|rainbow|day|biome|health> [-s]
     permission: allium.dye
   rename:
@@ -2721,10 +2721,10 @@ permissions:
     description: Edit attribute modifiers on the held item
     default: op
   allium.dye:
-    description: Dye held leather armor
+    description: Dye held or worn leather armor
     default: op
   allium.dye.others:
-    description: Dye another player's held leather armor
+    description: Dye another player's held or worn leather armor
     default: op
   allium.rename:
     description: Allows /rename on the held item; includes colour codes unless allium.rename.color is negated

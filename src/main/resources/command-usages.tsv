@@ -183,10 +183,10 @@ U	line <1-4> [text]	Set or clear one of the four lines in the open editor	allium
 U	interval <seconds>	Set the time between updates	allium.dsign
 U	range <blocks>	Set how close players must be for updates	allium.dsign
 U	mode <individual|shared>	Use each viewer's placeholders or show the same text to everyone	allium.dsign
-C	dye		Dye held leather armor
-U	<color|hex|rgb|random|clear>	Changes the colour of the leather armor you hold	allium.dye
-U	<rainbow|day|biome|health>	Animates the leather armor you hold	allium.dye
-U	<player> <color|mode>	Dyes another player's held leather armor	allium.dye.others
+C	dye		Dye held or worn leather armor
+U	<color|hex|rgb|random|clear>	Dyes the leather armor you hold or wear	allium.dye
+U	<rainbow|day|biome|health>	Animates the leather armor you hold or wear	allium.dye
+U	<player> <color|mode>	Dyes another player's held or worn leather armor	allium.dye.others
 C	eco	money	Give, take or set player balances
 U	give <player> <amount>		allium.eco
 U	take <player> <amount>		allium.eco

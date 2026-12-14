@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 public final class DyeCommand implements SpecCommandHandler {
     private final PluginStart plugin;
@@ -54,13 +55,15 @@ public final class DyeCommand implements SpecCommandHandler {
                 UtilitySupport.send(plugin, sender, Messages.DYE_NEED_ARMOR, "{player}", targetName);
                 return;
             }
-            String item = UtilitySupport.formatMaterialName(change.material());
+            String item = change.materials().stream().map(UtilitySupport::formatMaterialName)
+                    .collect(Collectors.joining(", "));
             UtilitySupport.send(plugin, sender, Messages.DYE_SET,
                     "{player}", targetName, "{item}", item, "{style}", change.style());
             if (!target.equals(sender)) {
                 context.notifyTarget(target, Messages.DYE_NOTICE, "{item}", item, "{style}", change.style());
+                String materials = change.materials().stream().map(Enum::name).collect(Collectors.joining(","));
                 UtilitySupport.audit(plugin, sender, "dye",
-                        "target=" + targetName + " item=" + change.material().name() + " style=" + change.style());
+                        "target=" + targetName + " item=" + materials + " style=" + change.style());
             }
         }, () -> UtilitySupport.send(plugin, sender, Messages.PLAYER_NOT_FOUND, "{player}", targetName));
     }

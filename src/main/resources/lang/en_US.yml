@@ -2681,11 +2681,11 @@ item:
     invalid:
       - "{prefix} {error}Use a dye name, #RRGGBB, R,G,B, random, clear, rainbow, day, biome or health."
     need-armor:
-      - "{prefix} {highlight}{player} {error}must hold a piece of leather armor."
+      - "{prefix} {highlight}{player} {error}must hold or wear leather armor."
     set:
       - "{prefix} {success}Set the dye on {highlight}{player}{success}'s {highlight}{item} {success}to {highlight}{style}{success}."
     notice:
-      - "{prefix} {success}Your {highlight}{item} {success}has been dyed {highlight}{style}{success}."
+      - "{prefix} {success}Applied {highlight}{style} {success}to your {highlight}{item}{success}."
     notice-by:
       - "{prefix} {highlight}{staff} {success}dyed your {highlight}{item} {success}using {highlight}{style}{success}."
   give:

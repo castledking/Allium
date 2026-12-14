@@ -12,6 +12,8 @@ import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -41,6 +43,40 @@ class ArmorDyesTest {
     }
 
     @Test
+    void paintsAllWornLeatherWhenTheMainHandHasNoArmor() {
+        Player player = mock(Player.class);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        armor(inventory, EquipmentSlot.HAND, Material.STONE);
+        ItemStack helmet = armor(inventory, EquipmentSlot.HEAD, Material.LEATHER_HELMET);
+        ItemStack boots = armor(inventory, EquipmentSlot.FEET, Material.LEATHER_BOOTS);
+        armor(inventory, EquipmentSlot.CHEST, Material.IRON_CHESTPLATE);
+
+        var change = new ArmorDyes(null).apply(player, ArmorDyes.parse("random"));
+        assertEquals(List.of(Material.LEATHER_HELMET, Material.LEATHER_BOOTS), change.materials());
+        Color selected = ArmorDyes.parse(change.style()).color();
+        verify((LeatherArmorMeta) helmet.getItemMeta()).setColor(selected);
+        verify((LeatherArmorMeta) boots.getItemMeta()).setColor(selected);
+        verify(inventory).setItem(EquipmentSlot.HEAD, helmet);
+        verify(inventory).setItem(EquipmentSlot.FEET, boots);
+        verify(inventory, never()).setItem(eq(EquipmentSlot.CHEST), any());
+    }
+
+    @Test
+    void heldLeatherStillTakesPriorityOverWornArmor() {
+        Player player = mock(Player.class);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        when(player.getInventory()).thenReturn(inventory);
+        ItemStack held = armor(inventory, EquipmentSlot.HAND, Material.LEATHER_LEGGINGS);
+        armor(inventory, EquipmentSlot.HEAD, Material.LEATHER_HELMET);
+
+        var change = new ArmorDyes(null).apply(player, ArmorDyes.parse("blue"));
+        assertEquals(List.of(Material.LEATHER_LEGGINGS), change.materials());
+        verify(inventory).setItem(EquipmentSlot.HAND, held);
+        verify(inventory, never()).setItem(eq(EquipmentSlot.HEAD), any());
+    }
+
+    @Test
     void animatedHelmetUpdatesInPlaceAndClearRemovesTheMarker() {
         Player player = mock(Player.class);
         PlayerInventory inventory = mock(PlayerInventory.class);
@@ -58,14 +94,26 @@ class ArmorDyesTest {
         when(tags.get(ArmorDyes.MODE_KEY, PersistentDataType.STRING)).thenReturn("rainbow");
 
         ArmorDyes service = new ArmorDyes(null);
-        service.update(player, 0);
+        service.update(player, 0, true);
         verify(inventory, never()).setItem(EquipmentSlot.HEAD, armor);
-        service.update(player, 500);
-        verify(meta).setColor(ArmorDyes.rainbow(500));
+        service.update(player, 100, false);
+        verify(meta).setColor(ArmorDyes.rainbow(100));
         verify(inventory).setItem(EquipmentSlot.HEAD, armor);
 
         assertTrue(ArmorDyes.paint(armor, meta, ArmorDyes.Mode.CLEAR, null));
         verify(tags).remove(ArmorDyes.MODE_KEY);
         verify(meta).setColor(null);
+    }
+
+    private static ItemStack armor(PlayerInventory inventory, EquipmentSlot slot, Material material) {
+        ItemStack item = mock(ItemStack.class);
+        LeatherArmorMeta meta = mock(LeatherArmorMeta.class);
+        PersistentDataContainer tags = mock(PersistentDataContainer.class);
+        when(inventory.getItem(slot)).thenReturn(item);
+        when(item.getType()).thenReturn(material);
+        when(item.getItemMeta()).thenReturn(meta);
+        when(item.setItemMeta(meta)).thenReturn(true);
+        when(meta.getPersistentDataContainer()).thenReturn(tags);
+        return item;
     }
 }

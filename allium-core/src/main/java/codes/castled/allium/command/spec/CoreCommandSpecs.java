@@ -1389,7 +1389,7 @@ public final class CoreCommandSpecs {
 
     public static final CommandSpec DYE = new CommandSpec(
             "dye", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of(),
-            "Dye held leather armor",
+            "Dye held or worn leather armor",
             "/dye [player] <color|hex|rgb|random|clear|rainbow|day|biome|health>",
             "/dye <player> <color|hex|rgb|random|clear|rainbow|day|biome|health>",
             "allium.dye", "allium.dye.others",

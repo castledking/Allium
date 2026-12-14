@@ -17,18 +17,22 @@ import org.bukkit.inventory.meta.LeatherArmorMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-/** Dyes held leather armor and updates the color of marked equipment on the player's server thread. */
+/** Dyes leather armor and updates marked equipment on the player's server thread. */
 public final class ArmorDyes implements AutoCloseable {
     static final NamespacedKey MODE_KEY = new NamespacedKey("allium", "armor_dye");
-    private static final long UPDATE_MILLIS = 500;
+    private static final long UPDATE_MILLIS = 100;
+    private static final int FULL_SCAN_FRAMES = 5;
     private static final long RAINBOW_MILLIS = 6_000;
     private static final Pattern HEX = Pattern.compile("[0-9a-f]{6}");
     private static final Pattern RGB = Pattern.compile("[0-9]{1,3},[0-9]{1,3},[0-9]{1,3}");
@@ -59,14 +63,16 @@ public final class ArmorDyes implements AutoCloseable {
     }
 
     public record Selection(Mode mode, @Nullable Color color) {}
-    public record Change(Material material, String style) {}
+    public record Change(List<Material> materials, String style) {}
 
     public static final List<String> SUGGESTIONS = Stream.concat(
             Arrays.stream(DyeColor.values()).map(color -> color.name().toLowerCase(Locale.ROOT)),
             Arrays.stream(Mode.values()).filter(mode -> mode != Mode.COLOR).map(Mode::label)).sorted().toList();
 
     private final PluginStart plugin;
+    private final Set<Player> rainbowPlayers = ConcurrentHashMap.newKeySet();
     private TaskHandle timer = TaskHandle.NONE;
+    private int frame;
     private volatile boolean active;
 
     public ArmorDyes(PluginStart plugin) {
@@ -76,10 +82,19 @@ public final class ArmorDyes implements AutoCloseable {
     public void start() {
         active = true;
         timer = plugin.getScheduler().repeatOnServer(() -> {
+            // Discover new equipment twice a second. Only players wearing or holding a rainbow
+            // piece need the intervening frames.
+            boolean scanAll = frame == 0;
+            frame = (frame + 1) % FULL_SCAN_FRAMES;
             long now = System.currentTimeMillis();
-            for (Player player : plugin.getServer().getOnlinePlayers()) {
+            var players = scanAll ? plugin.getServer().getOnlinePlayers() : rainbowPlayers;
+            for (Player player : players) {
+                if (!player.isOnline()) {
+                    rainbowPlayers.remove(player);
+                    continue;
+                }
                 BukkitServerThread.onOwner(plugin, plugin.getScheduler(), player, () -> {
-                    if (active && player.isOnline()) update(player, now);
+                    if (active && player.isOnline()) update(player, now, scanAll);
                 });
             }
             return active;
@@ -90,15 +105,12 @@ public final class ArmorDyes implements AutoCloseable {
     public void close() {
         active = false;
         timer.cancel();
+        rainbowPlayers.clear();
     }
 
-    /** Sets the dye on the target's main hand immediately. Call on the player's owning thread. */
+    /** Dyes the main hand item or the equipped leather armor. Call on the player's owning thread. */
     public @Nullable Change apply(Player player, Selection selection) {
         PlayerInventory inventory = player.getInventory();
-        ItemStack item = inventory.getItemInMainHand();
-        LeatherArmorMeta meta = leatherMeta(item);
-        if (meta == null) return null;
-
         Mode mode = selection.mode();
         Color color = switch (mode) {
             case COLOR -> selection.color();
@@ -106,12 +118,24 @@ public final class ArmorDyes implements AutoCloseable {
             case RANDOM -> Color.fromRGB(ThreadLocalRandom.current().nextInt(0x1000000));
             case RAINBOW, DAY, BIOME, HEALTH -> render(mode, player, System.currentTimeMillis());
         };
-        if (!paint(item, meta, mode, color)) return null;
-        inventory.setItemInMainHand(item);
+        List<Material> materials = new ArrayList<>();
+        for (EquipmentSlot slot : SLOTS) {
+            if (slot == EquipmentSlot.OFF_HAND) continue;
+            ItemStack item = inventory.getItem(slot);
+            LeatherArmorMeta meta = leatherMeta(item);
+            if (meta == null) continue;
+            if (paint(item, meta, mode, color)) {
+                inventory.setItem(slot, item);
+                materials.add(item.getType());
+            }
+            if (slot == EquipmentSlot.HAND) break;
+        }
+        if (materials.isEmpty()) return null;
+        if (mode == Mode.RAINBOW) rainbowPlayers.add(player);
 
         String label = mode.animated() || color == null ? mode.label()
                 : String.format(Locale.ROOT, "#%06X", color.asRGB());
-        return new Change(item.getType(), label);
+        return new Change(List.copyOf(materials), label);
     }
 
     static boolean paint(ItemStack item, LeatherArmorMeta meta, Mode mode, @Nullable Color color) {
@@ -125,7 +149,7 @@ public final class ArmorDyes implements AutoCloseable {
         return item.setItemMeta(meta);
     }
 
-    void update(Player player, long now) {
+    void update(Player player, long now, boolean scanAll) {
         PlayerInventory inventory = player.getInventory();
         EnumMap<Mode, Color> colors = null;
         for (EquipmentSlot slot : SLOTS) {
@@ -135,7 +159,7 @@ public final class ArmorDyes implements AutoCloseable {
             var data = meta.getPersistentDataContainer();
             if (!data.has(MODE_KEY, PersistentDataType.STRING)) continue;
             Mode mode = Mode.animation(data.get(MODE_KEY, PersistentDataType.STRING));
-            if (mode == null) continue;
+            if (mode == null || !scanAll && mode != Mode.RAINBOW) continue;
             if (colors == null) colors = new EnumMap<>(Mode.class);
             Color color = colors.computeIfAbsent(mode, key -> render(key, player, now));
             if (!color.equals(meta.getColor())) {
@@ -143,6 +167,8 @@ public final class ArmorDyes implements AutoCloseable {
                 if (item.setItemMeta(meta)) inventory.setItem(slot, item);
             }
         }
+        if (colors != null && colors.containsKey(Mode.RAINBOW)) rainbowPlayers.add(player);
+        else rainbowPlayers.remove(player);
     }
 
     private static @Nullable LeatherArmorMeta leatherMeta(@Nullable ItemStack item) {

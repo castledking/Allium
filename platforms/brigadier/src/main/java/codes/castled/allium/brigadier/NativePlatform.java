@@ -502,6 +502,24 @@ public interface NativePlatform<S, P> {
         return null;
     }
 
+    /** Explosions on the held firework rocket, -1 when the main hand holds no rocket, null when unsupported. */
+    default Integer heldFireworkEffects(P player) {
+        return null;
+    }
+
+    /**
+     * Changes the held firework rocket: takes its explosions off ({@code clear}), sets its flight
+     * ({@code power}, when given) and adds {@code add}. False when unsupported or no rocket is held.
+     */
+    default boolean editHeldFirework(P player, boolean clear, Integer power, java.util.List<NativeFireworks.Explosion> add) {
+        return false;
+    }
+
+    /** Launches {@code count} copies of the held rocket from the player, along their look with at most power 1 when {@code aimed}. */
+    default boolean launchHeldFirework(P player, int count, boolean aimed) {
+        return false;
+    }
+
     /** Empty slots among the player's 36 storage slots, or null when unsupported. */
     default Integer freeSlots(P player) {
         return null;

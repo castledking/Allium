@@ -44,6 +44,10 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         String openMenu;
         /** /allium:enchant: the held item's enchantments by id. */
         final java.util.LinkedHashMap<String, Integer> enchants = new java.util.LinkedHashMap<>();
+        /** /firework: the held rocket's explosions (null when no rocket is held), its power and the launches. */
+        List<NativeFireworks.Explosion> rocket;
+        int rocketPower = 1;
+        final List<String> launches = new ArrayList<>();
         final List<NativeText> lines = new ArrayList<>();
 
         Player(String name, boolean op) {
@@ -172,6 +176,28 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { player.clears++; }
+    /** False makes /firework unsupported. */
+    boolean fireworks = true;
+
+    @Override public Integer heldFireworkEffects(Player player) {
+        if (!fireworks) return null;
+        return player.rocket == null ? -1 : player.rocket.size();
+    }
+
+    @Override public boolean editHeldFirework(Player player, boolean clear, Integer power, List<NativeFireworks.Explosion> add) {
+        if (!fireworks || player.rocket == null) return false;
+        if (clear) player.rocket.clear();
+        if (power != null) player.rocketPower = power;
+        player.rocket.addAll(add);
+        return true;
+    }
+
+    @Override public boolean launchHeldFirework(Player player, int count, boolean aimed) {
+        if (!fireworks || player.rocket == null) return false;
+        player.launches.add(count + (aimed ? " aimed" : ""));
+        return true;
+    }
+
     /** A pretend enchantment table: ids with their maximum level; empty when this loader cannot enchant. */
     final java.util.LinkedHashMap<String, Integer> enchantMax = new java.util.LinkedHashMap<>();
     {

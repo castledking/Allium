@@ -37,6 +37,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
         MinecraftNativePlatform.useEnchanting(Enchanting.INSTANCE);
+        MinecraftNativePlatform.useFireworks(Fireworks.INSTANCE);
         MinecraftNativePlatform.useUpdateDialog(MinecraftUpdateDialog::show);
         FabricUtilityCommands.initialize(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS),
                 player -> player.connection.latency(), player -> {
@@ -101,6 +102,39 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
 
         private static net.minecraft.core.HolderLookup.RegistryLookup<net.minecraft.world.item.enchantment.Enchantment> registry(net.minecraft.server.MinecraftServer server) {
             return server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        }
+    }
+
+    /** Firework rockets: the {@code minecraft:fireworks} data component, as in the 26.x JAR's MinecraftFireworks. */
+    static final class Fireworks implements MinecraftNativePlatform.Fireworks {
+        static final Fireworks INSTANCE = new Fireworks();
+
+        private Fireworks() {}
+
+        @Override
+        public int explosions(ItemStack rocket) {
+            return current(rocket).explosions().size();
+        }
+
+        @Override
+        public int power(ItemStack rocket) {
+            return current(rocket).flightDuration();
+        }
+
+        @Override
+        public void edit(ItemStack rocket, boolean clear, Integer power, List<codes.castled.allium.brigadier.NativeFireworks.Explosion> add) {
+            net.minecraft.world.item.component.Fireworks current = current(rocket);
+            List<net.minecraft.world.item.component.FireworkExplosion> explosions = clear ? new ArrayList<net.minecraft.world.item.component.FireworkExplosion>() : new ArrayList<net.minecraft.world.item.component.FireworkExplosion>(current.explosions());
+            for (codes.castled.allium.brigadier.NativeFireworks.Explosion explosion : add) {
+                explosions.add(new net.minecraft.world.item.component.FireworkExplosion(net.minecraft.world.item.component.FireworkExplosion.Shape.valueOf(explosion.shape.toUpperCase(java.util.Locale.ROOT)),
+                        it.unimi.dsi.fastutil.ints.IntArrayList.wrap(explosion.colors.clone()), it.unimi.dsi.fastutil.ints.IntArrayList.wrap(explosion.fades.clone()), explosion.trail, explosion.twinkle));
+            }
+            rocket.set(net.minecraft.core.component.DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(power == null ? current.flightDuration() : power, explosions));
+        }
+
+        private static net.minecraft.world.item.component.Fireworks current(ItemStack rocket) {
+            net.minecraft.world.item.component.Fireworks current = rocket.get(net.minecraft.core.component.DataComponents.FIREWORKS);
+            return current == null ? new net.minecraft.world.item.component.Fireworks(1, new ArrayList<net.minecraft.world.item.component.FireworkExplosion>()) : current;
         }
     }
 

@@ -275,6 +275,25 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     private static volatile Enchanting enchanting;
 
+    /** A game version's firework rocket data: data components from 1.20.5, NBT before. */
+    public interface Fireworks {
+        /** The explosions on a firework rocket stack. */
+        int explosions(ItemStack rocket);
+
+        /** The rocket's flight power. */
+        int power(ItemStack rocket);
+
+        /** Takes the explosions off ({@code clear}), sets the flight ({@code power}, when given) and adds {@code add}. */
+        void edit(ItemStack rocket, boolean clear, Integer power, List<codes.castled.allium.brigadier.NativeFireworks.Explosion> add);
+    }
+
+    private static volatile Fireworks fireworks;
+
+    /** Installs this game version's firework data; null leaves {@code /firework} unsupported. */
+    public static void useFireworks(Fireworks data) {
+        fireworks = data;
+    }
+
     /** Installs this game version's enchantments; null leaves {@code /allium:enchant} unsupported. */
     public static void useEnchanting(Enchanting rules) {
         enchanting = rules;
@@ -2141,6 +2160,58 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public Integer maxStackSize(CommandSourceStack source, String itemId) {
         Item item = registeredItems.get(itemId);
         return item == null ? null : new ItemStack(item).getMaxStackSize();
+    }
+
+    @Override
+    public Integer heldFireworkEffects(ServerPlayer player) {
+        Fireworks data = fireworks;
+        if (data == null) return null;
+        ItemStack held = player.getMainHandItem();
+        if (held.getItem() != net.minecraft.world.item.Items.FIREWORK_ROCKET) return -1;
+        try {
+            return data.explosions(held);
+        } catch (RuntimeException | LinkageError unsupported) {
+            return null;
+        }
+    }
+
+    @Override
+    public boolean editHeldFirework(ServerPlayer player, boolean clear, Integer power,
+                                    List<codes.castled.allium.brigadier.NativeFireworks.Explosion> add) {
+        Fireworks data = fireworks;
+        ItemStack held = player.getMainHandItem();
+        if (data == null || held.getItem() != net.minecraft.world.item.Items.FIREWORK_ROCKET) return false;
+        try {
+            data.edit(held, clear, power, add);
+            return true;
+        } catch (RuntimeException | LinkageError unsupported) {
+            return false;
+        }
+    }
+
+    /**
+     * Copies of the held rocket go up from the player's feet, as on Paper. Aimed, the copy flies at most
+     * power 1 and starts along the player's look; an unaimed rocket speeds up those sideways motions.
+     */
+    @Override
+    public boolean launchHeldFirework(ServerPlayer player, int count, boolean aimed) {
+        Fireworks data = fireworks;
+        ItemStack held = player.getMainHandItem();
+        if (data == null || held.getItem() != net.minecraft.world.item.Items.FIREWORK_ROCKET) return false;
+        try {
+            for (int i = 0; i < count; i++) {
+                ItemStack copy = held.copy();
+                copy.setCount(1);
+                if (aimed && data.power(copy) > 1) data.edit(copy, false, 1, java.util.Collections.<codes.castled.allium.brigadier.NativeFireworks.Explosion>emptyList());
+                net.minecraft.world.entity.projectile.FireworkRocketEntity rocket = new net.minecraft.world.entity.projectile.FireworkRocketEntity(
+                        player.level(), player.getX(), player.getY(), player.getZ(), copy);
+                if (aimed) rocket.setDeltaMovement(player.getLookAngle().scale(0.07));
+                player.level().addFreshEntity(rocket);
+            }
+            return true;
+        } catch (RuntimeException | LinkageError unsupported) {
+            return false;
+        }
     }
 
     @Override

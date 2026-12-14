@@ -32,6 +32,7 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
         MinecraftNativePlatform.useRespawns(FabricAdapter::respawn);
         MinecraftNativePlatform.useCrafting(FabricAdapter::craft);
         MinecraftNativePlatform.useEnchanting(new Enchanting());
+        MinecraftNativePlatform.useFireworks(new Fireworks());
         FabricUtilityCommands.initialize(source -> source.hasPermission(2),
                 FabricAdapter::latencyOf,
                 player -> {
@@ -298,6 +299,43 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
             }
             if (stored.isEmpty()) held.removeTagKey("StoredEnchantments");
             else held.addTagElement("StoredEnchantments", stored);
+        }
+    }
+
+    /**
+     * Firework rockets before 1.20.5: the {@code Fireworks} tag, with {@code Flight} and {@code Explosions}
+     * whose {@code Type} numbers the shapes small ball, large ball, star, creeper and burst.
+     */
+    static final class Fireworks implements MinecraftNativePlatform.Fireworks {
+        private static final List<String> SHAPES = java.util.Arrays.asList("small_ball", "large_ball", "star", "creeper", "burst");
+
+        @Override
+        public int explosions(ItemStack rocket) {
+            CompoundTag fireworks = rocket.getTagElement("Fireworks");
+            return fireworks == null ? 0 : fireworks.getList("Explosions", Tag.TAG_COMPOUND).size();
+        }
+
+        @Override
+        public int power(ItemStack rocket) {
+            CompoundTag fireworks = rocket.getTagElement("Fireworks");
+            return fireworks == null ? 1 : fireworks.getByte("Flight");
+        }
+
+        @Override
+        public void edit(ItemStack rocket, boolean clear, Integer power, List<codes.castled.allium.brigadier.NativeFireworks.Explosion> add) {
+            CompoundTag fireworks = rocket.getOrCreateTagElement("Fireworks");
+            if (power != null) fireworks.putByte("Flight", power.byteValue());
+            ListTag explosions = clear ? new ListTag() : fireworks.getList("Explosions", Tag.TAG_COMPOUND);
+            for (codes.castled.allium.brigadier.NativeFireworks.Explosion explosion : add) {
+                CompoundTag tag = new CompoundTag();
+                tag.putByte("Type", (byte) SHAPES.indexOf(explosion.shape));
+                tag.putIntArray("Colors", explosion.colors);
+                tag.putIntArray("FadeColors", explosion.fades);
+                tag.putBoolean("Trail", explosion.trail);
+                tag.putBoolean("Flicker", explosion.twinkle);
+                explosions.add(tag);
+            }
+            fireworks.put("Explosions", explosions);
         }
     }
 }

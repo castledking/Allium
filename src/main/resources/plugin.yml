@@ -1142,6 +1142,7 @@ permissions:
       allium.near: true
       allium.near.bypass-max: true
       allium.afk: true
+      allium.afk.message: true
       allium.repair: true
       allium.repair.all: true
       allium.disposal: true
@@ -2305,6 +2306,9 @@ permissions:
   allium.afk:
     description: Allows /afk
     default: true
+  allium.afk.message:
+    description: Allows adding a message to /afk
+    default: op
   allium.afk.auto:
     description: Allows automatic AFK from inactivity; manual /afk is separate.
     default: true

@@ -350,6 +350,25 @@ class PlayerInfoServiceAndCommandsTest {
     }
 
     @Test
+    void afkMessageRequiresItsOwnPermissionWithoutBlockingPlainToggle() {
+        var afk = new AfkCommand(plugin, infoService);
+        afk.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.AFK, norm.mock, "away", new String[]{"Tea", "break"}));
+        assertFalse(infoService.isAfk(norm.mock));
+        assertTrue(norm.messages.stream().anyMatch(line -> line.contains("permission to set an AFK message")));
+
+        var plain = new BukkitCommandContext(plugin, CoreCommandSpecs.AFK, norm.mock, "afk", new String[0]);
+        afk.execute(plain);
+        assertTrue(infoService.isAfk(norm.mock));
+        afk.execute(plain);
+        assertFalse(infoService.isAfk(norm.mock));
+
+        norm.grant(PlayerInfoService.PERMISSION_AFK_MESSAGE);
+        afk.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.AFK, norm.mock, "afk", new String[]{"Tea", "break"}));
+        assertTrue(infoService.isAfk(norm.mock));
+        assertTrue(norm.messages.stream().anyMatch(line -> line.contains("You are now AFK: Tea break")));
+    }
+
+    @Test
     void afkTiersResolveByPriorityAndConditionWhileKeepingBasePermissionGates() {
         config.set("info.afk.kick-on-afk", true);
         config.set("info.afk.tiers.fast.permission", "test.afk.fast");
@@ -400,6 +419,7 @@ class PlayerInfoServiceAndCommandsTest {
     @Test
     void afkCoordinatesSleepWithVanishSuppressesVanishedBroadcastAndRespectsKickOptIn() {
         AfkCommand afk = new AfkCommand(plugin, infoService);
+        staff.grant(PlayerInfoService.PERMISSION_AFK_MESSAGE);
 
         // 1. Kick-on-AFK is OFF by default; vanished AFK broadcasts only to self + vanish.see + console
         moderation.setVanished(staff.mock, staff.mock, true);

@@ -446,6 +446,10 @@ final class LegacyPlayerInfoModule implements Listener {
             send(sender, ChatColor.RED + "You do not have permission to use /afk.");
             return true;
         }
+        if (args.length > 0 && !sender.hasPermission("allium.afk.message")) {
+            messages.send(sender, "info.afk.message-denied", "{prefix} &cYou don't have permission to set an AFK message.");
+            return true;
+        }
         Player p = (Player) sender;
         long now = System.currentTimeMillis();
         AfkPresence presence = afk.computeIfAbsent(p.getUniqueId(), id -> new AfkPresence(now));

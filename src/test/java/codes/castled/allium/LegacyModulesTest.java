@@ -991,7 +991,12 @@ class LegacyModulesTest {
         assertTrue(h.run(alice, "whois", "Alice"));
         verify(alice).sendMessage(contains("=== Whois: Alice ==="));
         assertTrue(h.run(alice, "list"));
+        when(alice.hasPermission("allium.afk.message")).thenReturn(false);
         assertTrue(h.run(alice, "afk", "brb"));
+        verify(alice).sendMessage(contains("permission to set an AFK message"));
+        when(alice.hasPermission("allium.afk.message")).thenReturn(true);
+        assertTrue(h.run(alice, "afk", "brb"));
+        verify(alice).sendMessage(contains("brb"));
         assertTrue(h.run(alice, "gc"));
         verify(alice).sendMessage(contains("Memory:"));
         assertTrue(h.run(alice, "compass"));

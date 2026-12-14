@@ -695,6 +695,7 @@ public enum Messages {
     INFO_AFK_LEAVE("info.afk.leave", "{prefix} &7{player} is no longer AFK."),
     INFO_AFK_SELF_ENTER("info.afk.self-enter", "{prefix} &7You are now AFK."),
     INFO_AFK_SELF_ENTER_REASON("info.afk.self-enter-reason", "{prefix} &7You are now AFK: &f{message}"),
+    INFO_AFK_MESSAGE_DENIED("info.afk.message-denied", "{prefix} &cYou don't have permission to set an AFK message."),
     INFO_AFK_SELF_LEAVE("info.afk.self-leave", "{prefix} &7You are no longer AFK."),
     INFO_AFK_KICK("info.afk.kick", "&cYou were kicked for being AFK."),
     INFO_PLAYER_ONLY("info.player-only", "{prefix} &cOnly players can use /{cmd}."),

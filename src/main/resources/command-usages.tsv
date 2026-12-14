@@ -9,7 +9,7 @@ U	<targets> -clear	Takes the message away
 U	<targets> <message with colours>	Keeps colours and tags	allium.actionbar.color
 C	afk	away	Toggle AFK status with an optional message
 U		Toggles your AFK status	
-U	<message>	Goes AFK with a message	
+U	<message>	Goes AFK with a message	allium.afk.message
 C	allium	core	Allium administration
 U	version	Shows the Allium version	
 U	reload	Reloads the configuration and language files	allium.reload

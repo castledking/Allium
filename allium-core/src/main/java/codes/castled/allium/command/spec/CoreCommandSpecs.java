@@ -1772,7 +1772,7 @@ public final class CoreCommandSpecs {
             "allium.afk",
             null,
             List.of(
-                    CommandArgSpec.optional("message", null, SuggestionSpec.none())
+                    CommandArgSpec.optional("message", "allium.afk.message", SuggestionSpec.none())
             ),
             List.of(),
             CommandMessageKeys.ofOutcomes(Map.of())

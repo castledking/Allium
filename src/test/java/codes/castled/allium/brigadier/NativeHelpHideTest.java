@@ -83,6 +83,19 @@ class NativeHelpHideTest {
     }
 
     @Test
+    void afkMessageRequiresPermissionWhileTheBaseCommandRemainsPublic() throws Exception {
+        TestPlatform.Player member = platform.join("Member", false);
+        assertEquals(0, run(member, "away Tea break"));
+        assertTrue(member.text().stream().anyMatch(line -> line.contains("permission to set an AFK message")));
+        assertEquals(1, run(member, "afk"));
+        assertTrue(member.text().stream().anyMatch(line -> line.contains("You are now AFK.")));
+
+        TestPlatform.Player operator = platform.join("Admin", true);
+        assertEquals(1, run(operator, "allium:afk Tea break"));
+        assertTrue(operator.text().stream().anyMatch(line -> line.contains("Tea break")));
+    }
+
+    @Test
     void disabledAliasesYieldTheWholeFamilyAtStartupAndLeaveVanillaCommands() throws Exception {
         TestPlatform.Player admin = platform.join("Admin", true);
         Files.writeString(folder.resolve("config.yml"), "disabled-commands: [' /ALLIUM:PM ', help, /ALLIUM:PONG]\n");

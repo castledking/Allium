@@ -359,6 +359,10 @@ public final class NativeInfoCommands {
                                         NativeModeration.SessionState moderation, S source, String reason) {
         P player = requirePlayer(platform, source);
         if (player == null) return 0;
+        if (reason != null && !NativeHelpCommands.permitted(platform, source, "allium.afk.message")) {
+            say(platform, source, "info.afk.message-denied", "{prefix} &cYou don't have permission to set an AFK message.");
+            return 0;
+        }
         touch(platform, sessions, source, player);
         UUID id = platform.id(player);
         boolean nowAfk = sessions.toggleAfk(id, reason);

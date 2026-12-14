@@ -34,6 +34,10 @@ public final class AfkCommand implements SpecCommandHandler {
             return;
         }
         String[] args = context.args();
+        if (args.length > 0 && !player.hasPermission(PlayerInfoService.PERMISSION_AFK_MESSAGE)) {
+            plugin.getMessageManager().send(player, Messages.INFO_AFK_MESSAGE_DENIED);
+            return;
+        }
         String message = args.length == 0 ? null : String.join(" ", args);
         info.toggleAfk(player, message);
     }

@@ -19,7 +19,7 @@ import java.util.UUID;
 public final class NativePermissions {
     private static final Object LOCK = new Object();
     private static final String[] BUILT_IN_PERMISSIONS = {
-            "allium.afk", "allium.afk.auto", "allium.afk.kick.exempt",
+            "allium.afk", "allium.afk.auto", "allium.afk.kick.exempt", "allium.afk.message",
             "allium.anvil.others", "allium.back.others", "allium.broadcasts.receive",
             "allium.give", "allium.give.bypass.policy", "allium.give.item.*",
             "allium.help", "allium.help.info", "allium.help.plugins",

@@ -1664,6 +1664,8 @@ info:
     self-enter-reason:
       - "{prefix} {primary}You are now AFK: {highlight}{message}"
       - "[sound] ui.button.click 0.85"
+    message-denied:
+      - "{prefix} {error}You don't have permission to set an AFK message."
     self-leave:
       - "{prefix} {primary}You are no longer AFK."
       - "[sound] ui.button.click 1.2"

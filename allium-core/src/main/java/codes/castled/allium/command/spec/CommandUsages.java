@@ -417,7 +417,7 @@ public final class CommandUsages {
                     u("toggle", "Turns powertools on or off for yourself", "allium.powertool.toggle"),
                     u("reload", "Reloads every tool and the powertools settings", "allium.powertool.reload"),
                     u("help <triggers|actions|placeholders>", "Lists the triggers, actions or placeholders you can use")),
-            e("afk", u("", "Toggles your AFK status"), u("<message>", "Goes AFK with a message")),
+            e("afk", u("", "Toggles your AFK status"), u("<message>", "Goes AFK with a message", "allium.afk.message")),
             e("playtime", u("", "Shows how long you have played and when you first joined"),
                     u("<player>", "Shows another player's playtime", "allium.playtime.others")),
             e("restore", u("", "Browses your inventory snapshots"),

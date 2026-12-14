@@ -214,6 +214,11 @@ commands:
     description: Set your glow colour, or another player's
     usage: /<command> <color|rainbow|off|spectator> [player]
     permission: allium.glow
+  spectatorglow:
+    description: Set a saved glow for spectator mode
+    aliases: [sglow]
+    usage: /<command> <color|rainbow|off|reset> [player]
+    permission: allium.spectatorglow
   powertool:
     description: Create, edit, save, bind, enable/disable and give interactive powertool items
     usage: /<command> <add|set|remove|clear|cooldown|perm|uses|cancel|sneak|hand|info|save|delete|bind|enable|disable|get|give|list|toggle|reload|help> [args...]
@@ -3196,8 +3201,51 @@ permissions:
     description: Allows /glow on other players
     default: op
   allium.gamemode.spectator.glow:
-    description: Glow while in spectator (seen by other spectators) unless a /glow choice shows; the colour from allium.gamemode.spectator.glow.<color|rainbow>, else white
+    description: Use the spectator glow menu and show a white spectator glow by default
     default: op
+  allium.gamemode.spectator.glow.toggle:
+    description: Clear the spectator glow in the staff glow menu
+    default: false
+  allium.gamemode.spectator.glow.black:
+    default: false
+  allium.gamemode.spectator.glow.dark_blue:
+    default: false
+  allium.gamemode.spectator.glow.dark_green:
+    default: false
+  allium.gamemode.spectator.glow.dark_aqua:
+    default: false
+  allium.gamemode.spectator.glow.dark_red:
+    default: false
+  allium.gamemode.spectator.glow.dark_purple:
+    default: false
+  allium.gamemode.spectator.glow.gold:
+    default: false
+  allium.gamemode.spectator.glow.gray:
+    default: false
+  allium.gamemode.spectator.glow.dark_gray:
+    default: false
+  allium.gamemode.spectator.glow.blue:
+    default: false
+  allium.gamemode.spectator.glow.green:
+    default: false
+  allium.gamemode.spectator.glow.aqua:
+    default: false
+  allium.gamemode.spectator.glow.red:
+    default: false
+  allium.gamemode.spectator.glow.light_purple:
+    default: false
+  allium.gamemode.spectator.glow.yellow:
+    default: false
+  allium.gamemode.spectator.glow.white:
+    default: false
+  allium.gamemode.spectator.glow.rainbow:
+    default: false
+  allium.spectatorglow:
+    description: Override your saved glow for spectator mode
+    default: false
+  allium.spectatorglow.others:
+    description: Override another player's saved glow for spectator mode
+    default: false
 
   allium.powertool:
     description: Base permission for /pt (/powertool) commands (info, list, help)

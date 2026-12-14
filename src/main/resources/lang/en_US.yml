@@ -3587,6 +3587,12 @@ glow:
   spectator-off-other:
     - "{prefix} {success}Spectator-only glow {error}off {success}for {highlight}{player}{success}."
     - "[sound] block.note_block.bass 0.85"
+  spectator-saved:
+    - "{prefix} {success}Spectator glow set to {color}{success}."
+  spectator-saved-by:
+    - "{prefix} {success}Spectator glow set to {color} {success}by {highlight}{staff}{success}."
+  spectator-saved-other:
+    - "{prefix} {success}Set {highlight}{player}{success}'s spectator glow to {color}{success}."
   held:
     - "{prefix} {primary}It shows while you are in spectator."
   overridden:

@@ -40,6 +40,7 @@ public final class CommandManager {
         List<CommandSpec> all = new java.util.ArrayList<>();
         all.addAll(CoreCommandSpecs.ESSENTIALS_PROOF_SPECS);
         all.addAll(CoreCommandSpecs.UTILITY_SPECS);
+        all.add(CoreCommandSpecs.SPECTATORGLOW);
         all.addAll(CoreCommandSpecs.PARITY_UTILITY_SPECS);
         all.addAll(CoreCommandSpecs.ITEM_SPECS);
         all.addAll(CoreCommandSpecs.MESSAGING_SPECS);

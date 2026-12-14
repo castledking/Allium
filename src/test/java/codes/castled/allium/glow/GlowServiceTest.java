@@ -49,6 +49,7 @@ class GlowServiceTest {
 
     private final YamlConfiguration config = new YamlConfiguration();
     private final Set<String> grants = new HashSet<>();
+    private final Set<String> denials = new HashSet<>();
     private final List<String> sent = new ArrayList<>();
     private PluginStart plugin;
     private Server server;
@@ -89,9 +90,20 @@ class GlowServiceTest {
         when(steve.isGlowing()).thenAnswer(i -> glowing);
         org.mockito.Mockito.doAnswer(i -> glowing = i.getArgument(0)).when(steve).setGlowing(org.mockito.ArgumentMatchers.anyBoolean());
         when(steve.hasPermission(anyString())).thenAnswer(i -> grants.contains(i.<String>getArgument(0)));
-        when(steve.isPermissionSet(anyString())).thenAnswer(i -> grants.contains(i.<String>getArgument(0)));
+        when(steve.isPermissionSet(anyString())).thenAnswer(i ->
+                grants.contains(i.<String>getArgument(0)) || denials.contains(i.<String>getArgument(0)));
         PersistentDataContainer data = mock(PersistentDataContainer.class);
         when(data.getOrDefault(any(), any(), any())).thenReturn((byte) 0);
+        var saved = new java.util.HashMap<org.bukkit.NamespacedKey, String>();
+        when(data.get(any(), eq(org.bukkit.persistence.PersistentDataType.STRING))).thenAnswer(i -> saved.get(i.getArgument(0)));
+        org.mockito.Mockito.doAnswer(i -> {
+            saved.put(i.getArgument(0), i.getArgument(2));
+            return null;
+        }).when(data).set(any(), eq(org.bukkit.persistence.PersistentDataType.STRING), anyString());
+        org.mockito.Mockito.doAnswer(i -> {
+            saved.remove(i.getArgument(0));
+            return null;
+        }).when(data).remove(any());
         when(steve.getPersistentDataContainer()).thenReturn(data);
         when(server.getPlayer(steveId)).thenReturn(steve);
         when(server.getPlayerExact("Steve")).thenReturn(steve);
@@ -142,7 +154,54 @@ class GlowServiceTest {
         grants.add(GlowService.PERMISSION_SPECTATOR + ".aqua");
         assertEquals("aqua", glow.desired(steve));
         glow.choose(steve, "gold");
-        assertEquals("gold", glow.desired(steve), "a /glow choice wins over the spectator glow");
+        assertEquals("aqua", glow.desired(steve));
+        grants.remove(GlowService.PERMISSION_SPECTATOR);
+        denials.add(GlowService.PERMISSION_SPECTATOR);
+        assertEquals("gold", glow.desired(steve), "an explicit denial restores the regular glow");
+        assertFalse(glow.canOpenSpectatorMenu(steve));
+    }
+
+    @Test
+    void firstObservedColorStaysTheDefaultUntilASelectionOrRevocation() {
+        grants.add(GlowService.PERMISSION_SPECTATOR + ".aqua");
+        glow.evaluate(steve);
+        grants.add(GlowService.PERMISSION_SPECTATOR + ".black");
+        glow.evaluate(steve);
+        assertTrue(glow.canOpenSpectatorMenu(steve));
+        assertEquals("aqua", glow.spectatorChoice(steve));
+        assertFalse(glow.chooseSpectator(steve, "white", false));
+        assertTrue(glow.chooseSpectator(steve, "black", false));
+        assertEquals("black", glow.spectatorChoice(steve));
+        grants.remove(GlowService.PERMISSION_SPECTATOR + ".black");
+        assertEquals("aqua", glow.spectatorChoice(steve));
+    }
+
+    @Test
+    void clearedGlowPersistsAndRequiresTogglePermission() {
+        mode = GameMode.SPECTATOR;
+        grants.add(GlowService.PERMISSION_SPECTATOR + ".aqua");
+        glow.choose(steve, "gold");
+        assertFalse(glow.chooseSpectator(steve, "off", false));
+        grants.add(GlowService.PERMISSION_SPECTATOR + ".toggle");
+        assertTrue(glow.chooseSpectator(steve, "off", false));
+        assertNull(glow.desired(steve));
+        assertNull(new GlowService(plugin, null).desired(steve));
+        assertTrue(glow.chooseSpectator(steve, "reset", false));
+        assertEquals("aqua", glow.desired(steve));
+    }
+
+    @Test
+    void administrativeOverrideWorksForNonStaffInTheirNextSpectatorSession() {
+        glow.choose(steve, "gold");
+        assertTrue(glow.chooseSpectator(steve, "blue", true));
+        assertEquals("gold", glow.desired(steve));
+        assertEquals("blue", glow.spectatorChoice(steve));
+        mode = GameMode.SPECTATOR;
+        var afterReconnect = new GlowService(plugin, null);
+        assertEquals("blue", afterReconnect.desired(steve));
+        assertFalse(afterReconnect.canOpenSpectatorMenu(steve));
+        assertTrue(afterReconnect.chooseSpectator(steve, "reset", true));
+        assertNull(afterReconnect.desired(steve));
     }
 
     @Test

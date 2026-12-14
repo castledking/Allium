@@ -12,6 +12,7 @@ import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import org.bukkit.GameMode;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -45,6 +46,11 @@ public final class GlowCommand implements SpecCommandHandler {
         CommandSender sender = context.sender();
         String[] args = context.args();
         GlowService service = glow.get();
+        if (service != null && sender instanceof ConsoleCommandSender && args.length == 3
+                && args[0].equalsIgnoreCase("spectator-select")) {
+            selectFromPanel(service, sender, args[1], args[2]);
+            return;
+        }
         if (args.length == 0 || args.length > 2 || service == null) {
             context.sendInvalidArgs(spec().selfUsage());
             return;
@@ -92,6 +98,23 @@ public final class GlowCommand implements SpecCommandHandler {
                 });
             }
         }
+    }
+
+    /** The console can relay a panel click, but only the target's permissions authorize it. */
+    private void selectFromPanel(GlowService service, CommandSender sender, String rawChoice, String playerName) {
+        Player player = plugin.getServer().getPlayerExact(playerName);
+        if (player == null) {
+            send(sender, Messages.PLAYER_NOT_FOUND, "{player}", playerName);
+            return;
+        }
+        String choice = rawChoice.toLowerCase(Locale.ROOT);
+        UtilitySupport.onTarget(plugin, sender, player, () -> {
+            if (service.chooseSpectator(player, choice, false)) {
+                send(player, Messages.SPECTATOR_GLOW_SAVED, "{color}", SpectatorGlowCommand.display(choice));
+            } else {
+                send(player, Messages.NO_PERMISSION);
+            }
+        });
     }
 
     private Player target(BukkitCommandContext context, String[] args) {

@@ -577,6 +577,10 @@ U	<mob>[:data],<mount>[:data] [amount]	Spawns stacked mobs	allium.spawnmob.stack
 U	<mob>[:data] <amount> <player>	Spawns mobs at another player	allium.spawnmob.others
 C	spectate		Spectate a player using the configured spectate commands
 U	<player>	Runs the configured spectate commands for a player	
+C	spectatorglow	sglow	Set a saved glow for spectator mode
+U	<color|rainbow|off>	Saves a glow for spectator mode	
+U	reset	Restores the permission default	
+U	<color|rainbow|off|reset> <player>	Overrides another player's spectator glow	allium.spectatorglow.others
 C	speed	wspeed,walkspeed,flyspeed,fspeed	Change walk or fly speed (0-10 or reset)
 U	<0-10|reset>	Sets your walk or fly speed, whichever you are using	
 U	<walk|fly> <0-10|reset>	Sets your walk or fly speed	

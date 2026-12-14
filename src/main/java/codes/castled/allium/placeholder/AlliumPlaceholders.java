@@ -54,6 +54,7 @@ public final class AlliumPlaceholders {
             "nickname", "nickname_raw", GRADIENT_DISPLAY_NAME, "displayname", "ping",
             "fly", "fly_time", "fly_time_short", "gamemode", "playtime", "playtime_short", "firstjoindate",
             "god", "vanished", "afk", "muted", "jailed", "frozen",
+            "glow", "glow_color", "glow_spectator_only", "spectator_glow", "spectator_glow_color", "spectator_glow_access",
             "reply", "spy", "mail_unread", "mail_gifts",
             "toggle_tpa", "toggle_msg", "toggle_pay", "toggle_broadcast", "toggle_flight",
             "teleport_toggled", "teleport_requests", "teleport_cooldown",
@@ -252,6 +253,8 @@ public final class AlliumPlaceholders {
             case "muted" -> yesNo(moderation() != null && moderation().moderation() != null && moderation().moderation().isMuted(p.getUniqueId()));
             case "jailed" -> yesNo(moderation() != null && moderation().discipline() != null && moderation().discipline().jailed(p.getUniqueId()));
             case "frozen" -> yesNo(moderation() != null && moderation().discipline() != null && moderation().discipline().isFrozen(p.getUniqueId()));
+            case "glow", "glow_color", "glow_spectator_only", "spectator_glow", "spectator_glow_color",
+                 "spectator_glow_access" -> glow(p, key);
             case "reply" -> reply(p);
             case "spy" -> yesNo(preferences().flatMap(prefs -> prefs.effective(p.getUniqueId())).map(EffectivePreferences::socialSpy).orElse(false));
             case "mail_unread" -> mail(p, true);
@@ -274,6 +277,22 @@ public final class AlliumPlaceholders {
             case "baltop_rank_formatted" -> rank(p) == 0 ? "Unranked" : PlaceholderFormats.ordinal(rank(p));
             default -> null;
         });
+    }
+
+    private String glow(Player player, String key) {
+        var service = plugin.getModuleManager().getModule("essentials") instanceof codes.castled.allium.module.EssentialsModule essentials
+                && essentials.isEnabled() ? essentials.glow() : null;
+        String choice = service == null ? null : switch (key) {
+            case "glow", "glow_color" -> service.choice(player);
+            case "spectator_glow", "spectator_glow_color" -> service.spectatorChoice(player);
+            default -> null;
+        };
+        return switch (key) {
+            case "glow_color", "spectator_glow_color" -> choice == null ? "none" : choice;
+            case "glow_spectator_only" -> Boolean.toString(service != null && service.spectatorOnly(player));
+            case "spectator_glow_access" -> Boolean.toString(service != null && service.canOpenSpectatorMenu(player));
+            default -> Boolean.toString(choice != null);
+        };
     }
 
     /**

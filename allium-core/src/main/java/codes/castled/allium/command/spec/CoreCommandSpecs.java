@@ -1200,6 +1200,16 @@ public final class CoreCommandSpecs {
             List.of(), CommandMessageKeys.ofOutcomes(Map.of())
     );
 
+    public static final CommandSpec SPECTATORGLOW = new CommandSpec(
+            "spectatorglow", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("sglow"),
+            "Set a saved glow for spectator mode",
+            "/sglow <color|rainbow|off|reset> [player]", "/sglow <color|rainbow|off|reset> <player>",
+            "allium.spectatorglow", "allium.spectatorglow.others",
+            List.of(CommandArgSpec.required("color", null, SuggestionSpec.none()),
+                    CommandArgSpec.optional("player", "allium.spectatorglow.others", SuggestionSpec.onlinePlayers("allium.spectatorglow.others"))),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of())
+    );
+
     public static final CommandSpec COMPASS = new CommandSpec(
             "compass", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("direction"),
             "Show the direction you are facing",

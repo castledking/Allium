@@ -158,6 +158,7 @@ public final class EssentialsModule extends AbstractModule {
         glow = new codes.castled.allium.glow.GlowService(plugin);
         glow.enable();
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.GlowCommand(plugin, () -> glow));
+        plugin.getCommandManager().register(new codes.castled.allium.command.essentials.SpectatorGlowCommand(plugin, () -> glow));
         plugin.getCommandManager().register(new ExtCommand(plugin, () -> paidCommands));
         plugin.getCommandManager().register(new BurnCommand(plugin));
         plugin.getCommandManager().register(new BlockToolCommand(plugin, BlockToolCommand.BREAK));

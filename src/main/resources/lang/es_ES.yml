@@ -3587,6 +3587,12 @@ glow:
   spectator-off-other:
     - "{prefix} {success}Brillo solo en espectador {error}desactivado {success}para {highlight}{player}{success}."
     - "[sound] block.note_block.bass 0.85"
+  spectator-saved:
+    - "{prefix} {success}Brillo en espectador ajustado a {color}{success}."
+  spectator-saved-by:
+    - "{prefix} {success}Brillo en espectador ajustado a {color} {success}por {highlight}{staff}{success}."
+  spectator-saved-other:
+    - "{prefix} {success}Ajustaste el brillo en espectador de {highlight}{player} {success}a {color}{success}."
   held:
     - "{prefix} {primary}Se ve mientras estés en modo espectador."
   overridden:

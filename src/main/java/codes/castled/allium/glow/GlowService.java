@@ -25,7 +25,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Predicate;
 
 /**
  * Coloured glow outlines, ported from legacy Allium's {@code /glow}. A player shows, in order:
@@ -33,19 +32,17 @@ import java.util.function.Predicate;
  *   <li>the restricted-creative glow ({@code creative-manager.glow}), while they are in creative
  *       without {@code allium.gamemode.creative.bypass}, unless they hold
  *       {@value #PERMISSION_OWN_GLOW};</li>
- *   <li>their {@code /glow} choice (a colour or rainbow), unless they made it spectator-only and are
- *       not in spectator;</li>
- *   <li>the spectator glow ({@value #PERMISSION_SPECTATOR}) while in spectator, in the colour of
- *       an explicitly granted {@code allium.gamemode.spectator.glow.<colour|rainbow>} node (white).</li>
+ *   <li>the saved or permission-based spectator glow while in spectator;</li>
+ *   <li>their regular {@code /glow} choice, subject to its spectator-only switch.</li>
  * </ol>
  * The colour reaches viewers as a virtual team through PacketEvents, so no scoreboard is touched;
- * without PacketEvents the outline is white. Choices last for the session, as in legacy Allium;
- * the spectator-only switch is kept in the player's data.
+ * without PacketEvents the outline is white. Regular choices last for the session. Spectator
+ * settings and the regular glow's spectator-only switch are kept in the player's data.
  */
 public final class GlowService implements Listener, AutoCloseable {
 
     public static final String PERMISSION_OWN_GLOW = "allium.gamemode.creative.own-glow";
-    public static final String PERMISSION_SPECTATOR = "allium.gamemode.spectator.glow";
+    public static final String PERMISSION_SPECTATOR = SpectatorGlow.PERMISSION;
     public static final String RAINBOW = "rainbow";
     static final long TICK_MILLIS = 200;
 
@@ -158,6 +155,22 @@ public final class GlowService implements Listener, AutoCloseable {
         return choices.get(player.getUniqueId());
     }
 
+    public boolean canOpenSpectatorMenu(Player player) {
+        return SpectatorGlow.canOpen(player);
+    }
+
+    public boolean chooseSpectator(Player player, String choice, boolean override) {
+        if (!SpectatorGlow.choose(player, choice, override)) return false;
+        evaluate(player);
+        return true;
+    }
+
+    /** The saved or default spectator colour, including selections made outside spectator mode. */
+    public @Nullable String spectatorChoice(Player player) {
+        String choice = SpectatorGlow.selection(player, false);
+        return SpectatorGlow.OFF.equals(choice) ? null : choice;
+    }
+
     public boolean spectatorOnly(Player player) {
         return player.getPersistentDataContainer().getOrDefault(spectatorOnlyKey, PersistentDataType.BYTE, (byte) 0) == 1;
     }
@@ -187,25 +200,17 @@ public final class GlowService implements Listener, AutoCloseable {
 
     @Nullable
     String desired(Player player) {
-        if (overridden(player)) return settings.restrictedColor();
-        String choice = choices.get(player.getUniqueId());
-        if (choice != null && (!spectatorOnly(player) || player.getGameMode() == GameMode.SPECTATOR)) return choice;
-        if (player.getGameMode() == GameMode.SPECTATOR && player.hasPermission(PERMISSION_SPECTATOR)) {
-            return spectatorColor(node -> player.isPermissionSet(node) && player.hasPermission(node));
-        }
-        return null;
+        return desired(player, SpectatorGlow.selection(player, false));
     }
 
-    /**
-     * The spectator glow from explicitly granted {@code allium.gamemode.spectator.glow.<colour|rainbow>}
-     * nodes, white first so wildcards land on the default (operators pass every undeclared node).
-     */
-    static String spectatorColor(Predicate<String> granted) {
-        if (granted.test(PERMISSION_SPECTATOR + ".white")) return "white";
-        for (String name : COLORS.keySet()) {
-            if (granted.test(PERMISSION_SPECTATOR + "." + name)) return name;
+    private @Nullable String desired(Player player, @Nullable String spectator) {
+        if (overridden(player)) return settings.restrictedColor();
+        if (player.getGameMode() == GameMode.SPECTATOR && spectator != null) {
+            return SpectatorGlow.OFF.equals(spectator) ? null : spectator;
         }
-        return granted.test(PERMISSION_SPECTATOR + "." + RAINBOW) ? RAINBOW : "white";
+        String choice = choices.get(player.getUniqueId());
+        if (choice != null && (!spectatorOnly(player) || player.getGameMode() == GameMode.SPECTATOR)) return choice;
+        return null;
     }
 
     /** Brings the shown glow in line with what the player should show. */
@@ -215,7 +220,7 @@ public final class GlowService implements Listener, AutoCloseable {
 
     private void evaluateDirect(Player player) {
         if (!player.isOnline()) return;
-        String want = desired(player);
+        String want = desired(player, SpectatorGlow.selection(player, true));
         String now = shown.get(player.getUniqueId());
         if (want == null) {
             if (now != null) hide(player);

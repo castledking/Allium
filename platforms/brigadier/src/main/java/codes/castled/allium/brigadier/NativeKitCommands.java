@@ -498,6 +498,23 @@ public final class NativeKitCommands {
                 reference.amount().orElse(defaultAmount));
     }
 
+    /**
+     * Gives the target one item in the first of {@code forms} this game reads: true when it was given,
+     * false when none parses or the give failed, null when this loader cannot run or check commands.
+     */
+    static <S, P> Boolean giveOne(NativePlatform<S, P> platform, S source, P target, List<String> forms) {
+        for (String form : forms) {
+            String command = "give " + platform.name(target) + " " + form + " 1";
+            Boolean parses = platform.canRun(source, command);
+            if (parses == null) return null;
+            if (!parses) continue;
+            Integer given = platform.runAsServer(source, command);
+            if (given == null) return null;
+            return given > 0;
+        }
+        return false;
+    }
+
     /** The /give item argument in each game version's syntax: 1.21.5+, then 1.20.5-1.21.4, then before 1.20.5. */
     static List<String> forms(String id, RawItemData raw, Map<String, Integer> enchantments, String name, List<String> lore,
                               boolean unbreakable) {

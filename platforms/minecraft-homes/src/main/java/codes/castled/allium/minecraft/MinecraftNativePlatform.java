@@ -427,6 +427,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         registerItemCommands("NativeKitCommands", dispatcher, instance);
         registerItemCommands("NativeGiveCommands", dispatcher, instance);
         registerItemCommands("NativeXpBottleCommands", dispatcher, instance);
+        registerItemCommands("NativeChequeCommands", dispatcher, instance);
         if (voting != null) voting.register(dispatcher, instance);
     }
 
@@ -584,8 +585,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     /**
-     * A player used the item in {@code hand}: true when it was one of Allium's XP bottles, redeemed (or
-     * refused) here, so the loader must cancel the throw.
+     * A player used the item in {@code hand}: true when it was one of Allium's XP bottles or money notes,
+     * redeemed (or refused) here, so the loader must cancel the use.
      */
     public static boolean handleUseItem(net.minecraft.world.entity.player.Player user, net.minecraft.world.InteractionHand hand) {
         MinecraftNativePlatform current = active;
@@ -593,20 +594,22 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (current == null || text == null || !(user instanceof ServerPlayer) || hand == null) return false;
         ServerPlayer player = (ServerPlayer) user;
         final ItemStack stack = player.getItemInHand(hand);
-        if (stack.isEmpty() || stack.getItem() != net.minecraft.world.item.Items.EXPERIENCE_BOTTLE) return false;
+        boolean bottle = stack.getItem() == net.minecraft.world.item.Items.EXPERIENCE_BOTTLE;
+        if (stack.isEmpty() || !bottle && stack.getItem() != net.minecraft.world.item.Items.PAPER) return false;
         String raw;
         try {
             raw = text.rawData(stack, player);
         } catch (RuntimeException unreadable) {
             return false;
         }
-        return codes.castled.allium.brigadier.NativeXpBottles.redeem(current, player.createCommandSourceStack(), player, raw,
-                new Runnable() {
-                    @Override
-                    public void run() {
-                        stack.shrink(1);
-                    }
-                });
+        Runnable consumeOne = new Runnable() {
+            @Override
+            public void run() {
+                stack.shrink(1);
+            }
+        };
+        return bottle ? codes.castled.allium.brigadier.NativeXpBottles.redeem(current, player.createCommandSourceStack(), player, raw, consumeOne)
+                : codes.castled.allium.brigadier.NativeCheques.redeem(current, player.createCommandSourceStack(), player, raw, consumeOne);
     }
 
     /** Reflectively registers Fabric API's {@code UseItemCallback} so Allium's XP bottles are redeemed. */

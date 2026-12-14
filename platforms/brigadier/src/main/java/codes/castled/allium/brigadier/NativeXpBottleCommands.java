@@ -138,15 +138,7 @@ public final class NativeXpBottleCommands {
                     "{player}", platform.name(target));
             return false;
         }
-        for (String form : forms(amount, signer)) {
-            String command = "give " + platform.name(target) + " " + form + " 1";
-            Boolean parses = platform.canRun(source, command);
-            if (parses == null) break;
-            if (!parses) continue;
-            Integer given = platform.runAsServer(source, command);
-            if (given != null && given > 0) return true;
-            break;
-        }
+        if (Boolean.TRUE.equals(NativeKitCommands.giveOne(platform, source, target, forms(amount, signer)))) return true;
         unsupported(platform, source);
         return false;
     }

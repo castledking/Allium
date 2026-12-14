@@ -149,12 +149,12 @@ tasks.jar {
             // Shared Java 8 code is compiled into every adapter; one copy, from the 1.14 adapter, serves them all.
             if (adapter != legacyJar) {
                 exclude("codes/castled/allium/portable/**")
-                // Kit, give and /xpbottle commands use allium-core and are omitted from the 1.14 adapter.
+                // Kit, give, /xpbottle and /cheque commands use allium-core and are omitted from the 1.14 adapter.
                 // those come from the 1.20.1 adapter, whose Java 17 classes every newer server can load.
                 if (adapter == fabric1201Jar) {
                     exclude { it.path.startsWith("codes/castled/allium/brigadier/") &&
                         !it.name.startsWith("NativeKitCommands") && !it.name.startsWith("NativeGive")
-                        && !it.name.startsWith("NativeXpBottleCommands") }
+                        && !it.name.startsWith("NativeXpBottleCommands") && !it.name.startsWith("NativeChequeCommands") }
                 } else {
                     exclude("codes/castled/allium/brigadier/**")
                 }

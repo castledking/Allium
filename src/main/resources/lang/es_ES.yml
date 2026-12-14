@@ -2677,6 +2677,17 @@ tool:
     ban-failed-target:
       - "{prefix} {warning}El veto del claim fallo y fuiste liberado."
 item:
+  dye:
+    invalid:
+      - "{prefix} {error}Usa un nombre de tinte, #RRGGBB, R,G,B, random, clear, rainbow, day, biome o health."
+    need-armor:
+      - "{prefix} {highlight}{player} {error}debe sostener una pieza de armadura de cuero."
+    set:
+      - "{prefix} {success}El tinte de {highlight}{item} {success}de {highlight}{player} {success}ahora es {highlight}{style}{success}."
+    notice:
+      - "{prefix} {success}Tu {highlight}{item} {success}se ha teñido de {highlight}{style}{success}."
+    notice-by:
+      - "{prefix} {highlight}{staff} {success}tiñó tu {highlight}{item} {success}con {highlight}{style}{success}."
   give:
     delivered:
       - "{prefix} {success}Entregado {highlight}{amount} {item} {success}a {highlight}{player}{success}."

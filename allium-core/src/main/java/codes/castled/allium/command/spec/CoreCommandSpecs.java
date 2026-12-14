@@ -1387,6 +1387,17 @@ public final class CoreCommandSpecs {
             List.of(), CommandMessageKeys.ofOutcomes(Map.of())
     );
 
+    public static final CommandSpec DYE = new CommandSpec(
+            "dye", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of(),
+            "Dye held leather armor",
+            "/dye [player] <color|hex|rgb|random|clear|rainbow|day|biome|health>",
+            "/dye <player> <color|hex|rgb|random|clear|rainbow|day|biome|health>",
+            "allium.dye", "allium.dye.others",
+            List.of(CommandArgSpec.required("colorOrPlayer", null, SuggestionSpec.none()),
+                    CommandArgSpec.optional("color", "allium.dye.others", SuggestionSpec.none())),
+            List.of(), CommandMessageKeys.ofOutcomes(Map.of())
+    );
+
     /** {@code /rename <name>|clear}: the held item's custom name. */
     public static final CommandSpec RENAME = new CommandSpec(
             "rename", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("itemname", "iname", "itemrename", "irename"),
@@ -1652,7 +1663,7 @@ public final class CoreCommandSpecs {
 
     public static final List<CommandSpec> PARITY_UTILITY_SPECS = List.of(
             SPEED, SCALE, PING, COORDS, COMPASS, GLOW, EXT, BURN, SMITE, NV, CLEARINVENTORY, CLEAR_CONFIRM_TOGGLE, MORE, HAT, SKULL,
-            ITEMDB, GC, TIME, DAY, NIGHT, WEATHER, PTIME, PWEATHER, ENCHANT, RENAME, LORE, ITEMFLAG, XP, XPBOTTLE, INFO, INFORM, CUSTOMTEXT, MOTD, RULES,
+            ITEMDB, GC, TIME, DAY, NIGHT, WEATHER, PTIME, PWEATHER, ENCHANT, DYE, RENAME, LORE, ITEMFLAG, XP, XPBOTTLE, INFO, INFORM, CUSTOMTEXT, MOTD, RULES,
             BROADCAST, BROADCASTWORLD, BROADCASTS, REALNAME, SPAWNMOB, RECIPE, POTION, FIREWORK, PVP, SUDO
     );
 

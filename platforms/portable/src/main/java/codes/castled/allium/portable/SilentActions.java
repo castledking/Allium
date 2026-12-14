@@ -33,7 +33,7 @@ public final class SilentActions {
     /** Canonical command names that take {@code -s}. */
     public static final Set<String> COMMANDS = Collections.unmodifiableSet(new HashSet<String>(Arrays.asList(
             "feed", "heal", "fly", "god", "gamemode", "speed", "ext", "nv", "smite", "glow",
-            "clearinventory", "ice", "rest", "burn", "freeze", "anvil", "back")));
+            "clearinventory", "ice", "rest", "burn", "freeze", "anvil", "back", "dye")));
 
     /** What the target of an action is told. */
     public enum Notice {

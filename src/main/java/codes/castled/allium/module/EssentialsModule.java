@@ -9,6 +9,7 @@ import codes.castled.allium.command.essentials.EditSignCommand;
 import codes.castled.allium.command.essentials.UnlimitedCommand;
 import codes.castled.allium.command.essentials.ClearInventoryCommand;
 import codes.castled.allium.command.essentials.EnchantCommand;
+import codes.castled.allium.command.essentials.DyeCommand;
 import codes.castled.allium.command.essentials.ExtCommand;
 import codes.castled.allium.command.essentials.FeedCommand;
 import codes.castled.allium.command.essentials.FlyCommand;
@@ -32,6 +33,7 @@ import codes.castled.allium.command.essentials.UtilityCommand;
 import codes.castled.allium.command.essentials.WeatherCommand;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.core.AbstractModule;
+import codes.castled.allium.item.ArmorDyes;
 import codes.castled.allium.item.library.SkullProfiles;
 import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
@@ -49,6 +51,7 @@ public final class EssentialsModule extends AbstractModule {
     private codes.castled.allium.command.essentials.ActionBarMessageCommand actionBarMessages;
     private codes.castled.allium.player.TimedFlight timedFlight;
     private codes.castled.allium.glow.GlowService glow;
+    private ArmorDyes armorDyes;
     private codes.castled.allium.recipe.RecipeViewer recipes;
     private codes.castled.allium.economy.PaidCommandService paidCommands;
     private codes.castled.allium.player.PvpService pvp;
@@ -194,6 +197,9 @@ public final class EssentialsModule extends AbstractModule {
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.PlayerTimeCommand(plugin));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.PlayerWeatherCommand(plugin));
         plugin.getCommandManager().register(new EnchantCommand(plugin));
+        armorDyes = new ArmorDyes(plugin);
+        armorDyes.start();
+        plugin.getCommandManager().register(new DyeCommand(plugin, armorDyes));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.ItemFlagCommand(plugin));
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.ItemTextCommand(plugin, CoreCommandSpecs.RENAME));
         loreClipboard = new codes.castled.allium.command.essentials.LoreClipboard();
@@ -279,6 +285,10 @@ public final class EssentialsModule extends AbstractModule {
 
     @Override
     public void onDisable() {
+        if (armorDyes != null) {
+            armorDyes.close();
+            armorDyes = null;
+        }
         if (unlimited != null) {
             unlimited.close();
             unlimited = null;

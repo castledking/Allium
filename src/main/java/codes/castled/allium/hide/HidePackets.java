@@ -60,7 +60,9 @@ final class HidePackets extends PacketListenerAbstract implements HidePacketHook
                 }
                 var packet = new WrapperPlayServerDeclareCommands(event);
                 var tree = CommandTreeFilter.filter(packet.getNodes(), packet.getRootIndex(),
-                        label -> HideService.packetVisible(view, label), service.scopedRoots(view), view.feedbackRoots());
+                        label -> HideService.packetVisible(view, label), service.scopedRoots(view), view.feedbackRoots(),
+                        PacketEvents.getAPI().getServerManager().getVersion().name().equals("V_26_4")
+                                || PacketEvents.getAPI().getServerManager().getVersion().name().equals("V_26_4_1"));
                 packet.setNodes(tree.nodes());
                 packet.setRootIndex(tree.root());
                 event.markForReEncode(true);

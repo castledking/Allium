@@ -26,3 +26,7 @@ Players with `allium.setwarp` can save the held item's appearance for a warp wit
 Menus updates unmodified starter definitions automatically. When upgrading a customized hub, add links to `allium:toggles` and `allium:teleport` and use `source: homes` or `source: warps` in the corresponding travel definitions. Update the matching inventory layout if it references removed button IDs.
 
 Paper and Folia use native dialogs for compatible clients. Spigot, older clients and `force-inventory: true` use inventory menus.
+
+## UnlimitedNameTags
+
+On servers running UnlimitedNameTags with `behavior.disableDefaultNameTag: true`, tameable pets (wolves, cats, parrots) keep their nameplates visible — including their own custom-name color, without the owner's TAB prefix, suffix, or team color bleeding into the pet's name — since UnlimitedNameTags commit `6b5029b` (`6b5029bf38c803fae453cb2c448c9222a1c2c4fb`). Vanilla pets inherit their owner's team visibility on the client, so UNT now gives pets their own client-side shadow team entry instead of hiding them with the owner's forced-invisible team. No Menus configuration is needed; restart once after updating UnlimitedNameTags to pick the fix up, after which `/unt reload` applies nametag-team changes live.

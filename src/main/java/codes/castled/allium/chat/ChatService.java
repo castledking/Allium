@@ -452,7 +452,7 @@ public final class ChatService implements Listener,AutoCloseable {
         }
 
         private static UnaryOperator<Component> nexoGlyphs(Plugin nexo) {
-            if (nexo == null || !nexo.isEnabled()) return UnaryOperator.identity();
+            if (nexo == null || !nexo.isEnabled()) return CeGlyphs::transform;
             try {
                 var handlers = Class.forName("com.nexomc.nexo.nms.GlyphHandlers", false, nexo.getClass().getClassLoader());
                 var transform = handlers.getMethod("transformGlyphs", Component.class, Locale.class);
@@ -462,11 +462,11 @@ public final class ChatService implements Listener,AutoCloseable {
                         // Merge adjacent styled text so Nexo can recognize tags in Allium's template.
                         return (Component) transform.invoke(null, line.compact(), null);
                     } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-                        return line;
+                        return CeGlyphs.transform(line);
                     }
                 };
             } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-                return UnaryOperator.identity();
+                return CeGlyphs::transform;
             }
         }
     }

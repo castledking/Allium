@@ -59,6 +59,7 @@ public final class HideService implements Listener,AutoCloseable {
     private volatile CommandLabels labels=new CommandLabels(Map.of(),Set.of());
     private TaskHandle timer=TaskHandle.NONE;
     private volatile HidePacketHooks packets;
+    private volatile GlyphPackets glyphPackets;
     private volatile YamlConfiguration config;
     private final AtomicBoolean updating=new AtomicBoolean();
     public HideService(PluginStart plugin){this.plugin=plugin;groups=new HideGroups(plugin);permissions=new HidePermissionResolver(plugin);debug=new HideDebug(()->{var log=plugin.logger();return log!=null&&log.debugging(codes.castled.allium.util.AlliumLogger.HIDE);},line->plugin.logger().debug(codes.castled.allium.util.AlliumLogger.HIDE,line));io=plugin.getScheduler().boundedPool("Allium-Hide-Config",1,32);file=ConfigLayout.featureFile(plugin.getDataFolder().toPath(), "hide.yml");}
@@ -177,7 +178,7 @@ public final class HideService implements Listener,AutoCloseable {
     }
     private void installPackets(){
         if(packets!=null)return;
-        try{if(plugin.getServer().getPluginManager().isPluginEnabled("packetevents")||plugin.getServer().getPluginManager().isPluginEnabled("PacketEvents"))packets=new HidePackets(this,plugin);}
+        try{if(plugin.getServer().getPluginManager().isPluginEnabled("packetevents")||plugin.getServer().getPluginManager().isPluginEnabled("PacketEvents")){packets=new HidePackets(this,plugin);glyphPackets=new GlyphPackets();}}
         catch(LinkageError|RuntimeException unavailable){plugin.logger().warning("Hide packet filtering unavailable; scoped completion roots are withheld from client trees.");}
     }
     private void logCapability(){if(settings.enabled())plugin.logger().info("Hide execution/root filtering enabled; packet filtering="+(packets!=null)+". Native command permissions remain authoritative.");}
@@ -448,7 +449,7 @@ public final class HideService implements Listener,AutoCloseable {
     @EventHandler public void joined(PlayerJoinEvent event){enqueuePoll(event.getPlayer());refresh(event.getPlayer(),true);}
     @EventHandler public void quit(PlayerQuitEvent event){UUID id=event.getPlayer().getUniqueId();viewers.remove(id);pollTracked.remove(id);pollInFlight.remove(id);refreshQueued.remove(id);HidePacketHooks currentPackets=packets;if(currentPackets!=null)currentPackets.forget(id);}
     @EventHandler public void pluginEnabled(PluginEnableEvent event){refreshLabels();if(event.getPlugin().getName().equalsIgnoreCase("packetevents")){installPackets();for(Player p:List.copyOf(plugin.getServer().getOnlinePlayers()))queueRefresh(p);}}
-    @EventHandler public void pluginDisabled(PluginDisableEvent event){if(event.getPlugin().getName().equalsIgnoreCase("packetevents")&&packets!=null){packets.close();packets=null;for(Player p:List.copyOf(plugin.getServer().getOnlinePlayers()))queueRefresh(p);}}
+    @EventHandler public void pluginDisabled(PluginDisableEvent event){if(event.getPlugin().getName().equalsIgnoreCase("packetevents")&&packets!=null){packets.close();packets=null;if(glyphPackets!=null){glyphPackets.close();glyphPackets=null;}for(Player p:List.copyOf(plugin.getServer().getOnlinePlayers()))queueRefresh(p);}}
     /**
      * Reads and validates {@code hide.yml} without mutating live hide state or scheduling async work.
      * Used by {@code /allium reload} so invalid hide settings reject the reload before any changes publish.
@@ -616,5 +617,5 @@ public final class HideService implements Listener,AutoCloseable {
         else if(Set.of("fix","unfix").contains(args[0])&&args.length==2)values=commands.keySet();
         return values.stream().filter(v->v.startsWith(prefix)).sorted().limit(128).toList();
     }
-    @Override public void close(){closed=true;timer.cancel();HandlerList.unregisterAll(this);HidePacketHooks currentPackets=packets;packets=null;if(currentPackets!=null)currentPackets.close();io.shutdown();viewers.clear();poll.clear();pollTracked.clear();pollInFlight.clear();refresh.clear();refreshQueued.clear();}
+    @Override public void close(){closed=true;timer.cancel();HandlerList.unregisterAll(this);HidePacketHooks currentPackets=packets;packets=null;if(currentPackets!=null)currentPackets.close();if(glyphPackets!=null){glyphPackets.close();glyphPackets=null;}io.shutdown();viewers.clear();poll.clear();pollTracked.clear();pollInFlight.clear();refresh.clear();refreshQueued.clear();}
 }

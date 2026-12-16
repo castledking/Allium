@@ -96,21 +96,25 @@ public final class ChatDecorations {
     }
 
     private static BaseComponent glyph(Plugin nexo, String id) {
-        if (nexo == null || !nexo.isEnabled()) return null;
-        try {
-            var fonts = nexo.getClass().getMethod("fontManager").invoke(nexo);
-            var glyph = fonts.getClass().getMethod("glyphFromID", String.class).invoke(fonts, id);
-            if (glyph == null) return null;
-            var type = glyph.getClass();
-            char[] chars = (char[]) type.getMethod("getChars").invoke(glyph);
-            if (chars.length == 0) return null;
-            var component = new TextComponent(String.valueOf(chars[0]));
-            component.setFont(type.getMethod("getFont").invoke(glyph).toString());
-            component.setColor(ChatColor.WHITE);
-            return component;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            return null;
+        if (nexo != null && nexo.isEnabled()) {
+            try {
+                var fonts = nexo.getClass().getMethod("fontManager").invoke(nexo);
+                var glyph = fonts.getClass().getMethod("glyphFromID", String.class).invoke(fonts, id);
+                if (glyph != null) {
+                    var type = glyph.getClass();
+                    char[] chars = (char[]) type.getMethod("getChars").invoke(glyph);
+                    if (chars.length > 0) {
+                        var component = new TextComponent(String.valueOf(chars[0]));
+                        component.setFont(type.getMethod("getFont").invoke(glyph).toString());
+                        component.setColor(ChatColor.WHITE);
+                        return component;
+                    }
+                }
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
+                // fall through to CraftEngine glyphs
+            }
         }
+        return CeGlyphs.legacyComponent(id);
     }
     private static final class Papi {
         static String value(Player player,String key){String value=me.clip.placeholderapi.PlaceholderAPI.setPlaceholders(player,key);return value==null||value.equals(key)?"":value;}

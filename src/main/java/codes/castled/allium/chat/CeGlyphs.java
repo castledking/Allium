@@ -84,7 +84,7 @@ public final class CeGlyphs {
             }
             // TAB gradients merge the tag char into the last name character's
             // node ("k<glyph>"), so also split mixed-content nodes.
-            Component split = splitLiteralGlyphs(text, newChildren);
+            Component split = splitLiteralGlyphs(text, childList);
             if (split != null) {
                 return withTransformedHover(split);
             }

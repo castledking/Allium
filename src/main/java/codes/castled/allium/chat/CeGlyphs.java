@@ -77,6 +77,12 @@ public final class CeGlyphs {
                 Component base = newChildren == null ? node : node.children(newChildren);
                 return withTransformedHover(resetLiteral(base));
             }
+            // TAB gradients merge the tag char into the last name character's
+            // node ("k<glyph>"), so also split mixed-content nodes.
+            Component split = splitLiteralGlyphs(text, newChildren);
+            if (split != null) {
+                return withTransformedHover(split);
+            }
         }
         Component result = newChildren == null ? node : node.children(newChildren);
         return withTransformedHover(result);
@@ -105,6 +111,58 @@ public final class CeGlyphs {
         builder.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
         builder.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false);
         return glyph.style(builder.build());
+    }
+
+    /**
+     * Splits a text node that mixes literal glyph chars with ordinary text
+     * (TAB gradient nodes merge the tag char into the final name character),
+     * resetting the style of just the glyph runs.
+     */
+    private static Component splitLiteralGlyphs(TextComponent text, List<Component> transformedChildren) {
+        String content = text.content();
+        if (content.length() < 2) {
+            return null;
+        }
+        java.util.Set<String> chars = glyphChars();
+        if (chars.isEmpty()) {
+            return null;
+        }
+        List<Component> parts = new ArrayList<>();
+        StringBuilder run = new StringBuilder();
+        boolean runIsGlyph = false;
+        boolean anyGlyph = false;
+        int i = 0;
+        while (i < content.length()) {
+            int cp = content.codePointAt(i);
+            String s = new String(Character.toChars(cp));
+            boolean glyph = chars.contains(s);
+            if (run.length() == 0) {
+                runIsGlyph = glyph;
+            } else if (glyph != runIsGlyph) {
+                parts.add(runIsGlyph ? resetLiteral(Component.text(run.toString(), text.style()))
+                        : Component.text(run.toString(), text.style()));
+                run.setLength(0);
+                runIsGlyph = glyph;
+            }
+            anyGlyph |= glyph;
+            run.append(s);
+            i += s.length();
+        }
+        if (!anyGlyph) {
+            return null;
+        }
+        if (run.length() > 0) {
+            parts.add(runIsGlyph ? resetLiteral(Component.text(run.toString(), text.style()))
+                    : Component.text(run.toString(), text.style()));
+        }
+        if (transformedChildren != null) {
+            parts.addAll(transformedChildren);
+        }
+        Component result = Component.empty();
+        for (Component part : parts) {
+            result = result.append(part);
+        }
+        return result;
     }
 
     private static boolean isGlyphChar(String content) {

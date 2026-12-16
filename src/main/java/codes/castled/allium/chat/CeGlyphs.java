@@ -38,6 +38,8 @@ public final class CeGlyphs {
     private static Method ceGsonSerialize;
     private static Object ceGsonInstance;
     private static Method miniMessageAtMethod;
+    private static Method codepointAtMethod;
+    private static volatile java.util.Set<String> glyphChars;
 
     private CeGlyphs() {}
 
@@ -66,10 +68,79 @@ public final class CeGlyphs {
         if (node instanceof TextComponent text) {
             Component replaced = replaceInText(text, newChildren);
             if (replaced != null) {
-                return replaced;
+                return withTransformedHover(replaced);
+            }
+            // Literal CraftEngine glyph characters (e.g. SupremeTags tags stored
+            // as the raw codepoint) carry no <glyph:> tag to replace, but host
+            // gradients still tint them. Reset those single-char nodes.
+            if (isGlyphChar(text.content())) {
+                Component base = newChildren == null ? node : node.children(newChildren);
+                return withTransformedHover(resetLiteral(base));
             }
         }
-        return newChildren == null ? node : node.children(newChildren);
+        Component result = newChildren == null ? node : node.children(newChildren);
+        return withTransformedHover(result);
+    }
+
+    /** Transforms show-text hover values too (Allium chat hovers carry :emoji:/&lt;glyph:&gt; text). */
+    private static Component withTransformedHover(Component node) {
+        Style style = node.style();
+        var hover = style.hoverEvent();
+        if (hover == null || hover.action() != net.kyori.adventure.text.event.HoverEvent.Action.SHOW_TEXT) {
+            return node;
+        }
+        Component value = (Component) hover.value();
+        Component transformed = transformNode(value);
+        if (transformed == value) {
+            return node;
+        }
+        Style.Builder builder = style.toBuilder();
+        builder.hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(transformed));
+        return node.style(builder.build());
+    }
+
+    private static Component resetLiteral(Component glyph) {
+        Style.Builder builder = glyph.style().toBuilder();
+        builder.color(net.kyori.adventure.text.format.NamedTextColor.WHITE);
+        builder.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
+        builder.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false);
+        return glyph.style(builder.build());
+    }
+
+    private static boolean isGlyphChar(String content) {
+        if (content.codePointCount(0, content.length()) != 1) {
+            return false;
+        }
+        return glyphChars().contains(content);
+    }
+
+    private static java.util.Set<String> glyphChars() {
+        java.util.Set<String> cached = glyphChars;
+        if (cached != null) {
+            return cached;
+        }
+        try {
+            Object loaded = loadedImagesMethod.invoke(null);
+            if (loaded instanceof Map<?, ?> map && !map.isEmpty() && codepointAtMethod != null) {
+                java.util.Set<String> chars = new java.util.HashSet<>();
+                for (Object image : map.values()) {
+                    try {
+                        int cp = (Integer) codepointAtMethod.invoke(image, 0, 0);
+                        if (cp != 0) {
+                            chars.add(new String(Character.toChars(cp)));
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    }
+                }
+                if (!chars.isEmpty()) {
+                    glyphChars = chars;
+                    return chars;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            // retry next call
+        }
+        return java.util.Set.of();
     }
 
     private static Component replaceInText(TextComponent text, List<Component> transformedChildren) {
@@ -419,6 +490,11 @@ public final class CeGlyphs {
                 miniMessageAtMethod = imageClass.getMethod("miniMessageAt", int.class, int.class);
             } catch (ReflectiveOperationException missing) {
                 miniMessageAtMethod = null;
+            }
+            try {
+                codepointAtMethod = imageClass.getMethod("codepointAt", int.class, int.class);
+            } catch (ReflectiveOperationException missing) {
+                codepointAtMethod = null;
             }
             available = true;
             diagnose("init", "init ok (gsonBridge=" + (ceGsonSerialize != null) + ", fontParse=" + (miniMessageAtMethod != null) + ")", null);

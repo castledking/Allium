@@ -35,6 +35,8 @@ public final class CeGlyphs {
     private static Method keyOfMethod;
     private static Method keyAsStringMethod;
     private static Method componentAtMethod;
+    private static Method ceGsonSerialize;
+    private static Object ceGsonInstance;
 
     private CeGlyphs() {}
 
@@ -129,7 +131,21 @@ public final class CeGlyphs {
                 return Optional.empty();
             }
             Object component = componentAtMethod.invoke(image, 0, 0);
-            return component instanceof Component c ? Optional.of(c) : Optional.empty();
+            if (component instanceof Component c) {
+                return Optional.of(c);
+            }
+            // CraftEngine shades Adventure under its own libraries package, so its
+            // components are not instances of the server Adventure Component.
+            // Bridge through JSON: CE's Gson serializer out, standard Adventure in.
+            if (component != null && ceGsonSerialize != null) {
+                try {
+                    String json = (String) ceGsonSerialize.invoke(ceGsonInstance, component);
+                    return Optional.of(net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json().deserialize(json));
+                } catch (ReflectiveOperationException | RuntimeException bridgeFailed) {
+                    return Optional.empty();
+                }
+            }
+            return Optional.empty();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return Optional.empty();
         }
@@ -196,6 +212,17 @@ public final class CeGlyphs {
             keyOfMethod = keyClass.getMethod("of", String.class);
             keyAsStringMethod = keyClass.getMethod("asString");
             componentAtMethod = imageClass.getMethod("componentAt", int.class, int.class);
+            try {
+                Class<?> gsonClass = Class.forName(
+                        "net.momirealms.craftengine.libraries.adventure.text.serializer.gson.GsonComponentSerializer", false, loader);
+                Class<?> ceComponentClass = Class.forName(
+                        "net.momirealms.craftengine.libraries.adventure.text.Component", false, loader);
+                ceGsonInstance = gsonClass.getMethod("gson").invoke(null);
+                ceGsonSerialize = ceGsonInstance.getClass().getMethod("serialize", ceComponentClass);
+            } catch (ReflectiveOperationException | LinkageError bridgeUnavailable) {
+                ceGsonSerialize = null;
+                ceGsonInstance = null;
+            }
             available = true;
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             available = false;

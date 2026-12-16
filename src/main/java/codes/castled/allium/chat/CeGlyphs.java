@@ -66,7 +66,12 @@ public final class CeGlyphs {
             }
         }
         if (node instanceof TextComponent text) {
-            Component replaced = replaceInText(text, newChildren);
+            // Always hand replacements the full child list (transformed or
+            // original): passing null for "unchanged" made replaceInText drop
+            // unchanged children (e.g. TAB gradient/text nodes under a glyph
+            // node) whenever the parent's own text was replaced.
+            List<Component> childList = newChildren != null ? newChildren : children;
+            Component replaced = replaceInText(text, childList);
             if (replaced != null) {
                 return withTransformedHover(replaced);
             }

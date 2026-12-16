@@ -63,6 +63,11 @@ public final class ProviderAdapterBootstrap {
             }
             // Line acceptance is retained for CraftEngine only. Do not empty the Nexo/Oraxen
             // allowlists: their numeric API pins have not established runtime line support.
+            // SF runs the CraftEngine 26.11 fork (API-stable with the 26.9.1 pin), so the
+            // CraftEngine line accepts its pinned minor and newer same-major releases.
+            if (ProviderKey.CRAFTENGINE.equals(providerKey)) {
+                return parsed[0] == majorVersion && parsed[1] >= minorVersion;
+            }
             return parsed[0] == majorVersion && parsed[1] == minorVersion;
         }
     }
@@ -82,7 +87,7 @@ public final class ProviderAdapterBootstrap {
             "CraftEngine",
             "codes.castled.allium.item.provider.craftengine.CraftEngineProviderAdapter",
             "net.momirealms.craftengine.bukkit.api.CraftEngineItems",
-            "26.9.x (API pin 26.9.1)",
+            "26.9+ (API pin 26.9.1; 26.11 fork verified on SF)",
             26, 9,
             Set.of()
     );

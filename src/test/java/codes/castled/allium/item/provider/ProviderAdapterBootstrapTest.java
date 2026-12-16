@@ -39,12 +39,12 @@ class ProviderAdapterBootstrapTest {
         }
     }
 
-    @Test void craftEngineRetainsItsExistingNarrowVersionLine() {
+    @Test void craftEngineAccepts26_9AndNewerSameMajorLines() {
         var spec = ProviderAdapterBootstrap.CRAFTENGINE_SPEC;
-        for (String version : List.of("26.9.0", "26.9.1", "26.9.2", " 26.9.2 ")) {
+        for (String version : List.of("26.9.0", "26.9.1", "26.9.2", " 26.9.2 ", "26.10.0", "26.11", "26.11.0")) {
             assertTrue(spec.isVersionSupported(version), version);
         }
-        for (String version : List.of("26.8.9", "26.10.0", "27.9.0", "0.0.67")) {
+        for (String version : List.of("26.8.9", "27.9.0", "0.0.67")) {
             assertFalse(spec.isVersionSupported(version), version);
         }
     }

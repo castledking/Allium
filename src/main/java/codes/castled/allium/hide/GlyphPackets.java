@@ -6,6 +6,7 @@ import com.github.retrooper.packetevents.event.PacketListenerAbstract;
 import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType;
+import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerOpenWindow;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoUpdate;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerListHeaderAndFooter;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerScoreboardObjective;
@@ -20,6 +21,8 @@ import net.kyori.adventure.text.Component;
  * which TAB header/footer/scoreboard rendering relied on.
  */
 final class GlyphPackets extends PacketListenerAbstract {
+
+    private static final java.util.Set<String> LOGGED_FAILURES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     GlyphPackets() {
         super(PacketListenerPriority.HIGHEST);
@@ -56,6 +59,9 @@ final class GlyphPackets extends PacketListenerAbstract {
             } else if (type == PacketType.Play.Server.UPDATE_SCORE) {
                 var packet = new WrapperPlayServerUpdateScore(event);
                 changed |= apply(packet.getEntityDisplayName(), packet::setEntityDisplayName);
+            } else if (type == PacketType.Play.Server.OPEN_WINDOW) {
+                var packet = new WrapperPlayServerOpenWindow(event);
+                changed |= apply(packet.getTitle(), packet::setTitle);
             } else if (type == PacketType.Play.Server.TEAMS) {
                 var packet = new WrapperPlayServerTeams(event);
                 var info = packet.getTeamInfo().orElse(null);
@@ -68,8 +74,14 @@ final class GlyphPackets extends PacketListenerAbstract {
             if (changed) {
                 event.markForReEncode(true);
             }
-        } catch (RuntimeException | LinkageError ignored) {
-            // Never break packet flow for a glyph miss.
+        } catch (RuntimeException | LinkageError failure) {
+            // Never break packet flow for a glyph miss, but say so once per packet type.
+            if (LOGGED_FAILURES.add(String.valueOf(event.getPacketType()))) {
+                try {
+                    org.bukkit.Bukkit.getLogger().warning("[GlyphPackets] failed on " + event.getPacketType() + ": " + failure);
+                } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
         }
     }
 

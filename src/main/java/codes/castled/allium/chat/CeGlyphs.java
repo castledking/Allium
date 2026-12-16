@@ -24,7 +24,7 @@ import org.bukkit.plugin.Plugin;
 public final class CeGlyphs {
 
     private static final Pattern GLYPH_OR_EMOJI =
-            Pattern.compile("<glyph:([a-zA-Z0-9_./-]+)>|:([a-zA-Z0-9_+-]{2,48}):");
+            Pattern.compile("<glyph:([a-zA-Z0-9_./-]+)>|<shift:(-?\\d+)>|:([a-zA-Z0-9_+-]{2,48}):");
 
     private static final Map<String, Optional<Component>> CACHE = new ConcurrentHashMap<>();
 
@@ -37,6 +37,7 @@ public final class CeGlyphs {
     private static Method componentAtMethod;
     private static Method ceGsonSerialize;
     private static Object ceGsonInstance;
+    private static Method miniMessageAtMethod;
 
     private CeGlyphs() {}
 
@@ -84,8 +85,13 @@ public final class CeGlyphs {
         int last = 0;
         boolean any = false;
         do {
-            String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
-            Optional<Component> glyph = lookup(name);
+            Optional<Component> glyph;
+            if (matcher.group(2) != null) {
+                glyph = shiftComponent(Integer.parseInt(matcher.group(2)));
+            } else {
+                String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
+                glyph = lookup(name);
+            }
             if (glyph.isEmpty()) {
                 continue;
             }
@@ -93,9 +99,7 @@ public final class CeGlyphs {
             if (matcher.start() > last) {
                 parts.add(Component.text(content.substring(last, matcher.start()), text.style()));
             }
-            Component glyphComponent = glyph.get()
-                    .style(glyph.get().style().merge(text.style(), Style.Merge.Strategy.IF_ABSENT_ON_TARGET));
-            parts.add(glyphComponent);
+            parts.add(resetStyle(glyph.get()));
             last = matcher.end();
         } while (matcher.find());
         if (!any) {
@@ -114,8 +118,151 @@ public final class CeGlyphs {
         return result;
     }
 
+    /**
+     * Glyph/shift inserts must not inherit the host text's style: a gradient or
+     * colour on the surrounding text would tint the (full-colour) font image,
+     * and italic/bold decorations shear/thicken bitmap glyphs. Reset to the
+     * glyph's own style with an explicit white (unmodified) colour and the
+     * common decorations forced off — the component equivalent of {@code <r>}.
+     */
+    private static Component resetStyle(Component glyph) {
+        Style style = glyph.style();
+        Style.Builder builder = style.toBuilder();
+        if (style.color() == null) {
+            builder.color(net.kyori.adventure.text.format.NamedTextColor.WHITE);
+        }
+        builder.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);
+        builder.decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false);
+        return glyph.style(builder.build());
+    }
+
+    // --- <shift:N> offsets, mirroring CraftEngine's OffsetFont composition ---
+
+    private static volatile boolean offsetTried;
+    private static String offsetFontKey;
+    private static String neg16, neg32, neg48, neg64, neg128, neg256;
+    private static String pos16, pos32, pos48, pos64, pos128, pos256;
+    private static String[] negativeOffsets;
+    private static String[] positiveOffsets;
+
+    private static Optional<Component> shiftComponent(int offset) {
+        if (offset == 0) {
+            return Optional.of(Component.empty());
+        }
+        String text = createOffsetString(offset);
+        if (text == null || offsetFontKey == null) {
+            return Optional.empty();
+        }
+        return Optional.of(Component.text(text).font(net.kyori.adventure.key.Key.key(offsetFontKey)));
+    }
+
+    private static String createOffsetString(int offset) {
+        if (!offsetTried) {
+            offsetTried = true;
+            loadOffsetFont();
+        }
+        if (offsetFontKey == null) {
+            return null;
+        }
+        return offset > 0 ? createPos(offset) : createNeg(-offset);
+    }
+
+    private static String createPos(int offset) {
+        StringBuilder sb = new StringBuilder();
+        while (offset >= 256) { sb.append(pos256); offset -= 256; }
+        if (offset >= 128) { sb.append(pos128); offset -= 128; }
+        if (offset >= 64) { sb.append(pos64); offset -= 64; }
+        if (offset >= 48) { sb.append(pos48); offset -= 48; }
+        if (offset >= 32) { sb.append(pos32); offset -= 32; }
+        if (offset >= 16) { sb.append(pos16); offset -= 16; }
+        if (offset == 0) return sb.toString();
+        if (offset >= positiveOffsets.length || positiveOffsets[offset] == null) return null;
+        return sb.append(positiveOffsets[offset]).toString();
+    }
+
+    private static String createNeg(int offset) {
+        StringBuilder sb = new StringBuilder();
+        while (offset >= 256) { sb.append(neg256); offset -= 256; }
+        if (offset >= 128) { sb.append(neg128); offset -= 128; }
+        if (offset >= 64) { sb.append(neg64); offset -= 64; }
+        if (offset >= 48) { sb.append(neg48); offset -= 48; }
+        if (offset >= 32) { sb.append(neg32); offset -= 32; }
+        if (offset >= 16) { sb.append(neg16); offset -= 16; }
+        if (offset == 0) return sb.toString();
+        if (offset >= negativeOffsets.length || negativeOffsets[offset] == null) return null;
+        return sb.append(negativeOffsets[offset]).toString();
+    }
+
+    private static void loadOffsetFont() {
+        try {
+            Plugin ce = Bukkit.getPluginManager().getPlugin("CraftEngine");
+            if (ce == null) {
+                offsetTried = false;
+                return;
+            }
+            ClassLoader loader = ce.getClass().getClassLoader();
+            Class<?> craftEngineClass = Class.forName("net.momirealms.craftengine.core.plugin.CraftEngine", false, loader);
+            Object instance = craftEngineClass.getMethod("instance").invoke(null);
+            Object fontManager = instance.getClass().getMethod("fontManager").invoke(instance);
+            Object offsetFont = fontManager.getClass().getMethod("offsetFont").invoke(fontManager);
+            if (offsetFont == null) {
+                diagnose("offsetnull", "CraftEngine offset font is null", null);
+                return;
+            }
+            Class<?> offsetClass = offsetFont.getClass();
+            Object fontKeyObj = offsetClass.getField("font").get(offsetFont);
+            offsetFontKey = fontKeyObj.getClass().getMethod("asString").invoke(fontKeyObj).toString();
+            neg16 = (String) offsetClass.getField("NEG_16").get(offsetFont);
+            neg32 = (String) offsetClass.getField("NEG_32").get(offsetFont);
+            neg48 = (String) offsetClass.getField("NEG_48").get(offsetFont);
+            neg64 = (String) offsetClass.getField("NEG_64").get(offsetFont);
+            neg128 = (String) offsetClass.getField("NEG_128").get(offsetFont);
+            neg256 = (String) offsetClass.getField("NEG_256").get(offsetFont);
+            pos16 = (String) offsetClass.getField("POS_16").get(offsetFont);
+            pos32 = (String) offsetClass.getField("POS_32").get(offsetFont);
+            pos48 = (String) offsetClass.getField("POS_48").get(offsetFont);
+            pos64 = (String) offsetClass.getField("POS_64").get(offsetFont);
+            pos128 = (String) offsetClass.getField("POS_128").get(offsetFont);
+            pos256 = (String) offsetClass.getField("POS_256").get(offsetFont);
+            negativeOffsets = (String[]) offsetClass.getField("negativeOffsets").get(offsetFont);
+            positiveOffsets = (String[]) offsetClass.getField("positiveOffsets").get(offsetFont);
+            diagnose("offsetok", "shift offsets ready (font=" + offsetFontKey + ")", null);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            diagnose("offsetfail", "shift offset font unavailable", unavailable);
+        }
+    }
+
     public static Optional<Component> lookup(String name) {
-        return CACHE.computeIfAbsent(name, CeGlyphs::lookupUncached);
+        Optional<Component> cached = CACHE.get(name);
+        if (cached != null) {
+            return cached;
+        }
+        Optional<Component> resolved = lookupUncached(name);
+        // Never cache a miss: lookups can fire before CraftEngine finishes
+        // registering images (async allocation), and a cached empty would
+        // poison that name for the whole boot.
+        if (resolved.isPresent()) {
+            CACHE.put(name, resolved);
+        }
+        return resolved;
+    }
+
+    private static final java.util.Set<String> DIAGNOSED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    private static void diagnose(String key, String message, Throwable cause) {
+        if (!DIAGNOSED.add(key)) {
+            return;
+        }
+        try {
+            Plugin allium = Bukkit.getPluginManager().getPlugin("Allium");
+            java.util.logging.Logger logger = allium != null ? allium.getLogger() : Bukkit.getLogger();
+            if (cause != null) {
+                logger.warning("[CeGlyphs] " + message + " (" + cause + ")");
+            } else {
+                logger.warning("[CeGlyphs] " + message);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
     }
 
     private static Optional<Component> lookupUncached(String name) {
@@ -128,10 +275,12 @@ public final class CeGlyphs {
                 image = searchByPath(name);
             }
             if (image == null) {
+                diagnose("missing:" + name, "no CraftEngine image found for '" + name + "' (tried sf:" + name + ")", null);
                 return Optional.empty();
             }
             Object component = componentAtMethod.invoke(image, 0, 0);
             if (component instanceof Component c) {
+                diagnose("ok:" + name, "lookup ok for '" + name + "' via direct component", null);
                 return Optional.of(c);
             }
             // CraftEngine shades Adventure under its own libraries package, so its
@@ -140,15 +289,58 @@ public final class CeGlyphs {
             if (component != null && ceGsonSerialize != null) {
                 try {
                     String json = (String) ceGsonSerialize.invoke(ceGsonInstance, component);
-                    return Optional.of(net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json().deserialize(json));
+                    Optional<Component> bridged = Optional.of(net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json().deserialize(json));
+                    diagnose("ok:" + name, "lookup ok for '" + name + "' via Gson bridge", null);
+                    return bridged;
                 } catch (ReflectiveOperationException | RuntimeException bridgeFailed) {
+                    diagnose("gson:" + name, "Gson bridge failed for '" + name + "', falling back to font parse", bridgeFailed);
+                }
+            } else {
+                diagnose("nogson:" + name, "no Gson bridge available for '" + name + "' (serialize=" + ceGsonSerialize + "), using font parse", null);
+            }
+            if (miniMessageAtMethod != null) {
+                try {
+                    String mini = (String) miniMessageAtMethod.invoke(image, 0, 0);
+                    Optional<Component> parsed = fromMiniMessageFont(mini);
+                    if (parsed.isPresent()) {
+                        diagnose("ok:" + name, "lookup ok for '" + name + "' via font parse (mini=" + mini + ")", null);
+                    } else {
+                        diagnose("badmini:" + name, "font parse failed for '" + name + "' mini=[" + mini + "]", null);
+                    }
+                    return parsed;
+                } catch (ReflectiveOperationException | RuntimeException bridgeFailed) {
+                    diagnose("mini:" + name, "font parse bridge failed for '" + name + "'", bridgeFailed);
                     return Optional.empty();
                 }
             }
+            diagnose("nobridge:" + name, "no bridge available for '" + name + "'", null);
             return Optional.empty();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            diagnose("lookup:" + name, "lookup failed for '" + name + "'", unavailable);
             return Optional.empty();
         }
+    }
+
+    /**
+     * {@code BitmapImage.miniMessageAt} is exactly {@code <font:ns:path>X</font>} for a
+     * single codepoint cell (CE's {@code FormatUtils.miniMessageFont}); parse it directly
+     * rather than pulling MiniMessage onto Allium's compile classpath.
+     */
+    private static Optional<Component> fromMiniMessageFont(String mini) {
+        if (mini == null || !mini.startsWith("<font:")) {
+            return Optional.empty();
+        }
+        int close = mini.indexOf('>');
+        if (close < 0) {
+            return Optional.empty();
+        }
+        String font = mini.substring(6, close);
+        int endTag = mini.lastIndexOf("</font>");
+        String content = endTag >= 0 ? mini.substring(close + 1, endTag) : mini.substring(close + 1);
+        if (content.isEmpty() || font.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(Component.text(content).font(net.kyori.adventure.key.Key.key(font)));
     }
 
     private static Object byId(String id) throws ReflectiveOperationException {
@@ -215,17 +407,24 @@ public final class CeGlyphs {
             try {
                 Class<?> gsonClass = Class.forName(
                         "net.momirealms.craftengine.libraries.adventure.text.serializer.gson.GsonComponentSerializer", false, loader);
-                Class<?> ceComponentClass = Class.forName(
-                        "net.momirealms.craftengine.libraries.adventure.text.Component", false, loader);
+                Class<?> ceComponentLikeClass = Class.forName(
+                        "net.momirealms.craftengine.libraries.adventure.text.ComponentLike", false, loader);
                 ceGsonInstance = gsonClass.getMethod("gson").invoke(null);
-                ceGsonSerialize = ceGsonInstance.getClass().getMethod("serialize", ceComponentClass);
+                ceGsonSerialize = gsonClass.getMethod("serialize", ceComponentLikeClass);
             } catch (ReflectiveOperationException | LinkageError bridgeUnavailable) {
                 ceGsonSerialize = null;
                 ceGsonInstance = null;
             }
+            try {
+                miniMessageAtMethod = imageClass.getMethod("miniMessageAt", int.class, int.class);
+            } catch (ReflectiveOperationException missing) {
+                miniMessageAtMethod = null;
+            }
             available = true;
+            diagnose("init", "init ok (gsonBridge=" + (ceGsonSerialize != null) + ", fontParse=" + (miniMessageAtMethod != null) + ")", null);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             available = false;
+            diagnose("initfail", "init FAILED", unavailable);
         }
         return available;
     }

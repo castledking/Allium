@@ -340,7 +340,6 @@ public final class CeGlyphs {
             Object fontManager = instance.getClass().getMethod("fontManager").invoke(instance);
             Object offsetFont = fontManager.getClass().getMethod("offsetFont").invoke(fontManager);
             if (offsetFont == null) {
-                diagnose("offsetnull", "CraftEngine offset font is null", null);
                 return;
             }
             Class<?> offsetClass = offsetFont.getClass();
@@ -360,9 +359,7 @@ public final class CeGlyphs {
             pos256 = (String) offsetClass.getField("POS_256").get(offsetFont);
             negativeOffsets = (String[]) offsetClass.getField("negativeOffsets").get(offsetFont);
             positiveOffsets = (String[]) offsetClass.getField("positiveOffsets").get(offsetFont);
-            diagnose("offsetok", "shift offsets ready (font=" + offsetFontKey + ")", null);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-            diagnose("offsetfail", "shift offset font unavailable", unavailable);
         }
     }
 
@@ -381,24 +378,6 @@ public final class CeGlyphs {
         return resolved;
     }
 
-    private static final java.util.Set<String> DIAGNOSED = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
-
-    private static void diagnose(String key, String message, Throwable cause) {
-        if (!DIAGNOSED.add(key)) {
-            return;
-        }
-        try {
-            Plugin allium = Bukkit.getPluginManager().getPlugin("Allium");
-            java.util.logging.Logger logger = allium != null ? allium.getLogger() : Bukkit.getLogger();
-            if (cause != null) {
-                logger.warning("[CeGlyphs] " + message + " (" + cause + ")");
-            } else {
-                logger.warning("[CeGlyphs] " + message);
-            }
-        } catch (RuntimeException | LinkageError ignored) {
-        }
-    }
-
     private static Optional<Component> lookupUncached(String name) {
         if (!init()) {
             return Optional.empty();
@@ -409,12 +388,10 @@ public final class CeGlyphs {
                 image = searchByPath(name);
             }
             if (image == null) {
-                diagnose("missing:" + name, "no CraftEngine image found for '" + name + "' (tried sf:" + name + ")", null);
                 return Optional.empty();
             }
             Object component = componentAtMethod.invoke(image, 0, 0);
             if (component instanceof Component c) {
-                diagnose("ok:" + name, "lookup ok for '" + name + "' via direct component", null);
                 return Optional.of(c);
             }
             // CraftEngine shades Adventure under its own libraries package, so its
@@ -424,33 +401,25 @@ public final class CeGlyphs {
                 try {
                     String json = (String) ceGsonSerialize.invoke(ceGsonInstance, component);
                     Optional<Component> bridged = Optional.of(net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json().deserialize(json));
-                    diagnose("ok:" + name, "lookup ok for '" + name + "' via Gson bridge", null);
                     return bridged;
                 } catch (ReflectiveOperationException | RuntimeException bridgeFailed) {
-                    diagnose("gson:" + name, "Gson bridge failed for '" + name + "', falling back to font parse", bridgeFailed);
                 }
             } else {
-                diagnose("nogson:" + name, "no Gson bridge available for '" + name + "' (serialize=" + ceGsonSerialize + "), using font parse", null);
             }
             if (miniMessageAtMethod != null) {
                 try {
                     String mini = (String) miniMessageAtMethod.invoke(image, 0, 0);
                     Optional<Component> parsed = fromMiniMessageFont(mini);
                     if (parsed.isPresent()) {
-                        diagnose("ok:" + name, "lookup ok for '" + name + "' via font parse (mini=" + mini + ")", null);
                     } else {
-                        diagnose("badmini:" + name, "font parse failed for '" + name + "' mini=[" + mini + "]", null);
                     }
                     return parsed;
                 } catch (ReflectiveOperationException | RuntimeException bridgeFailed) {
-                    diagnose("mini:" + name, "font parse bridge failed for '" + name + "'", bridgeFailed);
                     return Optional.empty();
                 }
             }
-            diagnose("nobridge:" + name, "no bridge available for '" + name + "'", null);
             return Optional.empty();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
-            diagnose("lookup:" + name, "lookup failed for '" + name + "'", unavailable);
             return Optional.empty();
         }
     }
@@ -560,10 +529,8 @@ public final class CeGlyphs {
                 codepointAtMethod = null;
             }
             available = true;
-            diagnose("init", "init ok (gsonBridge=" + (ceGsonSerialize != null) + ", fontParse=" + (miniMessageAtMethod != null) + ")", null);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
             available = false;
-            diagnose("initfail", "init FAILED", unavailable);
         }
         return available;
     }

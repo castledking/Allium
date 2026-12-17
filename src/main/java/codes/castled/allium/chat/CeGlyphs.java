@@ -38,40 +38,40 @@ public final class CeGlyphs {
      */
     private static final Map<String, int[]> ANIMATED_GIFS = new HashMap<>();
     static {
-        ANIMATED_GIFS.put("bee_spin", new int[]{50, 10});
-        ANIMATED_GIFS.put("bubbles", new int[]{70, 10});
-        ANIMATED_GIFS.put("catjam", new int[]{158, 10});
-        ANIMATED_GIFS.put("catkiss", new int[]{51, 10});
-        ANIMATED_GIFS.put("catyes", new int[]{5, 10});
-        ANIMATED_GIFS.put("clap", new int[]{2, 10});
-        ANIMATED_GIFS.put("donowall", new int[]{227, 10});
-        ANIMATED_GIFS.put("evil", new int[]{17, 14});
-        ANIMATED_GIFS.put("evilcat", new int[]{11, 10});
-        ANIMATED_GIFS.put("flame", new int[]{31, 10});
-        ANIMATED_GIFS.put("gg", new int[]{7, 10});
-        ANIMATED_GIFS.put("hi", new int[]{8, 15});
-        ANIMATED_GIFS.put("high_voltage", new int[]{42, 10});
-        ANIMATED_GIFS.put("lol", new int[]{40, 19});
-        ANIMATED_GIFS.put("nahh", new int[]{24, 13});
-        ANIMATED_GIFS.put("nod", new int[]{16, 10});
-        ANIMATED_GIFS.put("noooo", new int[]{6, 11});
-        ANIMATED_GIFS.put("oceanwave", new int[]{12, 10});
-        ANIMATED_GIFS.put("pacman", new int[]{11, 10});
-        ANIMATED_GIFS.put("patron_crown_1", new int[]{5, 10});
-        ANIMATED_GIFS.put("patron_crown_2", new int[]{5, 10});
-        ANIMATED_GIFS.put("patron_crown_3", new int[]{10, 10});
-        ANIMATED_GIFS.put("patron_crown_4", new int[]{12, 10});
-        ANIMATED_GIFS.put("patron_crown_5", new int[]{14, 10});
-        ANIMATED_GIFS.put("pepejam", new int[]{8, 10});
-        ANIMATED_GIFS.put("popcat", new int[]{2, 10});
-        ANIMATED_GIFS.put("ragey", new int[]{119, 14});
-        ANIMATED_GIFS.put("sparkle", new int[]{72, 10});
-        ANIMATED_GIFS.put("sunny", new int[]{39, 10});
-        ANIMATED_GIFS.put("sussy", new int[]{163, 10});
-        ANIMATED_GIFS.put("tornado", new int[]{60, 10});
-        ANIMATED_GIFS.put("verity", new int[]{19, 10});
-        ANIMATED_GIFS.put("waytoodank", new int[]{73, 10});
-        ANIMATED_GIFS.put("where", new int[]{100, 10});
+        ANIMATED_GIFS.put("bee_spin", new int[]{50, 11});
+        ANIMATED_GIFS.put("bubbles", new int[]{70, 11});
+        ANIMATED_GIFS.put("catjam", new int[]{158, 11});
+        ANIMATED_GIFS.put("catkiss", new int[]{51, 11});
+        ANIMATED_GIFS.put("catyes", new int[]{5, 11});
+        ANIMATED_GIFS.put("clap", new int[]{2, 11});
+        ANIMATED_GIFS.put("donowall", new int[]{227, 11});
+        ANIMATED_GIFS.put("evil", new int[]{17, 15});
+        ANIMATED_GIFS.put("evilcat", new int[]{11, 11});
+        ANIMATED_GIFS.put("flame", new int[]{31, 11});
+        ANIMATED_GIFS.put("gg", new int[]{7, 11});
+        ANIMATED_GIFS.put("hi", new int[]{8, 16});
+        ANIMATED_GIFS.put("high_voltage", new int[]{42, 11});
+        ANIMATED_GIFS.put("lol", new int[]{40, 20});
+        ANIMATED_GIFS.put("nahh", new int[]{24, 14});
+        ANIMATED_GIFS.put("nod", new int[]{16, 11});
+        ANIMATED_GIFS.put("noooo", new int[]{6, 12});
+        ANIMATED_GIFS.put("oceanwave", new int[]{12, 11});
+        ANIMATED_GIFS.put("pacman", new int[]{11, 11});
+        ANIMATED_GIFS.put("patron_crown_1", new int[]{5, 11});
+        ANIMATED_GIFS.put("patron_crown_2", new int[]{5, 11});
+        ANIMATED_GIFS.put("patron_crown_3", new int[]{10, 11});
+        ANIMATED_GIFS.put("patron_crown_4", new int[]{12, 11});
+        ANIMATED_GIFS.put("patron_crown_5", new int[]{14, 11});
+        ANIMATED_GIFS.put("pepejam", new int[]{8, 11});
+        ANIMATED_GIFS.put("popcat", new int[]{2, 11});
+        ANIMATED_GIFS.put("ragey", new int[]{119, 15});
+        ANIMATED_GIFS.put("sparkle", new int[]{72, 11});
+        ANIMATED_GIFS.put("sunny", new int[]{39, 11});
+        ANIMATED_GIFS.put("sussy", new int[]{163, 11});
+        ANIMATED_GIFS.put("tornado", new int[]{60, 11});
+        ANIMATED_GIFS.put("verity", new int[]{19, 11});
+        ANIMATED_GIFS.put("waytoodank", new int[]{73, 11});
+        ANIMATED_GIFS.put("where", new int[]{100, 11});
     }
 
     private static Component animatedGifComponent(String name, int frames, int advance) {
@@ -86,7 +86,6 @@ public final class CeGlyphs {
                 result = result.append(shiftChars(net.kyori.adventure.key.Key.key("nexo:shift"), -advance));
             }
         }
-        result = result.append(Component.text(new String(Character.toChars(0xE000 + frames))).font(font));
         return result;
     }
 

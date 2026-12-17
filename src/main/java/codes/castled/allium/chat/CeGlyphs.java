@@ -173,6 +173,20 @@ public final class CeGlyphs {
             // whiting them breaks frame culling (some frame codepoints also
             // collide with regular CE image codepoints in the reset set).
             boolean nexoFont = text.style().font() != null && "nexo".equals(text.style().font().namespace());
+            // An upstream chat plugin (InteractiveChat) may already have expanded
+            // :keyword: to the static CE glyph char before Allium reads the message.
+            // Upgrade that char back to the animated GIF stack when it has one.
+            if (!nexoFont) {
+                String gifName = animatedCharToName().get(text.content());
+                if (gifName != null) {
+                    int[] gif = ANIMATED_GIFS.get(gifName);
+                    Component result = animatedGifComponent(gifName, gif[0], gif[1]);
+                    for (Component kid : (newChildren != null ? newChildren : children)) {
+                        result = result.append(kid);
+                    }
+                    return withTransformedHover(result);
+                }
+            }
             if (!nexoFont && isGlyphChar(text.content())) {
                 Component base = newChildren == null ? node : node.children(newChildren);
                 return withTransformedHover(resetLiteral(base));
@@ -243,8 +257,11 @@ public final class CeGlyphs {
             if (run.length() == 0) {
                 runIsGlyph = glyph;
             } else if (glyph != runIsGlyph) {
-                parts.add(runIsGlyph ? resetLiteral(Component.text(run.toString(), text.style()))
-                        : Component.text(run.toString(), text.style()));
+                if (runIsGlyph) {
+                    addGlyphRun(parts, run.toString(), text.style());
+                } else {
+                    parts.add(Component.text(run.toString(), text.style()));
+                }
                 run.setLength(0);
                 runIsGlyph = glyph;
             }
@@ -256,8 +273,11 @@ public final class CeGlyphs {
             return null;
         }
         if (run.length() > 0) {
-            parts.add(runIsGlyph ? resetLiteral(Component.text(run.toString(), text.style()))
-                    : Component.text(run.toString(), text.style()));
+            if (runIsGlyph) {
+                addGlyphRun(parts, run.toString(), text.style());
+            } else {
+                parts.add(Component.text(run.toString(), text.style()));
+            }
         }
         if (transformedChildren != null) {
             parts.addAll(transformedChildren);
@@ -267,6 +287,137 @@ public final class CeGlyphs {
             result = result.append(part);
         }
         return result;
+    }
+
+    private static void addGlyphRun(List<Component> parts, String run, Style style) {
+        java.util.Map<String, String> animated = animatedCharToName();
+        int i = 0;
+        while (i < run.length()) {
+            int cp = run.codePointAt(i);
+            String s = new String(Character.toChars(cp));
+            String gifName = animated.get(s);
+            if (gifName != null) {
+                int[] gif = ANIMATED_GIFS.get(gifName);
+                parts.add(animatedGifComponent(gifName, gif[0], gif[1]));
+            } else {
+                parts.add(resetLiteral(Component.text(s, style)));
+            }
+            i += s.length();
+        }
+    }
+
+    private static volatile Map<String, String> animatedCharToName;
+
+    /**
+     * Static CE glyph char -> animated GIF name, for emojis an upstream plugin
+     * (InteractiveChat) already expanded to their static char before Allium reads
+     * the message. Built lazily from CE image codepoints; retried until non-empty.
+     */
+    private static Map<String, String> animatedCharToName() {
+        Map<String, String> cached = animatedCharToName;
+        if (cached != null) {
+            return cached;
+        }
+        if (!init() || codepointAtMethod == null) {
+            return Map.of();
+        }
+        Map<String, String> map = new HashMap<>();
+        for (String name : ANIMATED_GIFS.keySet()) {
+            try {
+                Object image = byId("sf:" + name);
+                if (image == null) {
+                    image = searchByPath(name);
+                }
+                if (image != null) {
+                    int cp = (Integer) codepointAtMethod.invoke(image, 0, 0);
+                    if (cp != 0) {
+                        map.put(new String(Character.toChars(cp)), name);
+                    }
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            }
+        }
+        if (!map.isEmpty()) {
+            animatedCharToName = map;
+            return map;
+        }
+        return Map.of();
+    }
+
+    private static volatile Map<Character, String> staticCharToKeyword;
+
+    /**
+     * Plain text for the Discord relay: CE glyph chars (which Discord renders as
+     * boxes or drops) are mapped back to their {@code :keyword:} forms.
+     */
+    public static String discordPlain(String plain) {
+        if (plain == null || plain.isEmpty()) {
+            return plain;
+        }
+        Map<Character, String> reverse = staticCharToKeyword();
+        if (reverse.isEmpty()) {
+            return plain;
+        }
+        StringBuilder out = new StringBuilder(plain.length());
+        plain.codePoints().forEach(cp -> {
+            String keyword = cp <= 0xFFFF ? reverse.get((char) cp) : null;
+            if (keyword != null) {
+                out.append(keyword);
+            } else {
+                out.appendCodePoint(cp);
+            }
+        });
+        return out.toString();
+    }
+
+    private static Map<Character, String> staticCharToKeyword() {
+        Map<Character, String> cached = staticCharToKeyword;
+        if (cached != null) {
+            return cached;
+        }
+        if (!init()) {
+            return Map.of();
+        }
+        Map<Character, String> map = new HashMap<>();
+        try {
+            Plugin ce = Bukkit.getPluginManager().getPlugin("CraftEngine");
+            if (ce == null) {
+                return Map.of();
+            }
+            ClassLoader loader = ce.getClass().getClassLoader();
+            Class<?> craftEngineClass = Class.forName("net.momirealms.craftengine.core.plugin.CraftEngine", false, loader);
+            Object instance = craftEngineClass.getMethod("instance").invoke(null);
+            Object fontManager = instance.getClass().getMethod("fontManager").invoke(instance);
+            Object emojis = fontManager.getClass().getMethod("emojis").invoke(fontManager);
+            if (emojis instanceof Map<?, ?> emojiMap) {
+                for (Object emoji : emojiMap.values()) {
+                    try {
+                        Object keywordsObj = emoji.getClass().getMethod("keywords").invoke(emoji);
+                        Object imageObj = emoji.getClass().getMethod("emojiImage").invoke(emoji);
+                        if (keywordsObj instanceof List<?> keywords && !keywords.isEmpty()
+                                && keywords.get(0) instanceof String keyword
+                                && imageObj instanceof String imageMiniMessage) {
+                            int gt = imageMiniMessage.indexOf('>');
+                            int end = imageMiniMessage.lastIndexOf("</font>");
+                            if (gt >= 0 && end > gt + 1) {
+                                String ch = imageMiniMessage.substring(gt + 1, end);
+                                if (ch.codePointCount(0, ch.length()) == 1 && ch.length() == 1) {
+                                    map.putIfAbsent(ch.charAt(0), keyword);
+                                }
+                            }
+                        }
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return Map.of();
+        }
+        if (!map.isEmpty()) {
+            staticCharToKeyword = map;
+            return map;
+        }
+        return Map.of();
     }
 
     private static boolean isGlyphChar(String content) {

@@ -650,7 +650,7 @@ public final class ChatService implements Listener,AutoCloseable {
         if(c.local()&&!p.hasPermission(StaffSpyService.PERM_CHAT_SPY_EXEMPT)){
             notifyLocalSpy(p,body,render.keySet());
         }
-        if(!c.excludeFromDiscord())relay.send(message,c,p.getName(),body.toPlainText());
+        if(!c.excludeFromDiscord())relay.send(message,c,p.getName(),CeGlyphs.discordPlain(body.toPlainText()));
         plugin.getServer().getConsoleSender().sendMessage("["+c.id()+"] "+p.getName()+": "+body.toPlainText()+" ["+id+"]");
     }
     private static boolean canSeePlayer(CommandSender viewer,Player target){

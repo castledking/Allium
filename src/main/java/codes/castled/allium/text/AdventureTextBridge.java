@@ -87,7 +87,7 @@ final class AdventureTextBridge {
             return "";
         }
         List<FormattedText.StyledGlyph> reconstructed = new java.util.ArrayList<>();
-        collectGlyphs(component, null, (byte) 0, reconstructed);
+        collectGlyphs(component, null, (byte) 0, -1, reconstructed);
         return new FormattedText(reconstructed).toLegacy();
     }
 
@@ -95,11 +95,13 @@ final class AdventureTextBridge {
             Component node,
             TextColor inheritedColor,
             byte inheritedDec,
+            int inheritedShadow,
             List<FormattedText.StyledGlyph> out
     ) {
         Style style = node.style();
         TextColor color = style.color() != null ? style.color() : inheritedColor;
         byte dec = resolveDecorations(style, inheritedDec);
+        int shadow = shadowRgbOf(style, inheritedShadow);
 
         if (node instanceof TextComponent textNode) {
             String content = textNode.content();
@@ -108,13 +110,46 @@ final class AdventureTextBridge {
                 int cp = content.codePointAt(i);
                 char legacyChar = (color instanceof NamedTextColor named) ? namedToLegacyChar(named) : '\0';
                 int rgb = color != null ? color.value() : -1;
-                out.add(new FormattedText.StyledGlyph(cp, rgb, legacyChar, dec));
+                out.add(new FormattedText.StyledGlyph(cp, rgb, legacyChar, dec, shadow));
                 i += Character.charCount(cp);
             }
         }
 
         for (Component child : node.children()) {
-            collectGlyphs(child, color, dec, out);
+            collectGlyphs(child, color, dec, shadow, out);
+        }
+    }
+
+    // Style.shadowColor is absent from Allium's Adventure 4.17 compile baseline but
+    // present on Paper 5.x runtimes; resolve reflectively and degrade silently.
+    private static final java.lang.reflect.Method SHADOW_COLOR_SETTER = findShadowColorSetter();
+    private static final java.lang.reflect.Method SHADOW_COLOR_GETTER = findShadowColorGetter();
+
+    private static java.lang.reflect.Method findShadowColorSetter() {
+        try {
+            return Style.Builder.class.getMethod("shadowColor", TextColor.class);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    private static java.lang.reflect.Method findShadowColorGetter() {
+        try {
+            return Style.class.getMethod("shadowColor");
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    private static int shadowRgbOf(Style style, int inherited) {
+        if (SHADOW_COLOR_GETTER == null) {
+            return inherited;
+        }
+        try {
+            Object value = SHADOW_COLOR_GETTER.invoke(style);
+            return value instanceof TextColor color ? color.value() : inherited;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return inherited;
         }
     }
 
@@ -135,6 +170,13 @@ final class AdventureTextBridge {
         if ((dec & FormattedText.DEC_STRIKETHROUGH) != 0) builder.decoration(TextDecoration.STRIKETHROUGH, TextDecoration.State.TRUE);
         if ((dec & FormattedText.DEC_UNDERLINED) != 0) builder.decoration(TextDecoration.UNDERLINED, TextDecoration.State.TRUE);
         if ((dec & FormattedText.DEC_ITALIC) != 0) builder.decoration(TextDecoration.ITALIC, TextDecoration.State.TRUE);
+        if (glyph.shadowRgb() != -1 && SHADOW_COLOR_SETTER != null) {
+            try {
+                SHADOW_COLOR_SETTER.invoke(builder, TextColor.color(glyph.shadowRgb()));
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+                // shadow unsupported on this Adventure runtime; text still renders
+            }
+        }
         return builder.build();
     }
 

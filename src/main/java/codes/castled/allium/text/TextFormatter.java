@@ -159,7 +159,7 @@ public final class TextFormatter {
             // 4. Ordinary visible code point
             int cp = input.codePointAt(i);
             SpanFrame top = stack.peek();
-            MutableGlyph glyph = new MutableGlyph(cp, top.inlineRgb, top.inlineLegacyChar, top.decorations);
+            MutableGlyph glyph = new MutableGlyph(cp, top.inlineRgb, top.inlineLegacyChar, top.decorations, effectiveShadow(stack));
             if (top.inlineRgb == -1 && top.inlineLegacyChar == '\0' && top.tagColorSource != null) {
                 top.ownedGlyphs.add(glyph);
             }
@@ -178,7 +178,7 @@ public final class TextFormatter {
 
         List<FormattedText.StyledGlyph> result = new ArrayList<>(mutableGlyphs.size());
         for (MutableGlyph mg : mutableGlyphs) {
-            result.add(new FormattedText.StyledGlyph(mg.codePoint, mg.rgb, mg.legacyColorChar, mg.decorations));
+            result.add(new FormattedText.StyledGlyph(mg.codePoint, mg.rgb, mg.legacyColorChar, mg.decorations, mg.shadowRgb));
         }
         return new FormattedText(result);
     }
@@ -220,6 +220,10 @@ public final class TextFormatter {
                 popMatchingFrame(stack, "gradient");
                 return true;
             }
+            if (closingName.equals("shadow")) {
+                popMatchingFrame(stack, "shadow");
+                return true;
+            }
             if (closingName.startsWith("rainbow")) {
                 popMatchingFrame(stack, "rainbow");
                 return true;
@@ -257,6 +261,20 @@ public final class TextFormatter {
                 top.decorations &= ~dec;
                 return true;
             }
+        }
+
+        // Opening <shadow[:#rrggbb|:named][:offset]> (TAB syntax): applies a text
+        // shadow colour until </shadow>. A lone number is the offset; colour defaults black.
+        if (lower.equals("shadow") || lower.startsWith("shadow:")) {
+            String argsPart = lower.equals("shadow") ? "" : lower.substring("shadow:".length());
+            int shadowRgb = parseShadowRgb(argsPart);
+            if (shadowRgb == -1) {
+                return false;
+            }
+            SpanFrame frame = new SpanFrame("shadow", null, -1, '\0', stack.peek().decorations);
+            frame.shadowRgb = shadowRgb;
+            stack.push(frame);
+            return true;
         }
 
         // Opening <gradient:c1:c2[:c3...][:phase]>: hex or named colours, as MiniMessage takes them; a
@@ -467,6 +485,34 @@ public final class TextFormatter {
         stack.push(new SpanFrame("root", null, -1, '\0', (byte) 0));
     }
 
+    /** Innermost enclosing {@code <shadow:...>} colour on the stack, or -1 when none. */
+    private static int effectiveShadow(Deque<SpanFrame> stack) {
+        for (SpanFrame frame : stack) {
+            if (frame.shadowRgb != -1) {
+                return frame.shadowRgb;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Parses {@code <shadow:...>} arguments: {@code #rrggbb} or a named colour, optionally
+     * followed by a numeric offset (ignored); a lone number is the offset with black as the
+     * colour. -1 when a colour was given but cannot be read.
+     */
+    private static int parseShadowRgb(String argsPart) {
+        String[] parts = argsPart.split(":");
+        String first = parts.length > 0 ? parts[0].trim() : "";
+        if (first.isEmpty()) {
+            return 0x000000;
+        }
+        if (parts.length == 1 && isNumber(first)) {
+            return 0x000000;
+        }
+        int parsed = parseColorStop(first);
+        return parsed == -1 ? -1 : parsed;
+    }
+
     /** A gradient stop: {@code #rrggbb}, {@code rrggbb} or a named colour ({@code gold}); -1 when neither. */
     private static int parseColorStop(String token) {
         int hex = parseHexStop(token);
@@ -585,12 +631,14 @@ public final class TextFormatter {
         int rgb;
         char legacyColorChar;
         final byte decorations;
+        final int shadowRgb;
 
-        MutableGlyph(int codePoint, int rgb, char legacyColorChar, byte decorations) {
+        MutableGlyph(int codePoint, int rgb, char legacyColorChar, byte decorations, int shadowRgb) {
             this.codePoint = codePoint;
             this.rgb = rgb;
             this.legacyColorChar = legacyColorChar;
             this.decorations = decorations;
+            this.shadowRgb = shadowRgb;
         }
     }
 
@@ -600,6 +648,7 @@ public final class TextFormatter {
         int inlineRgb;
         char inlineLegacyChar;
         byte decorations;
+        int shadowRgb = -1;
         final List<MutableGlyph> ownedGlyphs = new ArrayList<>();
 
         SpanFrame(String tagType, GlyphColorSource tagColorSource, int inlineRgb, char inlineLegacyChar, byte decorations) {

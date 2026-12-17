@@ -128,12 +128,18 @@ public final class FormattedText {
         private final int rgb;
         private final char legacyColorChar;
         private final byte decorations;
+        private final int shadowRgb;
 
         public StyledGlyph(int codePoint, int rgb, char legacyColorChar, byte decorations) {
+            this(codePoint, rgb, legacyColorChar, decorations, -1);
+        }
+
+        public StyledGlyph(int codePoint, int rgb, char legacyColorChar, byte decorations, int shadowRgb) {
             this.codePoint = codePoint;
             this.rgb = rgb;
             this.legacyColorChar = legacyColorChar;
             this.decorations = decorations;
+            this.shadowRgb = shadowRgb;
         }
 
         public int codePoint() {
@@ -158,6 +164,13 @@ public final class FormattedText {
             return decorations;
         }
 
+        /**
+         * Returns the 24-bit shadow RGB color, or {@code -1} if the glyph has no shadow.
+         */
+        public int shadowRgb() {
+            return shadowRgb;
+        }
+
         public boolean hasDecoration(byte flag) {
             return (decorations & flag) != 0;
         }
@@ -166,7 +179,8 @@ public final class FormattedText {
             return other != null
                     && this.rgb == other.rgb
                     && this.legacyColorChar == other.legacyColorChar
-                    && this.decorations == other.decorations;
+                    && this.decorations == other.decorations
+                    && this.shadowRgb == other.shadowRgb;
         }
 
         @Override
@@ -176,12 +190,13 @@ public final class FormattedText {
             return codePoint == that.codePoint
                     && rgb == that.rgb
                     && legacyColorChar == that.legacyColorChar
-                    && decorations == that.decorations;
+                    && decorations == that.decorations
+                    && shadowRgb == that.shadowRgb;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(codePoint, rgb, legacyColorChar, decorations);
+            return Objects.hash(codePoint, rgb, legacyColorChar, decorations, shadowRgb);
         }
     }
 }

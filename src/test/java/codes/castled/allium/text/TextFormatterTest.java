@@ -39,6 +39,16 @@ class TextFormatterTest {
     }
 
     @Test
+    void shadowTagsApplyColourUntilClose() {
+        FormattedText parsed = TextFormatter.parse("<shadow:#112233:1>Ab</shadow>C<shadow:2>D");
+        assertEquals("AbCD", parsed.toPlainText());
+        assertEquals(0x112233, parsed.glyphs().get(0).shadowRgb());
+        assertEquals(0x112233, parsed.glyphs().get(1).shadowRgb());
+        assertEquals(-1, parsed.glyphs().get(2).shadowRgb());
+        assertEquals(0x000000, parsed.glyphs().get(3).shadowRgb());
+    }
+
+    @Test
     void gradientsTakeNamedColoursAndAMiniMessagePhase() {
         // gold (#ffaa00) to yellow (#ffff55): the same as the hex stops.
         String named = TextFormatter.toLegacy("<gradient:gold:yellow> CRATES </gradient>");

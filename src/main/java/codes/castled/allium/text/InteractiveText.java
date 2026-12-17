@@ -170,7 +170,7 @@ public final class InteractiveText {
     private static FormattedText.StyledGlyph restore(FormattedText.StyledGlyph glyph) {
         int original = glyph.codePoint() - ESCAPE_BASE;
         return original < 0 || original > 0xFFFF ? glyph
-                : new FormattedText.StyledGlyph(original, glyph.rgb(), glyph.legacyColorChar(), glyph.decorations());
+                : new FormattedText.StyledGlyph(original, glyph.rgb(), glyph.legacyColorChar(), glyph.decorations(), glyph.shadowRgb());
     }
 
     private static FormattedText restore(FormattedText text) {

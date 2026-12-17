@@ -66,6 +66,12 @@ public final class CeGlyphs {
             }
         }
         if (node instanceof TextComponent text) {
+            if (text.content().contains("<shadow")) {
+                Component shadowed = splitWithShadow(text, newChildren != null ? newChildren : children);
+                if (shadowed != null) {
+                    return withTransformedHover(shadowed);
+                }
+            }
             // Always hand replacements the full child list (transformed or
             // original): passing null for "unchanged" made replaceInText drop
             // unchanged children (e.g. TAB gradient/text nodes under a glyph
@@ -259,6 +265,119 @@ public final class CeGlyphs {
      * glyph's own style with an explicit white (unmodified) colour and the
      * common decorations forced off — the component equivalent of {@code <r>}.
      */
+    private static final Pattern SHADOW_TAG = Pattern.compile("<shadow(?::([^>]*))?>|</shadow>");
+
+    /**
+     * TAB's {@code <shadow:#RRGGBB:offset>} / {@code <shadow:offset>} tags often reach
+     * packets unparsed (TAB's name-formatting parser has no shadow support). Parse
+     * them here: strip the tag and apply the colour as Adventure shadowColor to the
+     * following runs (and to children when still open at the end of the content).
+     */
+    private static Component splitWithShadow(TextComponent text, List<Component> transformedChildren) {
+        String content = text.content();
+        Matcher matcher = SHADOW_TAG.matcher(content);
+        if (!matcher.find()) {
+            return null;
+        }
+        List<Component> parts = new ArrayList<>();
+        Style base = text.style();
+        net.kyori.adventure.text.format.TextColor shadow = null;
+        int last = 0;
+        do {
+            if (matcher.start() > last) {
+                addShadowSegment(parts, content.substring(last, matcher.start()), base, shadow);
+            }
+            shadow = matcher.group(0).startsWith("</") ? null : parseShadowColor(matcher.group(1));
+            last = matcher.end();
+        } while (matcher.find());
+        if (last < content.length()) {
+            addShadowSegment(parts, content.substring(last), base, shadow);
+        }
+        if (transformedChildren != null && !transformedChildren.isEmpty()) {
+            if (shadow != null) {
+                Component wrap = Component.empty().style(withShadow(Style.empty(), shadow));
+                for (Component child : transformedChildren) {
+                    wrap = wrap.append(child);
+                }
+                parts.add(wrap);
+            } else {
+                parts.addAll(transformedChildren);
+            }
+        }
+        Component result = Component.empty();
+        for (Component part : parts) {
+            result = result.append(part);
+        }
+        return result;
+    }
+
+    private static void addShadowSegment(List<Component> parts, String segment, Style base, net.kyori.adventure.text.format.TextColor shadow) {
+        if (segment.isEmpty()) {
+            return;
+        }
+        Style style = shadow == null ? base : withShadow(base, shadow);
+        Component seg = Component.text(segment, style);
+        Component replaced = replaceInText((TextComponent) seg, List.of());
+        if (replaced != null) {
+            parts.add(replaced);
+        } else if (isGlyphChar(segment)) {
+            parts.add(resetLiteral(seg));
+        } else {
+            Component split = splitLiteralGlyphs((TextComponent) seg, List.of());
+            parts.add(split != null ? split : seg);
+        }
+    }
+
+    private static net.kyori.adventure.text.format.TextColor parseShadowColor(String args) {
+        net.kyori.adventure.text.format.TextColor black = net.kyori.adventure.text.format.TextColor.color(0x000000);
+        if (args == null || args.isBlank()) {
+            return black;
+        }
+        String[] parts = args.split(":");
+        String colorPart = parts[0].trim();
+        if (parts.length == 1 && colorPart.matches("\\d+")) {
+            return black; // offset only: TAB default shadow colour is black
+        }
+        try {
+            if (colorPart.startsWith("#")) {
+                String hex = colorPart.substring(1);
+                if (hex.length() == 3) {
+                    hex = "" + hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
+                }
+                return net.kyori.adventure.text.format.TextColor.color(Integer.parseInt(hex, 16));
+            }
+            net.kyori.adventure.text.format.NamedTextColor named = net.kyori.adventure.text.format.NamedTextColor.NAMES.value(colorPart.toLowerCase(java.util.Locale.ROOT));
+            return named != null ? named : black;
+        } catch (RuntimeException unparsable) {
+            return black;
+        }
+    }
+
+    // Style.shadowColor only exists on newer Adventure (server runtime for SF is
+    // 5.x; Allium compiles against 4.17 for Spigot compat). Resolve reflectively
+    // and degrade to no shadow (tags still stripped) where unavailable.
+    private static final Method SHADOW_COLOR_METHOD = findShadowColorMethod();
+
+    private static Method findShadowColorMethod() {
+        try {
+            return Style.Builder.class.getMethod("shadowColor", net.kyori.adventure.text.format.TextColor.class);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    private static Style withShadow(Style base, net.kyori.adventure.text.format.TextColor color) {
+        if (SHADOW_COLOR_METHOD == null) {
+            return base;
+        }
+        try {
+            Object builder = SHADOW_COLOR_METHOD.invoke(base.toBuilder(), color);
+            return ((Style.Builder) builder).build();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return base;
+        }
+    }
+
     private static Component resetStyle(Component glyph) {
         Style style = glyph.style();
         Style.Builder builder = style.toBuilder();

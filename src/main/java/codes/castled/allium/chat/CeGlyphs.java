@@ -81,7 +81,9 @@ public final class CeGlyphs {
         for (int i = 0; i < frames; i++) {
             result = result.append(Component.text(new String(Character.toChars(0xE000 + i))).font(font).color(sentinel));
             if (i < frames - 1) {
-                result = result.append(shiftChars(font, -advance));
+                // Shifts must use the dedicated nexo:shift font directly: advances
+                // from the gif font's reference provider are not merged by vanilla.
+                result = result.append(shiftChars(net.kyori.adventure.key.Key.key("nexo:shift"), -advance));
             }
         }
         result = result.append(Component.text(new String(Character.toChars(0xE000 + frames))).font(font));

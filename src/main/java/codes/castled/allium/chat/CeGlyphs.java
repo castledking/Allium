@@ -164,13 +164,18 @@ public final class CeGlyphs {
             // Literal CraftEngine glyph characters (e.g. SupremeTags tags stored
             // as the raw codepoint) carry no <glyph:> tag to replace, but host
             // gradients still tint them. Reset those single-char nodes.
-            if (isGlyphChar(text.content())) {
+            // Nexo GIF frame/shift glyphs (font nexo:*) are exempt: their
+            // sentinel colour 0xFEFEFE is load-bearing for the gif shader, and
+            // whiting them breaks frame culling (some frame codepoints also
+            // collide with regular CE image codepoints in the reset set).
+            boolean nexoFont = text.style().font() != null && "nexo".equals(text.style().font().namespace());
+            if (!nexoFont && isGlyphChar(text.content())) {
                 Component base = newChildren == null ? node : node.children(newChildren);
                 return withTransformedHover(resetLiteral(base));
             }
             // TAB gradients merge the tag char into the last name character's
             // node ("k<glyph>"), so also split mixed-content nodes.
-            Component split = splitLiteralGlyphs(text, childList);
+            Component split = nexoFont ? null : splitLiteralGlyphs(text, childList);
             if (split != null) {
                 return withTransformedHover(split);
             }
@@ -197,6 +202,10 @@ public final class CeGlyphs {
     }
 
     private static Component resetLiteral(Component glyph) {
+        // Never whiten the GIF shader sentinel colour (0xFEFEFE).
+        if (glyph.style().color() != null && glyph.style().color().value() == 0xFEFEFE) {
+            return glyph;
+        }
         Style.Builder builder = glyph.style().toBuilder();
         builder.color(net.kyori.adventure.text.format.NamedTextColor.WHITE);
         builder.decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false);

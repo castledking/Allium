@@ -2,6 +2,7 @@ package codes.castled.allium.chat;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,6 +28,84 @@ public final class CeGlyphs {
             Pattern.compile("<glyph:([a-zA-Z0-9_./-]+)>|<shift:(-?\\d+)>|:([a-zA-Z0-9_+-]{2,48}):");
 
     private static final Map<String, Optional<Component>> CACHE = new ConcurrentHashMap<>();
+
+    /**
+     * Nexo-style animated GIF emojis: name -> {frameCount, frameAdvancePx}. Frame chars
+     * live at U+E000+i in font {@code nexo:gifs/<name>} (strip textures carry per-frame
+     * sentinel marker pixels; the pack's gif text shader shows only the current frame).
+     * The pullback char at U+E000+frameCount has advance -(frameAdvance+1) in the font.
+     * Generated from the Nexo gif font definitions in the pruned Nexo pack.
+     */
+    private static final Map<String, int[]> ANIMATED_GIFS = new HashMap<>();
+    static {
+        ANIMATED_GIFS.put("bee_spin", new int[]{50, 10});
+        ANIMATED_GIFS.put("bubbles", new int[]{70, 10});
+        ANIMATED_GIFS.put("catjam", new int[]{158, 10});
+        ANIMATED_GIFS.put("catkiss", new int[]{51, 10});
+        ANIMATED_GIFS.put("catyes", new int[]{5, 10});
+        ANIMATED_GIFS.put("clap", new int[]{2, 10});
+        ANIMATED_GIFS.put("donowall", new int[]{227, 10});
+        ANIMATED_GIFS.put("evil", new int[]{17, 14});
+        ANIMATED_GIFS.put("evilcat", new int[]{11, 10});
+        ANIMATED_GIFS.put("flame", new int[]{31, 10});
+        ANIMATED_GIFS.put("gg", new int[]{7, 10});
+        ANIMATED_GIFS.put("hi", new int[]{8, 15});
+        ANIMATED_GIFS.put("high_voltage", new int[]{42, 10});
+        ANIMATED_GIFS.put("lol", new int[]{40, 19});
+        ANIMATED_GIFS.put("nahh", new int[]{24, 13});
+        ANIMATED_GIFS.put("nod", new int[]{16, 10});
+        ANIMATED_GIFS.put("noooo", new int[]{6, 11});
+        ANIMATED_GIFS.put("oceanwave", new int[]{12, 10});
+        ANIMATED_GIFS.put("pacman", new int[]{11, 10});
+        ANIMATED_GIFS.put("patron_crown_1", new int[]{5, 10});
+        ANIMATED_GIFS.put("patron_crown_2", new int[]{5, 10});
+        ANIMATED_GIFS.put("patron_crown_3", new int[]{10, 10});
+        ANIMATED_GIFS.put("patron_crown_4", new int[]{12, 10});
+        ANIMATED_GIFS.put("patron_crown_5", new int[]{14, 10});
+        ANIMATED_GIFS.put("pepejam", new int[]{8, 10});
+        ANIMATED_GIFS.put("popcat", new int[]{2, 10});
+        ANIMATED_GIFS.put("ragey", new int[]{119, 14});
+        ANIMATED_GIFS.put("sparkle", new int[]{72, 10});
+        ANIMATED_GIFS.put("sunny", new int[]{39, 10});
+        ANIMATED_GIFS.put("sussy", new int[]{163, 10});
+        ANIMATED_GIFS.put("tornado", new int[]{60, 10});
+        ANIMATED_GIFS.put("verity", new int[]{19, 10});
+        ANIMATED_GIFS.put("waytoodank", new int[]{73, 10});
+        ANIMATED_GIFS.put("where", new int[]{100, 10});
+    }
+
+    private static Component animatedGifComponent(String name, int frames, int advance) {
+        net.kyori.adventure.key.Key font = net.kyori.adventure.key.Key.key("nexo:gifs/" + name);
+        net.kyori.adventure.text.format.TextColor sentinel = net.kyori.adventure.text.format.TextColor.color(0xFEFEFE);
+        Component result = Component.empty();
+        for (int i = 0; i < frames; i++) {
+            result = result.append(Component.text(new String(Character.toChars(0xE000 + i))).font(font).color(sentinel));
+            if (i < frames - 1) {
+                result = result.append(shiftChars(font, -advance));
+            }
+        }
+        result = result.append(Component.text(new String(Character.toChars(0xE000 + frames))).font(font));
+        return result;
+    }
+
+    /** Binary decomposition of a pixel shift into nexo:shift space chars (U+E101..U+E121). */
+    private static Component shiftChars(net.kyori.adventure.key.Key font, int amount) {
+        Component result = Component.empty();
+        int remaining = amount;
+        int[] steps = {512, 256, 128, 64, 32, 16, 8, 4, 2, 1};
+        int[] negChars = {0xE110, 0xE109, 0xE108, 0xE107, 0xE106, 0xE105, 0xE104, 0xE103, 0xE102, 0xE101};
+        int[] posChars = {0xE121, 0xE120, 0xE119, 0xE118, 0xE117, 0xE116, 0xE115, 0xE114, 0xE113, 0xE112};
+        for (int s = 0; s < steps.length; s++) {
+            if (remaining <= -steps[s]) {
+                result = result.append(Component.text(new String(Character.toChars(negChars[s]))).font(font));
+                remaining += steps[s];
+            } else if (remaining >= steps[s]) {
+                result = result.append(Component.text(new String(Character.toChars(posChars[s]))).font(font));
+                remaining -= steps[s];
+            }
+        }
+        return result;
+    }
 
     private static boolean initialized;
     private static boolean available;
@@ -501,6 +580,10 @@ public final class CeGlyphs {
         if (!init()) {
             return Optional.empty();
         }
+        int[] gif = ANIMATED_GIFS.get(name);
+        if (gif != null) {
+            return Optional.of(animatedGifComponent(name, gif[0], gif[1]));
+        }
         try {
             Object image = byId("sf:" + name);
             if (image == null) {
@@ -592,19 +675,27 @@ public final class CeGlyphs {
             return null;
         }
         Optional<Component> found = lookup(name);
-        if (found.isEmpty() || !(found.get() instanceof TextComponent tc)) {
+        if (found.isEmpty()) {
             return null;
         }
-        var component = new net.md_5.bungee.api.chat.TextComponent(tc.content());
-        if (tc.style().font() != null) {
-            component.setFont(tc.style().font().asString());
+        return toBungee(found.get());
+    }
+
+    private static net.md_5.bungee.api.chat.BaseComponent toBungee(Component component) {
+        String content = component instanceof TextComponent tc ? tc.content() : "";
+        var result = new net.md_5.bungee.api.chat.TextComponent(content);
+        if (component.style().font() != null) {
+            result.setFont(component.style().font().asString());
         }
-        if (tc.style().color() != null) {
-            component.setColor(net.md_5.bungee.api.ChatColor.of("#" + String.format("%06x", tc.style().color().value())));
-        } else {
-            component.setColor(net.md_5.bungee.api.ChatColor.WHITE);
+        if (component.style().color() != null) {
+            result.setColor(net.md_5.bungee.api.ChatColor.of("#" + String.format("%06x", component.style().color().value())));
+        } else if (!content.isEmpty()) {
+            result.setColor(net.md_5.bungee.api.ChatColor.WHITE);
         }
-        return component;
+        for (Component child : component.children()) {
+            result.addExtra(toBungee(child));
+        }
+        return result;
     }
 
     private static synchronized boolean init() {

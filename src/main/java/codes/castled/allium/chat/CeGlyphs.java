@@ -79,7 +79,11 @@ public final class CeGlyphs {
         net.kyori.adventure.text.format.TextColor sentinel = net.kyori.adventure.text.format.TextColor.color(0xFEFEFE);
         Component result = Component.empty();
         for (int i = 0; i < frames; i++) {
-            result = result.append(Component.text(new String(Character.toChars(0xE000 + i))).font(font).color(sentinel));
+            Component frame = Component.text(new String(Character.toChars(0xE000 + i))).font(font).color(sentinel);
+            // TAB name prefixes wrap the crown in <shadow:...>; a transparent shadow
+            // colour stops the stack inheriting it (visible smear over the glyph).
+            frame = frame.style(withShadow(frame.style(), net.kyori.adventure.text.format.TextColor.color(0x00000000)));
+            result = result.append(frame);
             if (i < frames - 1) {
                 // Shifts must use the dedicated nexo:shift font directly: advances
                 // from the gif font's reference provider are not merged by vanilla.
@@ -449,21 +453,41 @@ public final class CeGlyphs {
 
     private static Method findShadowColorMethod() {
         try {
-            return Style.Builder.class.getMethod("shadowColor", net.kyori.adventure.text.format.TextColor.class);
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
-            return null;
+            for (Method m : Style.Builder.class.getMethods()) {
+                if (m.getName().equals("shadowColor") && m.getParameterCount() == 1) {
+                    return m;
+                }
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
+            // fall through
         }
+        return null;
     }
 
     private static Style withShadow(Style base, net.kyori.adventure.text.format.TextColor color) {
         if (SHADOW_COLOR_METHOD == null) {
             return base;
         }
+        Object arg = shadowFactoryValue(color.value());
         try {
-            Object builder = SHADOW_COLOR_METHOD.invoke(base.toBuilder(), color);
+            Object builder = SHADOW_COLOR_METHOD.invoke(base.toBuilder(), arg != null ? arg : color);
             return ((Style.Builder) builder).build();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return base;
+        }
+    }
+
+    /** Adventure 5.x shadowColor takes a ShadowColor (ARGBLike), not a TextColor. */
+    private static Object shadowFactoryValue(int argb) {
+        try {
+            Class<?> shadowColor = Class.forName("net.kyori.adventure.text.format.ShadowColor");
+            try {
+                return shadowColor.getMethod("shadowColor", int.class).invoke(null, argb);
+            } catch (NoSuchMethodException unsupported) {
+                return null;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return null;
         }
     }
 

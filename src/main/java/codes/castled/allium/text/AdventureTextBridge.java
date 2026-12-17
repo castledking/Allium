@@ -127,8 +127,23 @@ final class AdventureTextBridge {
 
     private static java.lang.reflect.Method findShadowColorSetter() {
         try {
-            return Style.Builder.class.getMethod("shadowColor", TextColor.class);
-        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            for (java.lang.reflect.Method m : Style.Builder.class.getMethods()) {
+                if (m.getName().equals("shadowColor") && m.getParameterCount() == 1) {
+                    return m;
+                }
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
+            // fall through
+        }
+        return null;
+    }
+
+    /** Adventure 5.x shadowColor takes a ShadowColor (ARGBLike), not a TextColor. */
+    private static Object shadowFactoryValue(int argb) {
+        try {
+            Class<?> shadowColor = Class.forName("net.kyori.adventure.text.format.ShadowColor");
+            return shadowColor.getMethod("shadowColor", int.class).invoke(null, argb);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return null;
         }
     }
@@ -147,7 +162,14 @@ final class AdventureTextBridge {
         }
         try {
             Object value = SHADOW_COLOR_GETTER.invoke(style);
-            return value instanceof TextColor color ? color.value() : inherited;
+            if (value == null) {
+                return inherited;
+            }
+            if (value instanceof TextColor color) {
+                return color.value();
+            }
+            Object argb = value.getClass().getMethod("value").invoke(value);
+            return argb instanceof Integer i ? i & 0xFFFFFF : inherited;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             return inherited;
         }
@@ -172,7 +194,8 @@ final class AdventureTextBridge {
         if ((dec & FormattedText.DEC_ITALIC) != 0) builder.decoration(TextDecoration.ITALIC, TextDecoration.State.TRUE);
         if (glyph.shadowRgb() != -1 && SHADOW_COLOR_SETTER != null) {
             try {
-                SHADOW_COLOR_SETTER.invoke(builder, TextColor.color(glyph.shadowRgb()));
+                Object arg = shadowFactoryValue(0xFF000000 | glyph.shadowRgb());
+                SHADOW_COLOR_SETTER.invoke(builder, arg != null ? arg : TextColor.color(glyph.shadowRgb()));
             } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
                 // shadow unsupported on this Adventure runtime; text still renders
             }

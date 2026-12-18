@@ -1195,6 +1195,7 @@ permissions:
       allium.clearinventory: true
       allium.clearinventory.others: true
       allium.clearinventory.all: true
+      allium.clearinventory.exclude: true
       allium.clearinventoryconfirmtoggle: true
       allium.more: true
       allium.more.others: true
@@ -2671,6 +2672,9 @@ permissions:
   allium.clearinventory.others:
     default: op
   allium.clearinventory.all:
+    default: op
+  allium.clearinventory.exclude:
+    description: Allows -<materials> and -omha slot exclusions on /clearinventory
     default: op
   allium.clearinventoryconfirmtoggle:
     default: true

@@ -1266,7 +1266,7 @@ public final class CoreCommandSpecs {
     public static final CommandSpec CLEARINVENTORY = new CommandSpec(
             "clearinventory", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("clear", "ci", "clean", "clearinvent"),
             "Clear inventory items for yourself, a player, or a group",
-            "/clearinventory [player|*|**] [item] [maxCount]", "/clearinventory <player|*|**> [item] [maxCount]",
+            "/clearinventory [player|*|**] [item] [maxCount] [-<exclusions>]", "/clearinventory <player|*|**> [item] [maxCount] [-<exclusions>]",
             "allium.clearinventory", "allium.clearinventory.others",
             List.of(CommandArgSpec.optional("player", "allium.clearinventory.others",
                     SuggestionSpec.onlinePlayers("allium.clearinventory.others"))),

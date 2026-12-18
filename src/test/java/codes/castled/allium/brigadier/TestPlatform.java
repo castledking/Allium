@@ -271,12 +271,13 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         return new NativeEnchanting.Outcome(NativeEnchanting.Outcome.Kind.APPLIED, level, capped, NativeEnchanting.title(id), item, null);
     }
 
-    @Override public Integer clearItems(Player player, java.util.function.Predicate<String> matches, int max) {
+    @Override public Integer clearItems(Player player, java.util.function.BiPredicate<Integer, String> matches, int max) {
         if (player.items == null) return null;
         player.clears++;
         int remaining = max;
+        int slot = 0;
         for (java.util.Map.Entry<String, Integer> entry : player.items.entrySet()) {
-            if (remaining == 0 || !matches.test(entry.getKey())) continue;
+            if (remaining == 0 || !matches.test(slot++, entry.getKey())) continue;
             int taken = Math.min(remaining, entry.getValue());
             entry.setValue(entry.getValue() - taken);
             remaining -= taken;

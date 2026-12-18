@@ -30,6 +30,7 @@ import java.util.function.Predicate;
 
 public final class ClearInventoryCommand implements SpecCommandHandler {
     private static final String ALL_PERMISSION = "allium.clearinventory.all";
+    private static final String EXCLUDE_PERMISSION = "allium.clearinventory.exclude";
     private static final long CONFIRM_MILLIS = 30_000;
     private record Pending(List<String> arguments, Object target, long expires) {}
 
@@ -73,6 +74,41 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
             }
             return;
         }
+        // Exclusion flags (-omha slot letters, or -<material>[,<material>...]) may appear
+        // anywhere; the confirmation below keys on the raw arguments including them.
+        String[] rawArgs = args;
+        List<String> positional = new ArrayList<>();
+        List<String> excludedTokens = new ArrayList<>();
+        int excludedSlots = 0;
+        for (String arg : args) {
+            if (!InventoryClearFilter.isExclusionToken(arg)) {
+                positional.add(arg);
+                continue;
+            }
+            if (!sender.hasPermission(EXCLUDE_PERMISSION)) {
+                send(sender, Messages.NO_PERMISSION, "{cmd}", "clear " + arg);
+                return;
+            }
+            if (InventoryClearFilter.isSlotExclusionToken(arg)) {
+                excludedSlots |= InventoryClearFilter.slotExclusionMask(arg);
+            } else {
+                for (String part : arg.substring(1).split(",", -1)) {
+                    if (part.trim().isEmpty()) {
+                        context.sendInvalidArgs(spec.selfUsage());
+                        return;
+                    }
+                    excludedTokens.add(part.trim());
+                }
+            }
+        }
+        args = positional.toArray(new String[0]);
+        if (args.length != rawArgs.length) {
+            // resolveSelfOrTarget reads the context's own args, so it must see the
+            // exclusion-free positional arguments, not the raw ones (e.g. "-ah").
+            context = new BukkitCommandContext(plugin, spec, sender, context.label(), args, context.silent());
+        }
+        String excludedDescription = String.join(",", excludedTokens);
+
         if (args.length > 3) {
             context.sendInvalidArgs(spec.selfUsage());
             return;
@@ -119,6 +155,14 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
             send(sender, Messages.UTILITY_CLEAR_INVALID_MATERIAL, "{material}", item);
             return;
         }
+        if (!excludedTokens.isEmpty()) {
+            Predicate<ItemStack> excluded = filter(excludedDescription);
+            if (excluded == null) {
+                send(sender, Messages.UTILITY_CLEAR_INVALID_MATERIAL, "{material}", excludedDescription);
+                return;
+            }
+            matches = matches.and(stack -> !excluded.test(stack));
+        }
 
         if (offline) {
             if (!(plugin.getModuleManager().getModule("moderation") instanceof ModerationModule moderation)
@@ -126,22 +170,24 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
                 send(sender, Messages.INSPECT_OFFLINE_EDIT_DISABLED);
                 return;
             }
-            if (!confirmed(sender, args, first)) return;
+            if (!confirmed(sender, rawArgs, first)) return;
             int limit = max;
+            int offlineExcludedSlots = excludedSlots;
             Predicate<ItemStack> offlineFilter = matches;
             var online = plugin.getServer().getOnlinePlayers().stream().map(Player::getUniqueId)
                     .collect(java.util.stream.Collectors.toUnmodifiableSet());
             moderation.inspection().clearOfflineInventories(sender, online,
-                    slots -> clearMatching(slots, offlineFilter, limit));
+                    // Offline inventories have no held slot; -m there excludes the first hotbar slot.
+                    slots -> clearMatching(slots, offlineFilter, limit, offlineExcludedSlots, 0));
             return;
         }
-        if (!confirmed(sender, args, bulk ? first : target.getUniqueId())) return;
+        if (!confirmed(sender, rawArgs, bulk ? first : target.getUniqueId())) return;
         if (bulk) {
             for (Player online : List.copyOf(plugin.getServer().getOnlinePlayers())) {
-                if (PlayerNameVisibility.canSeeTarget(sender, online)) clear(context, online, matches, max, item);
+                if (PlayerNameVisibility.canSeeTarget(sender, online)) clear(context, online, matches, max, item, excludedSlots, excludedDescription);
             }
         } else {
-            clear(context, target, matches, max, item);
+            clear(context, target, matches, max, item, excludedSlots, excludedDescription);
         }
     }
 
@@ -173,8 +219,27 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
     }
 
     public List<String> complete(CommandSender sender, String[] args) {
-        if (args.length == 0 || args.length > 2 || !sender.hasPermission(spec.basePermission())) return List.of();
+        if (args.length == 0 || !sender.hasPermission(spec.basePermission())) return List.of();
         String prefix = args[args.length - 1];
+        if (InventoryClearFilter.isExclusionToken(prefix)) {
+            var excluded = new LinkedHashSet<String>();
+            if (sender.hasPermission(EXCLUDE_PERMISSION)) {
+                for (String literal : List.of("-omha", "-o", "-m", "-h", "-a")) {
+                    if (literal.startsWith(prefix.toLowerCase(Locale.ROOT))) excluded.add(literal);
+                }
+                if (plugin.getModuleManager().getModule("items") instanceof ItemsModule items && items.isEnabled()) {
+                    for (String name : items.complete(prefix.substring(1))) excluded.add("-" + name);
+                }
+            }
+            return List.copyOf(excluded);
+        }
+        // Complete exclusion flags already typed do not consume a positional slot.
+        List<String> effective = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            if (i == args.length - 1 || !InventoryClearFilter.isExclusionToken(args[i])) effective.add(args[i]);
+        }
+        args = effective.toArray(new String[0]);
+        if (args.length == 0 || args.length > 2) return List.of();
         String lower = prefix.toLowerCase(Locale.ROOT);
         var results = new LinkedHashSet<String>();
         if (args.length == 1) {
@@ -196,7 +261,8 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
         return List.copyOf(results);
     }
 
-    private void clear(BukkitCommandContext context, Player target, Predicate<ItemStack> filter, int max, String item) {
+    private void clear(BukkitCommandContext context, Player target, Predicate<ItemStack> filter, int max, String item,
+                       int excludedSlots, String excludedDescription) {
         CommandSender sender = context.sender();
         UtilitySupport.onTarget(plugin, sender, target, () -> {
             if (!UtilitySupport.guardInventoryNotBusy(plugin, sender, target)) return;
@@ -207,19 +273,24 @@ public final class ClearInventoryCommand implements SpecCommandHandler {
                 return;
             }
             ItemStack[] contents = target.getInventory().getContents();
-            int removed = clearMatching(contents, filter, max);
+            int removed = clearMatching(contents, filter, max, excludedSlots, target.getInventory().getHeldItemSlot());
             if (removed > 0) target.getInventory().setContents(contents);
             if (target != sender) send(sender, Messages.UTILITY_CLEAR_OTHER,
                     "{count}", Integer.toString(removed), "{player}", target.getName());
             context.notifyTarget(target, Messages.UTILITY_CLEAR_SELF, "{count}", Integer.toString(removed));
             UtilitySupport.audit(plugin, sender, "clearinventory",
-                    "target=" + target.getName() + " item=" + Objects.toString(item, "*") + " max=" + max + " removed=" + removed);
+                    "target=" + target.getName() + " item=" + Objects.toString(item, "*") + " max=" + max
+                            + " removed=" + removed
+                            + " excludedSlots=" + InventoryClearFilter.slotExclusionLetters(excludedSlots)
+                            + " excludedItems=" + excludedDescription);
         });
     }
 
-    private static int clearMatching(ItemStack[] contents, Predicate<ItemStack> filter, int max) {
+    private static int clearMatching(ItemStack[] contents, Predicate<ItemStack> filter, int max,
+                                     int excludedSlots, int heldSlot) {
         int remaining = max;
         for (int slot = 0; slot < contents.length && remaining > 0; slot++) {
+            if (InventoryClearFilter.isSlotExcluded(excludedSlots, slot, heldSlot)) continue;
             ItemStack stack = contents[slot];
             if (UtilitySupport.isAir(stack) || !filter.test(stack)) continue;
             int removed = Math.min(stack.getAmount(), remaining);

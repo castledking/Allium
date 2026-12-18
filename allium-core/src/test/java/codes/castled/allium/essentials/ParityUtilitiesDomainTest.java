@@ -129,6 +129,32 @@ class ParityUtilitiesDomainTest {
         assertTrue(InventoryClearFilter.isAllToken("*"));
         assertEquals(64, InventoryClearFilter.parseMaxCount("64"));
         assertNull(InventoryClearFilter.parseMaxCount("0"));
+
+        assertTrue(InventoryClearFilter.isExclusionToken("-omha"));
+        assertTrue(InventoryClearFilter.isExclusionToken("-diamond,netherite_ingot"));
+        assertFalse(InventoryClearFilter.isExclusionToken("-s"));
+        assertFalse(InventoryClearFilter.isExclusionToken("-"));
+        assertFalse(InventoryClearFilter.isExclusionToken("diamond"));
+        assertTrue(InventoryClearFilter.isSlotExclusionToken("-omha"));
+        assertTrue(InventoryClearFilter.isSlotExclusionToken("-O"));
+        assertFalse(InventoryClearFilter.isSlotExclusionToken("-diamond"));
+        assertFalse(InventoryClearFilter.isSlotExclusionToken("-omha,diamond"));
+        assertEquals(InventoryClearFilter.SLOT_OFFHAND | InventoryClearFilter.SLOT_MAIN_HAND
+                | InventoryClearFilter.SLOT_HOTBAR | InventoryClearFilter.SLOT_ARMOR,
+                InventoryClearFilter.slotExclusionMask("-omha"));
+        assertEquals(0, InventoryClearFilter.slotExclusionMask("-xyz"));
+        assertEquals("omha", InventoryClearFilter.slotExclusionLetters(
+                InventoryClearFilter.SLOT_OFFHAND | InventoryClearFilter.SLOT_MAIN_HAND
+                        | InventoryClearFilter.SLOT_HOTBAR | InventoryClearFilter.SLOT_ARMOR));
+        int mask = InventoryClearFilter.slotExclusionMask("-mh");
+        assertTrue(InventoryClearFilter.isSlotExcluded(mask, 3, 3));    // held slot is in hand and hotbar
+        assertTrue(InventoryClearFilter.isSlotExcluded(mask, 8, 3));    // hotbar, not held
+        assertFalse(InventoryClearFilter.isSlotExcluded(mask, 20, 3));  // storage stays clearable
+        assertTrue(InventoryClearFilter.isSlotExcluded(
+                InventoryClearFilter.slotExclusionMask("-a"), 37, 0));   // armor
+        assertTrue(InventoryClearFilter.isSlotExcluded(
+                InventoryClearFilter.slotExclusionMask("-o"), 40, 0));   // offhand
+        assertFalse(InventoryClearFilter.isSlotExcluded(0, 40, 0));
     }
 
     @Test

@@ -14,20 +14,22 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.Predicate;
 
 import static codes.castled.allium.brigadier.NativeMessages.notifyTarget;
 import static codes.castled.allium.brigadier.NativeMessages.say;
 
 /**
- * {@code /clearinventory [player|*] [item[,item...]] [maxCount] [-s]}, as on Paper: clears all or only
+ * {@code /clearinventory [player|*] [item[,item...]] [maxCount] [-omha] [-<item>[,<item>...]] [-s]}, as on Paper: clears all or only
  * some items, up to a count, for yourself, a player or ({@code allium.clearinventory.all}) everyone
  * online, after the confirmation {@link NativeClearConfirmation} asks for. {@code /ci <item> [maxCount]}
- * clears your own. {@code **} (offline players) stays a Paper feature.
+ * clears your own. {@code **} (offline players) stays a Paper feature. Exclusion flags
+ * ({@code allium.clearinventory.exclude}) spare inventory slots ({@code o} offhand, {@code m} main hand,
+ * {@code h} hotbar, {@code a} armor) or named materials from that clear.
  */
 final class NativeClearInventory {
     static final String ALL_PERMISSION = "allium.clearinventory.all";
-    static final String USAGE = "/clearinventory [player|*] [item] [maxCount]";
+    static final String EXCLUDE_PERMISSION = "allium.clearinventory.exclude";
+    static final String USAGE = "/clearinventory [player|*] [item] [maxCount] [-<exclusions>]";
 
     private NativeClearInventory() {}
 
@@ -42,6 +44,19 @@ final class NativeClearInventory {
                             int space = typed.lastIndexOf(' ');
                             String word = typed.substring(space + 1);
                             com.mojang.brigadier.suggestion.SuggestionsBuilder at = builder.createOffset(builder.getStart() + space + 1);
+                            if (word.startsWith("-") && word.length() > 1) {
+                                if (NativeHelpCommands.permitted(platform, ctx.getSource(), EXCLUDE_PERMISSION)) {
+                                    for (String literal : new String[]{"-omha", "-o", "-m", "-h", "-a"}) {
+                                        if (literal.startsWith(word)) at.suggest(literal);
+                                    }
+                                    String body = word.substring(1);
+                                    for (String id : platform.itemIds()) {
+                                        String path = id.startsWith("minecraft:") ? id.substring(10) : id;
+                                        if (path.startsWith(body)) at.suggest("-" + path);
+                                    }
+                                }
+                                return at.buildFuture();
+                            }
                             if (space < 0) {
                                 if (NativeHelpCommands.permitted(platform, ctx.getSource(), ALL_PERMISSION) && "*".startsWith(word)) at.suggest("*");
                                 for (P player : platform.onlinePlayers(ctx.getSource())) {
@@ -76,6 +91,34 @@ final class NativeClearInventory {
                 return 0;
             }
         }
+        // Exclusion flags may appear anywhere (including as the first word, for a self clear).
+        List<String> allTokens = new ArrayList<String>();
+        if (target != null && !target.isEmpty()) allTokens.add(target);
+        allTokens.addAll(words);
+        List<String> positional = new ArrayList<String>();
+        List<String> excludedMaterialTokens = new ArrayList<String>();
+        int excludedSlots = 0;
+        for (String token : allTokens) {
+            if (!InventoryClearFilter.isExclusionToken(token)) {
+                positional.add(token);
+                continue;
+            }
+            if (!NativeHelpCommands.permitted(platform, source, EXCLUDE_PERMISSION)) {
+                say(platform, source, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
+                return 0;
+            }
+            if (InventoryClearFilter.isSlotExclusionToken(token)) {
+                excludedSlots |= InventoryClearFilter.slotExclusionMask(token);
+            } else {
+                for (String part : token.substring(1).split(",", -1)) {
+                    if (part.trim().isEmpty()) return usage(platform, source);
+                    excludedMaterialTokens.add(part.trim());
+                }
+            }
+        }
+        target = positional.isEmpty() ? null : positional.get(0);
+        words = positional.size() <= 1 ? new ArrayList<String>() : new ArrayList<String>(positional.subList(1, positional.size()));
+
         if (words.size() > 2) return usage(platform, source);
         P self = platform.playerOrNull(source);
         String item = null;
@@ -132,16 +175,34 @@ final class NativeClearInventory {
             say(platform, source, "utility.clear-invalid-material", "{prefix} &cUnknown material &f{material}&c.", "{material}", item);
             return 0;
         }
+        final Set<String> excludedIds = excludedMaterialTokens.isEmpty() ? null
+                : ids(platform, String.join(",", excludedMaterialTokens));
+        if (!excludedMaterialTokens.isEmpty() && excludedIds == null) {
+            say(platform, source, "utility.clear-invalid-material", "{prefix} &cUnknown material &f{material}&c.", "{material}", String.join(",", excludedMaterialTokens));
+            return 0;
+        }
+        String exclusionSuffix = "";
+        if (excludedSlots != 0) exclusionSuffix += " -" + InventoryClearFilter.slotExclusionLetters(excludedSlots);
+        if (excludedIds != null) {
+            List<String> sorted = new ArrayList<String>(excludedIds);
+            java.util.Collections.sort(sorted);
+            exclusionSuffix += " -" + String.join(",", sorted);
+        }
         String command = (bulk ? "*" : targets.isEmpty() ? "" : platform.id(targets.get(0)).toString())
-                + " " + (everything ? "*" : String.join(",", ids)) + " " + max + (silent ? " -s" : "");
+                + " " + (everything ? "*" : String.join(",", ids)) + " " + max + exclusionSuffix + (silent ? " -s" : "");
         if (!NativeClearConfirmation.confirmed(platform, source, command)) return 0;
-        Predicate<String> matches = everything ? id -> true : ids::contains;
+        final int excludedSlotMask = excludedSlots;
         for (P player : targets) {
+            final int heldSlot = platform.selectedSlot(player);
+            java.util.function.BiPredicate<Integer, String> matches = (slot, id) ->
+                    !InventoryClearFilter.isSlotExcluded(excludedSlotMask, slot, heldSlot)
+                            && (everything || ids.contains(id))
+                            && (excludedIds == null || !excludedIds.contains(id));
             Integer removed = platform.clearItems(player, matches, max);
             String count;
             if (removed != null) {
                 count = Integer.toString(removed);
-            } else if (everything && max == InventoryClearFilter.UNLIMITED) {
+            } else if (everything && max == InventoryClearFilter.UNLIMITED && excludedSlotMask == 0 && excludedIds == null) {
                 platform.clearInventory(player);
                 count = "all";
             } else {

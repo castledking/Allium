@@ -123,7 +123,7 @@ U	<amount> [player] [signer]
 C	clearchat		Clear the chat window for everyone or one player
 U	[player]		
 C	clearinventory	clear,ci,clean,clearinvent	Clear inventory items for yourself, a player, or a group
-U	[player|*|**] [item] [maxCount]		
+U	[player|*|**] [item] [maxCount] [-<exclusions>]		
 C	clearinventoryconfirmtoggle	clearconfirm,clearconfirmon,clearconfirmoff,clearinventoryconfirmoff	Toggle inventory clear confirmation
 U			
 C	commandspy	cmdspy,cspy	Opt in or out of seeing other players' commands

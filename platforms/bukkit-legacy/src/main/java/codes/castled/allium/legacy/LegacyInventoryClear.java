@@ -27,6 +27,7 @@ final class LegacyInventoryClear {
     private static final String USE = "allium.clearinventory";
     private static final String OTHERS = USE + ".others";
     private static final String ALL = USE + ".all";
+    private static final String EXCLUDE = USE + ".exclude";
     private static final long CONFIRM_MILLIS = 30_000;
 
     private final JavaPlugin plugin;
@@ -45,6 +46,30 @@ final class LegacyInventoryClear {
 
     boolean execute(CommandSender sender, String[] args) {
         if (!sender.hasPermission(USE)) return refuse(sender);
+
+        // Exclusion flags (-omha slots, or -<material>[,<material>...]) may appear anywhere;
+        // the confirmation below keys on the raw arguments including them.
+        String[] rawArgs = args;
+        List<String> positional = new ArrayList<>();
+        List<String> excludedTokens = new ArrayList<>();
+        int excludedSlots = 0;
+        for (String arg : args) {
+            if (!InventoryClearFilter.isExclusionToken(arg)) {
+                positional.add(arg);
+                continue;
+            }
+            if (!sender.hasPermission(EXCLUDE)) return refuse(sender);
+            if (InventoryClearFilter.isSlotExclusionToken(arg)) {
+                excludedSlots |= InventoryClearFilter.slotExclusionMask(arg);
+            } else {
+                for (String part : arg.substring(1).split(",", -1)) {
+                    if (part.trim().isEmpty()) return false;
+                    excludedTokens.add(part.trim());
+                }
+            }
+        }
+        args = positional.toArray(new String[0]);
+
         if (args.length > 3) return false;
 
         String first = args.length == 0 ? "" : args[0];
@@ -88,6 +113,16 @@ final class LegacyInventoryClear {
                     "{material}", item);
             return true;
         }
+        if (!excludedTokens.isEmpty()) {
+            String excludedJoined = String.join(",", excludedTokens);
+            Predicate<ItemStack> excluded = filter(excludedJoined);
+            if (excluded == null) {
+                messages.send(sender, "utility.clear-invalid-material", "{prefix} &cUnknown material &f{material}&c.",
+                        "{material}", excludedJoined);
+                return true;
+            }
+            matches = matches.and(stack -> !excluded.test(stack));
+        }
         int max = InventoryClearFilter.UNLIMITED;
         if (args.length > itemIndex + 1) {
             String count = args[itemIndex + 1];
@@ -99,8 +134,8 @@ final class LegacyInventoryClear {
             max = parsed;
         }
         Set<UUID> targetIds = targets.stream().map(Player::getUniqueId).collect(Collectors.toSet());
-        if (!confirmed(sender, args, targetIds)) return true;
-        for (Player target : targets) clear(sender, target, item, matches, max);
+        if (!confirmed(sender, rawArgs, targetIds)) return true;
+        for (Player target : targets) clear(sender, target, item, matches, max, excludedSlots, String.join(",", excludedTokens));
         return true;
     }
 
@@ -134,7 +169,30 @@ final class LegacyInventoryClear {
     }
 
     List<String> complete(CommandSender sender, String[] args, String prefix) {
-        if (args.length == 0 || args.length > 2 || !sender.hasPermission(USE)) return Collections.emptyList();
+        if (args.length == 0 || !sender.hasPermission(USE)) return Collections.emptyList();
+        String typed = prefix != null ? prefix : args[args.length - 1];
+        if (InventoryClearFilter.isExclusionToken(typed)) {
+            Set<String> excluded = new LinkedHashSet<>();
+            if (sender.hasPermission(EXCLUDE)) {
+                String lowerTyped = typed.toLowerCase(Locale.ROOT);
+                for (String literal : Arrays.asList("-omha", "-o", "-m", "-h", "-a")) {
+                    if (literal.startsWith(lowerTyped)) excluded.add(literal);
+                }
+                String body = typed.substring(1).toLowerCase(Locale.ROOT);
+                for (Material material : Material.values()) {
+                    String name = material.name().toLowerCase(Locale.ROOT);
+                    if (name.startsWith(body) && !name.startsWith("legacy_") && isItem(material)) excluded.add("-" + name);
+                }
+            }
+            return new ArrayList<>(excluded);
+        }
+        // Complete exclusion flags already typed do not consume a positional slot.
+        List<String> effective = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            if (i == args.length - 1 || !InventoryClearFilter.isExclusionToken(args[i])) effective.add(args[i]);
+        }
+        args = effective.toArray(new String[0]);
+        if (args.length == 0 || args.length > 2) return Collections.emptyList();
         Set<String> suggestions = new LinkedHashSet<>();
         if (args.length == 1) {
             if (sender.hasPermission(ALL) && "*".startsWith(prefix)) suggestions.add("*");
@@ -186,11 +244,14 @@ final class LegacyInventoryClear {
         return false;
     }
 
-    private void clear(CommandSender sender, Player target, String item, Predicate<ItemStack> matches, int max) {
+    private void clear(CommandSender sender, Player target, String item, Predicate<ItemStack> matches, int max,
+                       int excludedSlots, String excludedDescription) {
         PlayerInventory inventory = target.getInventory();
         ItemStack[] contents = inventory.getContents();
+        int heldSlot = inventory.getHeldItemSlot();
         int remaining = max;
         for (int slot = 0; slot < contents.length && remaining > 0; slot++) {
+            if (InventoryClearFilter.isSlotExcluded(excludedSlots, slot, heldSlot)) continue;
             ItemStack stack = contents[slot];
             if (stack == null || stack.getAmount() <= 0 || isAir(stack.getType()) || !matches.test(stack)) continue;
             int removed = Math.min(stack.getAmount(), remaining);
@@ -212,7 +273,9 @@ final class LegacyInventoryClear {
         messages.notifyTarget(sender, target, "utility.clear-self", "{prefix} &aCleared &f{count} &aitem(s) from your inventory.",
                 "{prefix} &f{staff} &acleared &f{count} &aitem(s) from your inventory.", "{count}", Integer.toString(count));
         plugin.getLogger().info("Inventory clear by " + sender.getName() + " for " + target.getName()
-                + " filter=" + item + " max=" + max + " removed=" + count);
+                + " filter=" + item + " max=" + max + " removed=" + count
+                + " excludedSlots=" + InventoryClearFilter.slotExclusionLetters(excludedSlots)
+                + " excludedItems=" + excludedDescription);
     }
 
     private static Predicate<ItemStack> filter(String item) {

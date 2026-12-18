@@ -114,9 +114,16 @@ public interface NativePlatform<S, P> {
     /**
      * Removes up to {@code max} items whose namespaced id {@code matches} from the player's storage,
      * armor and offhand, in slot order: how many went, or null when this loader cannot count them.
+     * The predicate also receives the inventory slot (0-8 hotbar, 9-35 storage, 36-39 armor, 40 offhand)
+     * so slot exclusions can be applied.
      */
-    default Integer clearItems(P player, java.util.function.Predicate<String> matches, int max) {
+    default Integer clearItems(P player, java.util.function.BiPredicate<Integer, String> matches, int max) {
         return null;
+    }
+
+    /** The player's selected hotbar slot (their main hand), or 0 when unavailable. */
+    default int selectedSlot(P player) {
+        return 0;
     }
 
     String heldItemId(P player);

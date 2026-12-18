@@ -120,6 +120,31 @@ class NativeClearInventoryTest {
     }
 
     @Test
+    void materialAndSlotExclusions() throws Exception {
+        // -diamond spares diamonds while everything else goes.
+        assertEquals(1, twice(admin.source(), "ci -diamond"));
+        assertEquals(Map.of("minecraft:diamond", 3), admin.items);
+        admin.items = stock();
+        // -a (armor slots 36-39) and -o (offhand 40) match none of the test slots 0-2: all goes.
+        assertEquals(1, twice(admin.source(), "ci -a -o"));
+        assertTrue(admin.items.isEmpty());
+        admin.items = stock();
+        // TestPlatform assigns slots by entry order (dirt 0, stone 1, diamond 2, all hotbar):
+        // -h spares the whole hotbar, -m spares only the selected slot 0 (dirt).
+        assertEquals(1, twice(admin.source(), "ci -h"));
+        assertEquals(stock(), admin.items);
+        assertEquals(1, twice(admin.source(), "ci -m"));
+        assertEquals(Map.of("minecraft:dirt", 20), admin.items);
+        // Exclusions compose with an item filter and a count.
+        admin.items = stock();
+        assertEquals(1, twice(admin.source(), "ci Alex dirt -stone"));
+        assertEquals(null, alex.items.get("minecraft:dirt"));
+        assertEquals(10, alex.items.get("minecraft:stone"));
+        dispatcher.execute("ci -emerald", admin.source());
+        assertTrue(last(admin).contains("Unknown material emerald"), last(admin));
+    }
+
+    @Test
     void withoutCountingOnlyAWholeClearWorks() throws Exception {
         alex.items = null;
         assertEquals(1, twice(admin.source(), "ci Alex"));

@@ -113,6 +113,8 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     long worldTime = 1000L;
     /** Whether this loader supports names and lore, and the fun commands' world hooks. */
     boolean itemText = true, fun = true;
+    boolean companions = true;
+    @Override public boolean supportsCompanions() { return companions; }
     /** The server's ban list; null means this loader has none. */
     List<codes.castled.allium.portable.NativeBan> banList = new ArrayList<>();
 

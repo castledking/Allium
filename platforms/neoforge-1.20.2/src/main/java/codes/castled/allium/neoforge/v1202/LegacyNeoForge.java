@@ -70,6 +70,9 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
                     event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
                 }
             });
+            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) ->
+                    MinecraftNativePlatform.handleInteractEntity(event.getEntity(), event.getHand(), event.getTarget()));
+            MinecraftNativePlatform.markCompanionHook();
             NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
                     MinecraftNativePlatform.handleStopping());
             NeoForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {

@@ -123,6 +123,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final AtomicBoolean FABRIC_LIFECYCLE_HOOKED = new AtomicBoolean(false);
     private static final AtomicBoolean FABRIC_CONFIGURATION_HOOKED = new AtomicBoolean(false);
     private static final AtomicBoolean FABRIC_TICK_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_USE_ENTITY_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean COMPANION_HOOKED = new AtomicBoolean(false);
     /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
     private static final AtomicBoolean TICKING = new AtomicBoolean(false);
     private static final NativeTickRate TICK_RATE = new NativeTickRate();
@@ -514,6 +516,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         codes.castled.allium.brigadier.NativeActionBarCommands.tick(current, console);
         codes.castled.allium.brigadier.NativeFallProtection.tick(current, console);
         codes.castled.allium.brigadier.NativeUnlimited.tick(current, console);
+        codes.castled.allium.brigadier.NativeCompanionCommands.tick(current, console);
         tickHarmlessTnt();
         GLOW.tick(server);
         if (!PLAYER_TIME.isEmpty() || !PLAYER_WEATHER.isEmpty()) current.tickPlayerClocks(server);
@@ -661,6 +664,94 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         };
         return bottle ? codes.castled.allium.brigadier.NativeXpBottles.redeem(current, player.createCommandSourceStack(), player, raw, consumeOne)
                 : codes.castled.allium.brigadier.NativeCheques.redeem(current, player.createCommandSourceStack(), player, raw, consumeOne);
+    }
+
+    /** The loader delivers right-clicks on entities, so {@code /tppet} and {@code /tpent} can select. */
+    public static void markCompanionHook() {
+        COMPANION_HOOKED.set(true);
+    }
+
+    /**
+     * Called by the loader for every main-hand right-click on an entity. Selection only observes the
+     * click, as on Paper, so this never cancels it.
+     */
+    public static void handleInteractEntity(net.minecraft.world.entity.player.Player user,
+                                            net.minecraft.world.InteractionHand hand,
+                                            net.minecraft.world.entity.Entity clicked) {
+        MinecraftNativePlatform current = active;
+        if (current == null || !(user instanceof ServerPlayer) || hand == null || clicked == null
+                || hand != net.minecraft.world.InteractionHand.MAIN_HAND) return;
+        ServerPlayer player = (ServerPlayer) user;
+        java.util.UUID tamedOwner = null;
+        if (clicked instanceof net.minecraft.world.entity.TamableAnimal) {
+            net.minecraft.world.entity.TamableAnimal pet = (net.minecraft.world.entity.TamableAnimal) clicked;
+            if (pet.isTame()) tamedOwner = tamedOwnerOf(pet);
+        }
+        String type = String.valueOf(net.minecraft.world.entity.EntityType.getKey(clicked.getType()));
+        codes.castled.allium.brigadier.NativeCompanionCommands.click(current, player.createCommandSourceStack(), player,
+                new codes.castled.allium.brigadier.NativeCompanionCommands.Click(clicked.getUUID(), type,
+                        clicked instanceof net.minecraft.world.entity.player.Player, tamedOwner));
+    }
+
+    /** The tamer's id: {@code getOwnerUUID()} before 26.x, an {@code EntityReference} from 26.x. */
+    private static java.util.UUID tamedOwnerOf(net.minecraft.world.entity.Entity pet) {
+        try {
+            Object value = pet.getClass().getMethod("getOwnerUUID").invoke(pet);
+            if (value instanceof java.util.UUID) return (java.util.UUID) value;
+        } catch (ReflectiveOperationException | RuntimeException renamed) {
+            // 26.x below.
+        }
+        try {
+            Object reference = pet.getClass().getMethod("getOwnerReference").invoke(pet);
+            if (reference != null) {
+                Object value = reference.getClass().getMethod("getUUID").invoke(reference);
+                if (value instanceof java.util.UUID) return (java.util.UUID) value;
+            }
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            // No readable owner on this version: pet selection simply never matches.
+        }
+        return null;
+    }
+
+    /** Reflectively registers Fabric API's {@code UseEntityCallback} for /tppet and /tpent selection. */
+    public static void tryHookFabricUseEntityEvents() {
+        if (!FABRIC_USE_ENTITY_HOOKED.compareAndSet(false, true)) return;
+        try {
+            Class<?> callback = Class.forName("net.fabricmc.fabric.api.event.player.UseEntityCallback");
+            Object event = callback.getField("EVENT").get(null);
+            for (Method method : callback.getMethods()) {
+                if (!method.isDefault() && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                    useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
+                }
+            }
+            Object proxy = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                            net.minecraft.world.entity.player.Player player = null;
+                            net.minecraft.world.InteractionHand hand = null;
+                            net.minecraft.world.entity.Entity entity = null;
+                            if (args != null) {
+                                for (Object arg : args) {
+                                    if (arg instanceof net.minecraft.world.entity.player.Player) {
+                                        player = (net.minecraft.world.entity.player.Player) arg;
+                                    } else if (arg instanceof net.minecraft.world.InteractionHand) {
+                                        hand = (net.minecraft.world.InteractionHand) arg;
+                                    } else if (arg instanceof net.minecraft.world.entity.Entity) {
+                                        entity = (net.minecraft.world.entity.Entity) arg;
+                                    }
+                                }
+                            }
+                            if (player != null && hand != null && entity != null) handleInteractEntity(player, hand, entity);
+                            return useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
+                        }
+                    });
+            fabricEventRegister().invoke(event, proxy);
+            markCompanionHook();
+        } catch (Throwable unavailable) {
+            System.err.println("[Allium] Fabric API's UseEntityCallback is missing, so /tppet and /tpent cannot select: " + unavailable);
+        }
     }
 
     /** Reflectively registers Fabric API's {@code UseItemCallback} so Allium's XP bottles are redeemed. */
@@ -1795,6 +1886,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public boolean supportsRtp() {
         return TICKING.get();
+    }
+
+    @Override
+    public boolean supportsCompanions() {
+        return COMPANION_HOOKED.get();
     }
 
     @Override

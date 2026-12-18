@@ -440,6 +440,11 @@ public interface NativePlatform<S, P> {
         return false;
     }
 
+    /** Whether right-clicks on entities reach Allium, which {@code /tppet} and {@code /tpent} need. */
+    default boolean supportsCompanions() {
+        return false;
+    }
+
     // -- Acting as a player (/sudo). --
 
     /** Runs a command as the player, as if they had typed it, with their own permissions; false when unsupported. */

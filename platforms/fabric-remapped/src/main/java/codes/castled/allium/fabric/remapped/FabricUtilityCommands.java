@@ -60,6 +60,7 @@ public final class FabricUtilityCommands {
         MinecraftNativePlatform.tryHookFabricTickEvents();
         MinecraftNativePlatform.tryHookFabricDamageEvents();
         MinecraftNativePlatform.tryHookFabricUseItemEvents();
+        MinecraftNativePlatform.tryHookFabricUseEntityEvents();
     }
 
     private static final class ChatHook {

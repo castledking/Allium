@@ -168,6 +168,7 @@ public final class NativeCommands {
         NativeGlowCommands.register(dispatcher, platform, onlinePlayers);
         NativeSudoCommands.register(dispatcher, platform, onlinePlayers);
         NativeSpectateCommands.register(dispatcher, platform, modState, onlinePlayers);
+        NativeCompanionCommands.register(dispatcher, platform, onlinePlayers);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
         registerAllium(dispatcher, platform, tree, hide);
@@ -477,6 +478,14 @@ public final class NativeCommands {
 
         LiteralArgumentBuilder<S> tpHere = LiteralArgumentBuilder.<S>literal("allium:tphere")
                 .requires(platform.gamemasterRequirement())
+                .executes(ctx -> {
+                    P staff = requirePlayer(platform, ctx.getSource());
+                    if (staff == null) return 0;
+                    if (NativeCompanionCommands.moveHere(platform, ctx.getSource(), staff)) return 1;
+                    say(platform, ctx.getSource(), "error.invalid-args", "{prefix} &cUsage: {usage}",
+                            "{usage}", "/tphere <player>");
+                    return 0;
+                })
                 .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
                         .suggests(onlinePlayers)
                         .executes(ctx -> {

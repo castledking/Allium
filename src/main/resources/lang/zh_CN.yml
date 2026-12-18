@@ -1237,6 +1237,8 @@ chat:
   spectate-self:
     - "{prefix} {error}你不能旁观自己。"
     - "[sound] block.note_block.bass 0.8"
+  spectate-none:
+    - "{prefix} {error}配置的旁观命令均未运行。"
   channels-disabled-select-global:
     - "{prefix} {error}频道已禁用；发言前请明确选择全局频道。"
   vanished-public:

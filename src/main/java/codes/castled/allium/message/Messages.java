@@ -137,6 +137,7 @@ public enum Messages {
     SPY_STATE_DENIED("chat.spy-denied", "&8No permission"),
     SPECTATE_STARTED("chat.spectate-started", "{prefix} &aNow spectating &f{player}&a."),
     SPECTATE_SELF("chat.spectate-self", "{prefix} &cYou cannot spectate yourself."),
+    SPECTATE_NONE("chat.spectate-none", "{prefix} &cNone of the configured spectate commands ran."),
     CHAT_MESSAGE_LENGTH_INVALID("chat.message-length-invalid", "{prefix} &cInvalid chat message length."),
     CHAT_MODULE_DISABLED("chat.module-disabled", "{prefix} &cChat module is disabled."),
     CHAT_PLAYER_LOOKUP_FAILED("chat.player-lookup-failed", "{prefix} &cPlayer not found."),

@@ -1237,6 +1237,8 @@ chat:
   spectate-self:
     - "{prefix} {error}You cannot spectate yourself."
     - "[sound] block.note_block.bass 0.8"
+  spectate-none:
+    - "{prefix} {error}None of the configured spectate commands ran."
   channels-disabled-select-global:
     - "{prefix} {error}Channels are disabled; explicitly select global before speaking."
   vanished-public:

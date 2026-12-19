@@ -887,6 +887,7 @@ public final class CeGlyphs {
         if (initialized) {
             return available;
         }
+        if (Bukkit.getServer() == null) return false; // Retry after platform bootstrap.
         Plugin ce = Bukkit.getPluginManager().getPlugin("CraftEngine");
         if (ce == null) {
             return false; // retry on next call; CE may load after Allium on a future boot order

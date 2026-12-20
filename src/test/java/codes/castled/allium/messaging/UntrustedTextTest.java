@@ -69,10 +69,22 @@ class UntrustedTextTest {
 
     @Test
     void sectionSignsControlCharactersAndPlaceholdersAreRemoved() {
-        FormattedText out = UntrustedText.parse("a§cb\nc\rd\u0000efg\tz", ALL);
-        assertEquals("acbcdefgz", out.toPlainText(), "the § goes; the c it would have applied stays as text");
-        assertTrue(unstyled(out), "a removed § cannot style the rest");
-        assertFalse(out.toLegacy().contains("§c"), "no § formatting reaches Spigot's legacy path");
+        String spoofed = "d" + new String(Character.toChars(0xF0000)) + "e" + new String(Character.toChars(0xF0002)) + "f";
+        FormattedText out = UntrustedText.parse("a\u00a7cb\nc\r" + spoofed + "g\tz", ALL);
+        assertEquals("acbcdefgz", out.toPlainText(), "the \u00a7 goes; the c it would have applied stays as text");
+        assertTrue(unstyled(out), "a removed \u00a7 cannot style the rest");
+        assertFalse(out.toLegacy().contains("\u00a7c"), "no \u00a7 formatting reaches Spigot's legacy path");
+    }
+
+    @Test
+    void bmpPrivateUseGlyphsFromResourcePacksSurvive() {
+        // CraftEngine emoji/image fonts assign codepoints from U+E000; they are ordinary
+        // glyphs for our purposes and must reach the client untouched.
+        String typed = "hi \ue000\ue001\ue8ff ok";
+        FormattedText out = UntrustedText.parse(typed, NONE);
+        assertEquals(typed, out.toPlainText());
+        assertTrue(unstyled(out));
+        assertEquals(typed, UntrustedText.clean(typed));
     }
 
     @Test
@@ -81,6 +93,45 @@ class UntrustedTextTest {
         FormattedText out = UntrustedText.parse("&#ff0000x <#00ff00>y", COLOR);
         assertEquals("&#ff0000x <#00ff00>y", out.toPlainText());
         assertTrue(unstyled(out));
+    }
+
+    @Test
+    void aCodeWithNoTextAfterItIsShownRaw() {
+        FormattedText onlyHex = UntrustedText.parse("#5F2EC7", HEX);
+        assertEquals("#5F2EC7", onlyHex.toPlainText(), "a message that is only a code stays readable");
+        assertTrue(unstyled(onlyHex));
+
+        FormattedText trailing = UntrustedText.parse("hi &c", COLOR);
+        assertEquals("hi &c", trailing.toPlainText());
+        assertTrue(unstyled(trailing), "the trailing code colours nothing, including what came before it");
+
+        FormattedText stacked = UntrustedText.parse("&c&l", ALL);
+        assertEquals("&c&l", stacked.toPlainText());
+
+        FormattedText tagged = UntrustedText.parse("<gradient:#ff0000:#0000ff>ab</gradient>", GRADIENT);
+        assertEquals("ab", tagged.toPlainText(), "a closing tag at the end is not shown raw");
+        assertEquals(0xFF0000, tagged.glyphs().get(0).rgb());
+
+        FormattedText coloured = UntrustedText.parse("#5F2EC7aaaaaaa", HEX);
+        assertEquals("aaaaaaa", coloured.toPlainText());
+        assertEquals(Set.of(0x5F2EC7), colors(coloured), "a code with text after it still colours it");
+    }
+
+    @Test
+    void hexSurvivesTheBungeeJsonToAdventureRoundTrip() {
+        FormattedText body = UntrustedText.parse("#5F2EC7aaaaaaa", HEX);
+        String json = net.md_5.bungee.chat.ComponentSerializer.toString(
+                codes.castled.allium.text.SpigotComponents.of(body));
+        var component = net.kyori.adventure.text.serializer.json.JSONComponentSerializer.json().deserialize(json);
+        net.kyori.adventure.text.format.TextColor found = null;
+        if (component instanceof net.kyori.adventure.text.TextComponent tc) {
+            for (var child : tc.children()) {
+                if (child.color() != null) found = child.color();
+            }
+            if (found == null) found = tc.color();
+        }
+        assertNotNull(found, json);
+        assertEquals(0x5F2EC7, found.value(), json);
     }
 
     @Test

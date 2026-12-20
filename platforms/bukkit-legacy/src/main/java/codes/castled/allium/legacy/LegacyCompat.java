@@ -491,15 +491,19 @@ public final class LegacyCompat {
         return BUNGEE_COLOR_OF != null;
     }
 
-    /** Translates {@code &} color codes and {@code &#RRGGBB} hex colors (1.16+, stripped gracefully on 1.12-1.15). */
+    /**
+     * Translates {@code &} color codes and {@code &#RRGGBB} hex colors. On 1.12-1.15, where the
+     * client has no hex colours, a hex code becomes the nearest of the sixteen legacy colours
+     * instead of disappearing.
+     */
     public static String color(String raw) {
         if (raw == null) return "";
         String text = raw;
-        if (text.indexOf("&#") >= 0) {
+        if (text.indexOf('#') >= 0) {
             Matcher m = HEX_PATTERN.matcher(text);
             StringBuffer sb = new StringBuffer();
             while (m.find()) {
-                String replacement = "";
+                String replacement = nearestLegacyColor(m.group(1));
                 if (BUNGEE_COLOR_OF != null) {
                     try {
                         Object color = BUNGEE_COLOR_OF.invoke(null, "#" + m.group(1));
@@ -514,6 +518,33 @@ public final class LegacyCompat {
         }
         return ChatColor.translateAlternateColorCodes('&', text);
     }
+
+    /** The {@code §} code of the legacy colour closest to {@code rrggbb}, for pre-1.16 clients. */
+    static String nearestLegacyColor(String rrggbb) {
+        int rgb;
+        try {
+            rgb = Integer.parseInt(rrggbb, 16);
+        } catch (NumberFormatException notHex) {
+            return "";
+        }
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+        int best = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int i = 0; i < LEGACY_RGB.length; i++) {
+            int other = LEGACY_RGB[i];
+            long dr = r - (other >> 16 & 255), dg = g - (other >> 8 & 255), db = b - (other & 255);
+            long distance = dr * dr + dg * dg + db * db;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return "\u00a7" + "0123456789abcdef".charAt(best);
+    }
+
+    private static final int[] LEGACY_RGB = {
+            0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
+            0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
 
     /** Sends an actionbar message safely on Spigot/Paper 1.12.2-1.19.4 (falls back to chat on bare CraftBukkit). */
     /** The client's language ({@code zh_cn}); null when this server cannot tell. */

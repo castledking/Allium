@@ -25,7 +25,9 @@ import java.util.function.Predicate;
  *
  * <p>How: each disallowed sequence's opening character is swapped for a private-use placeholder
  * the formatter treats as an ordinary character, the formatter runs, and the placeholders are
- * turned back into the literal characters.
+ * turned back into the literal characters. The placeholders live in the supplementary private-use
+ * plane (U+F0000+) on purpose: the BMP private-use range is where resource packs put glyphs
+ * (CraftEngine emoji and image fonts start at U+E000), and those must pass through untouched.
  */
 public final class UntrustedText {
 
@@ -33,10 +35,14 @@ public final class UntrustedText {
     public static final String HEX = "allium.msg.hex";
     public static final String GRADIENT = "allium.msg.gradient";
 
-    private static final char AMP = '';
-    private static final char HASH = '';
-    private static final char LT = '';
-    private static final char SLOT = '';
+    private static final int AMP = 0xF0000;
+    private static final int HASH = 0xF0001;
+    private static final int LT = 0xF0002;
+    private static final int SLOT = 0xF0003;
+    private static final String AMP_TEXT = new String(Character.toChars(AMP));
+    private static final String HASH_TEXT = new String(Character.toChars(HASH));
+    private static final String LT_TEXT = new String(Character.toChars(LT));
+    private static final String SLOT_TEXT = new String(Character.toChars(SLOT));
 
     public record Allow(boolean color, boolean hex, boolean gradient) {
         public static final Allow NONE = new Allow(false, false, false);
@@ -52,13 +58,12 @@ public final class UntrustedText {
     /** Removes {@code §}, control characters and the private-use placeholders this class relies on. */
     public static String clean(String raw) {
         StringBuilder out = new StringBuilder(raw.length());
-        for (int i = 0; i < raw.length(); i++) {
-            char c = raw.charAt(i);
-            if (c == '§' || Character.isISOControl(c) || (c >= '' && c <= '')) {
-                continue;
+        raw.codePoints().forEach(cp -> {
+            if (cp == '§' || Character.isISOControl(cp) || cp == AMP || cp == HASH || cp == LT || cp == SLOT) {
+                return;
             }
-            out.append(c);
-        }
+            out.appendCodePoint(cp);
+        });
         return out.toString();
     }
 
@@ -83,38 +88,76 @@ public final class UntrustedText {
         StringBuilder out = new StringBuilder(s.length());
         int i = 0;
         while (i < s.length()) {
-            char c = s.charAt(i);
-            if (c == '&' && i + 1 < s.length()) {
-                char next = s.charAt(i + 1);
-                if (next == '#' && hexRun(s, i + 2, 6)) {
-                    i = keepOrNeutralize(s, i, 8, allow.hex(), out);
-                    continue;
+            int length = sequenceLength(s, i);
+            if (length > 0) {
+                boolean allowed = sequenceAllowed(s, i, length, allow);
+                // A code with no visible text after it colours nothing; show it as typed
+                // instead of eating it (a message that is only a code stays readable).
+                if (allowed && !s.startsWith("</", i) && !visibleAfter(s, i + length)) {
+                    allowed = false;
                 }
-                if ((next == 'x' || next == 'X') && bungeeHex(s, i + 2)) {
-                    i = keepOrNeutralize(s, i, 14, allow.hex(), out);
-                    continue;
-                }
-                if (TextFormatter.legacyColorIndex(Character.toLowerCase(next)) != -1 || "klmnor".indexOf(Character.toLowerCase(next)) != -1) {
-                    i = keepOrNeutralize(s, i, 2, allow.color(), out);
-                    continue;
-                }
-            }
-            if (c == '#' && hexRun(s, i + 1, 6)) {
-                i = keepOrNeutralize(s, i, 7, allow.hex(), out);
+                i = keepOrNeutralize(s, i, length, allowed, out);
                 continue;
             }
-            if (c == '<') {
-                int close = s.indexOf('>', i + 1);
-                if (close > i + 1) {
-                    boolean allowed = tagAllowed(s.substring(i + 1, close).trim().toLowerCase(Locale.ROOT), allow);
-                    i = keepOrNeutralize(s, i, close + 1 - i, allowed, out);
-                    continue;
-                }
-            }
-            out.append(c);
+            out.append(s.charAt(i));
             i++;
         }
         return out.toString();
+    }
+
+    /** The length of the formatting sequence at {@code i}, or 0 when there is none. */
+    private static int sequenceLength(String s, int i) {
+        char c = s.charAt(i);
+        if (c == '&' && i + 1 < s.length()) {
+            char next = s.charAt(i + 1);
+            if (next == '#' && hexRun(s, i + 2, 6)) {
+                return 8;
+            }
+            if ((next == 'x' || next == 'X') && bungeeHex(s, i + 2)) {
+                return 14;
+            }
+            if (TextFormatter.legacyColorIndex(Character.toLowerCase(next)) != -1
+                    || "klmnor".indexOf(Character.toLowerCase(next)) != -1) {
+                return 2;
+            }
+            return 0;
+        }
+        if (c == '#' && hexRun(s, i + 1, 6)) {
+            return 7;
+        }
+        if (c == '<') {
+            int close = s.indexOf('>', i + 1);
+            if (close > i + 1) {
+                return close + 1 - i;
+            }
+        }
+        return 0;
+    }
+
+    /** Which permission the sequence at {@code i} needs, and whether {@code allow} grants it. */
+    private static boolean sequenceAllowed(String s, int i, int length, Allow allow) {
+        char c = s.charAt(i);
+        if (c == '<') {
+            return tagAllowed(s.substring(i + 1, i + length - 1).trim().toLowerCase(Locale.ROOT), allow);
+        }
+        if (c == '#') {
+            return allow.hex();
+        }
+        char next = s.charAt(i + 1);
+        return next == '#' || next == 'x' || next == 'X' ? allow.hex() : allow.color();
+    }
+
+    /** Whether any character from {@code from} on is visible text rather than a formatting sequence. */
+    private static boolean visibleAfter(String s, int from) {
+        int j = from;
+        while (j < s.length()) {
+            int length = sequenceLength(s, j);
+            if (length == 0) {
+                return true;
+            }
+            j += length;
+        }
+        return false;
     }
 
     /**
@@ -139,7 +182,7 @@ public final class UntrustedText {
         if (allowed) {
             out.append(part);
         } else {
-            out.append(part.replace('&', AMP).replace('#', HASH).replace('<', LT));
+            out.append(part.replace("&", AMP_TEXT).replace("#", HASH_TEXT).replace("<", LT_TEXT));
         }
         return i + part.length();
     }
@@ -173,7 +216,7 @@ public final class UntrustedText {
      * own colour take the template's colour and decorations at that point.
      */
     public static FormattedText insert(String template, FormattedText body) {
-        String marked = template.replace("{message}", String.valueOf(SLOT));
+        String marked = template.replace("{message}", SLOT_TEXT);
         FormattedText parsed = TextFormatter.parse(marked);
         List<FormattedText.StyledGlyph> out = new ArrayList<>(parsed.glyphs().size() + body.glyphs().size());
         for (FormattedText.StyledGlyph g : parsed.glyphs()) {

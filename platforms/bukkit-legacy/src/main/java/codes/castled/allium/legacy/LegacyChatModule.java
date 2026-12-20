@@ -74,6 +74,7 @@ final class LegacyChatModule implements Listener {
     private static final Pattern MENTION_PATTERN = Pattern.compile("(?<![A-Za-z0-9_])@([A-Za-z0-9_]{1,16})(?![A-Za-z0-9_])");
     private static final Pattern RAW_HEX_PATTERN = Pattern.compile("(?i)\u00a7x(?:\u00a7[0-9a-f]){6}");
     private static final Pattern AMP_HEX_PATTERN = Pattern.compile("(?i)&#([0-9a-f]{6})");
+    private static final Pattern BARE_HEX_PATTERN = Pattern.compile("(?<!&)#([0-9A-Fa-f]{6})");
     private static final Pattern AMP_COLOR_PATTERN = Pattern.compile("(?i)&([0-9a-fk-or])");
     private static final Pattern RAW_COLOR_PATTERN = Pattern.compile("(?i)\u00a7[0-9a-fk-orx]");
     private static final Pattern HEX_PREFIX_PATTERN = Pattern.compile("^#[0-9a-fA-F]{6}.*");
@@ -923,18 +924,28 @@ final class LegacyChatModule implements Listener {
         if (!allowColor) {
             cleaned = RAW_COLOR_PATTERN.matcher(cleaned).replaceAll("");
         }
+        String translated;
         if (allowHex && allowColor) {
-            return LegacyCompat.color(cleaned);
+            translated = LegacyCompat.color(withAmpHex(cleaned));
+        } else if (allowHex) {
+            // Translate only hex codes while preserving & color codes literally.
+            translated = translateHexOnly(withAmpHex(cleaned));
+        } else if (allowColor) {
+            // Translate only &[0-9a-fk-or] while preserving hex codes literally.
+            translated = AMP_COLOR_PATTERN.matcher(cleaned).replaceAll("\u00a7$1");
+        } else {
+            translated = cleaned;
         }
-        if (allowHex) {
-            // Translate only &#RRGGBB while preserving & color codes literally.
-            return translateHexOnly(cleaned);
+        // Nothing but codes colours nothing: show what was typed instead of an invisible line.
+        if (!raw.trim().isEmpty() && ChatColor.stripColor(translated).trim().isEmpty()) {
+            return raw.replace("\u00a7", "");
         }
-        if (allowColor) {
-            // Translate only &[0-9a-fk-or] while preserving &#RRGGBB literally.
-            return AMP_COLOR_PATTERN.matcher(cleaned).replaceAll("\u00a7$1");
-        }
-        return cleaned;
+        return translated;
+    }
+
+    /** Player text may use a bare {@code #RRGGBB}; {@link LegacyCompat#color} reads {@code &#RRGGBB}. */
+    private static String withAmpHex(String text) {
+        return BARE_HEX_PATTERN.matcher(text).replaceAll("&#$1");
     }
 
     private static String translateHexOnly(String raw) {

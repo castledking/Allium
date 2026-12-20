@@ -1,5 +1,7 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.VanishLevels;
+
 import org.bukkit.BanEntry;
 import org.bukkit.BanList;
 import org.bukkit.ChatColor;
@@ -83,7 +85,8 @@ final class LegacyModerationModule implements Listener {
 
     private final JavaPlugin plugin;
     private final LegacyMessageManager messages;
-    private final Set<UUID> vanished = new HashSet<UUID>();
+    private final LegacyConfigManager config;
+    private final Map<UUID, Integer> vanished = new HashMap<UUID, Integer>();
     private final Set<UUID> frozen = new HashSet<UUID>();
     private final Set<UUID> socialSpy = new HashSet<UUID>();
     private final Set<UUID> commandSpy = new HashSet<UUID>();
@@ -93,8 +96,56 @@ final class LegacyModerationModule implements Listener {
     private final Map<UUID, List<String>> notes = new HashMap<UUID, List<String>>();
 
     LegacyModerationModule(JavaPlugin plugin, LegacyMessageManager messages) {
+        this(plugin, messages, null);
+    }
+
+    LegacyModerationModule(JavaPlugin plugin, LegacyMessageManager messages, LegacyConfigManager config) {
         this.plugin = plugin;
         this.messages = messages;
+        this.config = config;
+    }
+
+    /** The layered vanish settings from modules/moderation.yml (PremiumVanish-style levels). */
+    VanishLevels.Settings vanishLevelSettings() {
+        if (config == null) return VanishLevels.Settings.OFF;
+        ConfigurationSection section = config.raw().getConfigurationSection("moderation.vanish.layered-permissions");
+        if (section == null) return VanishLevels.Settings.OFF;
+        return new VanishLevels.Settings(
+                section.getBoolean("layered-see-and-use-permissions", false),
+                section.getBoolean("enable-see-permission", true),
+                section.getInt("max-level", VanishLevels.DEFAULT_MAX_LEVEL),
+                section.getBoolean("strict-setlevel-permission-checking", false));
+    }
+
+    int vanishLevel(UUID id) {
+        Integer level = id == null ? null : vanished.get(id);
+        return level == null ? 0 : level.intValue();
+    }
+
+    int useLevel(Player player) {
+        return VanishLevels.useLevel(player::hasPermission, vanishLevelSettings());
+    }
+
+    /** Whether {@code viewer} may see {@code target} while vanished (console sees everyone). */
+    boolean canSeeVanished(CommandSender viewer, Player target) {
+        if (target == null || viewer == target || !isVanished(target.getUniqueId())) return true;
+        if (!(viewer instanceof Player)) return true;
+        return VanishLevels.canSee(VanishLevels.seeLevel(viewer::hasPermission, vanishLevelSettings()),
+                vanishLevel(target.getUniqueId()),
+                viewer.hasPermission("allium.vanish.see"), vanishLevelSettings());
+    }
+
+    /** Hides or shows {@code target} for every online viewer at the target's current vanish level. */
+    private void applyVanishVisibility(Player target) {
+        boolean nowVanished = isVanished(target.getUniqueId());
+        for (Player online : plugin.getServer().getOnlinePlayers()) {
+            if (online.equals(target)) continue;
+            if (nowVanished && !canSeeVanished(online, target)) {
+                LegacyCompat.hidePlayer(plugin, online, target);
+            } else {
+                LegacyCompat.showPlayer(plugin, online, target);
+            }
+        }
     }
 
     private void send(CommandSender recipient, String message) {
@@ -112,7 +163,7 @@ final class LegacyModerationModule implements Listener {
     void disable() {
         saveModeration();
         for (Player online : plugin.getServer().getOnlinePlayers()) {
-            for (UUID hiddenId : vanished) {
+            for (UUID hiddenId : vanished.keySet()) {
                 Player hidden = plugin.getServer().getPlayer(hiddenId);
                 if (hidden != null && !hidden.equals(online)) {
                     LegacyCompat.showPlayer(plugin, online, hidden);
@@ -126,7 +177,7 @@ final class LegacyModerationModule implements Listener {
     }
 
     boolean isVanished(UUID id) {
-        return vanished.contains(id);
+        return id != null && vanished.containsKey(id);
     }
 
     boolean isJailed(UUID id) {
@@ -177,9 +228,9 @@ final class LegacyModerationModule implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
-        for (UUID hiddenId : vanished) {
+        for (UUID hiddenId : vanished.keySet()) {
             Player hidden = plugin.getServer().getPlayer(hiddenId);
-            if (hidden != null && !hidden.equals(joining) && !joining.hasPermission("allium.vanish.see")) {
+            if (hidden != null && !hidden.equals(joining) && !canSeeVanished(joining, hidden)) {
                 LegacyCompat.hidePlayer(plugin, joining, hidden);
             }
         }
@@ -388,15 +439,50 @@ final class LegacyModerationModule implements Listener {
             send(sender, ChatColor.RED + "You do not have permission to use /vanish.");
             return true;
         }
+        if (args.length >= 1 && args[0].trim().equalsIgnoreCase("setlevel")) {
+            return handleVanishSetLevel(sender, args);
+        }
+        Boolean desired = null;
+        String targetName = null;
+        String levelArg = null;
+        if (args.length == 1) {
+            desired = parseVanishState(args[0]);
+            if (desired == null) {
+                if (isNumericArg(args[0])) levelArg = args[0];
+                else targetName = args[0];
+            }
+        } else if (args.length == 2) {
+            desired = parseVanishState(args[0]);
+            if (desired != null) {
+                if (isNumericArg(args[1])) {
+                    if (Boolean.FALSE.equals(desired)) {
+                        LegacyUsageCards.invalid(sender, "/vanish [on|off|<level>] [player|level]");
+                        return true;
+                    }
+                    levelArg = args[1];
+                } else {
+                    targetName = args[1];
+                }
+            } else if (isNumericArg(args[1])) {
+                targetName = args[0];
+                levelArg = args[1];
+            } else {
+                LegacyUsageCards.invalid(sender, "/vanish [on|off|<level>] [player|level]");
+                return true;
+            }
+        } else if (args.length > 2) {
+            LegacyUsageCards.invalid(sender, "/vanish [on|off|<level>] [player|level]");
+            return true;
+        }
         Player target;
-        if (args.length >= 1) {
+        if (targetName != null) {
             if (!sender.hasPermission("allium.vanish.others")) {
                 send(sender, ChatColor.RED + "You do not have permission to vanish other players.");
                 return true;
             }
-            target = findOnline(args[0]);
+            target = findOnline(targetName);
             if (target == null) {
-                send(sender, ChatColor.RED + "Player '" + args[0] + "' is not online.");
+                send(sender, ChatColor.RED + "Player '" + targetName + "' is not online.");
                 return true;
             }
         } else if (sender instanceof Player) {
@@ -405,27 +491,116 @@ final class LegacyModerationModule implements Listener {
             LegacyUsageCards.invalid(sender, "/vanish <player>");
             return true;
         }
-        boolean nowVanished;
-        if (vanished.remove(target.getUniqueId())) {
-            nowVanished = false;
-            for (Player online : plugin.getServer().getOnlinePlayers()) {
-                if (!online.equals(target)) LegacyCompat.showPlayer(plugin, online, target);
-            }
-        } else {
-            nowVanished = true;
-            vanished.add(target.getUniqueId());
-            for (Player online : plugin.getServer().getOnlinePlayers()) {
-                if (!online.equals(target) && !online.hasPermission("allium.vanish.see")) {
-                    LegacyCompat.hidePlayer(plugin, online, target);
-                }
-            }
+        Integer level = null;
+        if (levelArg != null) {
+            level = checkedVanishLevel(sender, target, levelArg);
+            if (level == null) return true;
         }
-        String state = nowVanished ? "enabled" : "disabled";
+        applyVanish(sender, target, desired, level);
+        return true;
+    }
+
+    /** /vanish setlevel <level>: change your own level while vanished (PremiumVanish's /pv setlevel). */
+    private boolean handleVanishSetLevel(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player)) {
+            send(sender, ChatColor.RED + "This command can only be used by players.");
+            return true;
+        }
+        Player self = (Player) sender;
+        if (args.length != 2) {
+            LegacyUsageCards.invalid(sender, "/vanish setlevel <level>");
+            return true;
+        }
+        if (!vanishLevelSettings().layered) {
+            send(sender, ChatColor.RED + "Layered vanish permissions are not enabled (`moderation.vanish.layered-permissions`).");
+            return true;
+        }
+        if (!isVanished(self.getUniqueId())) {
+            send(sender, ChatColor.RED + "You are not vanished right now!");
+            return true;
+        }
+        Integer level = parseVanishLevel(sender, args[1]);
+        if (level == null) return true;
+        if (!sender.hasPermission("allium.vanish.setlevel")) {
+            send(sender, ChatColor.RED + "You do not have permission to use /vanish setlevel.");
+            return true;
+        }
+        if (vanishLevelSettings().strictSetLevel
+                && !VanishLevels.maySetLevel(sender::hasPermission, level, vanishLevelSettings())) {
+            send(sender, ChatColor.RED + "You are not allowed to set your level to " + level + "!");
+            return true;
+        }
+        applyVanish(sender, self, Boolean.TRUE, level);
+        return true;
+    }
+
+    private Integer checkedVanishLevel(CommandSender sender, Player target, String rawLevel) {
+        if (!vanishLevelSettings().layered) {
+            send(sender, ChatColor.RED + "Layered vanish permissions are not enabled (`moderation.vanish.layered-permissions`).");
+            return null;
+        }
+        Integer level = parseVanishLevel(sender, rawLevel);
+        if (level == null) return null;
+        if (level.intValue() > useLevel(target)
+                && !VanishLevels.maySetLevel(sender::hasPermission, level, vanishLevelSettings())) {
+            send(sender, ChatColor.RED + "You are not allowed to set your level to " + level + "!");
+            return null;
+        }
+        return level;
+    }
+
+    private Integer parseVanishLevel(CommandSender sender, String raw) {
+        int max = vanishLevelSettings().maxLevel;
+        try {
+            int level = Integer.parseInt(raw.trim());
+            if (level >= 1 && level <= max) return Integer.valueOf(level);
+        } catch (NumberFormatException notANumber) {
+            // Falls through to the invalid-level message.
+        }
+        send(sender, ChatColor.RED + "'" + raw + "' is not a valid vanish level (maximum " + max + ").");
+        return null;
+    }
+
+    private void applyVanish(CommandSender sender, Player target, Boolean desired, Integer requestedLevel) {
+        UUID id = target.getUniqueId();
+        int previousLevel = vanishLevel(id);
+        boolean previous = previousLevel > 0;
+        boolean next = desired != null ? desired.booleanValue() : requestedLevel != null || !previous;
+        int level = !next ? 0 : requestedLevel != null
+                ? Math.max(1, Math.min(vanishLevelSettings().maxLevel, requestedLevel.intValue()))
+                : previous ? previousLevel : Math.max(1, useLevel(target));
+        boolean levelChanged = previous && next && level != previousLevel;
+        if (next) {
+            vanished.put(id, Integer.valueOf(level));
+        } else {
+            vanished.remove(id);
+        }
+        applyVanishVisibility(target);
+        if (levelChanged) {
+            send(target, ChatColor.GREEN + "You set your vanish level to " + ChatColor.WHITE + level + ChatColor.GREEN + "!");
+            if (!target.equals(sender)) {
+                send(sender, ChatColor.GREEN + "Set " + ChatColor.WHITE + target.getName() + ChatColor.GREEN
+                        + "'s vanish level to " + ChatColor.WHITE + level + ChatColor.GREEN + "!");
+            }
+            return;
+        }
+        String state = next ? "enabled" : "disabled";
         send(target, ChatColor.GREEN + "Vanish " + state + ".");
         if (!target.equals(sender)) {
             send(sender, ChatColor.GREEN + "Vanish " + state + " for " + target.getName() + ".");
         }
-        return true;
+    }
+
+    private static boolean isNumericArg(String raw) {
+        return raw != null && raw.trim().matches("-?\\d+");
+    }
+
+    private static Boolean parseVanishState(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if ("on".equals(value) || "enable".equals(value) || "true".equals(value)) return Boolean.TRUE;
+        if ("off".equals(value) || "disable".equals(value) || "false".equals(value)) return Boolean.FALSE;
+        return null;
     }
 
     private boolean handleMute(CommandSender sender, String[] args) {

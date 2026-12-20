@@ -287,10 +287,9 @@ final class LegacyPlayerInfoModule implements Listener {
             send(sender, ChatColor.RED + "You do not have permission to use /list.");
             return true;
         }
-        boolean seeVanished = sender.hasPermission("allium.vanish.see");
         List<String> visible = new ArrayList<String>();
         for (Player p : plugin.getServer().getOnlinePlayers()) {
-            if (moderation.isVanished(p.getUniqueId()) && !seeVanished) continue;
+            if (!moderation.canSeeVanished(sender, p)) continue;
             String label = p.getName();
             if (isAfk(p.getUniqueId())) label += ChatColor.GRAY + " [AFK]" + ChatColor.WHITE;
             if (moderation.isVanished(p.getUniqueId())) label += ChatColor.GRAY + " [V]" + ChatColor.WHITE;
@@ -312,7 +311,7 @@ final class LegacyPlayerInfoModule implements Listener {
             return true;
         }
         Player online = findOnline(args[0]);
-        if (online != null && (!moderation.isVanished(online.getUniqueId()) || sender.hasPermission("allium.vanish.see"))) {
+        if (online != null && moderation.canSeeVanished(sender, online)) {
             long start = sessionStart.containsKey(online.getUniqueId()) ? sessionStart.get(online.getUniqueId()) : System.currentTimeMillis();
             send(sender, ChatColor.GREEN + online.getName() + " is online (for "
                     + LegacyCompat.formatDuration(System.currentTimeMillis() - start) + ").");
@@ -392,12 +391,11 @@ final class LegacyPlayerInfoModule implements Listener {
             }
         }
         Player self = (Player) sender;
-        boolean seeVanished = self.hasPermission("allium.vanish.see");
         double rSq = radius * radius;
         List<String> found = new ArrayList<String>();
         for (Player other : self.getWorld().getPlayers()) {
             if (other.equals(self)) continue;
-            if (moderation.isVanished(other.getUniqueId()) && !seeVanished) continue;
+            if (!moderation.canSeeVanished(self, other)) continue;
             double dSq = other.getLocation().distanceSquared(self.getLocation());
             if (dSq <= rSq) {
                 found.add(other.getName() + ChatColor.GRAY + " (" + Math.round(Math.sqrt(dSq)) + "m)" + ChatColor.WHITE);
@@ -738,7 +736,7 @@ final class LegacyPlayerInfoModule implements Listener {
         String message = messages.resolveColored(key, template, "{player}", player.getName(), "{message}", reason);
         boolean vanished = moderation.isVanished(player.getUniqueId());
         for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-            if (!viewer.equals(player) && (!vanished || viewer.hasPermission("allium.vanish.see"))) viewer.sendMessage(message);
+            if (!viewer.equals(player) && (!vanished || moderation.canSeeVanished(viewer, player))) viewer.sendMessage(message);
         }
         plugin.getServer().getConsoleSender().sendMessage(message);
     }

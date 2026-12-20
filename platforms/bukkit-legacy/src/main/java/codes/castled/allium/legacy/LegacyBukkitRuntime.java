@@ -139,7 +139,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
         this.inventoryClear = new LegacyInventoryClear(plugin, settings, messageManager, this::canSeeTeleportTarget);
         this.unlimited = new LegacyUnlimitedCommand(plugin, settings, commandManager, messageManager);
         this.kits = new LegacyKitsModule(plugin, messageManager);
-        this.moderation = new LegacyModerationModule(plugin, messageManager);
+        this.moderation = new LegacyModerationModule(plugin, messageManager, configManager);
         this.offlineTeleport = new LegacyOfflineTeleport(plugin, configManager, moderation, messageManager,
                 this::canSeeTeleportTarget);
         this.chatClear = new LegacyChatClear(plugin, configManager, messageManager, this::canSeeTeleportTarget);
@@ -1857,8 +1857,7 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
     private boolean canSeeTeleportTarget(CommandSender sender, Player target) {
         if (!(sender instanceof Player) || sender.equals(target)) return true;
         if (!((Player) sender).canSee(target)) return false;
-        if (sender.hasPermission("allium.vanish.see")) return true;
-        if (moderation.isVanished(target.getUniqueId())) return false;
+        if (!moderation.canSeeVanished(sender, target)) return false;
         for (MetadataValue value : target.getMetadata("vanished")) {
             if (value.asBoolean()) return false;
         }

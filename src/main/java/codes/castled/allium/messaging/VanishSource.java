@@ -26,4 +26,9 @@ public interface VanishSource {
     default boolean hiddenFrom(Player viewer, Player target) {
         return !viewer.canSee(target) || isVanished(target);
     }
+
+    /** Whether {@code viewer} may see {@code target} while vanished, vanish levels included. */
+    default boolean canSeeVanished(Player viewer, Player target) {
+        return viewer == target || viewer.hasPermission("allium.vanish.see") || !isVanished(target);
+    }
 }

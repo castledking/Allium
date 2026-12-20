@@ -1507,6 +1507,18 @@ moderation:
   vanish-other-off:
     - "{prefix} {primary}已为 {highlight}{player} {primary}关闭隐身。"
     - "[sound] entity.illusioner.cast_spell 1.1"
+  vanish-level-set:
+    - "{prefix} {success}你已将自己的隐身等级设置为 {highlight}{level}{success}！"
+  vanish-level-set-other:
+    - "{prefix} {success}已将 {highlight}{player}{success} 的隐身等级设置为 {highlight}{level}{success}！"
+  vanish-level-invalid:
+    - "{prefix} {error}“{arg}”不是有效的隐身等级（最高 {max}）。"
+  vanish-level-denied:
+    - "{prefix} {error}你无权将自己的等级设置为 {level}！"
+  vanish-layered-disabled:
+    - "{prefix} {error}未启用分层隐身权限（`moderation.vanish.layered-permissions`）。"
+  vanish-not-vanished:
+    - "{prefix} {error}你当前并未隐身！"
   vanish-silent-container:
     - "{prefix} {primary}已静默打开容器（隐身期间只读）。"
     - "[sound] block.chest.open 1.3"

@@ -199,13 +199,12 @@ public final class CrowBarFeed implements Listener, AutoCloseable {
     private void publish(Player viewer, Map<UUID, List<Marker>> worlds) {
         if (closed || authorizedViewer(viewer) == null) return;
         UUID world = viewer.getWorld().getUID();
-        boolean seeVanish = viewer.hasPermission("allium.vanish.see");
         var payload = new ByteArrayOutputStream();
         payload.writeBytes(START);
         for (Marker marker : worlds.getOrDefault(world, List.of())) {
             Player target = marker.player();
             if (target == viewer || !target.isOnline() || !world.equals(target.getWorld().getUID())
-                    || !viewer.canSee(target) || !seeVanish && (marker.vanished() || PlayerNameVisibility.isVanished(target))) continue;
+                    || !viewer.canSee(target) || (marker.vanished() || PlayerNameVisibility.isVanished(target)) && !PlayerNameVisibility.canSeeVanished(viewer, target)) continue;
             boolean first = payload.size() == START.length;
             if (payload.size() + marker.json().length + END.length + (first ? 0 : 1) > Messenger.MAX_MESSAGE_SIZE) break;
             if (!first) payload.write(',');

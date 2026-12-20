@@ -114,9 +114,15 @@ public final class MessagingService implements Listener {
         return sender instanceof Player p ? p.getUniqueId() : ReplyTargets.CONSOLE;
     }
 
-    /** Whether {@code viewer} may see {@code target} (vanish and hidePlayer, unless allium.vanish.see). */
+    /** Whether {@code viewer} may see {@code target} (vanish levels and hidePlayer). */
     public boolean visibleTo(CommandSender viewer, Player target) {
-        if (!(viewer instanceof Player player) || viewer.hasPermission(MessagePolicy.SEE_VANISHED)) {
+        if (!(viewer instanceof Player player)) {
+            return true;
+        }
+        if (vanish.isVanished(target)) {
+            return vanish.canSeeVanished(player, target);
+        }
+        if (viewer.hasPermission(MessagePolicy.SEE_VANISHED)) {
             return true;
         }
         return !vanish.hiddenFrom(player, target);

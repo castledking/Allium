@@ -386,8 +386,8 @@ public final class PlayerInfoService implements Listener {
                     for (ListedPlayer sample : samples) {
                         Player target = sample.player();
                         if (target.isOnline() && PlayerNameVisibility.canSee(viewer, target)
-                                && (!sample.entry().vanished() || !(viewer instanceof Player)
-                                    || viewer == target || viewer.hasPermission("allium.vanish.see"))) {
+                                && (!sample.entry().vanished() || !(viewer instanceof Player player)
+                                    || PlayerNameVisibility.canSeeVanished(player, target))) {
                             visible.add(sample.entry());
                         }
                     }
@@ -469,11 +469,9 @@ public final class PlayerInfoService implements Listener {
         }
         Location start = origin.getLocation();
         double maxDistanceSquared = radius * radius;
-        boolean seeVanished = origin.hasPermission("allium.vanish.see");
         samplePlayers(origin, plugin.getServer().getOnlinePlayers(),
-                target -> target == origin ? null : sampleNearby(target, start, maxDistanceSquared, seeVanished), nearby -> {
-                    boolean maySeeVanished = seeVanished && origin.hasPermission("allium.vanish.see");
-                    reply.accept(sortedNearby(nearby.stream().filter(entry -> maySeeVanished || !entry.vanished())));
+                target -> target == origin ? null : sampleNearby(origin, target, start, maxDistanceSquared), nearby -> {
+                    reply.accept(sortedNearby(nearby.stream()));
                 });
     }
 
@@ -503,12 +501,12 @@ public final class PlayerInfoService implements Listener {
                 }));
     }
 
-    private NearbyEntry sampleNearby(Player target, Location start, double maxDistanceSquared, boolean seeVanished) {
+    private NearbyEntry sampleNearby(Player origin, Player target, Location start, double maxDistanceSquared) {
         if (!target.isOnline() || !target.getWorld().equals(start.getWorld())) return null;
         double distanceSquared = start.distanceSquared(target.getLocation());
         if (distanceSquared > maxDistanceSquared) return null;
         boolean vanished = PlayerNameVisibility.isVanished(target);
-        if (vanished && !seeVanished) return null;
+        if (vanished && !PlayerNameVisibility.canSeeVanished(origin, target)) return null;
         return new NearbyEntry(target.getName(), Math.sqrt(distanceSquared), isAfk(target), vanished);
     }
 

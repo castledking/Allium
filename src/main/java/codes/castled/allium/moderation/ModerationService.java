@@ -12,6 +12,7 @@ import codes.castled.allium.module.TeleportModule;
 import codes.castled.allium.naming.NameCache;
 import codes.castled.allium.naming.PlayerNameService;
 import codes.castled.allium.naming.PlayerNameVisibility;
+import codes.castled.allium.portable.VanishLevels;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
 import org.bukkit.Bukkit;
@@ -96,6 +97,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     public static final String PERMISSION_VANISH = "allium.vanish";
     public static final String PERMISSION_VANISH_OTHERS = "allium.vanish.others";
     public static final String PERMISSION_VANISH_SEE = "allium.vanish.see";
+    public static final String PERMISSION_VANISH_SETLEVEL = "allium.vanish.setlevel";
     public static final String PERMISSION_VANISH_CONTAINER_LIVE = "allium.vanish.container.live";
     public static final String PERMISSION_MUTE = "allium.mute";
     public static final String PERMISSION_UNMUTE = "allium.unmute";
@@ -175,6 +177,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             long retryFirstDelayMillis,
             long retryMaxDelayMillis,
             boolean allowVanishPublicChat,
+            VanishLevels.Settings vanishLevels,
             boolean muteFailClosed,
             List<MutedCommandRule> mutedCommands
     ) {
@@ -187,6 +190,12 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
 
             ConfigurationSection vanishSection = section == null ? null : section.getConfigurationSection("vanish");
             boolean allowPublicChat = vanishSection != null && vanishSection.getBoolean("allow-public-chat", false);
+            ConfigurationSection layeredSection = vanishSection == null ? null : vanishSection.getConfigurationSection("layered-permissions");
+            VanishLevels.Settings vanishLevels = layeredSection == null ? VanishLevels.Settings.OFF : new VanishLevels.Settings(
+                    layeredSection.getBoolean("layered-see-and-use-permissions", false),
+                    layeredSection.getBoolean("enable-see-permission", true),
+                    layeredSection.getInt("max-level", VanishLevels.DEFAULT_MAX_LEVEL),
+                    layeredSection.getBoolean("strict-setlevel-permission-checking", false));
 
             ConfigurationSection muteSection = section == null ? null : section.getConfigurationSection("mute");
             boolean muteFailClosed = muteSection == null || muteSection.getBoolean("fail-closed", true);
@@ -200,7 +209,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                     rules.add(rule);
                 }
             }
-            return new ModerationSettings(preload, retries, firstDelay, maxDelay, allowPublicChat, muteFailClosed, List.copyOf(rules));
+            return new ModerationSettings(preload, retries, firstDelay, maxDelay, allowPublicChat, vanishLevels, muteFailClosed, List.copyOf(rules));
         }
     }
 
@@ -234,7 +243,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     private final Executor storageExecutor;
     private final LongSupplier clock;
     private final BiConsumer<Runnable, Long> asyncRetryScheduler;
-    private final Set<UUID> vanishedPlayers = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Integer> vanishedLevels = new ConcurrentHashMap<>();
     private final Map<UUID, String> vanishedLowerNames = new ConcurrentHashMap<>();
     private final Map<UUID, MuteRecord> activeMutes = new ConcurrentHashMap<>();
     private final Map<UUID, MuteLoadState> muteLoadStates = new ConcurrentHashMap<>();
@@ -280,9 +289,9 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     public void enable() throws SQLException {
         closed = false;
         reloadConfigSnapshot();
-        vanishedPlayers.clear();
+        vanishedLevels.clear();
         vanishedLowerNames.clear();
-        vanishedPlayers.addAll(repository.loadVanishedPlayers());
+        vanishedLevels.putAll(repository.loadVanishedLevels());
         activeMutes.clear();
         muteLoadStates.clear();
         connectionGenerations.clear();
@@ -292,7 +301,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             activeMutes.put(record.playerUuid(), record);
         }
 
-        PlayerNameVisibility.setVanishHooks(this::isVanished, this::syncPairVisibility);
+        PlayerNameVisibility.setVanishHooks(this::isVanished, this::syncPairVisibility, this::canSeeVanished);
         PluginManager pm = plugin.getServer().getPluginManager();
         pm.registerEvents(this, codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         registerOptionalPaperListeners(pm);
@@ -304,7 +313,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             }
             connectionGenerations.put(online.getUniqueId(), generationCounter.incrementAndGet());
             muteLoadStates.put(online.getUniqueId(), MuteLoadState.READY);
-            if (vanishedPlayers.contains(online.getUniqueId()) && online.getName() != null) {
+            if (vanishedLevels.containsKey(online.getUniqueId()) && online.getName() != null) {
                 vanishedLowerNames.put(online.getUniqueId(), online.getName().toLowerCase(Locale.ROOT));
             }
             applyPlayerVanishState(online);
@@ -515,7 +524,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
     ) {
         try {
             Object senderObj = getSender.invoke(event);
-            if (!(senderObj instanceof Player viewer) || viewer.hasPermission(PERMISSION_VANISH_SEE)) {
+            if (!(senderObj instanceof Player viewer) || seesEveryVanished(viewer)) {
                 return;
             }
             Set<String> hiddenLower = hiddenLowerNamesFor(viewer);
@@ -564,14 +573,68 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         if (player == null) {
             return false;
         }
-        if (vanishedPlayers.contains(player.getUniqueId())) {
+        if (vanishedLevels.containsKey(player.getUniqueId())) {
             return true;
         }
         return VanishSource.METADATA.isVanished(player);
     }
 
     public boolean isVanished(UUID playerUuid) {
-        return playerUuid != null && vanishedPlayers.contains(playerUuid);
+        return playerUuid != null && vanishedLevels.containsKey(playerUuid);
+    }
+
+    /** The level {@code playerUuid} is vanished at, or 0 when not vanished. */
+    public int vanishLevel(UUID playerUuid) {
+        Integer level = playerUuid == null ? null : vanishedLevels.get(playerUuid);
+        return level == null ? 0 : level;
+    }
+
+    /** The layered-permissions settings in force. */
+    public VanishLevels.Settings vanishLevelSettings() {
+        return settings.vanishLevels();
+    }
+
+    /** How strongly {@code player} may vanish: the highest {@code allium.vanish.level<n>} held (plain {@code allium.vanish} is 1). */
+    public int useLevel(Player player) {
+        return VanishLevels.useLevel(player::hasPermission, settings.vanishLevels());
+    }
+
+    /** How strong a vanish {@code viewer} can see through: the highest {@code allium.vanish.see.level<n>} held. */
+    public int seeLevel(CommandSender viewer) {
+        return VanishLevels.seeLevel(viewer::hasPermission, settings.vanishLevels());
+    }
+
+    @Override
+    public boolean canSeeVanished(Player viewer, Player target) {
+        return canSeeVanished((CommandSender) viewer, target);
+    }
+
+    /**
+     * Whether {@code viewer} may see {@code target} while the target is vanished: with layered
+     * permissions, the viewer's see level must reach the target's vanish level.
+     */
+    public boolean canSeeVanished(CommandSender viewer, Player target) {
+        if (target == null || viewer == target) {
+            return true;
+        }
+        if (!isVanished(target)) {
+            return true;
+        }
+        if (!(viewer instanceof Player)) {
+            return true;
+        }
+        return canSeeVanishedLevel(viewer, vanishLevel(target.getUniqueId()));
+    }
+
+    /** Whether {@code viewer} may see a player vanished at {@code targetUseLevel}. */
+    public boolean canSeeVanishedLevel(CommandSender viewer, int targetUseLevel) {
+        return VanishLevels.canSee(seeLevel(viewer), targetUseLevel,
+                viewer.hasPermission(PERMISSION_VANISH_SEE), settings.vanishLevels());
+    }
+
+    /** Whether {@code viewer} sees every vanished player at every level. */
+    public boolean seesEveryVanished(CommandSender viewer) {
+        return canSeeVanishedLevel(viewer, settings.vanishLevels().maxLevel);
     }
 
     @Override
@@ -584,7 +647,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         }
         syncPairVisibility(viewer, target);
         if (BukkitServerThread.isFolia() && !BukkitServerThread.entity(plugin, viewer).isServerThread()) {
-            return isVanished(target);
+            return isVanished(target) && !canSeeVanished(viewer, target);
         }
         return !viewer.canSee(target) || isVanished(target);
     }
@@ -594,21 +657,36 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
      * on the bounded moderation storage pool.
      */
     public void setVanished(CommandSender actor, Player target, @Nullable Boolean desiredState) {
+        setVanished(actor, target, desiredState, null);
+    }
+
+    /**
+     * As {@link #setVanished(CommandSender, Player, Boolean)}, at an explicit vanish level when
+     * {@code requestedLevel} is given: vanishing (or re-vanishing) at that level, clamped to the
+     * configured maximum. Without one, a fresh vanish uses the target's use level and a player
+     * already vanished keeps their level.
+     */
+    public void setVanished(CommandSender actor, Player target, @Nullable Boolean desiredState, @Nullable Integer requestedLevel) {
         Objects.requireNonNull(actor, "actor");
         Objects.requireNonNull(target, "target");
 
         UUID targetId = target.getUniqueId();
-        boolean previous = vanishedPlayers.contains(targetId);
-        boolean next = desiredState != null ? desiredState : !previous;
+        int previousLevel = vanishLevel(targetId);
+        boolean previous = previousLevel > 0;
+        boolean next = desiredState != null ? desiredState : requestedLevel != null || !previous;
+        int level = !next ? 0 : requestedLevel != null
+                ? Math.max(1, Math.min(settings.vanishLevels().maxLevel, requestedLevel))
+                : previous ? previousLevel : Math.max(1, useLevel(target));
+        boolean levelChanged = previous && next && level != previousLevel;
         String actorName = actorName(actor);
 
         if (next) {
-            vanishedPlayers.add(targetId);
+            vanishedLevels.put(targetId, level);
             if (target.getName() != null) {
                 vanishedLowerNames.put(targetId, target.getName().toLowerCase(Locale.ROOT));
             }
         } else {
-            vanishedPlayers.remove(targetId);
+            vanishedLevels.remove(targetId);
             vanishedLowerNames.remove(targetId);
         }
 
@@ -625,7 +703,13 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             teleportModule.teleports().cancelInvisibleRequests(target);
         }
 
-        if (target.equals(actor)) {
+        if (levelChanged) {
+            UtilitySupport.send(plugin, target, Messages.VANISH_LEVEL_SET, "{level}", Integer.toString(level));
+            if (!target.equals(actor)) {
+                UtilitySupport.send(plugin, actor, Messages.VANISH_LEVEL_SET_OTHER,
+                        "{player}", target.getName(), "{level}", Integer.toString(level));
+            }
+        } else if (target.equals(actor)) {
             UtilitySupport.send(plugin, actor, next ? Messages.VANISH_ON : Messages.VANISH_OFF);
         } else {
             UtilitySupport.send(
@@ -637,24 +721,24 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             UtilitySupport.send(plugin, target, next ? Messages.VANISH_ON : Messages.VANISH_OFF);
         }
 
-        String action = next ? "VANISH_ON" : "VANISH_OFF";
-        String detail = "vanished=" + next;
+        String action = levelChanged ? "VANISH_LEVEL" : next ? "VANISH_ON" : "VANISH_OFF";
+        String detail = "vanished=" + next + (next ? " level=" + level : "");
         logAudit(action, actorName, targetId, target.getName(), detail);
 
         storageExecutor.execute(() -> {
             try {
-                repository.setVanished(targetId, next, actorName);
+                repository.setVanished(targetId, next, level, actorName);
                 repository.recordAudit(action, actorName, targetId, target.getName(), detail);
             } catch (SQLException ex) {
                 plugin.logger().warning("Failed to persist vanish state for " + target.getName() + ": " + ex.getMessage());
                 runOnServer(() -> {
                     if (previous) {
-                        vanishedPlayers.add(targetId);
+                        vanishedLevels.put(targetId, previousLevel);
                         if (target.getName() != null) {
                             vanishedLowerNames.put(targetId, target.getName().toLowerCase(Locale.ROOT));
                         }
                     } else {
-                        vanishedPlayers.remove(targetId);
+                        vanishedLevels.remove(targetId);
                         vanishedLowerNames.remove(targetId);
                     }
                     if (target.isOnline()) {
@@ -678,7 +762,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         if (closed) {
             return;
         }
-        boolean vanished = vanishedPlayers.contains(player.getUniqueId());
+        boolean vanished = vanishedLevels.containsKey(player.getUniqueId());
         if (vanished) {
             player.setMetadata(METADATA_VANISHED, new FixedMetadataValue(codes.castled.allium.PluginStart.bukkitPlugin(plugin), true));
             clearMobTargetsOn(player);
@@ -719,13 +803,13 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         }
         if (BukkitServerThread.isFolia()) {
             for (Player target : onlinePlayers) {
-                boolean targetVanished = vanishedPlayers.contains(target.getUniqueId());
+                boolean targetVanished = vanishedLevels.containsKey(target.getUniqueId());
                 if (targetVanished) {
                     if (target.getName() != null) {
                         vanishedLowerNames.put(target.getUniqueId(), target.getName().toLowerCase(Locale.ROOT));
                     }
                     UtilitySupport.onOwner(plugin, target, () -> {
-                        if (!closed && target.isOnline() && vanishedPlayers.contains(target.getUniqueId())) {
+                        if (!closed && target.isOnline() && vanishedLevels.containsKey(target.getUniqueId())) {
                             target.setMetadata(METADATA_VANISHED, new FixedMetadataValue(codes.castled.allium.PluginStart.bukkitPlugin(plugin), true));
                             refreshSleepingIgnoredOnOwner(target);
                         }
@@ -743,8 +827,8 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                         if (viewer.equals(target) || !target.isOnline()) {
                             continue;
                         }
-                        boolean targetVanished = vanishedPlayers.contains(target.getUniqueId());
-                        if (targetVanished && !viewer.hasPermission(PERMISSION_VANISH_SEE)) {
+                        boolean targetVanished = vanishedLevels.containsKey(target.getUniqueId());
+                        if (targetVanished && !canSeeVanished(viewer, target)) {
                             viewer.hidePlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
                         } else {
                             viewer.showPlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
@@ -755,7 +839,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             return;
         }
         for (Player target : onlinePlayers) {
-            boolean targetVanished = vanishedPlayers.contains(target.getUniqueId());
+            boolean targetVanished = vanishedLevels.containsKey(target.getUniqueId());
             if (targetVanished) {
                 target.setMetadata(METADATA_VANISHED, new FixedMetadataValue(codes.castled.allium.PluginStart.bukkitPlugin(plugin), true));
                 refreshSleepingIgnored(target);
@@ -769,7 +853,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                 if (viewer.equals(target)) {
                     continue;
                 }
-                if (targetVanished && !viewer.hasPermission(PERMISSION_VANISH_SEE)) {
+                if (targetVanished && !canSeeVanished(viewer, target)) {
                     viewer.hidePlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
                 } else {
                     viewer.showPlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
@@ -782,15 +866,15 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         if (viewer == null || target == null || viewer.equals(target)) {
             return;
         }
-        if (vanishedPlayers.contains(target.getUniqueId())) {
+        if (vanishedLevels.containsKey(target.getUniqueId())) {
             UtilitySupport.onOwner(plugin, viewer, () -> {
-                if (closed || !vanishedPlayers.contains(target.getUniqueId())) {
+                if (closed || !vanishedLevels.containsKey(target.getUniqueId())) {
                     return;
                 }
                 if (BukkitServerThread.isFolia() && (!viewer.isOnline() || !target.isOnline() || !plugin.isEnabled())) {
                     return;
                 }
-                if (viewer.hasPermission(PERMISSION_VANISH_SEE)) {
+                if (canSeeVanished(viewer, target)) {
                     viewer.showPlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
                 } else {
                     viewer.hidePlayer(codes.castled.allium.PluginStart.bukkitPlugin(plugin), target);
@@ -1129,15 +1213,16 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                     Thread.currentThread().interrupt();
                 }
             }
-            boolean vanished = repository.loadVanished(playerUuid);
+            int loadedLevel = repository.loadVanishedLevel(playerUuid);
+            boolean vanished = loadedLevel > 0;
             Optional<MuteRecord> mute = repository.loadActiveMute(playerUuid);
             if (closed || !Objects.equals(connectionGenerations.get(playerUuid), generation)) {
                 return;
             }
             if (vanished) {
-                vanishedPlayers.add(playerUuid);
+                vanishedLevels.put(playerUuid, loadedLevel);
             } else {
-                vanishedPlayers.remove(playerUuid);
+                vanishedLevels.remove(playerUuid);
             }
             if (!localMuteMutations.contains(playerUuid)) {
                 if (mute.isPresent()) {
@@ -1153,7 +1238,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
             runOnServer(() -> {
                 Player online = plugin.getServer().getPlayer(playerUuid);
                 if (online != null && online.isOnline()) {
-                    if (vanishedPlayers.contains(playerUuid) && online.getName() != null) {
+                    if (vanishedLevels.containsKey(playerUuid) && online.getName() != null) {
                         vanishedLowerNames.put(playerUuid, online.getName().toLowerCase(Locale.ROOT));
                     } else {
                         vanishedLowerNames.remove(playerUuid);
@@ -1224,7 +1309,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         Player joining = event.getPlayer();
         UUID playerUuid = joining.getUniqueId();
         abandonedLoginTimes.remove(playerUuid);
-        boolean vanished = vanishedPlayers.contains(playerUuid);
+        boolean vanished = vanishedLevels.containsKey(playerUuid);
         if (vanished) {
             event.setJoinMessage(null);
             if (joining.getName() != null) {
@@ -1455,7 +1540,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         }
 
         // 2. Intercept vanilla commands outside Allium that could leak or target vanished players.
-        if (player.hasPermission(PERMISSION_VANISH_SEE)) {
+        if (seesEveryVanished(player)) {
             return;
         }
         if (label.equals("minecraft:list") || label.equals("bukkit:list")
@@ -1487,7 +1572,7 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onTabComplete(TabCompleteEvent event) {
-        if (!(event.getSender() instanceof Player viewer) || viewer.hasPermission(PERMISSION_VANISH_SEE)) {
+        if (!(event.getSender() instanceof Player viewer) || seesEveryVanished(viewer)) {
             return;
         }
         Set<String> hiddenLower = hiddenLowerNamesFor(viewer);
@@ -1521,7 +1606,8 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
         String selfLower = viewer.getName() == null ? null : viewer.getName().toLowerCase(Locale.ROOT);
         for (Map.Entry<UUID, String> entry : vanishedLowerNames.entrySet()) {
             String lower = entry.getValue();
-            if (lower != null && !lower.isEmpty() && !lower.equals(selfLower)) {
+            if (lower != null && !lower.isEmpty() && !lower.equals(selfLower)
+                    && !canSeeVanishedLevel(viewer, vanishLevel(entry.getKey()))) {
                 out.add(lower);
             }
         }
@@ -1530,7 +1616,8 @@ public final class ModerationService implements Listener, VanishSource, MuteSour
                 || (BukkitServerThread.isFolia() && BukkitServerThread.entity(plugin, viewer).isServerThread()));
         if (onOwningThread && plugin.getServer().getOnlinePlayers() != null) {
             for (Player online : plugin.getServer().getOnlinePlayers()) {
-                if (online != null && !online.equals(viewer) && isVanished(online) && online.getName() != null) {
+                if (online != null && !online.equals(viewer) && isVanished(online) && !canSeeVanished(viewer, online)
+                        && online.getName() != null) {
                     out.add(online.getName().toLowerCase(Locale.ROOT));
                 }
             }

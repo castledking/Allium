@@ -1339,7 +1339,7 @@ public final class TeleportService implements Listener {
         if(messaging()!=null)return messaging().messaging().visibleTo(viewer,target);
         if(viewer instanceof Player p) {
             if(!p.canSee(target))return false;
-            if(!p.hasPermission("allium.vanish.see")&&target.getMetadata("vanished").stream().anyMatch(org.bukkit.metadata.MetadataValue::asBoolean))return false;
+            if(target.getMetadata("vanished").stream().anyMatch(org.bukkit.metadata.MetadataValue::asBoolean)&&!codes.castled.allium.naming.PlayerNameVisibility.canSeeVanished(p,target))return false;
         }
         return true;
     }

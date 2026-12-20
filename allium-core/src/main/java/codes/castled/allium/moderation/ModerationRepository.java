@@ -13,7 +13,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -117,6 +119,7 @@ public final class ModerationRepository {
 
     public int migrate() throws SQLException {
         List<String> v3 = List.of("ALTER TABLE " + JAILED_TABLE + " ADD COLUMN expires_at BIGINT NULL");
+        List<String> v4 = List.of("ALTER TABLE " + VANISH_TABLE + " ADD COLUMN vanish_level INT NOT NULL DEFAULT 1");
         return new SchemaMigrator(source, dialect, clock).migrate(COMPONENT, List.of(
                 Migration.of(
                         1,
@@ -126,22 +129,40 @@ public final class ModerationRepository {
                 ),
                 Migration.of(2, "bans, freezes, jails, warnings, and staff notes",
                         s19Schema(SqlDialect.SQLITE), s19Schema(SqlDialect.MYSQL)),
-                Migration.of(3, "timed jail expiry", v3, v3)
+                Migration.of(3, "timed jail expiry", v3, v3),
+                Migration.of(4, "layered vanish levels", v4, v4)
         ));
     }
 
     public Set<UUID> loadVanishedPlayers() throws SQLException {
-        Set<UUID> out = new LinkedHashSet<>();
+        return loadVanishedLevels().keySet();
+    }
+
+    /** Vanished players with their vanish levels (rows from before levels read as level 1). */
+    public Map<UUID, Integer> loadVanishedLevels() throws SQLException {
+        Map<UUID, Integer> out = new LinkedHashMap<>();
         try (Connection c = source.connection();
              PreparedStatement ps = c.prepareStatement(
-                     "SELECT player_uuid FROM " + VANISH_TABLE + " WHERE vanished = 1 ORDER BY player_uuid")) {
+                     "SELECT player_uuid, vanish_level FROM " + VANISH_TABLE + " WHERE vanished = 1 ORDER BY player_uuid")) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    out.add(UUID.fromString(rs.getString(1)));
+                    out.put(UUID.fromString(rs.getString(1)), Math.max(1, rs.getInt(2)));
                 }
             }
         }
         return out;
+    }
+
+    /** The stored vanish level for {@code playerUuid}, or 0 when not vanished. */
+    public int loadVanishedLevel(UUID playerUuid) throws SQLException {
+        try (Connection c = source.connection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT vanished, vanish_level FROM " + VANISH_TABLE + " WHERE player_uuid = ?")) {
+            ps.setString(1, playerUuid.toString());
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) != 0 ? Math.max(1, rs.getInt(2)) : 0;
+            }
+        }
     }
 
     public boolean loadVanished(UUID playerUuid) throws SQLException {
@@ -156,6 +177,10 @@ public final class ModerationRepository {
     }
 
     public void setVanished(UUID playerUuid, boolean vanished, String actorName) throws SQLException {
+        setVanished(playerUuid, vanished, 1, actorName);
+    }
+
+    public void setVanished(UUID playerUuid, boolean vanished, int level, String actorName) throws SQLException {
         long now = clock.getAsLong();
         String safeActor = (actorName == null || actorName.isBlank()) ? "Console" : actorName.trim();
         if (!vanished) {
@@ -168,15 +193,16 @@ public final class ModerationRepository {
             return;
         }
         String sql = dialect == SqlDialect.MYSQL
-                ? "INSERT INTO " + VANISH_TABLE + " (player_uuid, vanished, updated_at, actor_name) VALUES (?, 1, ?, ?) "
-                  + "ON DUPLICATE KEY UPDATE vanished = 1, updated_at = VALUES(updated_at), actor_name = VALUES(actor_name)"
-                : "INSERT INTO " + VANISH_TABLE + " (player_uuid, vanished, updated_at, actor_name) VALUES (?, 1, ?, ?) "
-                  + "ON CONFLICT(player_uuid) DO UPDATE SET vanished = 1, updated_at = excluded.updated_at, actor_name = excluded.actor_name";
+                ? "INSERT INTO " + VANISH_TABLE + " (player_uuid, vanished, vanish_level, updated_at, actor_name) VALUES (?, 1, ?, ?, ?) "
+                  + "ON DUPLICATE KEY UPDATE vanished = 1, vanish_level = VALUES(vanish_level), updated_at = VALUES(updated_at), actor_name = VALUES(actor_name)"
+                : "INSERT INTO " + VANISH_TABLE + " (player_uuid, vanished, vanish_level, updated_at, actor_name) VALUES (?, 1, ?, ?, ?) "
+                  + "ON CONFLICT(player_uuid) DO UPDATE SET vanished = 1, vanish_level = excluded.vanish_level, updated_at = excluded.updated_at, actor_name = excluded.actor_name";
         try (Connection c = source.connection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, playerUuid.toString());
-            ps.setLong(2, now);
-            ps.setString(3, safeActor);
+            ps.setInt(2, Math.max(1, level));
+            ps.setLong(3, now);
+            ps.setString(4, safeActor);
             ps.executeUpdate();
         }
     }

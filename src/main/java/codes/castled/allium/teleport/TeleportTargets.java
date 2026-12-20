@@ -218,7 +218,7 @@ public final class TeleportTargets {
 
     private static boolean visible(CommandSender sender, Match match) {
         if (!(sender instanceof Player viewer) || !(match.entity() instanceof Player player) || viewer == player) return true;
-        return (!match.vanished() || viewer.hasPermission("allium.vanish.see")) && viewer.canSee(player);
+        return PlayerNameVisibility.canSeeVanished(viewer, player) && viewer.canSee(player);
     }
 
     private static Resolution finish(Query query, List<Match> matches, int maxEntities, boolean truncate) {

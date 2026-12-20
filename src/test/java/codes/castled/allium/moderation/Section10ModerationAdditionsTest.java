@@ -152,6 +152,7 @@ class Section10ModerationAdditionsTest {
         when(repository.removeJailed(any(), anyString())).thenAnswer(i -> prisoners.remove(i.getArgument(0)) != null);
 
         when(repository.loadVanishedPlayers()).thenReturn(Set.of());
+            when(repository.loadVanishedLevels()).thenReturn(Map.of());
         when(repository.loadActiveMutes()).thenAnswer(i -> List.copyOf(mutes.values()));
         doAnswer(i -> { MuteRecord r = i.getArgument(0); mutes.put(r.playerUuid(), r); return null; }).when(repository).saveMute(any());
         when(repository.removeMute(any())).thenAnswer(i -> mutes.remove(i.getArgument(0)) != null);

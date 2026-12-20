@@ -34,8 +34,8 @@ class ModerationS19RepositoryTest {
 
     private static ModerationRepository repository(ModerationDatabases.Db db, AtomicLong clock) throws SQLException {
         ModerationRepository repo = reopen(db, clock);
-        assertEquals(3, repo.migrate(), db.name());
-        assertEquals(3, repo.migrate(), db.name());
+        assertEquals(4, repo.migrate(), db.name());
+        assertEquals(4, repo.migrate(), db.name());
         return repo;
     }
 
@@ -58,15 +58,15 @@ class ModerationS19RepositoryTest {
                     for (String table : ModerationDatabases.S19_TABLES) s.execute("DROP TABLE " + table);
                     s.executeUpdate("UPDATE allium_schema SET version = 1 WHERE component = 'moderation'");
                 }
-                assertEquals(3, repo.migrate());
+                assertEquals(4, repo.migrate());
                 BanRecord ban = new BanRecord(PLAYER, "Player", "Staff", "ban", 1000, null, "192.0.2.10");
                 repo.saveBan(ban);
                 // Simulate all v2+v3 DDL having committed before the schema version was recorded.
                 try (Connection c = db.source().connection(); var s = c.createStatement()) {
                     s.executeUpdate("UPDATE allium_schema SET version = 1 WHERE component = 'moderation'");
                 }
-                assertEquals(3, repo.migrate(), "existing index and column definitions are safely recognized");
-                assertEquals(3, repo.migrate());
+                assertEquals(4, repo.migrate(), "existing index and column definitions are safely recognized");
+                assertEquals(4, repo.migrate());
                 assertTrue(repo.loadVanished(PLAYER));
                 assertEquals(Optional.of(mute), repo.loadActiveMute(OTHER));
                 assertEquals(Optional.of(ban), repo.loadActiveBan(PLAYER));

@@ -69,7 +69,7 @@ public final class WhoisCommand implements SpecCommandHandler {
                 return;
             }
             boolean selfOrConsole = !(sender instanceof Player) || sender == liveOnline;
-            boolean seeVanished = selfOrConsole || sender.hasPermission("allium.vanish.see");
+            boolean seeVanished = selfOrConsole || sender instanceof Player viewer && PlayerNameVisibility.canSeeVanished(viewer, liveOnline);
             boolean showLocation = sender.hasPermission(PlayerInfoService.PERMISSION_WHOIS_LOCATION);
             boolean showExtra = sender.hasPermission(codes.castled.allium.info.WhoisExtras.PERMISSION_EXTRA);
             boolean showIp = sender.hasPermission(codes.castled.allium.info.WhoisExtras.PERMISSION_WHOIS_IP);
@@ -85,7 +85,7 @@ public final class WhoisCommand implements SpecCommandHandler {
                         showLocation ? liveOnline.getLocation() : null,
                         showExtra ? extras.capture(liveOnline, showIp) : null);
                 UtilitySupport.onOwner(plugin, sender, () -> {
-                    if (live.vanished() && !selfOrConsole && !sender.hasPermission("allium.vanish.see")) offline.run();
+                    if (live.vanished() && !seeVanished) offline.run();
                     else report(sender, lookup, live);
                 });
             }, offline);

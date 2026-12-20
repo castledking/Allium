@@ -1106,6 +1106,9 @@ permissions:
       allium.vanish: true
       allium.vanish.others: true
       allium.vanish.see: true
+      allium.vanish.setlevel: true
+      allium.vanish.level100: true
+      allium.vanish.see.level100: true
       allium.mute: true
       allium.mute.unlimited: true
       allium.lockdown: true
@@ -1448,13 +1451,16 @@ permissions:
     description: Lets gradient and rainbow tags in private messages take effect
     default: op
   allium.vanish:
-    description: Allows /vanish for yourself
+    description: Allows /vanish for yourself; with layered permissions this is vanish level 1, allium.vanish.level<n> raises it
     default: op
   allium.vanish.others:
     description: Allows /vanish for other players
     default: op
   allium.vanish.see:
-    description: See vanished players (world, tab list, messages, tab completion)
+    description: See vanished players (world, tab list, messages, tab completion); with layered permissions this is see level 1, allium.vanish.see.level<n> raises it
+    default: op
+  allium.vanish.setlevel:
+    description: Allows /vanish <level> and /vanish setlevel <level> (layered vanish permissions)
     default: op
   allium.vanish.container.live:
     description: Lets vanished players open containers live (read-write) instead of a silent read-only mirror. Explicit only; emits chest lid animation, sound, and trapped-chest redstone.

@@ -60,8 +60,8 @@ class ModerationRepositoryAndDurationTest {
                 AtomicLong clock = new AtomicLong(1_000_000L);
                 ModerationRepository repo = new ModerationRepository(db.source(), db.dialect(), clock::get);
 
-                assertEquals(3, repo.migrate(), db.name());
-                assertEquals(3, repo.migrate(), db.name());
+                assertEquals(4, repo.migrate(), db.name());
+                assertEquals(4, repo.migrate(), db.name());
 
                 UUID staffA = UUID.randomUUID();
                 UUID staffB = UUID.randomUUID();
@@ -131,7 +131,7 @@ class ModerationRepositoryAndDurationTest {
             }
         };
 
-        assertEquals(List.of("on", "off"), CoreCommandSpecs.VANISH.complete(staff, new String[]{""}));
+        assertEquals(List.of("on", "off", "setlevel"), CoreCommandSpecs.VANISH.complete(staff, new String[]{""}));
         assertEquals(List.of("Alice", "Bob"), CoreCommandSpecs.VANISH.complete(staff, new String[]{"on", ""}));
         assertEquals(List.of("Alice"), CoreCommandSpecs.MUTE.complete(staff, new String[]{"a"}));
         assertEquals(List.of("5m", "15m", "1h", "1d", "7d"), CoreCommandSpecs.MUTE.complete(staff, new String[]{"Alice", ""}));

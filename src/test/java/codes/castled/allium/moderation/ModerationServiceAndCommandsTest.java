@@ -68,6 +68,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -111,6 +112,7 @@ class ModerationServiceAndCommandsTest {
     private AtomicLong clock;
 
     private final Set<UUID> persistedVanished = new LinkedHashSet<>();
+    private final Map<UUID, Integer> persistedVanishLevels = new LinkedHashMap<>();
     private final Map<UUID, MuteRecord> persistedMutes = new HashMap<>();
     private final List<ModerationAuditRecord> persistedAudits = new ArrayList<>();
     private final List<Runnable> scheduledRetries = new ArrayList<>();
@@ -147,7 +149,13 @@ class ModerationServiceAndCommandsTest {
 
         repository = mock(ModerationRepository.class);
         when(repository.loadVanishedPlayers()).thenAnswer(inv -> new LinkedHashSet<>(persistedVanished));
+        when(repository.loadVanishedLevels()).thenAnswer(inv -> {
+            Map<UUID, Integer> levels = new LinkedHashMap<>();
+            persistedVanished.forEach(id -> levels.put(id, persistedVanishLevels.getOrDefault(id, 1)));
+            return levels;
+        });
         when(repository.loadVanished(any(UUID.class))).thenAnswer(inv -> persistedVanished.contains(inv.getArgument(0)));
+        when(repository.loadVanishedLevel(any(UUID.class))).thenAnswer(inv -> persistedVanishLevels.getOrDefault(inv.getArgument(0), 0));
         doAnswer(inv -> {
             UUID id = inv.getArgument(0);
             boolean v = inv.getArgument(1);
@@ -155,6 +163,19 @@ class ModerationServiceAndCommandsTest {
             else persistedVanished.remove(id);
             return null;
         }).when(repository).setVanished(any(UUID.class), anyBoolean(), anyString());
+        doAnswer(inv -> {
+            UUID id = inv.getArgument(0);
+            boolean v = inv.getArgument(1);
+            int level = inv.getArgument(2);
+            if (v) {
+                persistedVanished.add(id);
+                persistedVanishLevels.put(id, level);
+            } else {
+                persistedVanished.remove(id);
+                persistedVanishLevels.remove(id);
+            }
+            return null;
+        }).when(repository).setVanished(any(UUID.class), anyBoolean(), anyInt(), anyString());
 
         when(repository.loadActiveMutes()).thenAnswer(inv -> new ArrayList<>(persistedMutes.values()));
         when(repository.loadActiveMute(any(UUID.class))).thenAnswer(inv -> Optional.ofNullable(persistedMutes.get(inv.getArgument(0))));
@@ -570,6 +591,45 @@ class ModerationServiceAndCommandsTest {
         PlayerDeathEvent normDeath = new PlayerDeathEvent(normalPlayer.player, List.of(), 0, "ModNorm fell from a high place");
         moderation.onPlayerDeath(normDeath);
         assertEquals("ModNorm fell from a high place", normDeath.getDeathMessage());
+    }
+
+    @Test
+    void layeredVanishLevelsGateWhoSeesWhomAndPersist() {
+        config.set("moderation.vanish.layered-permissions.layered-see-and-use-permissions", true);
+        moderation.reloadSettings();
+        vanishedStaff.permissions.add("allium.vanish.level5");
+        vanishedStaff.permissions.add("allium.vanish.setlevel");
+        VanishCommand vanishCmd = new VanishCommand(plugin, moderation);
+
+        // Vanishing uses the highest held use level; a plain allium.vanish.see (level 1) does not reach it.
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[0]));
+        assertEquals(5, moderation.vanishLevel(vanishedStaff.uuid));
+        assertEquals(5, persistedVanishLevels.get(vanishedStaff.uuid), "the level persists with the vanish state");
+        assertFalse(staffObserver.player.canSee(vanishedStaff.player), "see level 1 hides a level 5 vanish");
+        assertFalse(moderation.canSeeVanished(staffObserver.player, vanishedStaff.player));
+
+        // setlevel down to 1 makes the observer able to see again.
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[]{"setlevel", "1"}));
+        assertEquals(1, moderation.vanishLevel(vanishedStaff.uuid));
+        assertTrue(staffObserver.player.canSee(vanishedStaff.player));
+
+        // Non-strict setlevel may go above the held use level, but never out of range.
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[]{"setlevel", "9"}));
+        assertEquals(9, moderation.vanishLevel(vanishedStaff.uuid));
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[]{"setlevel", "0"}));
+        assertEquals(9, moderation.vanishLevel(vanishedStaff.uuid));
+        assertTrue(vanishedStaff.messages.stream().anyMatch(m -> m.contains("not a valid vanish level")));
+
+        // The observer gains a high enough see level and sees again after a visibility resync.
+        staffObserver.permissions.add("allium.vanish.see.level10");
+        moderation.syncAllOnlineVisibility();
+        assertTrue(staffObserver.player.canSee(vanishedStaff.player));
+
+        // Numeric form vanishes another toggle at a level: off, then /vanish 3.
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[]{"off"}));
+        assertEquals(0, moderation.vanishLevel(vanishedStaff.uuid));
+        vanishCmd.execute(new BukkitCommandContext(plugin, CoreCommandSpecs.VANISH, vanishedStaff.player, "vanish", new String[]{"3"}));
+        assertEquals(3, moderation.vanishLevel(vanishedStaff.uuid));
     }
 
     @Test

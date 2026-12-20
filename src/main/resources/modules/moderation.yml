@@ -62,6 +62,19 @@ moderation:
   vanish:
     # Block public chat while vanished so staff cannot accidentally reveal themselves.
     allow-public-chat: false
+    # PremiumVanish-style vanish levels. With layered-see-and-use-permissions on, a player's
+    # vanish strength comes from allium.vanish.level<n> (plain allium.vanish is level 1) and
+    # they can see vanished players up to their allium.vanish.see.level<n> (plain
+    # allium.vanish.see is level 1): you see a vanished player when your see level is at
+    # least their vanish level. /vanish <level> (or /vanish setlevel <level>, permission
+    # allium.vanish.setlevel) changes your level while vanished. With layering off,
+    # allium.vanish.see sees every vanished player, unless enable-see-permission is false.
+    layered-permissions:
+      enable-see-permission: true
+      layered-see-and-use-permissions: false
+      max-level: 100
+      # When true, setting a level also needs allium.vanish.setlevel.level<level>.
+      strict-setlevel-permission-checking: false
   mute:
     # When true (default), speech is blocked while a joining player's mute state is still loading
     # or failed to load. Outage cost: during a DB outage, unmuted joining players cannot chat or

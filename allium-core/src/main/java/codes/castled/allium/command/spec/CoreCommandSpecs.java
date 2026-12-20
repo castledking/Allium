@@ -646,11 +646,11 @@ public final class CoreCommandSpecs {
     public static final CommandSpec VANISH = new CommandSpec(
             "vanish", CommandSpec.DEFAULT_NAMESPACE, "moderation", List.of("v"),
             "Toggle vanish mode for yourself or another player",
-            "/vanish [on|off] [player]",
-            "/vanish [on|off] <player>",
+            "/vanish [on|off|<level>|setlevel <level>] [player|level]",
+            "/vanish [on|off] <player> [level]",
             "allium.vanish", "allium.vanish.others",
             List.of(
-                    CommandArgSpec.optional("state", null, SuggestionSpec.literals(List.of("on", "off"), null)),
+                    CommandArgSpec.optional("state", null, SuggestionSpec.literals(List.of("on", "off", "setlevel"), null)),
                     CommandArgSpec.optional("player", "allium.vanish.others", SuggestionSpec.onlinePlayers("allium.vanish.others"))
             ),
             List.of(),

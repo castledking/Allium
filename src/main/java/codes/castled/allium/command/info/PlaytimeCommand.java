@@ -74,7 +74,7 @@ public final class PlaytimeCommand implements SpecCommandHandler {
                 tellOffline(sender, record);
                 return;
             }
-            boolean seeVanished = !(sender instanceof Player) || sender == online || sender.hasPermission("allium.vanish.see");
+            boolean seeVanished = !(sender instanceof Player viewer) || PlayerNameVisibility.canSeeVanished(viewer, online);
             Runnable offline = () -> tellOffline(sender, record);
             UtilitySupport.onTarget(plugin, sender, online, () -> {
                 if (!seeVanished && PlayerNameVisibility.isVanished(online)) {

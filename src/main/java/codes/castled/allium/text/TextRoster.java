@@ -62,12 +62,11 @@ final class TextRoster {
     /** On the viewer's owner, consult the viewer's current visibility and ignore ended connections. */
     List<Entry> visibleTo(CommandSender sender, List<Entry> entries) {
         Player viewer = sender instanceof Player player ? player : null;
-        boolean seeVanished = viewer != null && viewer.hasPermission("allium.vanish.see");
         var server = plugin.getServer();
         return entries.stream()
                 .filter(entry -> server.getPlayer(entry.uuid()) == entry.player())
                 .filter(entry -> viewer == null || viewer == entry.player()
-                        || (!entry.vanished() || seeVanished) && viewer.canSee(entry.player()))
+                        || PlayerNameVisibility.canSeeVanished(viewer, entry.player()) && viewer.canSee(entry.player()))
                 .toList();
     }
 }

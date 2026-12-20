@@ -1507,6 +1507,18 @@ moderation:
   vanish-other-off:
     - "{prefix} {primary}Desactivaste vanish para {highlight}{player}{primary}."
     - "[sound] entity.illusioner.cast_spell 1.1"
+  vanish-level-set:
+    - "{prefix} {success}¡Has fijado tu nivel de vanish en {highlight}{level}{success}!"
+  vanish-level-set-other:
+    - "{prefix} {success}¡Has fijado el nivel de vanish de {highlight}{player}{success} en {highlight}{level}{success}!"
+  vanish-level-invalid:
+    - "{prefix} {error}'{arg}' no es un nivel de vanish válido (máximo {max})."
+  vanish-level-denied:
+    - "{prefix} {error}¡No puedes fijar tu nivel en {level}!"
+  vanish-layered-disabled:
+    - "{prefix} {error}Los permisos de vanish por niveles no están activados (`moderation.vanish.layered-permissions`)."
+  vanish-not-vanished:
+    - "{prefix} {error}¡No estás en vanish ahora mismo!"
   vanish-silent-container:
     - "{prefix} {primary}Contenedor abierto en silencio (solo lectura mientras estas en vanish)."
     - "[sound] block.chest.open 1.3"

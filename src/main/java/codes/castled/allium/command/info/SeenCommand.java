@@ -68,7 +68,7 @@ public final class SeenCommand implements SpecCommandHandler {
                 offline.run();
                 return;
             }
-            boolean seeVanished = !(sender instanceof Player) || sender == liveOnline || sender.hasPermission("allium.vanish.see");
+            boolean seeVanished = !(sender instanceof Player viewer) || PlayerNameVisibility.canSeeVanished(viewer, liveOnline);
             UtilitySupport.onTarget(plugin, sender, liveOnline, () -> {
                 boolean vanished = PlayerNameVisibility.isVanished(liveOnline);
                 if (!liveOnline.isOnline() || vanished && !seeVanished) {

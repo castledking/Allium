@@ -86,6 +86,7 @@ class ModerationPartAFoliaTest {
             when(server.getConsoleSender()).thenReturn(console);
             when(server.getPluginManager()).thenReturn(mock(PluginManager.class));
             when(repository.loadVanishedPlayers()).thenReturn(Set.of());
+            when(repository.loadVanishedLevels()).thenReturn(Map.of());
             when(repository.loadActiveMutes()).thenReturn(List.of());
             when(messages.resolve(any(Messages.class), any(String[].class))).thenAnswer(inv -> {
                 Messages m = inv.getArgument(0);

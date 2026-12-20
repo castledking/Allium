@@ -702,6 +702,9 @@ C	vanish	v	Toggle vanish mode for yourself or another player
 U		Toggles vanish	
 U	<on|off>	Turns vanish on or off	
 U	<on|off> <player>	Turns vanish on or off for another player	allium.vanish.others
+U	<level>	Vanishes at a level (layered permissions)	
+U	<player> <level>	Vanishes another player at a level	allium.vanish.others
+U	setlevel <level>	Changes your vanish level while vanished	allium.vanish.setlevel
 C	voterestart		Vote for a server restart
 U	[yes|no|start]		
 C	voucher	vouchers	Give and list vouchers: powertools named voucher_<name>. /vouchers is /voucher list

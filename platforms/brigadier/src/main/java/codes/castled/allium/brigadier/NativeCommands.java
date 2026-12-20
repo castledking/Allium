@@ -561,7 +561,7 @@ public final class NativeCommands {
         if (target == null) return 0;
         UUID fromId = platform.id(from);
         UUID targetId = platform.id(target);
-        if (!platform.isGamemaster(source) && modState.isVanished(targetId)) {
+        if (!NativeVanishLevels.canSeeVanished(platform, modState, source, target)) {
             say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
             return 0;
         }
@@ -769,7 +769,7 @@ public final class NativeCommands {
                 return 0;
             }
             if (!platform.isGamemaster(source)) {
-                if (modState.isVanished(targetId)) {
+                if (!NativeVanishLevels.canSeeVanished(platform, modState, source, target)) {
                     say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.",
                             "{player}", platform.name(target));
                     return 0;
@@ -921,11 +921,10 @@ public final class NativeCommands {
         LiteralArgumentBuilder<S> list = LiteralArgumentBuilder.<S>literal("allium:list")
                 .executes(ctx -> {
                     S source = ctx.getSource();
-                    boolean canSeeVanished = platform.isGamemaster(source);
                     List<String> names = new ArrayList<String>();
                     for (P online : platform.onlinePlayers(source)) {
                         boolean vanished = modState.isVanished(platform.id(online));
-                        if (vanished && !canSeeVanished) continue;
+                        if (vanished && !NativeVanishLevels.canSeeVanished(platform, modState, source, online)) continue;
                         names.add(vanished ? platform.name(online) + " [V]" : platform.name(online));
                     }
                     Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
@@ -1287,14 +1286,13 @@ public final class NativeCommands {
         return true;
     }
 
-    /** Online players' names for tab completion; vanished players only for operators. */
+    /** Online players' names for tab completion; vanished players only for viewers at their level. */
     public static <S, P> SuggestionProvider<S> onlinePlayers(NativePlatform<S, P> platform, NativeModeration.SessionState modState) {
         return (ctx, builder) -> {
             String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
-            boolean canSeeVanished = platform.isGamemaster(ctx.getSource());
             List<String> names = new ArrayList<String>();
             for (P online : platform.onlinePlayers(ctx.getSource())) {
-                if (!canSeeVanished && modState.isVanished(platform.id(online))) continue;
+                if (!NativeVanishLevels.canSeeVanished(platform, modState, ctx.getSource(), online)) continue;
                 String n = platform.name(online);
                 if (n != null && n.toLowerCase(Locale.ROOT).startsWith(remaining)) {
                     names.add(n);

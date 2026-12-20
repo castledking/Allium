@@ -114,7 +114,7 @@ public final class NativeModeration {
 
     public static final class SessionState {
         private final Set<UUID> frozen = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
-        private final Set<UUID> vanished = Collections.newSetFromMap(new ConcurrentHashMap<UUID, Boolean>());
+        private final ConcurrentHashMap<UUID, Integer> vanished = new ConcurrentHashMap<UUID, Integer>();
 
         public boolean toggleFreeze(UUID playerId) {
             if (frozen.remove(playerId)) return false;
@@ -133,23 +133,38 @@ public final class NativeModeration {
         }
 
         public boolean toggleVanish(UUID playerId) {
-            if (vanished.remove(playerId)) return false;
-            vanished.add(playerId);
+            return toggleVanish(playerId, 1);
+        }
+
+        /** Toggles vanish; switching on uses {@code levelWhenOn} (at least 1). */
+        public boolean toggleVanish(UUID playerId, int levelWhenOn) {
+            if (vanished.remove(playerId) != null) return false;
+            vanished.put(playerId, Integer.valueOf(Math.max(1, levelWhenOn)));
             return true;
         }
 
         public boolean isVanished(UUID playerId) {
-            return playerId != null && vanished.contains(playerId);
+            return playerId != null && vanished.containsKey(playerId);
+        }
+
+        /** The level {@code playerId} is vanished at, or 0 when not vanished. */
+        public int vanishLevel(UUID playerId) {
+            Integer level = playerId == null ? null : vanished.get(playerId);
+            return level == null ? 0 : level.intValue();
         }
 
         public void setVanished(UUID playerId, boolean state) {
+            setVanished(playerId, state, 1);
+        }
+
+        public void setVanished(UUID playerId, boolean state, int level) {
             if (playerId == null) return;
-            if (state) vanished.add(playerId);
+            if (state) vanished.put(playerId, Integer.valueOf(Math.max(1, level)));
             else vanished.remove(playerId);
         }
 
         public Set<UUID> vanishedIds() {
-            return Collections.unmodifiableSet(vanished);
+            return Collections.unmodifiableSet(vanished.keySet());
         }
     }
 

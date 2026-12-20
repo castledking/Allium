@@ -791,20 +791,197 @@ public final class NativeModerationCommands {
         registerAliases(dispatcher, kickall, "kickall");
 
         LiteralArgumentBuilder<S> vanish = LiteralArgumentBuilder.<S>literal("allium:vanish")
-                .requires(platform.gamemasterRequirement())
-                .executes(ctx -> {
-                    S source = ctx.getSource();
-                    P staff = requirePlayer(platform, source);
-                    if (staff == null) return 0;
-                    UUID staffId = platform.id(staff);
-                    String staffName = platform.name(staff);
-                    boolean vanished = modState.toggleVanish(staffId);
-                    if (vanished) say(platform, source, "moderation.vanish-on", "{prefix} &aVanish enabled. You are now hidden from players without &fallium.vanish.see&a.");
-                    else say(platform, source, "moderation.vanish-off", "{prefix} &7Vanish disabled. You are now visible.");
-                    notifyStaff(platform, source, "[Staff] " + staffName + (vanished ? " vanished." : " reappeared."), staffId);
-                    return 1;
-                });
+                .requires(platform.operatorPermission("allium.vanish"))
+                .executes(ctx -> vanish(platform, modState, ctx.getSource(), null, null))
+                .then(LiteralArgumentBuilder.<S>literal("setlevel")
+                        .then(RequiredArgumentBuilder.<S, Integer>argument("level", IntegerArgumentType.integer())
+                                .executes(ctx -> vanishSetLevel(platform, modState, ctx.getSource(),
+                                        IntegerArgumentType.getInteger(ctx, "level")))))
+                .then(RequiredArgumentBuilder.<S, String>argument("arg1", StringArgumentType.word())
+                        .suggests(onlinePlayers)
+                        .executes(ctx -> vanish(platform, modState, ctx.getSource(),
+                                StringArgumentType.getString(ctx, "arg1"), null))
+                        .then(RequiredArgumentBuilder.<S, String>argument("arg2", StringArgumentType.word())
+                                .suggests(onlinePlayers)
+                                .executes(ctx -> vanish(platform, modState, ctx.getSource(),
+                                        StringArgumentType.getString(ctx, "arg1"),
+                                        StringArgumentType.getString(ctx, "arg2")))));
         registerAliases(dispatcher, vanish, "vanish", "v");
+    }
+
+    /**
+     * {@code /vanish [on|off|<level>] [player|level]}: as on Paper, with PremiumVanish-style
+     * levels when layered permissions are on.
+     */
+    private static <S, P> int vanish(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                     S source, String arg1, String arg2) {
+        Boolean desired = null;
+        String targetName = null;
+        String levelArg = null;
+        if (arg1 != null && arg2 == null) {
+            desired = parseVanishState(arg1);
+            if (desired == null) {
+                if (isNumericArg(arg1)) levelArg = arg1;
+                else targetName = arg1;
+            }
+        } else if (arg1 != null) {
+            desired = parseVanishState(arg1);
+            if (desired != null) {
+                if (isNumericArg(arg2)) {
+                    if (Boolean.FALSE.equals(desired)) return vanishUsage(platform, source);
+                    levelArg = arg2;
+                } else {
+                    targetName = arg2;
+                }
+            } else if (isNumericArg(arg2)) {
+                targetName = arg1;
+                levelArg = arg2;
+            } else {
+                return vanishUsage(platform, source);
+            }
+        }
+        P target;
+        if (targetName != null) {
+            if (!NativeHelpCommands.permitted(platform, source, "allium.vanish.others")) {
+                say(platform, source, "error.no-permission", "{prefix} &cYou don't have permission to use {cmd}.",
+                        "{cmd}", "vanish for others");
+                return 0;
+            }
+            target = NativeCommands.resolvePlayer(platform, source, targetName);
+            if (target == null) return 0;
+            if (!NativeVanishLevels.canSeeVanished(platform, modState, source, target)) {
+                say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", targetName);
+                return 0;
+            }
+        } else {
+            target = requirePlayer(platform, source);
+            if (target == null) return 0;
+        }
+        Integer level = null;
+        if (levelArg != null) {
+            level = checkedVanishLevel(platform, source, target, levelArg);
+            if (level == null) return 0;
+        }
+        return applyVanish(platform, modState, source, target, desired, level);
+    }
+
+    /** {@code /vanish setlevel <level>}: change your own level while vanished (PremiumVanish's {@code /pv setlevel}). */
+    private static <S, P> int vanishSetLevel(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                             S source, int level) {
+        P self = requirePlayer(platform, source);
+        if (self == null) return 0;
+        if (!NativeVanishLevels.settings(platform, source).layered) {
+            say(platform, source, "moderation.vanish-layered-disabled",
+                    "{prefix} &cLayered vanish permissions are not enabled (`moderation.vanish.layered-permissions`).");
+            return 0;
+        }
+        if (!modState.isVanished(platform.id(self))) {
+            say(platform, source, "moderation.vanish-not-vanished", "{prefix} &cYou are not vanished right now!");
+            return 0;
+        }
+        if (parseVanishLevel(platform, source, Integer.toString(level)) == null) return 0;
+        if (!NativePermissions.has(platform.id(self), "allium.vanish.setlevel", platform.isGamemasterPlayer(self))) {
+            say(platform, source, "error.no-permission", "{prefix} &cYou don't have permission to use {cmd}.",
+                    "{cmd}", "vanish setlevel");
+            return 0;
+        }
+        if (NativeVanishLevels.settings(platform, source).strictSetLevel
+                && !NativeVanishLevels.maySetLevel(platform, source, level)) {
+            say(platform, source, "moderation.vanish-level-denied",
+                    "{prefix} &cYou are not allowed to set your level to {level}!", "{level}", Integer.toString(level));
+            return 0;
+        }
+        return applyVanish(platform, modState, source, self, Boolean.TRUE, Integer.valueOf(level));
+    }
+
+    private static <S, P> int applyVanish(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                          S source, P target, Boolean desired, Integer requestedLevel) {
+        UUID targetId = platform.id(target);
+        String targetName = platform.name(target);
+        int previousLevel = modState.vanishLevel(targetId);
+        boolean previous = previousLevel > 0;
+        boolean next = desired != null ? desired.booleanValue() : requestedLevel != null || !previous;
+        int max = NativeVanishLevels.settings(platform, source).maxLevel;
+        int level = !next ? 0 : requestedLevel != null
+                ? Math.max(1, Math.min(max, requestedLevel.intValue()))
+                : previous ? previousLevel : Math.max(1, NativeVanishLevels.useLevel(platform, source, target));
+        boolean levelChanged = previous && next && level != previousLevel;
+        modState.setVanished(targetId, next, level);
+        P actor = platform.playerOrNull(source);
+        boolean self = actor != null && platform.id(actor).equals(targetId);
+        if (levelChanged) {
+            tell(platform, source, target, "moderation.vanish-level-set",
+                    "{prefix} &aYou set your vanish level to &f{level}&a!", "{level}", Integer.toString(level));
+            if (!self) {
+                say(platform, source, "moderation.vanish-level-set-other",
+                        "{prefix} &aSet &f{player}&a's vanish level to &f{level}&a!",
+                        "{player}", targetName, "{level}", Integer.toString(level));
+            }
+        } else if (self) {
+            say(platform, source, next ? "moderation.vanish-on" : "moderation.vanish-off",
+                    next ? "{prefix} &aVanish enabled. You are now hidden from players without &fallium.vanish.see&a."
+                            : "{prefix} &7Vanish disabled. You are now visible.");
+        } else {
+            say(platform, source, next ? "moderation.vanish-other-on" : "moderation.vanish-other-off",
+                    next ? "{prefix} &aEnabled vanish for &f{player}&a." : "{prefix} &7Disabled vanish for &f{player}&7.",
+                    "{player}", targetName);
+            tell(platform, source, target, next ? "moderation.vanish-on" : "moderation.vanish-off",
+                    next ? "{prefix} &aVanish enabled. You are now hidden from players without &fallium.vanish.see&a."
+                            : "{prefix} &7Vanish disabled. You are now visible.");
+        }
+        if (previous != next) {
+            notifyStaff(platform, source, "[Staff] " + targetName + (next ? " vanished." : " reappeared."), targetId);
+        }
+        return 1;
+    }
+
+    private static <S, P> Integer checkedVanishLevel(NativePlatform<S, P> platform, S source, P target, String rawLevel) {
+        if (!NativeVanishLevels.settings(platform, source).layered) {
+            say(platform, source, "moderation.vanish-layered-disabled",
+                    "{prefix} &cLayered vanish permissions are not enabled (`moderation.vanish.layered-permissions`).");
+            return null;
+        }
+        Integer level = parseVanishLevel(platform, source, rawLevel);
+        if (level == null) return null;
+        if (level.intValue() > NativeVanishLevels.useLevel(platform, source, target)
+                && !NativeVanishLevels.maySetLevel(platform, source, level.intValue())) {
+            say(platform, source, "moderation.vanish-level-denied",
+                    "{prefix} &cYou are not allowed to set your level to {level}!", "{level}", Integer.toString(level.intValue()));
+            return null;
+        }
+        return level;
+    }
+
+    private static <S, P> Integer parseVanishLevel(NativePlatform<S, P> platform, S source, String raw) {
+        int max = NativeVanishLevels.settings(platform, source).maxLevel;
+        try {
+            int level = Integer.parseInt(raw.trim());
+            if (level >= 1 && level <= max) return Integer.valueOf(level);
+        } catch (NumberFormatException notANumber) {
+            // Falls through to the invalid-level message.
+        }
+        say(platform, source, "moderation.vanish-level-invalid",
+                "{prefix} &c'{arg}' is not a valid vanish level (maximum {max}).",
+                "{arg}", raw, "{max}", Integer.toString(max));
+        return null;
+    }
+
+    private static <S, P> int vanishUsage(NativePlatform<S, P> platform, S source) {
+        say(platform, source, "error.invalid-args", "{prefix} &cUsage: {usage}",
+                "{usage}", "/vanish [on|off|<level>] [player|level]");
+        return 0;
+    }
+
+    private static boolean isNumericArg(String raw) {
+        return raw != null && raw.trim().matches("-?\\d+");
+    }
+
+    private static Boolean parseVanishState(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if ("on".equals(value) || "enable".equals(value) || "true".equals(value)) return Boolean.TRUE;
+        if ("off".equals(value) || "disable".equals(value) || "false".equals(value)) return Boolean.FALSE;
+        return null;
     }
 
     private static <S, P> int freeze(NativePlatform<S, P> platform, NativeModeration.SessionState modState,

@@ -38,8 +38,7 @@ public final class NativeSpectateCommands {
         if (staff == null) return 0;
         P target = NativeCommands.resolvePlayer(platform, source, query);
         if (target == null) return 0;
-        if (modState.isVanished(platform.id(target)) && !platform.isGamemaster(source)
-                && !platform.id(target).equals(platform.id(staff))) {
+        if (!NativeVanishLevels.canSeeVanished(platform, modState, source, target)) {
             say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
             return 0;
         }

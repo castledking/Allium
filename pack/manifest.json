@@ -5,7 +5,7 @@
   "pack": {
     "description": "§dAllium Resources §7v1.0",
     "baseFormat": 15,
-    "maxFormat": 97,
+    "maxFormat": 104,
     "itemDefinitionsOverlay": {
       "directory": "allium_item_definitions",
       "minFormat": 46

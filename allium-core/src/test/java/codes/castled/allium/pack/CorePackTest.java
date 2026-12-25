@@ -120,13 +120,13 @@ class CorePackTest {
         Map<String, List<String>> expected = new TreeMap<>(Map.of(
                 "15", List.of(), "18", List.of(), "42", List.of(), "46", List.of("allium_item_definitions"),
                 "64", List.of("allium_item_definitions"), "69.0", List.of("allium_item_definitions"),
-                "97.1", List.of("allium_item_definitions")));
+                "97.1", List.of("allium_item_definitions"), "104.0", List.of("allium_item_definitions")));
         expected.forEach((format, overlays) -> {
             PackFormatRules.Result result = PackFormatRules.evaluate(mcmeta, PackFormatRules.Format.parse(format));
             assertTrue(result.compatible(), format + " " + result.errors());
             assertEquals(overlays, result.overlays(), format);
         });
-        assertFalse(PackFormatRules.evaluate(mcmeta, PackFormatRules.Format.parse("98.0")).compatible());
+        assertFalse(PackFormatRules.evaluate(mcmeta, PackFormatRules.Format.parse("105.0")).compatible());
         assertFalse(PackFormatRules.evaluate(mcmeta, PackFormatRules.Format.parse("14")).compatible());
     }
 
@@ -171,7 +171,7 @@ class CorePackTest {
     void laneValidationRendersEveryStateThroughCarrierAndItemModelAndKeepsVanillaElsewhere() throws IOException {
         AssetManifest manifest = manifest();
         SortedMap<String, byte[]> files = build(manifest);
-        for (String format : List.of("15", "42", "46", "64", "97.1")) {
+        for (String format : List.of("15", "42", "46", "64", "97.1", "104.0")) {
             PackFormatRules.Format client = PackFormatRules.Format.parse(format);
             PackValidator.Report report = PackValidator.lane(format, client, files, manifest, vanilla(client.major() >= 46));
             assertEquals(List.of(), report.errors(), format);

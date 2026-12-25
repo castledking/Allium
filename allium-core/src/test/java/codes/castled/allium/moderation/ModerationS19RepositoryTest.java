@@ -392,6 +392,33 @@ class ModerationS19RepositoryTest {
     }
 
     @Test
+    void endingASentenceOfflineKeepsTheReturnLocationAndIsAuditedOnce() throws Exception {
+        for (var database : ModerationDatabases.all(dir)) {
+            try (var db = database) {
+                AtomicLong clock = new AtomicLong(1000);
+                ModerationRepository repo = repository(db, clock);
+                repo.saveJail(new JailRecord("cell", CELL), "Staff");
+                assertFalse(repo.expireJailed(PLAYER, "Releaser"), "nobody is jailed");
+                assertTrue(repo.setJailed(new JailAssignment(PLAYER, "Player", "Staff", "reason", 1000, "cell", ORIGIN, null)));
+                assertTrue(repo.setJailed(new JailAssignment(OTHER, "Other", "Staff", "reason", 1000, "cell", ORIGIN, null)));
+
+                clock.set(5000);
+                assertTrue(repo.expireJailed(PLAYER, "Releaser"));
+                JailAssignment ended = reopen(db, clock).loadJailed(PLAYER).orElseThrow();
+                assertTrue(ended.isExpired(5000));
+                assertEquals(ORIGIN, ended.returnLocation());
+                assertTrue(repo.loadJailed(OTHER).orElseThrow().isPermanent());
+                var audit = repo.loadRecentAudit(1).get(0);
+                assertEquals("UNJAIL", audit.action());
+
+                clock.set(6000);
+                assertFalse(repo.expireJailed(PLAYER, "Releaser"));
+                assertEquals(audit, repo.loadRecentAudit(1).get(0));
+            }
+        }
+    }
+
+    @Test
     void timedJailExpiryAndRemoveBansByIpAndLiteralIpValidationWork() throws Exception {
         assertTrue(ModerationRepository.isLiteralIp("192.0.2.10"));
         assertTrue(ModerationRepository.isLiteralIp("2001:db8::1"));

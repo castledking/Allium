@@ -69,6 +69,7 @@ public final class DisciplineService implements Listener {
             "allium.jail,allium.togglejail,allium.tempban",
             "allium.ban,allium.ipban,allium.tempbanip,allium.unbanip");
     // Safety is mandatory for jail placement even when ordinary teleport safety is disabled.
+    private static final long LOAD_OVERDUE_NANOS = TimeUnit.SECONDS.toNanos(30);
     private static final TeleportSettings JAIL_SAFETY = new TeleportSettings(
             0, 0, 1000, false, true, false, 0, 0, true, true, true, true, false, Map.of());
 
@@ -118,6 +119,8 @@ public final class DisciplineService implements Listener {
         volatile boolean loaded;
         volatile BanRecord authoritativeLoginBan;
         volatile boolean failed;
+        /** When the latest load started, or when its retry will. */
+        volatile long loadDueNanos = createdNanos;
         Connection(String address) { this.address = address; }
     }
 
@@ -147,6 +150,8 @@ public final class DisciplineService implements Listener {
     private final Map<UUID, ScopedMove> scopedMoves = new ConcurrentHashMap<>();
     private final Map<UUID, PendingRelease> releases = new ConcurrentHashMap<>();
     private final java.util.Set<UUID> expiredReleasesInFlight = ConcurrentHashMap.newKeySet();
+    /** Players whose finished sentence could not return them yet, so the console hears of each once. */
+    private final java.util.Set<UUID> stuckReturns = ConcurrentHashMap.newKeySet();
     private final AtomicInteger writes = new AtomicInteger();
     private final AtomicLong stateRevision = new AtomicLong();
     private final DestinationSafety safety = new DestinationSafety();
@@ -192,6 +197,7 @@ public final class DisciplineService implements Listener {
             if (closed) return false;
             connections.entrySet().removeIf(e -> e.getValue().player == null
                     && System.nanoTime() - e.getValue().createdNanos > TimeUnit.SECONDS.toNanos(60));
+            healConnections(System.nanoTime());
             tickExpiredJails();
             return true;
         }, 2_000, 2_000);
@@ -206,6 +212,7 @@ public final class DisciplineService implements Listener {
         lastActions.clear();
         scopedMoves.clear();
         expiredReleasesInFlight.clear();
+        stuckReturns.clear();
         if (io instanceof ExecutorService pool) {
             pool.shutdown();
             try {
@@ -413,7 +420,8 @@ public final class DisciplineService implements Listener {
     }
 
     private void loadConnection(UUID id, Connection c, int attempt, CompletableFuture<Void> first) {
-        if (!current(id, c)) { first.complete(null); return; }
+        if (!current(id, c) || c.loaded) { first.complete(null); return; }
+        c.loadDueNanos = System.nanoTime();
         long revision = revisions.getOrDefault(id, 0L);
         long globalRevision = stateRevision.get();
         submit(() -> {
@@ -427,7 +435,7 @@ public final class DisciplineService implements Listener {
                     if (!current(id, c)) return;
                     if (revision != revisions.getOrDefault(id, 0L) || globalRevision != stateRevision.get() || pending.containsKey(id)) {
                         // A local write outranks the earlier SQL read. Retry after its commit.
-                        retry(() -> loadConnection(id, c, attempt + 1, first), attempt);
+                        retryLoad(id, c, attempt, first);
                         return;
                     }
                     Map<UUID, BanRecord> next = new HashMap<>(bans);
@@ -447,14 +455,41 @@ public final class DisciplineService implements Listener {
                 if (current(id, c)) {
                     c.failed = true;
                     plugin.logger().warning("Discipline session load failed for " + id + ": " + failure.getMessage());
-                    retry(() -> loadConnection(id, c, attempt + 1, first), attempt);
+                    retryLoad(id, c, attempt, first);
                 }
             } finally { first.complete(null); }
         }, () -> {
             c.failed = true;
             first.complete(null);
-            retry(() -> loadConnection(id, c, attempt + 1, first), attempt);
+            retryLoad(id, c, attempt, first);
         });
+    }
+
+    private void retryLoad(UUID id, Connection c, int attempt, CompletableFuture<Void> first) {
+        c.loadDueNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(retryDelay(attempt));
+        retry(() -> loadConnection(id, c, attempt + 1, first), attempt);
+    }
+
+    /**
+     * Starts the load again for anyone online whose record is missing. Someone else logging in with the same
+     * account, or storage failing for longer than the retries last, used to leave them unable to move and
+     * unreachable by /jail and /unjail until they relogged.
+     */
+    void healConnections(long nowNanos) {
+        for (Player player : plugin.getServer().getOnlinePlayers()) {
+            UUID id = player.getUniqueId();
+            Connection c = connections.get(id);
+            if (c != null && c.player == player) {
+                if (c.loaded || nowNanos - c.loadDueNanos < LOAD_OVERDUE_NANOS) continue;
+                plugin.logger().warning("Loading discipline state again for " + id + "; the last attempt never finished");
+                loadConnection(id, c, 0, new CompletableFuture<>());
+                continue;
+            }
+            // A login in progress owns this entry until it either joins or has clearly been abandoned.
+            if (c != null && nowNanos - c.createdNanos < LOAD_OVERDUE_NANOS) continue;
+            if (c != null) connections.remove(id, c);
+            onConnected(player);
+        }
     }
 
     private static Map<String, JailRecord> jailMap(List<JailRecord> records) {
@@ -548,6 +583,7 @@ public final class DisciplineService implements Listener {
             if (!expiredReleasesInFlight.add(id)) return;
             safeAsync(assignment.returnLocation()).whenComplete((found, err) -> {
                 if (closed || err != null || found == null || found.isEmpty() || !sameSession(online)) {
+                    if (!closed && sameSession(online)) warnStuckReturn(assignment);
                     expiredReleasesInFlight.remove(id);
                     return;
                 }
@@ -560,8 +596,17 @@ public final class DisciplineService implements Listener {
             return;
         }
         Location origin = safe(assignment.returnLocation());
-        if (origin == null || !move(online, origin)) return;
+        if (origin == null) { warnStuckReturn(assignment); return; }
+        if (!move(online, origin)) return;
         commitExpiredJailRelease(online, assignment);
+    }
+
+    private void warnStuckReturn(JailAssignment assignment) {
+        if (!stuckReturns.add(assignment.playerUuid())) return;
+        SavedLocation to = assignment.returnLocation();
+        plugin.logger().warning(assignment.playerName() + " has served their jail sentence but cannot be returned yet: "
+                + to.worldName() + " " + Math.round(to.x()) + " " + Math.round(to.y()) + " " + Math.round(to.z())
+                + " is unavailable or unsafe. Trying again until it is safe.");
     }
 
     private void commitExpiredJailRelease(Player online, JailAssignment assignment) {
@@ -581,7 +626,10 @@ public final class DisciplineService implements Listener {
             try {
                 if (release.unsafeRespawn) throw new SQLException("Return location became unsafe during expired release");
                 boolean removed = repository.removeJailed(id, "System");
-                if (removed) publish(() -> prisoners.remove(id, assignment));
+                if (removed) {
+                    stuckReturns.remove(id);
+                    publish(() -> prisoners.remove(id, assignment));
+                }
                 serverFor(online, () -> {
                     try {
                         if (release.unsafeRespawn && removed) {
@@ -1194,8 +1242,8 @@ public final class DisciplineService implements Listener {
         if (jail == null) { send(actor.sender(), Messages.DISCIPLINE_JAIL_NOT_FOUND, "{jail}", plain(jailName)); return; }
         if (BukkitServerThread.isFolia()) {
             JailAssignment existing = prisoners.get(target.uuid());
-            if (existing == null && (online == null || !online.isOnline() || !ready(target.uuid()))) {
-                send(actor.sender(), Messages.DISCIPLINE_UNAVAILABLE); return;
+            if (existing == null && (!sameSession(online) || !ready(target.uuid()))) {
+                sendNotReady(actor, target, online, Messages.DISCIPLINE_JAIL_OFFLINE); return;
             }
             CompletableFuture<Optional<Location>> safeDestFuture = safeAsync(jail.location());
             CompletableFuture<SavedLocation> originFuture = new CompletableFuture<>();
@@ -1225,8 +1273,8 @@ public final class DisciplineService implements Listener {
         }
         if (safe(jail.location()) == null) { send(actor.sender(), Messages.DISCIPLINE_UNSAFE_LOCATION); return; }
         JailAssignment existing = prisoners.get(target.uuid());
-        if (existing == null && (online == null || !online.isOnline() || !ready(target.uuid()))) {
-            send(actor.sender(), Messages.DISCIPLINE_UNAVAILABLE); return;
+        if (existing == null && (!sameSession(online) || !ready(target.uuid()))) {
+            sendNotReady(actor, target, online, Messages.DISCIPLINE_JAIL_OFFLINE); return;
         }
         SavedLocation origin = existing == null ? saved(online.getLocation()) : existing.returnLocation();
         commitJail(actor, target, online, jail, origin, null, reason, durationMillis);
@@ -1263,8 +1311,8 @@ public final class DisciplineService implements Listener {
     private void unjail(Actor actor, NameCache.Entry target, Player online) {
         JailAssignment assignment = prisoners.get(target.uuid());
         if (assignment == null) { send(actor.sender(), Messages.DISCIPLINE_NOT_ACTIVE, "{player}", target.name()); return; }
-        // Without a durable pending-return row, offline release would discard the exact return.
-        if (!sameSession(online) || !ready(target.uuid())) { send(actor.sender(), Messages.DISCIPLINE_UNAVAILABLE); return; }
+        if (!sameSession(online)) { unjailOffline(actor, target, assignment); return; }
+        if (!ready(target.uuid())) { sendNotReady(actor, target, online, Messages.DISCIPLINE_BUSY); return; }
         if (BukkitServerThread.isFolia()) {
             safeAsync(assignment.returnLocation()).whenComplete((found, err) -> serverFor(actor.sender(), () -> {
                 if (!authorized(actor)) return;
@@ -1290,6 +1338,35 @@ public final class DisciplineService implements Listener {
         commitUnjail(actor, target, online, assignment);
     }
 
+    /**
+     * Nobody is there to move, so the sentence ends now and the row waits as an expired one: the next join
+     * returns them to where they were jailed from and only then removes it.
+     */
+    private void unjailOffline(Actor actor, NameCache.Entry target, JailAssignment assignment) {
+        UUID id = target.uuid();
+        if (assignment.isExpired(clock.getAsLong())) {
+            send(actor.sender(), Messages.DISCIPLINE_NOT_ACTIVE, "{player}", target.name()); return;
+        }
+        write(actor, id, null, () -> {
+            boolean ended = repository.expireJailed(id, actor.name());
+            JailAssignment stored = repository.loadJailed(id).orElse(null);
+            publish(() -> { if (stored == null) prisoners.remove(id); else prisoners.put(id, stored); });
+            return ended;
+        }, ended -> ended, "unjail-offline", target.name(), notice("unjail", actor.name(), target.name(), null, null, null));
+    }
+
+    /** Why someone cannot be jailed or released right now; {@code away} answers for anyone offline, or hidden from the actor. */
+    private void sendNotReady(Actor actor, NameCache.Entry target, Player online, Messages away) {
+        UUID id = target.uuid();
+        Messages why = !seenOnline(actor, online) ? away
+                : pending.containsKey(id) || releases.containsKey(id) ? Messages.DISCIPLINE_BUSY : Messages.DISCIPLINE_LOADING;
+        send(actor.sender(), why, "{player}", target.name());
+    }
+
+    private boolean seenOnline(Actor actor, Player target) {
+        return sameSession(target) && PlayerNameVisibility.canSeeTarget(actor.sender(), target);
+    }
+
     private void commitUnjail(Actor actor, NameCache.Entry target, Player online, JailAssignment assignment) {
         PendingRelease release = new PendingRelease(online, assignment);
         releases.put(target.uuid(), release);
@@ -1308,7 +1385,7 @@ public final class DisciplineService implements Listener {
             }
             releases.remove(target.uuid(), release);
             return removed;
-        }, "unjail", target.name(), () -> {
+        }, seenOnline(actor, online) ? "unjail" : "unjail-offline", target.name(), () -> {
             releases.remove(target.uuid(), release);
             if (sameSession(online)) enforceLoaded(online);
         }, notice("unjail", actor.name(), target.name(), null, null, null));
@@ -1342,6 +1419,7 @@ public final class DisciplineService implements Listener {
                         "{reason}", jailed.reason());
             }
             case "unjail" -> send(to, Messages.UNJAILED, "{player}", name);
+            case "unjail-offline" -> send(to, Messages.UNJAILED_OFFLINE, "{player}", name);
             case "warn" -> send(to, Messages.WARN, "{player}", name,
                     "{reason}", result instanceof HistoryEntry entry ? entry.reason() : "No reason supplied.");
             case "notes" -> send(to, Messages.NOTE_ADDED, "{player}", name,
@@ -1586,8 +1664,9 @@ public final class DisciplineService implements Listener {
 
     private void retry(Runnable task, int attempt) {
         if (!closed && attempt < settings.retries() && plugin.getScheduler() != null)
-            plugin.getScheduler().runAsyncLater(() -> { if (!closed) task.run(); }, Math.min(300_000, settings.retryMillis() * (1L << attempt)));
+            plugin.getScheduler().runAsyncLater(() -> { if (!closed) task.run(); }, retryDelay(attempt));
     }
+    private long retryDelay(int attempt) { return Math.min(300_000, settings.retryMillis() * (1L << attempt)); }
     private void submit(Runnable task, Runnable rejected) {
         if (closed) { rejected.run(); return; }
         try { io.execute(task); } catch (RejectedExecutionException e) { rejected.run(); }

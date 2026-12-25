@@ -1299,6 +1299,12 @@ moderation:
     offline-target:
       - "{prefix} {error}That player is offline. Acting on offline players needs {highlight}allium.moderation.bypass{error}."
       - "[sound] entity.villager.no 0.9"
+    loading:
+      - "{prefix} {error}{player}'s moderation record is still loading. Try again in a moment."
+      - "[sound] block.note_block.hat 0.85"
+    jail-offline:
+      - "{prefix} {error}{player} must be online to be jailed."
+      - "[sound] entity.villager.no 0.9"
     success:
       - "{prefix} {success}Applied {highlight}{action} {success}to {highlight}{player}{success}."
       - "[sound] block.note_block.pling 1.25"
@@ -1488,6 +1494,9 @@ moderation:
     - "[sound] block.iron_door.close 0.9"
   unjailed:
     - "{prefix} {success}Released {highlight}{player} {success}from jail."
+    - "[sound] block.iron_door.open 1.1"
+  unjailed-offline:
+    - "{prefix} {success}Released {highlight}{player} {success}from jail. They are offline, so they go back to where they were when they next join."
     - "[sound] block.iron_door.open 1.1"
   note-added:
     - "{prefix} {success}Added note {highlight}#{id} {success}for {highlight}{player}{success}."

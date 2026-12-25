@@ -121,6 +121,12 @@ class DisciplineFoliaTest {
                 return true;
             });
             when(repository.removeJailed(any(), anyString())).thenAnswer(inv -> persistedPrisoners.remove(inv.getArgument(0)) != null);
+            when(repository.expireJailed(any(), anyString())).thenAnswer(inv -> {
+                JailAssignment j = persistedPrisoners.get(inv.<UUID>getArgument(0));
+                persistedPrisoners.put(j.playerUuid(), new JailAssignment(j.playerUuid(), j.playerName(), j.actorName(), j.reason(),
+                        j.createdAt(), j.jailName(), j.returnLocation(), clock.get()));
+                return true;
+            });
 
             when(scheduler.runOnServer(any(Runnable.class))).thenAnswer(inv -> {
                 globalQueue.add(inv.getArgument(0));
@@ -421,6 +427,39 @@ class DisciplineFoliaTest {
             verify(h.repository).removeJailed(eq(bob.getUniqueId()), eq("Admin"));
 
             service.disable();
+        }
+    }
+
+    @Test
+    void offlineUnjailReturnsThePlayerFromTheirOwnRegionOnJoin() throws Exception {
+        FoliaHarness h = new FoliaHarness();
+        Player admin = h.player("Admin", 0, 0);
+        Player bob = h.player("Bob", 500, 0);
+        UUID id = bob.getUniqueId();
+        h.perms.get(admin).addAll(Set.of("allium.unjail", DisciplineService.BYPASS_PERMISSION));
+        h.persistedJails.add(new JailRecord("cell", new SavedLocation(h.worldId, "world", 500.5, 64, .5, 0, 0)));
+        h.persistedPrisoners.put(id, new JailAssignment(id, "Bob", "import:essentials", "Imported", 1, "cell",
+                new SavedLocation(h.worldId, "world", 1200.5, 64, 40.5, 0, 0)));
+        h.online.remove(id);
+        MessageManager messages = spy(h.plugin.getMessageManager());
+        when(h.plugin.getMessageManager()).thenReturn(messages);
+        AtomicReference<Location> returnedTo = new AtomicReference<>();
+        try (MockedStatic<BukkitServerThread> ignored = h.mockFolia(null, returnedTo)) {
+            DisciplineService service = new DisciplineService(h.plugin, h.repository, h.ioQueue::add, h.clock::get);
+            service.enable();
+            h.drainAll();
+            h.runInRegion(admin, () -> service.dispatch(admin, "unjail", new String[]{"Bob"}));
+            h.drainAll();
+            verify(messages).send(admin, Messages.UNJAILED_OFFLINE, "{player}", "Bob");
+            assertFalse(service.jailed(id));
+            assertTrue(h.persistedPrisoners.containsKey(id));
+
+            h.online.put(id, bob);
+            h.runInRegion(bob, () -> service.onJoin(new org.bukkit.event.player.PlayerJoinEvent(bob, "")));
+            h.drainAll();
+            assertNotNull(returnedTo.get());
+            assertEquals(1200.5, returnedTo.get().getX());
+            assertFalse(h.persistedPrisoners.containsKey(id));
         }
     }
 }

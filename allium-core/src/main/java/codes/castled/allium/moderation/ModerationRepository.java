@@ -515,6 +515,29 @@ public final class ModerationRepository {
         return removePlayerState(JAILED_TABLE, playerUuid, actorName, "UNJAIL");
     }
 
+    /**
+     * Ends a sentence while the player is away. The row stays, as it does for a timed sentence that ran out,
+     * because it holds the only copy of where they were jailed from; their next join returns them there and
+     * removes it. Returns false when there is no sentence left to end.
+     */
+    public boolean expireJailed(UUID playerUuid, String actorName) throws SQLException {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        String actor = actorName(actorName);
+        return transaction(c -> {
+            long now = clock.getAsLong();
+            try (PreparedStatement ps = c.prepareStatement("UPDATE " + JAILED_TABLE
+                    + " SET expires_at = ? WHERE player_uuid = ? AND (expires_at IS NULL OR expires_at > ?)")) {
+                ps.setLong(1, now);
+                ps.setString(2, playerUuid.toString());
+                ps.setLong(3, now);
+                if (ps.executeUpdate() == 0) return false;
+            }
+            JailAssignment ended = loadJailed(c, playerUuid).orElseThrow(() -> new SQLException("jail assignment vanished"));
+            writeAudit(c, "UNJAIL", actor, playerUuid, ended.playerName(), "offline; returned on next join");
+            return true;
+        });
+    }
+
     public HistoryEntry addWarning(UUID playerUuid, String targetName, String actorName, String reason) throws SQLException {
         return addHistory(WARNINGS_TABLE, "WARN", playerUuid, targetName, actorName, reason);
     }

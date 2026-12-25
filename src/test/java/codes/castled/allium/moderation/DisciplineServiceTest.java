@@ -119,6 +119,13 @@ class DisciplineServiceTest {
         when(repository.removeFrozen(any(), anyString())).thenAnswer(i -> frozen.remove(i.getArgument(0)) != null);
         when(repository.setJailed(any())).thenAnswer(i -> { JailAssignment j = i.getArgument(0); prisoners.put(j.playerUuid(), j); return true; });
         when(repository.removeJailed(any(), anyString())).thenAnswer(i -> prisoners.remove(i.getArgument(0)) != null);
+        when(repository.expireJailed(any(), anyString())).thenAnswer(i -> {
+            JailAssignment j = prisoners.get(i.<UUID>getArgument(0));
+            if (j == null || j.isExpired(clock.get())) return false;
+            prisoners.put(j.playerUuid(), new JailAssignment(j.playerUuid(), j.playerName(), j.actorName(), j.reason(),
+                    j.createdAt(), j.jailName(), j.returnLocation(), clock.get()));
+            return true;
+        });
         world = mock(World.class);
         UUID worldId = UUID.randomUUID();
         when(world.getUID()).thenReturn(worldId);
@@ -400,6 +407,95 @@ class DisciplineServiceTest {
         assertEquals(origin, p.getLocation()); // Exact return is proven while assignment is still durable.
         assertTrue(service.jailed(p.getUniqueId())); io.drain();
         assertFalse(service.jailed(p.getUniqueId())); assertFalse(prisoners.containsKey(p.getUniqueId()));
+    }
+
+    /** Jailed at (.5, 64, .5) having been taken from (20.5, 64, 20.5), and not online. */
+    private Player offlinePrisoner() {
+        Player p = player("Target", Set.of());
+        jails.add(new JailRecord("cell", saved(new Location(world, .5, 64, .5))));
+        prisoners.put(p.getUniqueId(), new JailAssignment(p.getUniqueId(), "Target", "import:essentials", "Imported from Essentials",
+                clock.get(), "cell", saved(p.getLocation())));
+        p.teleport(new Location(world, .5, 64, .5), PlayerTeleportEvent.TeleportCause.PLUGIN);
+        online.remove(p.getUniqueId());
+        return p;
+    }
+
+    @Test void unjailingSomeoneOfflineReturnsThemWhenTheyNextJoin() throws Exception {
+        Player p = offlinePrisoner(); UUID id = p.getUniqueId();
+        enable();
+        assertTrue(service.jailed(id));
+        service.dispatch(console, "unjail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.UNJAILED_OFFLINE, "{player}", "Target");
+        assertFalse(service.jailed(id));
+        verify(repository, never()).removeJailed(any(), anyString());
+        assertEquals(20.5, prisoners.get(id).returnLocation().x(), "the only copy of where they came from is kept");
+
+        service.dispatch(console, "unjail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.DISCIPLINE_NOT_ACTIVE, "{player}", "Target");
+
+        online.put(id, p); joined(p); io.drain();
+        assertEquals(20.5, p.getLocation().getX());
+        assertFalse(prisoners.containsKey(id));
+        assertEquals(0, service.pendingWrites());
+    }
+
+    @Test void togglejailReleasesSomeoneOfflineAndFailedStorageKeepsThemJailed() throws Exception {
+        Player p = offlinePrisoner(); UUID id = p.getUniqueId();
+        enable();
+        doThrow(new SQLException("disk full")).doAnswer(i -> true).when(repository).expireJailed(any(), anyString());
+        service.dispatch(console, "togglejail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.DISCIPLINE_UNAVAILABLE);
+        assertTrue(service.jailed(id));
+        service.dispatch(console, "togglejail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.UNJAILED_OFFLINE, "{player}", "Target");
+    }
+
+    @Test void jailingSomeoneOfflineSaysTheyMustBeOnline() {
+        Player p = player("Target", Set.of()); online.remove(p.getUniqueId());
+        jails.add(new JailRecord("cell", saved(new Location(world, .5, 64, .5))));
+        enable();
+        service.dispatch(console, "jail", new String[]{"Target", "cell"}); io.drain();
+        verify(messages).send(console, Messages.DISCIPLINE_JAIL_OFFLINE, "{player}", "Target");
+    }
+
+    @Test void anUnfinishedLoadIsStartedAgainInsteadOfNeedingARelog() throws Exception {
+        Player p = offlinePrisoner(); UUID id = p.getUniqueId();
+        enable();
+        online.put(id, p);
+        // An Error, such as a class missing after the jar was swapped, skips every retry.
+        doThrow(new NoClassDefFoundError("swapped jar")).when(repository).loadActiveBan(any());
+        assertThrows(NoClassDefFoundError.class, () -> joined(p));
+        assertFalse(service.ready(id));
+        service.dispatch(console, "unjail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.DISCIPLINE_LOADING, "{player}", "Target");
+
+        doReturn(Optional.empty()).when(repository).loadActiveBan(any());
+        service.healConnections(System.nanoTime()); io.drain();
+        assertFalse(service.ready(id), "a load that may still be running is left alone");
+        service.healConnections(System.nanoTime() + 31_000_000_000L); io.drain();
+        assertTrue(service.ready(id));
+        service.dispatch(console, "unjail", new String[]{"Target"}); io.drain();
+        verify(messages).send(console, Messages.UNJAILED, "{player}", "Target");
+        assertEquals(20.5, p.getLocation().getX());
+    }
+
+    @Test void anAbandonedSecondLoginGivesTheOnlinePlayerTheirSessionBack() throws Exception {
+        enable(); Player p = player("Target", Set.of()); joined(p); UUID id = p.getUniqueId();
+        AsyncPlayerPreLoginEvent second = login(id);
+        config.set("moderation.discipline.ban-load-failure-policy", "ALLOW"); service.reloadSettings();
+        service.onAsyncPreLogin(second); io.drain();
+        PlayerMoveEvent blocked = new PlayerMoveEvent(p, p.getLocation(), new Location(world, 21.5, 64, 20.5));
+        service.onMove(blocked);
+        assertTrue(blocked.isCancelled(), "the new login owns the account for now");
+        service.healConnections(System.nanoTime()); io.drain();
+        PlayerMoveEvent still = new PlayerMoveEvent(p, p.getLocation(), new Location(world, 21.5, 64, 20.5));
+        service.onMove(still);
+        assertTrue(still.isCancelled());
+        service.healConnections(System.nanoTime() + 31_000_000_000L); io.drain();
+        PlayerMoveEvent free = new PlayerMoveEvent(p, p.getLocation(), new Location(world, 21.5, 64, 20.5));
+        service.onMove(free);
+        assertFalse(free.isCancelled());
+        assertTrue(service.ready(id));
     }
 
     @Test void cancelledReleaseNeverDeletesTheOnlyReturnLocation() throws Exception {

@@ -1299,6 +1299,12 @@ moderation:
     offline-target:
       - "{prefix} {error}该玩家不在线。对离线玩家操作需要 {highlight}allium.moderation.bypass{error}。"
       - "[sound] entity.villager.no 0.9"
+    loading:
+      - "{prefix} {error}{player} 的管理记录仍在加载，请稍后再试。"
+      - "[sound] block.note_block.hat 0.85"
+    jail-offline:
+      - "{prefix} {error}{player} 必须在线才能被关押。"
+      - "[sound] entity.villager.no 0.9"
     success:
       - "{prefix} {success}已对 {highlight}{player} {success}执行 {highlight}{action}{success}。"
       - "[sound] block.note_block.pling 1.25"
@@ -1488,6 +1494,9 @@ moderation:
     - "[sound] block.iron_door.close 0.9"
   unjailed:
     - "{prefix} {success}已将 {highlight}{player} {success}从监狱释放。"
+    - "[sound] block.iron_door.open 1.1"
+  unjailed-offline:
+    - "{prefix} {success}已将 {highlight}{player} {success}从监狱释放。该玩家不在线，下次加入时会回到原来的位置。"
     - "[sound] block.iron_door.open 1.1"
   note-added:
     - "{prefix} {success}已为 {highlight}{player} {success}添加备注 {highlight}#{id}{success}。"

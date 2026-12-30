@@ -4,7 +4,8 @@ plugins {
 }
 
 val minecraftVersion = providers.gradleProperty("modMinecraftVersion").get()
-val supportedVersions = providers.gradleProperty("modMinecraftVersions").get().split(',')
+// The shared versions also feed NeoForge. Only add patch releases exercised on Fabric here.
+val supportedVersions = (providers.gradleProperty("modMinecraftVersions").get().split(',') + "26.4.1").distinct()
 val loaderVersion = providers.gradleProperty("fabricLoaderVersion").get()
 val fabricApiVersion = providers.gradleProperty("fabricApiVersion").get()
 val javaVersion = providers.gradleProperty("modJavaVersion").get().toInt()

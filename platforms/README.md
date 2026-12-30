@@ -1,6 +1,6 @@
 # Allium native platforms
 
-The Fabric (`1.14`, `1.20.1`, `1.21.11`, `26.1–26.4`) and NeoForge (`1.20.2`, `1.21.11`, `26.1–26.4`) adapters run a shared portable + Brigadier essentials command suite on dedicated servers. Player commands work out of the box, while admin/staff actions and targeting other players use vanilla gamemaster permission (level 2). Allium's commands register under `allium:<name>` and expose bare aliases when the label is free. The Bukkit plugin has separate Paper and Legacy artifacts.
+The Fabric (`1.14`, `1.20.1`, `1.21.11`, `26.1–26.4.1`) and NeoForge (`1.20.2`, `1.21.11`, `26.1–26.4`) adapters run a shared portable + Brigadier essentials command suite on dedicated servers. Player commands work out of the box, while admin/staff actions and targeting other players use vanilla gamemaster permission (level 2). Allium's commands register under `allium:<name>` and expose bare aliases when the label is free. The Bukkit plugin has separate Paper and Legacy artifacts.
 
 ## Native Fabric & NeoForge commands
 
@@ -234,7 +234,7 @@ Use Fabric Loader 0.19.3 or later. The jar selects its adapter at startup. Repla
 | 1.14 | 8 | Bundled Fabric API Base and Fabric Commands v0 |
 | 1.20.1 | 17 | Install Fabric API for 1.20.1 |
 | 1.21.11 | 21 | Install Fabric API for 1.21.11 |
-| 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 | 25 | Install Fabric API for your exact Minecraft version |
+| 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1 | 25 | Install Fabric API for your exact Minecraft version |
 
 Build only this jar with `./gradlew -PmodPlatforms=true :allium-fabric-universal:stagePlatformJar`. The older adapters use Loom's remapping toolchain. [Fabric Loom](https://docs.fabricmc.net/develop/loom/)
 

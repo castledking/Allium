@@ -190,7 +190,7 @@ Requires JDK 17 and JDK 21:
 
 The Bukkit builds are staged in `build/libs/platforms/`, alongside the Fabric, NeoForge and Universal jars. Addon jars are staged in `build/libs/addons/`.
 
-The native port provides the shared essentials suite (homes, warps, teleports, `/rtp` with portals, economy, chat, moderation, mail, text pages, and gameplay commands such as `/god`, `/speed`, `/top`, `/hat`, `/repair` and the crafting-station menus) on supported dedicated servers. The Fabric jar covers Minecraft `1.14`, `1.20.1`, `1.21.11`, and `26.1` through `26.4`. The NeoForge jar covers `1.20.2`, `1.21.11` and `26.1` through `26.4`. On Fabric `1.20.1` and newer, install Fabric API for your server version. [Native platform build and compatibility targets](platforms/README.md)
+The native port provides the shared essentials suite (homes, warps, teleports, `/rtp` with portals, economy, chat, moderation, mail, text pages, and gameplay commands such as `/god`, `/speed`, `/top`, `/hat`, `/repair` and the crafting-station menus) on supported dedicated servers. The Fabric jar covers Minecraft `1.14`, `1.20.1`, `1.21.11`, and `26.1` through `26.4.1`. The NeoForge jar covers `1.20.2`, `1.21.11` and `26.1` through `26.4`. On Fabric `1.20.1` and newer, install Fabric API for your server version. [Native platform build and compatibility targets](platforms/README.md)
 
 ## Support
 - [📖 Documentation Wiki](https://github.com/castledking/Allium/wiki) — Setup guides, commands, permissions, and configuration reference.

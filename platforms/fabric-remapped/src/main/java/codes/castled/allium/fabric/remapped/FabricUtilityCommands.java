@@ -47,8 +47,6 @@ public final class FabricUtilityCommands {
             MinecraftNativePlatform.register(dispatcher, UtilityMessages.version(version, "Fabric", game), dataDir,
                     canInspect, levelOf, worldId, spawnPos, latencyOf,
                     item -> BuiltInRegistries.ITEM.getKey(item).toString(), teleport);
-            playerUtility(dispatcher, CoreCommandSpecs.PING, canInspect,
-                    player -> UtilityMessages.ping(player.getScoreboardName(), latencyOf.applyAsInt(player)));
             playerUtility(dispatcher, CoreCommandSpecs.COORDS, canInspect, coordinates);
         });
         try {
@@ -59,8 +57,7 @@ public final class FabricUtilityCommands {
         MinecraftNativePlatform.tryHookFabricConfigurationEvents();
         MinecraftNativePlatform.tryHookFabricTickEvents();
         MinecraftNativePlatform.tryHookFabricDamageEvents();
-        MinecraftNativePlatform.tryHookFabricUseItemEvents();
-        MinecraftNativePlatform.tryHookFabricUseEntityEvents();
+        MinecraftNativePlatform.tryHookFabricInteractionEvents();
     }
 
     private static final class ChatHook {

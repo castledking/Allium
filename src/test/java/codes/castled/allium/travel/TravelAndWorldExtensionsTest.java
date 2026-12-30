@@ -220,10 +220,19 @@ class TravelAndWorldExtensionsTest {
 
         // 6. allium.sethome.bed: daytime bed right-click cancels event and notifies HOME_BED_SET.
         Block bedBlock = mock(Block.class);
-        when(bedBlock.getType()).thenReturn(Material.RED_BED);
+        // Our baseline API predates STRAW_BED. Its interaction must reach vanilla without setting spawn.
+        Material straw = mock(Material.class);
+        when(straw.name()).thenReturn("STRAW_BED");
+        when(bedBlock.getType()).thenReturn(straw);
         when(bedBlock.getWorld()).thenReturn(world);
         when(bedBlock.getLocation()).thenReturn(new Location(world, 2, 64, 3));
         PlayerInteractEvent dayClick = new PlayerInteractEvent(alice, Action.RIGHT_CLICK_BLOCK, null, bedBlock, org.bukkit.block.BlockFace.UP, EquipmentSlot.HAND);
+        service.onDaytimeBedClick(dayClick);
+        assertFalse(dayClick.isCancelled());
+        verify(bedBlock, never()).getLocation();
+        verify(messages, never()).send(eq(alice), eq(Messages.HOME_BED_SET));
+
+        when(bedBlock.getType()).thenReturn(Material.RED_BED);
         service.onDaytimeBedClick(dayClick);
         assertTrue(dayClick.isCancelled());
         verify(messages).send(eq(alice), eq(Messages.HOME_BED_SET));

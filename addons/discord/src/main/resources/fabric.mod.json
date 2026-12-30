@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "allium_discord",
+  "version": "${version}",
+  "name": "Allium Discord",
+  "environment": "server",
+  "entrypoints": { "server": ["codes.castled.allium.discord.fabric.DiscordFabric"] },
+  "depends": { "allium": ">=1.0.7", "minecraft": ">=1.20.1", "java": ">=17" }
+}

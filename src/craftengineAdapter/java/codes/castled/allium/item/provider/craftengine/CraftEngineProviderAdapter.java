@@ -5,6 +5,7 @@ import codes.castled.allium.item.ProviderKey;
 import codes.castled.allium.item.ProviderStatus;
 import codes.castled.allium.item.ResolutionResult;
 import codes.castled.allium.item.provider.ProviderConfigurationDiagnostics;
+import codes.castled.allium.scheduler.BukkitServerThread;
 import net.momirealms.craftengine.bukkit.api.event.CraftEngineReloadEvent;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -55,7 +56,7 @@ public final class CraftEngineProviderAdapter implements ItemProviderAdapter, Pr
                                       Runnable reloadInvalidateCallback) {
         this(hostPlugin, providerVersion, infoLogger, warningLogger, reloadInvalidateCallback,
                 new CraftEngineNativeAccess(),
-                task -> hostPlugin.getServer().getScheduler().runTask(hostPlugin, task));
+                task -> BukkitServerThread.global(hostPlugin).schedule(task, 1L, 0L));
     }
 
     CraftEngineProviderAdapter(Plugin hostPlugin, String providerVersion,

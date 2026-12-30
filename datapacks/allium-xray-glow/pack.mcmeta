@@ -1,0 +1,8 @@
+{
+  "pack": {
+    "description": "Allium Xray: ore-glow toggle dialog on the Quick Actions key. Rebind Quick Actions to X in Controls. Requires Minecraft 1.21.6+ and Allium's /xray glow.",
+    "pack_format": 80,
+    "min_format": 80,
+    "max_format": 129
+  }
+}

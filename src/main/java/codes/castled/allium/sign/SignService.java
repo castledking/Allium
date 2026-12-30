@@ -14,8 +14,6 @@ import codes.castled.allium.economy.*;
 import codes.castled.allium.message.Messages;
 import org.bukkit.*;
 import org.bukkit.block.*;
-import org.bukkit.block.data.Directional;
-import org.bukkit.block.data.Rotatable;
 import org.bukkit.block.sign.Side;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -66,6 +64,9 @@ public final class SignService implements Listener,AutoCloseable {
     public static boolean waxed(Sign sign) {
         try {
             return Boolean.TRUE.equals(Sign.class.getMethod("isWaxed").invoke(sign));
+        } catch (NoSuchMethodException oldApi) {
+            // The original Spigot 1.20 API only exposes the inverse state.
+            return !sign.isEditable();
         } catch (ReflectiveOperationException | LinkageError unavailable) {
             return true;
         }
@@ -361,13 +362,7 @@ public final class SignService implements Listener,AutoCloseable {
     }
     private void disabled(Player player,SignIdentity.Type type){UtilitySupport.send(plugin,player,Messages.SIGN_DISABLED,"{type}",type.key());}
     public static Side facing(Sign sign,Location eye){
-        org.bukkit.util.Vector normal;
-        var data=sign.getBlockData();
-        if(data instanceof Directional directional)normal=directional.getFacing().getDirection();
-        else if(data instanceof Rotatable rotatable)normal=rotatable.getRotation().getDirection();
-        else return Side.FRONT;
-        var toward=eye.toVector().subtract(sign.getLocation().add(.5,.5,.5).toVector());
-        return toward.dot(normal)>=0?Side.FRONT:Side.BACK;
+        return SignLineHit.facing(sign.getBlockData(), eye.toVector().subtract(sign.getLocation().toVector()));
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
     public void onChunkLoad(org.bukkit.event.world.ChunkLoadEvent event){

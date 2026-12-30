@@ -4,12 +4,15 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.scheduler.BukkitServerThread;
+import codes.castled.allium.scheduler.TaskScheduler;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -25,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -74,6 +78,31 @@ class AlliumDebugCommandTest {
 
     private void run(String... args) {
         new AlliumCommand(plugin).execute(new BukkitCommandContext(plugin, CoreCommandSpecs.ALLIUM, sender, "core", args));
+    }
+
+    @Test
+    void foliaReloadMovesFromTheSenderToGlobalAndBackForTheResult() {
+        var scheduler = mock(TaskScheduler.class);
+        when(plugin.getScheduler()).thenReturn(scheduler);
+        when(sender.hasPermission("allium.reload")).thenReturn(true);
+        when(plugin.reloadConfiguration(eq("chat"), any())).thenReturn(true);
+        var global = ArgumentCaptor.forClass(Runnable.class);
+        var reply = ArgumentCaptor.forClass(Runnable.class);
+        String key = CoreCommandSpecs.ALLIUM.messageKeys().outcomeKey("reloaded");
+        try (var threads = mockStatic(BukkitServerThread.class)) {
+            threads.when(BukkitServerThread::isFolia).thenReturn(true);
+            run("reload", "chat");
+            verify(scheduler).runOnServer(global.capture());
+            verify(plugin, never()).reloadConfiguration(eq("chat"), any());
+
+            when(scheduler.isServerThread()).thenReturn(true);
+            global.getValue().run();
+            verify(plugin).reloadConfiguration(eq("chat"), any());
+            threads.verify(() -> BukkitServerThread.onOwner(eq(plugin), eq(scheduler), eq(sender), reply.capture()));
+            verify(messages, never()).sendByKey(sender, key);
+            reply.getValue().run();
+            verify(messages).sendByKey(sender, key);
+        }
     }
 
     @Test

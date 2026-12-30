@@ -19,7 +19,11 @@ repositories {
     maven("https://maven.fabricmc.net/")
     maven("https://repo.faststats.dev/releases/")
 }
-dependencies { compileOnly("net.fabricmc:fabric-loader:$loaderVersion") }
+dependencies {
+    compileOnly("net.fabricmc:fabric-loader:$loaderVersion")
+    // The mixin plugin API (compile only: Fabric Loader brings Mixin itself at runtime).
+    compileOnly("net.fabricmc:sponge-mixin:0.17.3+mixin.0.8.7")
+}
 
 // FastStats core/config, shaded unrelocated into the staged Fabric jar. Gson is provided by
 // Minecraft at runtime and excluded here; the bootstrap only uses stable JsonObject APIs.
@@ -135,11 +139,32 @@ val prepareAdapters by tasks.registering {
             "icon" to "assets/allium/icon.png",
             "environment" to "server",
             "entrypoints" to mapOf("server" to listOf(bootstrap)),
+            "mixins" to listOf("allium-v1201.mixins.json", "allium-v12111.mixins.json", "allium-minecraft.mixins.json"),
             "depends" to mapOf("fabricloader" to ">=$loaderVersion", "minecraft" to ">=1.14 <26.5-", "java" to ">=8"),
             "jars" to nested,
             "custom" to mapOf("allium:adapters" to versions)
         )
         directory.resolve("fabric.mod.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(metadata)) + "\n")
+        // One vanish mixin config per merged adapter, each with its own narrow package;
+        // VanishMixinPlugin applies only the current game version's config (each adapter's
+        // mixins were remapped for its own version).
+        for (adapter in listOf("allium-v1201", "allium-v12111", "allium-minecraft")) {
+            val pkg = when (adapter) {
+                "allium-v1201" -> "codes.castled.allium.fabric.v1201.mixin"
+                "allium-v12111" -> "codes.castled.allium.fabric.v12111.mixin"
+                else -> "codes.castled.allium.minecraft.mixin"
+            }
+            val mixins = mapOf(
+                "required" to true,
+                "minVersion" to "0.8",
+                "package" to pkg,
+                "compatibilityLevel" to "JAVA_17",
+                "plugin" to "codes.castled.allium.fabric.bootstrap.VanishMixinPlugin",
+                "mixins" to listOf("ChunkMapVanishMixin", "TrackedEntityVanishMixin"),
+                "injectors" to mapOf("defaultRequire" to 1)
+            )
+            directory.resolve("$adapter.mixins.json").writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mixins)) + "\n")
+        }
     }
 }
 
@@ -202,11 +227,11 @@ tasks.jar {
             // Shared Java 8 code is compiled into every adapter; one copy, from the 1.14 adapter, serves them all.
             if (adapter != legacyJar) {
                 exclude("codes/castled/allium/portable/**")
-                // Kit, give, /xpbottle and /cheque commands use allium-core and are omitted from the 1.14 adapter.
+                // Commands using allium-core are omitted from the 1.14 adapter.
                 // those come from the 1.20.1 adapter, whose Java 17 classes every newer server can load.
                 if (adapter == fabric1201Jar) {
                     exclude { it.path.startsWith("codes/castled/allium/brigadier/") &&
-                        !it.name.startsWith("NativeKitCommands") && !it.name.startsWith("NativeGive")
+                        !it.name.startsWith("NativeKitCommands") && !it.name.startsWith("NativeGive") && !it.name.startsWith("NativePowerTool")
                         && !it.name.startsWith("NativeXpBottleCommands") && !it.name.startsWith("NativeChequeCommands") }
                 } else {
                     exclude("codes/castled/allium/brigadier/**")

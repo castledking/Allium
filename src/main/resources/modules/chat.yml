@@ -91,6 +91,8 @@ chat:
         display-name: Global
         aliases: [g, global, shout]
         format: '<prefix><display_name>&f: <message>'
+        # Set true to keep public chat and inventory previews in game only.
+        exclude-from-discord: false
         discord-channel-id: ''
         discord-out-format: '{player}: {message}'
         discord-in-format: '&8[Discord] &f{discord_username}: {message}'
@@ -148,11 +150,14 @@ chat:
       subtitle: ''
       action-bar: ''
       commands: []
+  # /chatshow <type> posts the same token in your current channel, e.g. /chatshow inv.
   # [item] or [i] in chat or /me shows the item in your hand (allium.chat.item, default true). Hover
   # over it for its name, enchantments, durability and lore. Only the first one in a message is replaced.
   item:
     enabled: true
-    tokens: ['[item]', '[i]']
+    tokens: ['[item]', '[i]', '[hand]']
+    # Shows only the off hand. Requires allium.chat.offhand. Use [] to disable.
+    offhand-tokens: ['[offhand]', '[off]']
     # {item} is the item's name, with its own colours; {amount} is " x<count>" for a stack.
     format: '&7[&f{item}{amount}&7]'
     # Longest item name shown before it is cut short with "…".
@@ -165,13 +170,16 @@ chat:
   inventory:
     enabled: true
     inventory-tokens: ['[inv]', '[inventory]']
-    ender-tokens: ['[ender]', '[enderchest]', '[ec]']
+    ender-tokens: ['[ender]', '[enderchest]', '[ec]', '[e]']
+    # Shows only the four armor slots. Requires allium.chat.armor. Use [] to disable.
+    armor-tokens: ['[armor]', '[armour]']
     inventory-format: '&7[&f{player}''s Inventory&7]'
     ender-format: '&7[&f{player}''s Ender Chest&7]'
+    armor-format: '&7[&f{player}''s Armor&7]'
     hover: '&7Click to look inside'
     keep-minutes: 15
   # Words in chat or /me that become text, filled with the writer's placeholders (%allium_...% and,
-  # with PlaceholderAPI, any other). Each needs allium.chat.token.<name>: the four here are allowed for
+  # with PlaceholderAPI, any other). Each needs allium.chat.token.<name>. The defaults are allowed for
   # everyone, a new one only for ops until it is granted. match lists what to write (default [<name>]);
   # hover, one line or a list, is shown over the text. Only the first of each in a message is replaced,
   # and one whose placeholder has no value yet (a balance just after joining) stays as written.
@@ -184,12 +192,19 @@ chat:
       text: '&7[&f%allium_x%, %allium_y%, %allium_z%&7]'
       hover: '&7World: &f%allium_world%'
     money:
-      match: ['[money]', '[bal]']
+      match: ['[money]', '[bal]', '[m]']
       text: '&7[&f%allium_balance_display%&7]'
     playtime:
       match: ['[playtime]']
       text: '&7[&f%allium_playtime_short%&7]'
       hover: '&7Played for &f%allium_playtime%'
+    gametime:
+      match: ['[gametime]']
+      text: '&7[&f%allium_world_time_24%&7]'
+      hover: '&7World: &f%allium_world%'
+    time:
+      match: ['[time]']
+      text: '&7[&f%allium_server_time%&7]'
   # EssentialsChat-style global questions from local chat (requires allium.chat.question, default true).
   question:
     enabled: true

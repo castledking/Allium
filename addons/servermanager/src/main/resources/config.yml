@@ -1,0 +1,88 @@
+# ServerManager Configuration
+
+editor:
+  # Shown in the web editor header and browser title.
+  server-name: "ServerManager"
+  # PNG path checked relative to plugins/Allium/addons/ServerManager/ first, then the server root.
+  # Example: "icon/logo.png" uses plugins/Allium/addons/ServerManager/icon/logo.png.
+  # The icon/ folder is created at startup; you can configure another folder in this path.
+  # The default uses the server root's server-icon.png when no plugin-local copy exists.
+  # Missing/invalid files or an empty value use the ServerManager logo.
+  icon: "server-icon.png"
+  sessions-per-page: 6
+
+# The embedded panel opens on demand. Only loopback listeners are supported.
+# For remote access, use an HTTPS reverse proxy and set public-url to the exact origin.
+panel:
+  enabled: true
+  port: 8787
+  public-url: ""
+  # plugins or server. This also sets the in-game file browser root. Changes require restart.
+  root: plugins
+  session-minutes: 60
+  console-commands: true
+
+plugin-manager:
+  # Advanced operations on non-region servers only. Review dependencies first.
+  lifecycle-enabled: false
+  reloadjar-enabled: false
+
+messages:
+  noPermission: "&cYou don't have permission to use this command."
+  playerOnly: "&cThis command can only be used by players."
+  playerNotFound: "&cPlayer '{player}' not found."
+  fileNotFound: "&cFile not found: {file}"
+  unsupportedFileType: "&cUnsupported file type: {extension}"
+  fileSaved: "&aFile saved successfully!"
+  fileError: "&cError modifying file: {error}"
+  reloadStart: "&eReloading ServerManager..."
+  reloadComplete: "&aServerManager reloaded successfully! (Took {duration}ms)"
+  locationNotFound: "&cLocation '{location}' not found."
+  invalidAction: "&cInvalid action. Use: add, remove, or set"
+  keyRequired: "&cKey is required for this action."
+  grantedViewAccess: "&aGranted view access to all files for {player}"
+  grantedFullAccess: "&aGranted full access to all files for {player}"
+  revokedAccess: "&aRevoked all file access for {player}"
+  openingGui: "&eOpening {guiType}..."
+
+gui:
+  materials:
+    folder: CHEST
+    file: PAPER
+    yamlFile: PAPER
+    textFile: BOOK
+    propertiesFile: FILLED_MAP
+    lockedFile: BARRIER
+    backButton: ARROW
+    saveButton: LIME_STAINED_GLASS_PANE
+    addButton: GREEN_WOOL
+    removeButton: RED_WOOL
+    editButton: YELLOW_WOOL
+    infoButton: BOOK
+
+  titles:
+    fileSeeker: "File Browser - {folder}"
+    fileEditor: "File Editor - {file}"
+    permissionManager: "Permissions - {player}"
+    locationManager: "Location Manager"
+
+  lore:
+    folder: "Click to open folder"
+    fileView: "Click to view"
+    fileEdit: "Click to edit"
+    lockedFile: "No permission to access"
+    backButton: "Go back"
+    saveButton: "Save changes"
+    addButton: "Add new item"
+    removeButton: "Remove item"
+    editButton: "Edit item"
+
+# UTF-8 text formats offered by the in-game editor. Use the browser for binary files.
+supportedExtensions:
+  - txt
+  - yml
+  - yaml
+  - properties
+  - sk
+
+debug: false

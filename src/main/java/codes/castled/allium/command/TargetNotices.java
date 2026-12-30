@@ -18,14 +18,25 @@ public final class TargetNotices {
 
     public static void send(PluginStart plugin, CommandSender actor, CommandSender target, boolean silent,
                             Messages message, String... replacements) {
+        send(plugin, self(actor, target), staffName(actor), target, silent, message, replacements);
+    }
+
+    /** A staff action delivered on join, when the original sender may no longer be connected. */
+    public static void sendDeferred(PluginStart plugin, String staff, Player target, boolean silent,
+                                    Messages message, String... replacements) {
+        send(plugin, false, staff, target, silent, message, replacements);
+    }
+
+    private static void send(PluginStart plugin, boolean self, String staff, CommandSender target, boolean silent,
+                             Messages message, String... replacements) {
         if (plugin == null || plugin.getMessageManager() == null || target == null || message == null) return;
-        Messages chosen = choose(self(actor, target), silent, target.hasPermission(SilentActions.BYPASS),
+        Messages chosen = choose(self, silent, target.hasPermission(SilentActions.BYPASS),
                 verbose(plugin), message);
         if (chosen == null) return;
         if (chosen == message) {
             plugin.getMessageManager().send(target, message, replacements);
         } else {
-            plugin.getMessageManager().send(target, chosen, SilentActions.withStaff(staffName(actor), replacements));
+            plugin.getMessageManager().send(target, chosen, SilentActions.withStaff(staff, replacements));
         }
     }
 

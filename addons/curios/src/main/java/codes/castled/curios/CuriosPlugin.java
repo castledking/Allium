@@ -1210,7 +1210,11 @@ public final class CuriosPlugin extends AlliumAddon implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void loot(LootGenerateEvent event) {
-        String table = event.getLootTable().getKey().toString();
+        // A container from a removed datapack can resolve to the empty fallback,
+        // which has no Bukkit table. Leave its drops and cancellation state alone.
+        var lootTable = event.getLootTable();
+        if (lootTable == null) return;
+        String table = lootTable.getKey().toString();
         for (Catalog.Entry entry : catalog.entries.values()) {
             if (entry.lootTable().equals(table) && ThreadLocalRandom.current().nextDouble() < entry.chance()) {
                 addDrop(event.getLoot(), entry, null);

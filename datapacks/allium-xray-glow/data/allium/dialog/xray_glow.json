@@ -1,0 +1,35 @@
+{
+  "type": "minecraft:notice",
+  "title": {
+    "text": "Allium Xray",
+    "color": "gold",
+    "bold": true
+  },
+  "external_title": {
+    "text": "Allium Xray ore glow",
+    "color": "gold"
+  },
+  "body": [
+    {
+      "type": "minecraft:plain_message",
+      "contents": {
+        "text": "Toggle glowing outlines on tracked ores around you. Only you can see them, and only in spectator mode. Tip: bind Swap Hands to X in Controls for an instant toggle with no dialog."
+      },
+      "width": 320
+    }
+  ],
+  "action": {
+    "label": {
+      "text": "Toggle ore glow",
+      "color": "aqua"
+    },
+    "width": 200,
+    "action": {
+      "type": "minecraft:run_command",
+      "command": "xray glow"
+    }
+  },
+  "can_close_with_escape": true,
+  "pause": false,
+  "after_action": "close"
+}

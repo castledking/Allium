@@ -74,6 +74,28 @@ class NativeSilentActionsTest {
     }
 
     @Test
+    void gamemodeTitlesAreForMessagesOnlyAndRespectTheConfiguredHighlight() throws Exception {
+        assertEquals(1, run(admin.source(), "gmsp"));
+        assertEquals("spectator", admin.gameMode);
+        assertTrue(admin.lines.get(0).plain().contains("§fSpectator"), admin.text().toString());
+        verbose();
+        assertEquals(1, run(admin.source(), "gmc Alex"));
+        assertEquals("creative", alex.gameMode);
+        assertTrue(admin.text().get(1).contains("Set Alex's gamemode to Creative."));
+        assertTrue(alex.text().get(0).contains("Gamemode set to Creative by Admin."));
+
+        Files.writeString(folder.resolve("lang/en_US.yml"), """
+                colors:
+                  highlight: '&b'
+                player:
+                  gamemode-self: "&7Now {highlight}{mode}"
+                """);
+        platform.config.reload();
+        assertEquals(1, run(admin.source(), "gma"));
+        assertEquals("§7Now §bAdventure", admin.lines.get(2).plain());
+    }
+
+    @Test
     void silentTellsTheTargetNothing() throws Exception {
         verbose();
         assertEquals(1, run(admin.source(), "feed Alex -s"));

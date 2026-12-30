@@ -51,6 +51,56 @@ class ExplosionSettingsTest {
         assertEquals(10, settings.explodeMaxPower());
         assertEquals(2, settings.explodeDefaultPower());
         assertTrue(settings.antiochAnnounce());
+        assertEquals(MeteorSettings.DEFAULT, settings.meteor());
+        assertTrue(settings.meteor().fallingBlocks());
+        assertTrue(settings.fallingBlockAnimations().isEmpty());
+    }
+
+    @Test
+    void animationIsIndependentOfRegenerationSwitchesAndMeteorTiming() throws Exception {
+        List<String> warnings = new ArrayList<>();
+        ExplosionSettings settings = read("""
+                regeneration:
+                  animations:
+                    explode: falling-blocks
+                    creeper: falling-blocks
+                    tnt: falling-blocks
+                    ghast-fireball: classic
+                meteor:
+                  radii: [2, 3, 6, 8, 10]
+                  animation: classic
+                  knockback: 0
+                  aftermath-seconds: 2
+                  blocks-per-second: 90
+                """, warnings);
+        assertTrue(warnings.isEmpty());
+        assertEquals(Set.of("explode", "creeper", "tnt"), settings.fallingBlockAnimations());
+        assertFalse(settings.regenerates(Source.TNT));
+        assertFalse(settings.meteor().fallingBlocks());
+        assertEquals(10, settings.meteor().radius(5));
+        assertEquals(0, settings.meteor().knockback());
+        assertEquals(40, settings.meteor().aftermathTicks());
+        assertEquals(90, settings.meteor().blocksPerSecond());
+        assertEquals(40, settings.blocksPerSecond());
+    }
+
+    @Test
+    void invalidPowerTimingsAndAnimationFallBackWithWarnings() throws Exception {
+        List<String> warnings = new ArrayList<>();
+        ExplosionSettings settings = read("""
+                regeneration:
+                  animations: {nuke: falling-blocks, creeper: unknown}
+                meteor:
+                  radii: [3, 3, 5, 6, 7]
+                  default-power: 7
+                  animation: unknown
+                  range: 20000
+                  knockback: -1
+                  border-ticks: 0
+                """, warnings);
+        assertEquals(8, warnings.size());
+        assertTrue(settings.fallingBlockAnimations().isEmpty());
+        assertEquals(MeteorSettings.DEFAULT, settings.meteor());
     }
 
     @Test

@@ -169,6 +169,20 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     /** Item names and lore from 1.20.5: the custom_name and lore data components. */
     static final class ComponentItemText implements MinecraftNativePlatform.ItemText {
         @Override
+        public String powerTool(ItemStack stack) {
+            var data = stack.get(DataComponents.CUSTOM_DATA);
+            return data == null ? null : data.copyTag().getString(TOOL_KEY).orElse(null);
+        }
+
+        @Override
+        public void powerTool(ItemStack stack, String data) {
+            net.minecraft.world.item.component.CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
+                if (data == null) tag.remove(TOOL_KEY);
+                else tag.putString(TOOL_KEY, data);
+            });
+        }
+
+        @Override
         public boolean hasSkullOwner(ItemStack stack) {
             return stack.get(DataComponents.PROFILE) != null;
         }

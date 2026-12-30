@@ -7,6 +7,7 @@ import codes.castled.allium.brigadier.NativeCommands;
 import codes.castled.allium.brigadier.NativeHide;
 import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.brigadier.NativeTextCommands;
+import codes.castled.allium.chatshare.ChatShare;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeBan;
@@ -16,6 +17,7 @@ import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRequestLanding;
 import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeText;
@@ -133,7 +135,6 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         CommandRegistry.INSTANCE.register(true, dispatcher -> {
             NativeCommands.register(dispatcher, platform, TELEPORTS, MESSAGES,
                     PAY_CONFIRMATIONS, PLAYER_SESSIONS, BROADCASTS, MOD_STATE, DISCORD, new NativeRtpRuntime(), HIDE);
-            playerUtility(dispatcher, "ping", player -> UtilityMessages.ping(player.getEntityName(), player.field_13967), "pong");
             playerUtility(dispatcher, "coords", player -> {
                 BlockPos position = player.getBlockPos();
                 return UtilityMessages.coordinates(player.getEntityName(), position.getX(), position.getY(), position.getZ(),
@@ -250,6 +251,36 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         public Homes.Position positionOf(ServerPlayerEntity player) {
             return new Homes.Position(DimensionType.getId(player.dimension).toString(),
                     player.x, player.y, player.z, player.yaw, player.pitch);
+        }
+
+        @Override
+        public Homes.Position requestLanding(ServerPlayerEntity mover, ServerPlayerEntity anchor) {
+            net.minecraft.world.border.WorldBorder border = anchor.world.getWorldBorder();
+            return NativeRequestLanding.find(positionOf(anchor), 0.6, 1.8, 0, 255,
+                    border.getCenterX(), border.getCenterZ(), border.getSize(), (x, y, z, footprint) -> {
+                        BlockPos pos = new BlockPos(x, y, z);
+                        net.minecraft.block.BlockState state = anchor.world.getBlockState(pos);
+                        if (state.isAir()) return 0;
+                        if (state.getBlock() == net.minecraft.block.Blocks.WATER && state.getFluidState().isStill()) return NativeRequestLanding.WATER;
+                        if (!state.getFluidState().isEmpty()
+                                || NativeRequestLanding.hazardous(Registry.BLOCK.getId(state.getBlock()).toString())) {
+                            return Double.NaN;
+                        }
+                        net.minecraft.util.shape.VoxelShape shape = state.getCollisionShape(anchor.world, pos);
+                        if (shape.isEmpty()) return 0;
+                        double top = 0;
+                        for (net.minecraft.util.math.BoundingBox box : shape.getBoundingBoxes()) {
+                            top = Math.max(top, footprint.support(x, z, box.minX, box.minZ, box.maxX, box.maxZ, box.maxY));
+                        }
+                        return top > 0 ? top : Double.NaN;
+                    });
+        }
+
+        @Override
+        public void resetRequestFall(ServerPlayerEntity mover) {
+            mover.fallDistance = 0;
+            mover.setVelocity(0, 0, 0);
+            mover.networkHandler.sendPacket(new net.minecraft.client.network.packet.EntityVelocityUpdateS2CPacket(mover));
         }
 
         @Override
@@ -392,6 +423,37 @@ public final class LegacyFabric implements DedicatedServerModInitializer {
         @Override
         public int ping(ServerPlayerEntity player) {
             return Math.max(0, player.field_13967);
+        }
+
+        @Override
+        public Long worldDayTime(ServerPlayerEntity player) {
+            return player.world.getTimeOfDay();
+        }
+
+        /** 1.14's inventory uses the original 0–40 slot ordering, including armor and offhand. */
+        @Override
+        public ChatShare chatShare(ServerPlayerEntity player, String type) {
+            MinecraftServer server = player.getServer();
+            if (server == null || !server.isOnThread()) return null;
+            boolean ender = "ender".equals(type);
+            int first, last;
+            switch (type) {
+                case "item": first = last = player.getMainHandStack().isEmpty() ? 40 : player.inventory.selectedSlot; break;
+                case "offhand": first = last = 40; break;
+                case "inv": first = 0; last = 40; break;
+                case "armor": first = 36; last = 39; break;
+                case "ender": first = 0; last = 26; break;
+                default: return null;
+            }
+            List<ChatShare.Item> items = new ArrayList<>();
+            for (int slot = first; slot <= last; slot++) {
+                ItemStack stack = ender ? player.getEnderChestInventory().getInvStack(slot) : player.inventory.getInvStack(slot);
+                if (stack.isEmpty()) continue;
+                items.add(new ChatShare.Item(slot, Registry.ITEM.getId(stack.getItem()).toString(),
+                        stack.getDisplayName().getStringTruncated(100), stack.getAmount(),
+                        stack.getDamage(), stack.getDurability(), stack.hasEnchantments()));
+            }
+            return new ChatShare(name(player), type, items);
         }
 
         @Override

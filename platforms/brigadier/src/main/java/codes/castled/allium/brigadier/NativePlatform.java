@@ -1,5 +1,6 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.chatshare.ChatShare;
 import codes.castled.allium.portable.EconomyCraftBridge;
 import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.Homes;
@@ -63,6 +64,12 @@ public interface NativePlatform<S, P> {
     Homes.Position defaultSpawn(S source);
 
     boolean teleport(S source, P player, Homes.Position destination);
+
+    /** The supported position below this request's live anchor, or null when there is no safe ground. */
+    Homes.Position requestLanding(P mover, P anchor);
+
+    /** Drop any pre-teleport fall and momentum only after a successful request. */
+    void resetRequestFall(P mover);
 
     void reply(S source, String message);
 
@@ -128,7 +135,30 @@ public interface NativePlatform<S, P> {
 
     String heldItemId(P player);
 
+    /** Captures plain item metadata on the server thread. Null on loaders without inventory access. */
+    default ChatShare chatShare(P player, String type) { return null; }
+
     int heldItemCount(P player);
+
+    /** A specific stack, so a command that switches slots cannot spend a use on a different item. */
+    interface ToolStack {
+        String itemId();
+        int count();
+        String binding();
+        void bind(String data);
+        void consume();
+    }
+
+    interface PowerTools<S, P> {
+        boolean interact(S source, P player, ToolStack stack, String trigger, boolean offhand,
+                         boolean sneaking, String target, UUID targetId);
+        void tick();
+        void quit(UUID player);
+    }
+
+    default boolean installPowerTools(PowerTools<S, P> handler) { return false; }
+    default ToolStack heldTool(P player) { return null; }
+    default boolean giveTool(P player, String itemId, String binding) { return false; }
 
     /** Whether the held player head has an assigned profile, or null when unavailable. */
     default Boolean heldSkullHasOwner(P player) {
@@ -204,6 +234,13 @@ public interface NativePlatform<S, P> {
 
     /** Sends the player their command list again, after what they may use has changed. */
     default void refreshCommands(P player) {
+    }
+
+    /**
+     * Called after a player's vanish state or level changed, so loaders that can hide players
+     * (entity tracking and the tab list) reconcile who may see them. State-only loaders ignore it.
+     */
+    default void onVanishChanged(P player) {
     }
 
     /**

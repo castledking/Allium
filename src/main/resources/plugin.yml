@@ -4,7 +4,7 @@ main: codes.castled.allium.AlliumBootstrap
 api-version: '1.13'
 description: A modern essentials suite
 authors: [castledking]
-softdepend: [LuckPerms, Vault, PlaceholderAPI, Nexo, CraftEngine, Oraxen, ResourcePackManager, DiscordSRV, packetevents, InteractiveChat, LiteFish, GriefPrevention, GriefPrevention3D, nightcore]
+softdepend: [SugarcaneServices, LuckPerms, Vault, PlaceholderAPI, Nexo, CraftEngine, Oraxen, ResourcePackManager, DiscordSRV, packetevents, InteractiveChat, LiteFish, GriefPrevention, GriefPrevention3D, WorldGuard, nightcore]
 loadbefore: [ExcellentShop]
 folia-supported: true
 
@@ -118,6 +118,15 @@ commands:
     description: Toggle selecting mobs and other entities for /tp
     aliases: [tpentity, tpmob, teleportmob, tpm, tpe]
     permission: allium.tpmob
+  searchmob:
+    description: Find and highlight nearby mobs
+    usage: /searchmob <entity[,entity...]> [radius] [name]
+    aliases: [findmob]
+    permission: allium.tpmob
+  searchmobact:
+    description: Internal /searchmob click actions
+    usage: /searchmobact <goto|bring|select|kill> <uuid>
+    permission: allium.tpmob
   help:
     description: List the commands you can use
     usage: /<command> [page|command|plugin] [page]
@@ -143,6 +152,11 @@ commands:
   delmsg:
     description: Delete a chat message for everyone
     aliases: [deletemsg]
+  chatshow:
+    description: Share an item, inventory or chat token in your current channel
+    usage: /<command> <type>
+    aliases: [showchat, viewchat]
+    permission: allium.chatshow
   chatview:
     description: Open an inventory shared in chat
     usage: /<command> <id>
@@ -460,8 +474,8 @@ commands:
     aliases: [memo]
   xray:
     description: Inspect ore discoveries and mining activity
-    usage: /<command> <alerts|blocks|log|stats|top|reload>
-    permission: 'allium.xray.alerts;allium.xray.blocks;allium.xray.log;allium.xray.stats;allium.xray.top;allium.xray.reload'
+    usage: /<command> <alerts|blocks|glow|log|stats|top|reload>
+    permission: 'allium.xray.alerts;allium.xray.blocks;allium.xray.glow;allium.xray.log;allium.xray.stats;allium.xray.top;allium.xray.reload'
   socialspy:
     description: See private messages between other players
     usage: /<command> [on|off]
@@ -486,8 +500,8 @@ commands:
     permission: allium.messagesounds
   allium:
     aliases: [core]
-    description: "Allium administration: reload, status, debug, imports"
-    usage: /<command> <reload|status|commands|perm|placeholder|dump|debug|version|import <lang|vouchers|legacy>|escalate|adopt-window [<duration>|off]|hide|creativemanager>
+    description: "Allium administration: reload, status, alerts, debug, imports"
+    usage: /<command> <reload|status|alerts|commands|perm|placeholder|dump|debug|version|import <lang|vouchers|legacy>|escalate|adopt-window [<duration>|off]|hide|creativemanager>
   give:
     description: Give vanilla, provider or Allium items
     usage: /<command> <player> <item[,item...]> [amount] [key:value...] [-e] [--overflow=drop|refuse|partial]
@@ -498,6 +512,11 @@ commands:
     aliases: [otp, offlinetp, tpoff]
     usage: /<command> <player>
     permission: allium.tp.offline
+  settpoffline:
+    description: Set an offline player's next login location here
+    aliases: [setotp]
+    usage: /<command> <player>
+    permission: allium.tp.offline.set
   tpa:
     description: Ask to teleport to a player
     permission: allium.tpa
@@ -802,6 +821,10 @@ commands:
     description: Rain TNT on players; it breaks no blocks
     usage: /<command> [player...]
     permission: allium.nuke
+  meteor:
+    description: Open the Meteor Strike menu
+    usage: /<command>
+    permission: allium.meteor
   explode:
     description: Drop an exploding fireball on yourself or a player
     usage: /<command> [player] [power]
@@ -1011,6 +1034,7 @@ permissions:
       allium.pvp.others: true
       allium.gamemode: true
       allium.gamemode.others: true
+      allium.gamemode.offline: true
       allium.gamemode.survival: true
       allium.gamemode.creative: true
       allium.gamemode.adventure: true
@@ -1065,6 +1089,7 @@ permissions:
       allium.beezooka: true
       allium.kittycannon: true
       allium.nuke: true
+      allium.meteor: true
       allium.explode: true
       allium.explode.others: true
       allium.gamemode.spectator.teleport: true
@@ -1249,6 +1274,7 @@ permissions:
       allium.powertool.*: true
       allium.tpo: true
       allium.tpohere: true
+      allium.tp.offline.set: true
       allium.tpall: true
       allium.tpaall: true
       allium.tpaall.others: true
@@ -1306,6 +1332,7 @@ permissions:
       allium.checkperm: true
       allium.checkplaceholder: true
       allium.status: true
+      allium.core.alerts: true
       allium.dump: true
       allium.import: true
       allium.update.notify: true
@@ -1334,6 +1361,9 @@ permissions:
     default: op
   allium.status:
     description: Allows /allium status and /allium commands
+    default: op
+  allium.core.alerts:
+    description: Receives staff notices from addons and allows /core alerts [page] to read recent history
     default: op
   allium.dump:
     description: Allows /allium dump, which writes a report with the configuration (secrets hidden) to plugins/Allium/dumps
@@ -1392,6 +1422,7 @@ permissions:
     children:
       allium.xray.alerts: true
       allium.xray.blocks: true
+      allium.xray.glow: true
       allium.xray.log: true
       allium.xray.stats: true
       allium.xray.top: true
@@ -1401,6 +1432,9 @@ permissions:
     default: op
   allium.xray.blocks:
     description: See tracked ore groups with /xray blocks
+    default: op
+  allium.xray.glow:
+    description: Toggle glowing ore outlines while spectating with /xray glow
     default: op
   allium.xray.log:
     description: Read ore discoveries with /xray log
@@ -1551,7 +1585,10 @@ permissions:
     description: Allows use of /gamemode
     default: op
   allium.gamemode.others:
-    description: Allows changing others gamemodes
+    description: Allows changing another player's gamemode
+    default: op
+  allium.gamemode.offline:
+    description: Queue a known player's gamemode for their next login with allium.gamemode.others and the mode permission
     default: op
   allium.gamemode.survival:
     description: Switch to survival mode with /gamemode
@@ -1804,6 +1841,9 @@ permissions:
     default: op
   allium.nuke:
     description: Rain TNT on players with /nuke
+    default: op
+  allium.meteor:
+    description: Launch a regenerating meteor strike with /meteor
     default: op
   allium.explode:
     description: Drop an exploding fireball on yourself with /explode
@@ -3090,6 +3130,15 @@ permissions:
   allium.chat.enderchest:
     description: Shares your ender chest with [ender] in chat and /me
     default: true
+  allium.chat.armor:
+    description: Share your equipped armor with [armor]
+    default: true
+  allium.chat.offhand:
+    description: Show the item in your off hand with [offhand]
+    default: true
+  allium.chatshow:
+    description: Share a token with /chatshow, subject to that token's own permission
+    default: true
   allium.chatview:
     description: Opens an inventory or ender chest shared in chat
     default: true
@@ -3101,6 +3150,14 @@ permissions:
       allium.chat.token.pos: true
       allium.chat.token.money: true
       allium.chat.token.playtime: true
+      allium.chat.token.gametime: true
+      allium.chat.token.time: true
+  allium.chat.token.gametime:
+    description: Show the in-game time with [gametime]
+    default: true
+  allium.chat.token.time:
+    description: Show the server's local time with [time]
+    default: true
   allium.chat.token.ping:
     description: Shows your ping with [ping] in chat and /me
     default: true
@@ -3172,6 +3229,9 @@ permissions:
 
   allium.tp.offline:
     description: Teleport to known offline players' saved logout positions
+    default: op
+  allium.tp.offline.set:
+    description: Set a known offline player's next login location with /settpoffline or /setotp
     default: op
 
   allium.help:

@@ -28,7 +28,9 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -275,6 +277,30 @@ class OnboardingServiceTest {
         verify(console, never()).sendMessage(anyString());
         verify(teleports, never()).forceLocation(any(), any(), any(), anyString(), any());
         verify(kits, never()).grantOnboardingKit(any(), anyString(), any());
+    }
+
+    @Test
+    void spawnOnJoinDoesNotOverrideStaffPlacementAndOnlyRecordsASuccessfulArrival() throws Exception {
+        config.set("teleport.spawn-on-join", true);
+        config.set("teleport.first-join-spawn", true);
+        Player veteran = mockPlayer(UUID.randomUUID(), "Veteran", true);
+        when(teleports.assignedArrival(veteran)).thenReturn(Optional.of(CompletableFuture.completedFuture(true)));
+        service.onJoin(new PlayerJoinEvent(veteran, "joined"));
+        drainIo();
+
+        for (boolean success : List.of(false, true)) {
+            UUID id = UUID.randomUUID();
+            Player newcomer = mockPlayer(id, "Newcomer", false);
+            var result = new CompletableFuture<Boolean>();
+            when(teleports.assignedArrival(newcomer)).thenReturn(Optional.of(result));
+            service.onJoin(new PlayerJoinEvent(newcomer, "joined"));
+            drainIo();
+            assertFalse(repository.load(id).orElseThrow().placed());
+            result.complete(success);
+            drainIo();
+            assertEquals(success, repository.load(id).orElseThrow().placed());
+        }
+        verify(teleports, never()).forceLocation(any(), any(), any(), anyString(), any());
     }
 
     @Test

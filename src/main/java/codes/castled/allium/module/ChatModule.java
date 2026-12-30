@@ -28,7 +28,16 @@ public final class ChatModule extends AbstractModule {
             public CommandSpec spec() { return CoreCommandSpecs.EDITNICK; }
             public void execute(BukkitCommandContext context) { service.openNicknameEditor(context, nickGui); }
         });
-        for(var spec:CoreCommandSpecs.CHAT_SPECS)plugin.getCommandManager().register(new SpecCommandHandler(){public CommandSpec spec(){return spec;}public void execute(BukkitCommandContext context){service.dispatch(context);}});
+        for(var spec:CoreCommandSpecs.CHAT_SPECS)plugin.getCommandManager().register(new SpecCommandHandler(){
+            public CommandSpec spec(){return spec;}
+            public void execute(BukkitCommandContext context){service.dispatch(context);}
+            @Override public java.util.Optional<java.util.List<String>> customCompletions(
+                    org.bukkit.command.CommandSender sender, String label, String[] args) {
+                if (!spec.canonicalName().equals("chatshow")) return java.util.Optional.empty();
+                return java.util.Optional.of(args.length == 1 && sender instanceof org.bukkit.entity.Player player
+                        ? service.completeShares(player, args[0]) : java.util.List.of());
+            }
+        });
     }
     @Override public void onDisable(){if(nickGui!=null){nickGui.close();nickGui=null;}if(service!=null)service.close();}
     @Override public int reloadOrder(){return 85;}

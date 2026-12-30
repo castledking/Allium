@@ -26,6 +26,9 @@ jobs:
           distribution: 'temurin'
           cache: 'gradle'
 
+      - name: Test ServerManager panel
+        run: node --test addons/servermanager/src/test/js/*.test.js
+
       - name: Build and test Allium and all addons
         run: |
           python3 -m pip install --disable-pip-version-check pyyaml pillow
@@ -38,6 +41,8 @@ jobs:
             :addons:menus:build \
             :addons:ores:build \
             :addons:partylocator:build \
+            :addons:discord:build \
+            :addons:servermanager:build \
             :addons:spawnercraft:build \
             :addons:voting:build \
             -PdistributablePack=true \
@@ -56,6 +61,8 @@ jobs:
           cp "build/libs/addons/Addon-Menus-${VERSION}.jar" dist/
           cp "build/libs/addons/Addon-Ores-${VERSION}.jar" dist/
           cp "build/libs/addons/Addon-PartyLocator-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-Discord-${VERSION}.jar" dist/
+          cp "build/libs/addons/Addon-ServerManager-${VERSION}.jar" dist/
           cp "build/libs/addons/Addon-SpawnerCraft-${VERSION}.jar" dist/
           cp "build/libs/addons/Addon-Voting-${VERSION}.jar" dist/
           (cd dist && sha256sum *.jar | LC_ALL=C sort -k2 > SHA256SUMS.txt)

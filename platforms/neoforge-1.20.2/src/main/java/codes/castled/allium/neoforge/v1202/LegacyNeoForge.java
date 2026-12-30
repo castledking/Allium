@@ -22,6 +22,8 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLEnvironment;
@@ -30,7 +32,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.TickEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -64,15 +68,43 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
             NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingAttackEvent event) -> {
                 if (!MinecraftNativePlatform.allowDamage(event.getEntity(), event.getSource())) event.setCanceled(true);
             });
-            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem event) -> {
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
                 if (MinecraftNativePlatform.handleUseItem(event.getEntity(), event.getHand())) {
                     event.setCanceled(true);
-                    event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+                    event.setCancellationResult(InteractionResult.FAIL);
                 }
             });
-            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) ->
-                    MinecraftNativePlatform.handleInteractEntity(event.getEntity(), event.getHand(), event.getTarget()));
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+                if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), null)) {
+                    event.setCanceled(true);
+                    event.setCancellationResult(InteractionResult.FAIL);
+                }
+            });
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock event) -> {
+                if (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START
+                        && MinecraftNativePlatform.handleAttack(event.getEntity(), event.getHand(), null)) {
+                    event.setCanceled(true);
+                }
+            });
+            NeoForge.EVENT_BUS.addListener((AttackEntityEvent event) -> {
+                if (MinecraftNativePlatform.handleAttack(event.getEntity(), InteractionHand.MAIN_HAND, event.getTarget())) {
+                    event.setCanceled(true);
+                }
+            });
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+                if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), event.getTarget())) {
+                    event.setCanceled(true);
+                    event.setCancellationResult(InteractionResult.FAIL);
+                }
+            });
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> {
+                if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), event.getTarget())) {
+                    event.setCanceled(true);
+                    event.setCancellationResult(InteractionResult.FAIL);
+                }
+            });
             MinecraftNativePlatform.markCompanionHook();
+            MinecraftNativePlatform.markPowerToolHooks();
             NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
                     MinecraftNativePlatform.handleStopping());
             NeoForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
@@ -94,7 +126,6 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
                 item -> BuiltInRegistries.ITEM.getKey(item).toString(),
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch));
-        playerUtility(dispatcher, "ping", player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()), "ping", "pong");
         playerUtility(dispatcher, "coords", player -> {
             var pos = player.blockPosition();
             return UtilityMessages.coordinates(player.getScoreboardName(), pos.getX(), pos.getY(), pos.getZ(),
@@ -118,6 +149,18 @@ public final class LegacyNeoForge implements NeoForgeAdapter {
 
     /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */
     private static final class NbtItemText implements MinecraftNativePlatform.ItemText {
+        @Override
+        public String powerTool(ItemStack stack) {
+            CompoundTag tag = stack.getTag();
+            return tag != null && tag.contains(TOOL_KEY) ? tag.getString(TOOL_KEY) : null;
+        }
+
+        @Override
+        public void powerTool(ItemStack stack, String data) {
+            if (data == null) stack.removeTagKey(TOOL_KEY);
+            else stack.getOrCreateTag().putString(TOOL_KEY, data);
+        }
+
         @Override
         public boolean hasSkullOwner(ItemStack stack) {
             return stack.hasTag() && stack.getTag().contains("SkullOwner");

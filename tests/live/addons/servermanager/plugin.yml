@@ -1,0 +1,18 @@
+name: ReloadProbe
+version: '1.0'
+main: smoke.ReloadProbe
+api-version: '1.20'
+folia-supported: true
+commands:
+  reloadprobe:
+    aliases: [rprobe]
+    usage: /reloadprobe <reload|status|refuse>
+    permission: reloadprobe.admin
+  reloadblocked:
+    permission: reloadprobe.never
+    usage: /reloadblocked reload
+permissions:
+  reloadprobe.never:
+    default: false
+  reloadprobe.admin:
+    default: op

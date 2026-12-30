@@ -10,10 +10,11 @@ import java.util.UUID;
 /**
  * PremiumVanish-style vanish levels for the native loaders: the settings from
  * {@code moderation.vanish.layered-permissions}, a player's use/see levels from LuckPerms, and
- * whether one source may see a vanished target. Native vanish is state only (lists, suggestions
- * and name resolution), which is exactly where these checks sit.
+ * whether one source may see a vanished target. These checks sit wherever vanish decides:
+ * command lists, suggestions and name resolution, and (via {@code onVanishChanged} plus the
+ * loaders' tracking mixins) entity spawning and the tab list on modern Fabric and NeoForge.
  */
-final class NativeVanishLevels {
+public final class NativeVanishLevels {
     private NativeVanishLevels() {}
 
     static <S, P> VanishLevels.Settings settings(NativePlatform<S, P> platform, S source) {
@@ -40,7 +41,7 @@ final class NativeVanishLevels {
     }
 
     /** Whether the player behind {@code source} (console: yes) may see {@code target} while vanished. */
-    static <S, P> boolean canSeeVanished(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+    public static <S, P> boolean canSeeVanished(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
                                         S source, P target) {
         UUID targetId = platform.id(target);
         if (!modState.isVanished(targetId)) return true;

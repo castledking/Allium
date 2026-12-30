@@ -1,6 +1,7 @@
 package codes.castled.allium.chat;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.chatshare.ChatShares;
 import codes.castled.allium.core.ModuleManager;
 import codes.castled.allium.module.ModerationModule;
 import codes.castled.allium.moderation.ModerationService;
@@ -56,6 +57,38 @@ class ChatServiceTest {
     void command(Player p,String action,String label,String...args){var context=mock(BukkitCommandContext.class);when(context.sender()).thenReturn(p);when(context.label()).thenReturn(label);when(context.args()).thenReturn(args);when(context.spec()).thenReturn(CoreCommandSpecs.CHAT_SPECS.stream().filter(s->s.canonicalName().equals(action)).findFirst().orElseThrow());service.dispatch(context);}
     List<ChatHistory.Message> history(Player p){return service.history().visible(p.getUniqueId(),System.currentTimeMillis());}
     void say(Player p,String body){service.send(p,null,body,null);}
+    @Test void addonReceivesOnlyAcceptedPublicLinesAndCanDeclineTheRelay() throws Exception {
+        List<String> forwarded = new ArrayList<>();
+        try (var connection = ChatShares.connect((channel, player, text, shares) -> {
+            forwarded.add(channel + "/" + player + "/" + text);
+            return !text.equals("fallback");
+        })) {
+            say(alice, "public");
+            verifyNoInteractions(relay);
+            say(alice, "fallback");
+            verify(relay).send(any(), any(), eq("Alice"), eq("fallback"));
+            service.send(alice, null, "restricted", Set.of(bob.getUniqueId()));
+            config.set("moderation.vanish.allow-public-chat", true);
+            when(moderation.isVanished(alice)).thenReturn(true);
+            say(alice, "vanished");
+            when(moderation.isVanished(alice)).thenReturn(false);
+            when(moderation.isMuted(alice.getUniqueId())).thenReturn(true);
+            say(alice, "muted");
+            when(moderation.isMuted(alice.getUniqueId())).thenReturn(false);
+            verifyNoMoreInteractions(relay);
+            grants.get(alice).add("allium.staffchat");
+            say(alice, "#staff only");
+            service.send(alice, "local", "neighbors", null);
+            config.set("chat.filter.enabled", true);
+            config.set("chat.filter.phrases.tokens", List.of("blocked"));
+            service.reload();
+            say(alice, "blocked");
+            config.set("chat.channels.list.default.exclude-from-discord", true);
+            service.reload();
+            say(alice, "only in game");
+            assertEquals(List.of("default/Alice/public", "default/Alice/fallback"), forwarded);
+        }
+    }
     @Test void channelAcknowledgementUsesColoredLanguageOnlyAfterCommit(){
         command(alice,"channel","g");verify(plugin.getMessageManager(),never()).send(eq(alice),eq(codes.castled.allium.message.Messages.CHAT_CHANNEL_SAVED),any(String[].class));flush();
         verify(plugin.getMessageManager()).send(alice,codes.castled.allium.message.Messages.CHAT_CHANNEL_SAVED,"{channel}","default");

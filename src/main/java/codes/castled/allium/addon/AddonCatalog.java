@@ -27,11 +27,13 @@ public final class AddonCatalog {
     private static final List<Entry> OFFICIAL = List.of(
             new Entry("creativemanager", "CreativeManager", "Creative inventory separation, restrictions & permission editor", List.of()),
             new Entry("crops", "Crops", "Custom crops, fertilizers, sprinklers, kitchen & pies", List.of("harvest")),
+            new Entry("discord", "Discord", "Discord chat bridge, inventory previews and player commands", List.of()),
             new Entry("curios", "Curios", "Trading cards, relics equipment & item/hover frames", List.of("tradingcards", "relics")),
             new Entry("importer", "Importer", "Reviewed imports from Essentials and legacy Allium", List.of()),
             new Entry("menus", "Menus", "Player settings, shop, travel menus & staff panels", List.of()),
             new Entry("ores", "Ores", "CraftEngine custom ore generation & /pregen", List.of()),
             new Entry("partylocator", "PartyLocator", "Parties & 1.21.6+ locator bar integration", List.of("party-locator", "party")),
+            new Entry("servermanager", "ServerManager", "File editor, console, plugin management and upstream watches", List.of("sm", "server-manager")),
             new Entry("spawnercraft", "SpawnerCraft", "Mob head drops, spawner changers & recipe guides", List.of()),
             new Entry("voting", "Voting", "Votifier votes, rewards, delayed vote broadcasts & a live vote page", List.of("vote", "votifier"))
     );

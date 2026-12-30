@@ -105,6 +105,52 @@ class ArmorDyesTest {
         verify(meta).setColor(null);
     }
 
+    @Test
+    void updateSkipsWhileAnItemIsOnTheCursor() {
+        Player player = mock(Player.class);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        ItemStack armor = mock(ItemStack.class);
+        LeatherArmorMeta meta = mock(LeatherArmorMeta.class);
+        PersistentDataContainer tags = mock(PersistentDataContainer.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(player.getItemOnCursor()).thenReturn(new ItemStack(Material.DIAMOND));
+        when(inventory.getItem(EquipmentSlot.HEAD)).thenReturn(armor);
+        when(armor.getType()).thenReturn(Material.LEATHER_HELMET);
+        when(armor.getItemMeta()).thenReturn(meta);
+        when(armor.setItemMeta(meta)).thenReturn(true);
+        when(meta.getColor()).thenReturn(ArmorDyes.rainbow(0));
+        when(meta.getPersistentDataContainer()).thenReturn(tags);
+        when(tags.has(ArmorDyes.MODE_KEY, PersistentDataType.STRING)).thenReturn(true);
+        when(tags.get(ArmorDyes.MODE_KEY, PersistentDataType.STRING)).thenReturn("rainbow");
+
+        new ArmorDyes(null).update(player, 100, false);
+
+        verify(meta, never()).setColor(any());
+        verify(inventory, never()).setItem(eq(EquipmentSlot.HEAD), any());
+    }
+
+    @Test
+    void updateDoesNotWriteBackWhenTheSlotWasEmptied() {
+        Player player = mock(Player.class);
+        PlayerInventory inventory = mock(PlayerInventory.class);
+        ItemStack armor = mock(ItemStack.class);
+        LeatherArmorMeta meta = mock(LeatherArmorMeta.class);
+        PersistentDataContainer tags = mock(PersistentDataContainer.class);
+        when(player.getInventory()).thenReturn(inventory);
+        when(inventory.getItem(EquipmentSlot.HEAD)).thenReturn(armor, null);
+        when(armor.getType()).thenReturn(Material.LEATHER_HELMET);
+        when(armor.getItemMeta()).thenReturn(meta);
+        when(armor.setItemMeta(meta)).thenReturn(true);
+        when(meta.getColor()).thenReturn(ArmorDyes.rainbow(0));
+        when(meta.getPersistentDataContainer()).thenReturn(tags);
+        when(tags.has(ArmorDyes.MODE_KEY, PersistentDataType.STRING)).thenReturn(true);
+        when(tags.get(ArmorDyes.MODE_KEY, PersistentDataType.STRING)).thenReturn("rainbow");
+
+        new ArmorDyes(null).update(player, 100, false);
+
+        verify(inventory, never()).setItem(eq(EquipmentSlot.HEAD), any());
+    }
+
     private static ItemStack armor(PlayerInventory inventory, EquipmentSlot slot, Material material) {
         ItemStack item = mock(ItemStack.class);
         LeatherArmorMeta meta = mock(LeatherArmorMeta.class);

@@ -30,7 +30,35 @@ import java.util.UUID;
  */
 final class ChatSnapshots implements Listener {
 
-    enum Kind { INVENTORY, ENDER }
+    enum Kind {
+        INVENTORY("inv", ChatSnapshotSettings.INVENTORY_PERMISSION),
+        ENDER("ender", ChatSnapshotSettings.ENDER_PERMISSION),
+        ARMOR("armor", ChatSnapshotSettings.ARMOR_PERMISSION);
+
+        final String type;
+        final String permission;
+
+        Kind(String type, String permission) {
+            this.type = type;
+            this.permission = permission;
+        }
+
+        List<String> tokens(ChatSnapshotSettings settings) {
+            return switch (this) {
+                case INVENTORY -> settings.inventoryTokens();
+                case ENDER -> settings.enderTokens();
+                case ARMOR -> settings.armorTokens();
+            };
+        }
+
+        String format(ChatSnapshotSettings settings) {
+            return switch (this) {
+                case INVENTORY -> settings.inventoryFormat();
+                case ENDER -> settings.enderFormat();
+                case ARMOR -> settings.armorFormat();
+            };
+        }
+    }
 
     /** One shared copy; {@code held} is the selected hotbar slot for an inventory, else -1. */
     record Shared(String id, UUID owner, String ownerName, Kind kind, ItemStack[] items, int held, long at) {}
@@ -64,6 +92,15 @@ final class ChatSnapshots implements Listener {
 
     /** Copies {@code owner}'s inventory or ender chest now; on the owner's thread. */
     Shared take(Player owner, Kind kind, long now) {
+        Shared copy = capture(owner, kind, newId(), now);
+        synchronized (shared) {
+            shared.put(copy.id(), copy);
+        }
+        return copy;
+    }
+
+    /** A Discord-only preview does not create or evict any clickable in-game views. */
+    static Shared capture(Player owner, Kind kind, String id, long now) {
         ItemStack[] items;
         int held = -1;
         if (kind == Kind.INVENTORY) {
@@ -71,16 +108,17 @@ final class ChatSnapshots implements Listener {
             items = new ItemStack[InspectionLayout.INVSEE_PLAYER_SLOT_COUNT];
             for (int slot = 0; slot < items.length; slot++) items[slot] = copy(inventory.getItem(slot));
             held = inventory.getHeldItemSlot();
+        } else if (kind == Kind.ARMOR) {
+            // Never read storage or hands for an armor-only share. Keep Bukkit's slot numbers.
+            PlayerInventory inventory = owner.getInventory();
+            items = new ItemStack[40];
+            for (int slot = 36; slot <= 39; slot++) items[slot] = copy(inventory.getItem(slot));
         } else {
             ItemStack[] contents = owner.getEnderChest().getContents();
             items = new ItemStack[InspectionLayout.ENDERCHEST_GUI_SIZE];
             for (int slot = 0; slot < items.length && slot < contents.length; slot++) items[slot] = copy(contents[slot]);
         }
-        Shared copy = new Shared(newId(), owner.getUniqueId(), owner.getName(), kind, items, held, now);
-        synchronized (shared) {
-            shared.put(copy.id(), copy);
-        }
-        return copy;
+        return new Shared(id, owner.getUniqueId(), owner.getName(), kind, items, held, now);
     }
 
     /** The copy {@code id} names, or null when there is none or it is older than {@code keepMillis}. */
@@ -109,6 +147,13 @@ final class ChatSnapshots implements Listener {
         if (copy.kind() == Kind.ENDER) {
             inventory = server.createInventory(view, InspectionLayout.ENDERCHEST_GUI_SIZE, title(copy.ownerName() + "'s Ender Chest"));
             for (int slot = 0; slot < copy.items().length; slot++) inventory.setItem(slot, copy(copy.items()[slot]));
+        } else if (copy.kind() == Kind.ARMOR) {
+            inventory = server.createInventory(view, 9, title(copy.ownerName() + "'s Armor"));
+            for (int slot = 39; slot >= 36; slot--) {
+                ItemStack piece = copy(copy.items()[slot]);
+                if (piece == null) piece = emptyArmorIcon(slot);
+                inventory.setItem(1 + (39 - slot) * 2, piece);
+            }
         } else {
             inventory = server.createInventory(view, InspectionLayout.INVSEE_GUI_SIZE, title(copy.ownerName() + "'s Inventory"));
             for (int slot = 0; slot < copy.items().length; slot++) {
@@ -125,8 +170,7 @@ final class ChatSnapshots implements Listener {
         for (int pSlot = 36; pSlot <= 40; pSlot++) {
             int gui = InspectionLayout.toGuiSlot(InspectionLayout.InspectionType.INVSEE, pSlot);
             if (empty(inventory.getItem(gui))) {
-                inventory.setItem(gui, GuiIcons.icon(GuiIcons.equipmentIcon(pSlot), "§7Empty "
-                        + InspectionLayout.slotLabel(InspectionLayout.InspectionType.INVSEE, pSlot).replace("armor[", "").replace("]", ""), List.of()));
+                inventory.setItem(gui, emptyArmorIcon(pSlot));
             }
         }
         if (empty(inventory.getItem(InspectionLayout.MAIN_HAND_GUI_SLOT))) {
@@ -137,6 +181,12 @@ final class ChatSnapshots implements Listener {
         }
         int marker = InspectionLayout.heldMarkerGuiSlot(InspectionLayout.InspectionType.INVSEE, held);
         if (marker >= 0) inventory.setItem(marker, GuiIcons.icon(GuiIcons.Icon.FILLER, "§7Held: in the main hand", List.of()));
+    }
+
+    private static ItemStack emptyArmorIcon(int slot) {
+        String name = InspectionLayout.slotLabel(InspectionLayout.InspectionType.INVSEE, slot)
+                .replace("armor[", "").replace("]", "");
+        return GuiIcons.icon(GuiIcons.equipmentIcon(slot), "§7Empty " + name, List.of());
     }
 
     /** Nothing moves in or out of a shared copy. */

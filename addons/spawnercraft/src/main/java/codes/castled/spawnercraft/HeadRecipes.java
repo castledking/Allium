@@ -141,6 +141,7 @@ final class HeadRecipes {
     }
 
     List<Recipe> forMob(String mob, boolean coreOnly) {
+        if (!heads.isIngredient(mob)) return List.of();
         return recipes.stream().filter(recipe -> (!coreOnly || recipe.pattern().contains("C"))
                 && applies(recipe, mob)).toList();
     }

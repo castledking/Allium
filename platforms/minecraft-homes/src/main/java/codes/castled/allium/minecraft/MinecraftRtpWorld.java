@@ -1,5 +1,6 @@
 package codes.castled.allium.minecraft;
 
+import codes.castled.allium.portable.NativeRequestLanding;
 import codes.castled.allium.portable.NativeRtp;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -81,6 +82,24 @@ final class MinecraftRtpWorld implements NativeRtp.World {
     public String blockId(int x, int y, int z) {
         BlockState state = level.getBlockState(cursor.set(x, y, z));
         return keyId(BuiltInRegistries.BLOCK.getResourceKey(state.getBlock()));
+    }
+
+    /** Request destinations include partial surfaces such as bottom slabs and paths. */
+    double requestSurface(int x, int y, int z, NativeRequestLanding footprint) {
+        BlockState state = level.getBlockState(cursor.set(x, y, z));
+        if (state.isAir()) return 0;
+        if (state.getBlock() == net.minecraft.world.level.block.Blocks.WATER && state.getFluidState().isSource()) return NativeRequestLanding.WATER;
+        if (!state.getFluidState().isEmpty()
+                || NativeRequestLanding.hazardous(keyId(BuiltInRegistries.BLOCK.getResourceKey(state.getBlock())))) {
+            return Double.NaN;
+        }
+        var shape = state.getCollisionShape(level, cursor);
+        if (shape.isEmpty()) return 0;
+        double top = 0;
+        for (var box : shape.toAabbs()) {
+            top = Math.max(top, footprint.support(x, z, box.minX, box.minZ, box.maxX, box.maxZ, box.maxY));
+        }
+        return top > 0 ? top : Double.NaN;
     }
 
     @Override

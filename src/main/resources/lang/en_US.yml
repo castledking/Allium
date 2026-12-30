@@ -214,6 +214,22 @@ core:
     alerts-off:
       - "{prefix} {error}ModGuard alerts muted."
       - "[sound] block.note_block.bass 0.9"
+  alerts:
+    header:
+      - "{prefix} {accent}Staff alerts {primary}· Page {highlight}{page}{primary}/{pages} · UTC"
+    row:
+      - "{muted}{time} {warning}[{source}] {highlight}{message}"
+    live:
+      - "{prefix} {warning}[{source}] {highlight}{message}"
+      - "[sound] block.note_block.chime 1.2"
+    batch:
+      - "{prefix} {warning}{count} new staff alerts. {primary}Read them with {highlight}/core alerts{primary}."
+      - "[sound] block.note_block.chime 1.2"
+    empty:
+      - "{prefix} {primary}No staff alerts yet."
+    page:
+      - "{prefix} {error}Choose a page from 1 to {pages}."
+      - "[sound] block.note_block.bass 0.9"
   addon:
     unknown:
       - "{prefix} {error}Unknown addon '{highlight}{addon}{error}'. Use {highlight}/allium addon list{error}."
@@ -461,6 +477,12 @@ teleport:
   offline-unavailable:
     - "{prefix} {error}No saved offline location is available for that player."
     - "[sound] block.note_block.bass 0.8"
+  offline-required:
+    - "{prefix} {error}Enter the exact name of a known offline player."
+    - "[sound] block.note_block.bass 0.8"
+  offline-set:
+    - "{prefix} {success}Set {highlight}{player}{success}'s next login location to {highlight}{x}, {y}, {z} {success}in {highlight}{world}{success}."
+    - "[sound] ui.button.click 1.25"
   ungenerated:
     - "{prefix} {error}That destination is in terrain this world never generated."
     - "[sound] block.note_block.bass 0.8"
@@ -1186,6 +1208,10 @@ chat:
     - "{prefix} {warning}Only the first {count} players you mentioned were alerted."
   item-cooldown:
     - "{prefix} {warning}Your message was sent without your item. You can show an item again in {time}s."
+  share-cooldown:
+    - "{prefix} {warning}You can show another item in {time}s."
+  share-unavailable:
+    - "{prefix} {error}Nothing to share for that type. Use Tab after {highlight}/chatshow {error}to see your options."
   snapshot-gone:
     - "{prefix} {error}That shared inventory is no longer available."
   filter:
@@ -1722,6 +1748,11 @@ player:
   gamemode-other:
     - "{prefix} {success}Set {highlight}{player}{success}'s gamemode to {highlight}{mode}{success}."
     - "[sound] ui.button.click 1.25"
+  gamemode-queued:
+    - "{prefix} {success}Queued {highlight}{mode} {success}for {highlight}{player}{success}'s next login."
+    - "[sound] ui.button.click 1.25"
+  gamemode-queue-failed:
+    - "{prefix} {error}Could not save a gamemode change for {highlight}{player}{error}. Try again."
   fly-toggle:
     - "{prefix} {highlight}Fly mode {state} {highlight}for {accent}{player}{highlight}."
     - "[sound] entity.bat.takeoff 1.15"
@@ -3065,6 +3096,18 @@ hide:
     - "{prefix} {highlight}{player} {primary}→ {highlight}{command}{primary}: allowed {allowed}{primary}, permission {highlight}{permission} {primary}(found by {highlight}{source}{primary})"
   check:
     - "{prefix} {primary}Group {highlight}{group}{primary}, {highlight}{rule}{primary}: can run {command}{primary}, shown in tab-complete {tab}"
+  group-list:
+    - "{prefix} {primary}Group {highlight}{group} {primary}({mode})"
+  group-parents:
+    - "{prefix} {primary}Command parents {highlight}{commands} {muted}| {primary}Tab parents {highlight}{tabs}"
+  command-rules:
+    - "{prefix} {primary}Command rules ({count}) {highlight}{rules}"
+  tab-rules:
+    - "{prefix} {primary}Tab rules ({count}) {highlight}{rules}"
+  user-info:
+    - "{prefix} {highlight}{player} {muted}| {primary}Hide groups {highlight}{groups} {muted}| {primary}Enabled {enabled} {muted}| {primary}Bypass {bypass}"
+  user-commands:
+    - "{prefix} {primary}Available commands ({count}) {highlight}{rules}"
   status:
     - "{prefix} {primary}Command hiding enabled: {enabled}{primary}. Groups: {highlight}{groups}{primary}. Packet filter active: {filter}"
   hint-failed:
@@ -3519,6 +3562,43 @@ explosion:
       - "{prefix} {secondary}May death rain upon them."
     sent:
       - "{prefix} {secondary}Nuked {highlight}{players}{secondary}."
+  meteor:
+    menu:
+      title:
+        - "&8Meteor Strike"
+      fire:
+        - "&6&lFire"
+        - "&7The crater melts into a lake of lava."
+      ice:
+        - "&b&lIce"
+        - "&7A frozen crater erupts in shards of ice."
+      void:
+        - "&5&lVoid"
+        - "&7A black hole swallows the debris."
+      power:
+        - "&fPower {power}"
+        - "{bar}"
+        - "&7Crater radius &f{radius} blocks"
+      selected:
+        - "&eSelected"
+      select:
+        - "&8Click to select"
+      launch:
+        - "&a&lLaunch Meteor"
+        - "{type} &7• Power &f{power}"
+        - ""
+        - "&eClick to strike where you aim"
+    countdown:
+      - "{color}&l{seconds}"
+      - "&7Meteor inbound"
+    look-up:
+      - "{color}&lLOOK UP"
+    protected:
+      - "{prefix} &cThe strike would reach protected land. Aim farther away from claims and regions."
+    unavailable:
+      - "{prefix} &cA meteor cannot land here. Aim at open terrain in a loaded area."
+    busy:
+      - "{prefix} &eWait for the current meteor strike to finish."
   explode:
     self:
       - "{prefix} {success}Exploding with power {warning}{power}{success}."
@@ -3741,5 +3821,11 @@ xray:
     - "{primary}Previous page {highlight}{command}"
   next:
     - "{primary}Next page {highlight}{command}"
+  glow-on:
+    - "{prefix} {success}Ore glow enabled."
+  glow-off:
+    - "{prefix} {warning}Ore glow disabled."
+  glow-spectator:
+    - "{prefix} {error}Ore glow is only available in spectator mode."
   storage-failed:
     - "{prefix} {error}Mining history is temporarily unavailable."

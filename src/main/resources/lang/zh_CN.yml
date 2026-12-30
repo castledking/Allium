@@ -214,6 +214,22 @@ core:
     alerts-off:
       - "{prefix} {error}ModGuard 警报已静音。"
       - "[sound] block.note_block.bass 0.9"
+  alerts:
+    header:
+      - "{prefix} {accent}管理提醒 {primary}· 第 {highlight}{page}{primary}/{pages} 页 · UTC"
+    row:
+      - "{muted}{time} {warning}[{source}] {highlight}{message}"
+    live:
+      - "{prefix} {warning}[{source}] {highlight}{message}"
+      - "[sound] block.note_block.chime 1.2"
+    batch:
+      - "{prefix} {warning}有 {count} 条新的管理提醒。{primary}使用 {highlight}/core alerts {primary}查看。"
+      - "[sound] block.note_block.chime 1.2"
+    empty:
+      - "{prefix} {primary}尚无管理提醒。"
+    page:
+      - "{prefix} {error}请选择 1 到 {pages} 之间的页码。"
+      - "[sound] block.note_block.bass 0.9"
   addon:
     unknown:
       - "{prefix} {error}未知扩展“{highlight}{addon}{error}”。请使用 {highlight}/allium addon list{error}。"
@@ -461,6 +477,12 @@ teleport:
   offline-unavailable:
     - "{prefix} {error}该玩家没有可用的离线位置。"
     - "[sound] block.note_block.bass 0.8"
+  offline-required:
+    - "{prefix} {error}请输入一位曾经加入过服务器且当前离线的玩家的准确名称。"
+    - "[sound] block.note_block.bass 0.8"
+  offline-set:
+    - "{prefix} {success}已将 {highlight}{player} {success}下次登录的位置设为 {highlight}{world} {success}中的 {highlight}{x}, {y}, {z}{success}。"
+    - "[sound] ui.button.click 1.25"
   ungenerated:
     - "{prefix} {error}目的地位于此世界从未生成过的地形中。"
     - "[sound] block.note_block.bass 0.8"
@@ -1186,6 +1208,10 @@ chat:
     - "{prefix} {warning}只有你提及的前 {count} 名玩家收到了提醒。"
   item-cooldown:
     - "{prefix} {warning}你的消息已发送，但未包含物品。{time} 秒后可再次展示物品。"
+  share-cooldown:
+    - "{prefix} {warning}{time} 秒后可以再次展示物品。"
+  share-unavailable:
+    - "{prefix} {error}此类型暂无可分享的内容。在 {highlight}/chatshow {error}后按 Tab 查看可用选项。"
   snapshot-gone:
     - "{prefix} {error}该共享背包已不可用。"
   filter:
@@ -1722,6 +1748,11 @@ player:
   gamemode-other:
     - "{prefix} {success}已将 {highlight}{player} {success}的游戏模式设为 {highlight}{mode}{success}。"
     - "[sound] ui.button.click 1.25"
+  gamemode-queued:
+    - "{prefix} {success}已安排在 {highlight}{player} {success}下次登录时将游戏模式切换为 {highlight}{mode}{success}。"
+    - "[sound] ui.button.click 1.25"
+  gamemode-queue-failed:
+    - "{prefix} {error}无法保存 {highlight}{player} {error}的游戏模式更改。请重试。"
   fly-toggle:
     - "{prefix} {highlight}已为 {accent}{player} {highlight}{state}飞行模式。"
     - "[sound] entity.bat.takeoff 1.15"
@@ -3065,6 +3096,18 @@ hide:
     - "{prefix} {highlight}{player} {primary}→ {highlight}{command}{primary}：允许 {allowed}{primary}，权限 {highlight}{permission} {primary}（来源 {highlight}{source}{primary}）"
   check:
     - "{prefix} {primary}组 {highlight}{group}{primary}，{highlight}{rule}{primary}：可执行 {command}{primary}，Tab 补全显示 {tab}"
+  group-list:
+    - "{prefix} {primary}组 {highlight}{group} {primary}（{mode}）"
+  group-parents:
+    - "{prefix} {primary}命令父组 {highlight}{commands} {muted}| {primary}补全父组 {highlight}{tabs}"
+  command-rules:
+    - "{prefix} {primary}命令规则（{count}）{highlight}{rules}"
+  tab-rules:
+    - "{prefix} {primary}补全规则（{count}）{highlight}{rules}"
+  user-info:
+    - "{prefix} {highlight}{player} {muted}| {primary}命令隐藏组 {highlight}{groups} {muted}| {primary}已启用 {enabled} {muted}| {primary}绕过权限 {bypass}"
+  user-commands:
+    - "{prefix} {primary}可用命令（{count}）{highlight}{rules}"
   status:
     - "{prefix} {primary}命令隐藏已启用：{enabled}{primary}。组：{highlight}{groups}{primary}。数据包过滤器生效：{filter}"
   hint-failed:
@@ -3519,6 +3562,43 @@ explosion:
       - "{prefix} {secondary}愿死亡如雨降临于他们。"
     sent:
       - "{prefix} {secondary}已轰炸 {highlight}{players}{secondary}。"
+  meteor:
+    menu:
+      title:
+        - "&8陨石冲击"
+      fire:
+        - "&6&l火焰"
+        - "&7陨石坑熔化成一片熔岩湖。"
+      ice:
+        - "&b&l寒冰"
+        - "&7冰晶从冻结的陨石坑中迸发。"
+      void:
+        - "&5&l虚空"
+        - "&7黑洞吞噬飞散的碎块。"
+      power:
+        - "&f威力 {power}"
+        - "{bar}"
+        - "&7陨石坑半径 &f{radius} 格"
+      selected:
+        - "&e已选择"
+      select:
+        - "&8点击选择"
+      launch:
+        - "&a&l发射陨石"
+        - "{type} &7• 威力 &f{power}"
+        - ""
+        - "&e点击轰击瞄准的位置"
+    countdown:
+      - "{color}&l{seconds}"
+      - "&7陨石即将落下"
+    look-up:
+      - "{color}&l抬头看！"
+    protected:
+      - "{prefix} &c陨石会波及受保护的区域。请瞄准远离领地和区域的位置。"
+    unavailable:
+      - "{prefix} &c陨石无法在此着陆。请瞄准已加载区域的空旷地面。"
+    busy:
+      - "{prefix} &e请等待当前的陨石冲击结束。"
   explode:
     self:
       - "{prefix} {success}以威力 {warning}{power} {success}引爆。"
@@ -3741,5 +3821,11 @@ xray:
     - "{primary}上一页 {highlight}{command}"
   next:
     - "{primary}下一页 {highlight}{command}"
+  glow-on:
+    - "{prefix} {success}矿石发光已启用。"
+  glow-off:
+    - "{prefix} {warning}矿石发光已关闭。"
+  glow-spectator:
+    - "{prefix} {error}矿石发光仅在旁观模式下可用。"
   storage-failed:
     - "{prefix} {error}挖矿历史暂时不可用。"

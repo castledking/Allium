@@ -20,7 +20,7 @@ import java.util.zip.ZipOutputStream;
 final class EscapeMenuPack {
     private EscapeMenuPack() {}
 
-    static void write(JavaPlugin plugin, MenuConfig config) throws IOException {
+    static boolean write(JavaPlugin plugin, MenuConfig config) throws IOException {
         var worlds = plugin.getServer().getWorlds();
         if (worlds.isEmpty()) throw new IOException("No primary world is available for the Menus datapack");
         var primary = worlds.get(0);
@@ -33,7 +33,7 @@ final class EscapeMenuPack {
         Path target = folder.resolve("allium-menus.zip");
         var entries = config.menus().values().stream()
                 .filter(menu -> config.escapeMenu() && menu.triggers().contains(MenuConfig.Trigger.ESCAPE)).toList();
-        if (entries.isEmpty() && !Files.exists(target)) return;
+        if (entries.isEmpty() && !Files.exists(target)) return false;
 
         var format = versionMetadata(plugin);
         var metadata = new JsonObject();
@@ -53,13 +53,14 @@ final class EscapeMenuPack {
                 tag.add("values", ids);
                 entry(zip, "data/minecraft/tags/dialog/pause_screen_additions.json", tag);
             }
-            if (Files.exists(target) && Files.mismatch(staging, target) == -1) return;
+            if (Files.exists(target) && Files.mismatch(staging, target) == -1) return false;
             try {
                 Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException unsupported) {
                 Files.move(staging, target, StandardCopyOption.REPLACE_EXISTING);
             }
             plugin.getLogger().info("Wrote the Menus escape-menu datapack. Changes apply after restart.");
+            return true;
         } finally {
             Files.deleteIfExists(staging);
         }

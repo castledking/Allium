@@ -31,8 +31,13 @@ public abstract class AlliumAddon extends JavaPlugin {
      * {@code plugins/Allium/addons/<Name>/}; an older {@code plugins/<Name>/} moves there the first time.
      */
     protected AlliumAddon() {
+        this(true);
+    }
+
+    /** Set false to leave standalone data in place when the addon performs its own selective import. */
+    protected AlliumAddon(boolean migrateStandalone) {
         super();
-        AddonFolders.adopt(this);
+        AddonFolders.adopt(this, migrateStandalone);
     }
 
     @Override

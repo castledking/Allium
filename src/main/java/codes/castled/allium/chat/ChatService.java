@@ -1,6 +1,8 @@
 package codes.castled.allium.chat;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.chatshare.ChatShare;
+import codes.castled.allium.chatshare.ChatShares;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.message.MessageSoundSpec;
 import codes.castled.allium.message.Messages;
@@ -503,19 +505,29 @@ public final class ChatService implements Listener,AutoCloseable {
     private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience){sendOnOwner(p,explicit,raw,originalAudience,null);}
     /** With a {@code route} (never on Folia) the line is routed and recorded but left for Paper to deliver. */
     private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience,SignedRoute route){
+        sendOnOwner(p,explicit,raw,originalAudience,route,null);
+    }
+    private void sendOnOwner(Player p,String explicit,String raw,Set<UUID> originalAudience,SignedRoute route,ShareRequest request){
         if(!ownsChat()||!p.isOnline()||!allowed(p))return;
         Session s=sessions.get(p.getUniqueId());
         if(s==null||!same(s))return;
-        if(!settings.channelsEnabled()&&explicit==null&&(!s.write.equals(settings.defaultChannel())||raw.startsWith("#"))){tell(p,Messages.CHAT_CHANNELS_DISABLED_SELECT_GLOBAL);return;}
-        String target=!settings.channelsEnabled()?settings.defaultChannel():explicit==null?s.write:explicit;
-        if(settings.channelsEnabled()&&explicit==null&&target.equals(settings.staffChannel())&&raw.startsWith(">")){target=settings.defaultChannel();raw=raw.substring(1).strip();}
-        else if(settings.channelsEnabled()&&explicit==null&&raw.startsWith("#")&&!raw.matches("^#[0-9a-fA-F]{6}.*")){target=settings.staffChannel();raw=raw.substring(1);}
-        var c=settings.resolve(target);if(c==null||!canWrite(p,c)){channelDebug(p.getName()+" may not write in "+target+(c==null?", which is not a channel":"")+"; the line was not sent.");tell(p,Messages.CHAT_CHANNEL_WRITE_DENIED);return;}
+        String target = explicit == null ? s.write : explicit;
+        if (!settings.channelsEnabled() && (!target.equals(settings.defaultChannel())
+                || explicit == null && request == null && raw.startsWith("#"))) {
+            tell(p, Messages.CHAT_CHANNELS_DISABLED_SELECT_GLOBAL);
+            return;
+        }
+        if(request==null&&settings.channelsEnabled()&&explicit==null&&target.equals(settings.staffChannel())&&raw.startsWith(">")){target=settings.defaultChannel();raw=raw.substring(1).strip();}
+        else if(request==null&&settings.channelsEnabled()&&explicit==null&&raw.startsWith("#")&&!raw.matches("^#[0-9a-fA-F]{6}.*")){target=settings.staffChannel();raw=raw.substring(1);}
+        // Stored channel ids and resolved shortcuts must not be parsed again as command aliases.
+        var c = settings.channels().get(target);
+        if (c == null && explicit != null) c = settings.resolve(target);
+        if(c==null||!canWrite(p,c)){channelDebug(p.getName()+" may not write in "+target+(c==null?", which is not a channel":"")+"; the line was not sent.");tell(p,Messages.CHAT_CHANNEL_WRITE_DENIED);return;}
         boolean question=false;
-        if(settings.channelsEnabled()&&explicit==null&&c.local()&&settings.questionEnabled()
+        if(request==null&&settings.channelsEnabled()&&explicit==null&&c.local()&&settings.questionEnabled()
                 &&raw.startsWith(settings.questionPrefix())&&raw.length()>settings.questionPrefix().length()){
             if(!p.hasPermission(PERM_QUESTION)){tell(p,Messages.CHAT_QUESTION_DENIED);return;}
-            var global=settings.resolve(settings.defaultChannel());
+            var global=settings.channels().get(settings.defaultChannel());
             if(global!=null&&canWrite(p,global)){
                 c=global;
                 raw=raw.substring(settings.questionPrefix().length()).strip();
@@ -525,6 +537,11 @@ public final class ChatService implements Listener,AutoCloseable {
         if(raw.isBlank()||raw.length()>settings.maxBody()){tell(p,Messages.CHAT_MESSAGE_LENGTH_INVALID);return;}
         if(settings.urlsRequirePermission()&&!p.hasPermission(PERM_URL)&&containsUrl(raw)){tell(p,Messages.CHAT_URL_DENIED);return;}
         if(!checkFilter(p,c.id(),raw))return;
+        // Other chat plugins can restrict a line to a private audience before Allium sees it.
+        // A configured in-game exception for vanished staff does not opt them into Discord.
+        boolean relayAllowed = !c.excludeFromDiscord()
+                && (originalAudience == null || originalAudience.containsAll(sessions.keySet()))
+                && !hiddenFromDiscord(p);
         raw=lowerCaps(p,c.id(),raw);
         var allow=new UntrustedText.Allow(p.hasPermission("allium.chat.color"),p.hasPermission("allium.chat.hex"),p.hasPermission("allium.chat.gradient"));
         var origin=p.getLocation();
@@ -557,7 +574,7 @@ public final class ChatService implements Listener,AutoCloseable {
                 }
             }
             if(remoteCandidates.isEmpty()){
-                finishSend(p,s,c,raw,allow,question,new ArrayList<>(matched));
+                finishSend(p,s,c,raw,allow,question,new ArrayList<>(matched),null,request,relayAllowed);
                 return;
             }
             final var channel=c;
@@ -568,7 +585,7 @@ public final class ChatService implements Listener,AutoCloseable {
                 if(remaining.decrementAndGet()==0){
                     BukkitServerThread.onOwner(plugin,plugin.getScheduler(),p,()->{
                         if(!ownsChat()||!same(s))return;
-                        finishSend(p,s,channel,bodyRaw,allow,isQuestion,new ArrayList<>(matched));
+                        finishSend(p,s,channel,bodyRaw,allow,isQuestion,new ArrayList<>(matched),null,request,relayAllowed);
                     });
                 }
             };
@@ -599,15 +616,16 @@ public final class ChatService implements Listener,AutoCloseable {
             if(!own&&!senderIgnoreExempt&&messaging!=null&&messaging.ignores().ignores(recipient.getUniqueId(),p.getUniqueId())==MessagePolicy.Ignore.YES)continue;
             recipients.add(viewer);
         }
-        finishSend(p,s,c,raw,allow,question,recipients,route);
+        finishSend(p,s,c,raw,allow,question,recipients,route,request,relayAllowed);
     }
-    private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,List<Session> recipients){
-        finishSend(p,s,c,raw,allow,question,recipients,null);
-    }
-    private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,List<Session> recipients,SignedRoute route){
+    private void finishSend(Player p,Session s,ChatSettings.Channel c,String raw,UntrustedText.Allow allow,boolean question,
+                            List<Session> recipients,SignedRoute route,ShareRequest request,boolean relayAllowed){
         Set<Player> mentioned=new LinkedHashSet<>();
         MentionCheck mentionCheck=new MentionCheck();
-        Shown decorated=showTokens(p,parseWithMentions(p,raw,allow,recipients,mentioned,mentionCheck));
+        boolean publish = relayAllowed && !recipients.isEmpty() && !c.local()
+                && !c.id().equals(settings.staffChannel()) && ChatShares.accepts(c.id(), c.id().equals(settings.defaultChannel()));
+        Shown decorated=showTokens(p,parseWithMentions(p,raw,allow,recipients,mentioned,mentionCheck),publish,request);
+        if (decorated == null) return;
         FormattedText body=decorated.body();
         String id=history.nextId();var render=new LinkedHashMap<UUID,String>();
         String format=question?settings.questionFormat():(c.id().equals(settings.defaultChannel())?settings.groups().getOrDefault(s.decor.group(),c.format()):c.format());
@@ -650,7 +668,12 @@ public final class ChatService implements Listener,AutoCloseable {
         if(c.local()&&!p.hasPermission(StaffSpyService.PERM_CHAT_SPY_EXEMPT)){
             notifyLocalSpy(p,body,render.keySet());
         }
-        if(!c.excludeFromDiscord())relay.send(message,c,p.getName(),CeGlyphs.discordPlain(body.toPlainText()));
+        if (relayAllowed && !message.deleted().get() && !render.isEmpty()) {
+            String plain = CeGlyphs.discordPlain(body.toPlainText());
+            if (!publish || !ChatShares.publish(c.id(), p.getName(), plain, decorated.shares())) {
+                relay.send(message, c, p.getName(), plain);
+            }
+        }
         plugin.getServer().getConsoleSender().sendMessage("["+c.id()+"] "+p.getName()+": "+body.toPlainText()+" ["+id+"]");
     }
     private static boolean canSeePlayer(CommandSender viewer,Player target){
@@ -760,10 +783,11 @@ public final class ChatService implements Listener,AutoCloseable {
         return true;
     }
     /** A message body after [item] and chat.tokens, and where their hovers go in it. */
-    record Shown(FormattedText body,List<ChatOutput.Span> spans){}
+    record Shown(FormattedText body,List<ChatOutput.Span> spans,List<ChatShare> shares){}
     /** Glyphs {@code [start,end)} of a body that become {@code label}, with {@code hover} over it unless null. */
-    private record Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover,net.md_5.bungee.api.chat.ClickEvent click){
-        Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover){this(start,end,label,hover,null);}
+    private record Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover,
+                        net.md_5.bungee.api.chat.ClickEvent click,ChatShare share){
+        Swap(int start,int end,FormattedText label,net.md_5.bungee.api.chat.HoverEvent hover){this(start,end,label,hover,null,null);}
     }
     /**
      * Replaces the first chat.item token in {@code body} with the held item's name, which carries its tooltip, and the
@@ -771,13 +795,15 @@ public final class ChatService implements Listener,AutoCloseable {
      * twice says nothing more. Runs on the sender's thread, which owns their inventory and placeholders.
      */
     Shown showTokens(Player sender,FormattedText body){
+        return showTokens(sender,body,false,null);
+    }
+    private Shown showTokens(Player sender,FormattedText body,boolean publish,ShareRequest request) {
         List<Swap> swaps=new ArrayList<>();
-        Swap item=itemSwap(sender,body);
-        if(item!=null)swaps.add(item);
-        shareSwaps(sender,body,swaps);
+        if (!itemSwaps(sender,body,swaps,publish,request) && request != null) return null;
+        shareSwaps(sender,body,swaps,publish,request);
         for(ChatTokenSettings.Token token:tokenSettings.tokens()){
             if(!sender.hasPermission(token.permission()))continue;
-            int[] at=find(body,token.match(),swaps);
+            int[] at=find(body,token.match(),swaps,request,token.permission());
             if(at==null)continue;
             String filled=fillAll(sender,token.text());
             if(filled==null)continue;
@@ -787,7 +813,10 @@ public final class ChatService implements Listener,AutoCloseable {
                     SpigotComponents.of(hoverText(sender,token.hover())));
             swaps.add(new Swap(at[0],at[1],label,hover));
         }
-        if(swaps.isEmpty())return linked(new Shown(body,List.of()));
+        if (swaps.isEmpty()) {
+            if (request != null) { tell(sender, Messages.CHAT_SHARE_UNAVAILABLE); return null; }
+            return linked(new Shown(body,List.of(),List.of()));
+        }
         swaps.sort(Comparator.comparingInt(Swap::start));
         var glyphs=body.glyphs();
         var out=new ArrayList<FormattedText.StyledGlyph>(glyphs.size());
@@ -800,7 +829,8 @@ public final class ChatService implements Listener,AutoCloseable {
             last=swap.end();
         }
         out.addAll(glyphs.subList(last,glyphs.size()));
-        return linked(new Shown(new FormattedText(out),List.copyOf(spans)));
+        List<ChatShare> shares = publish ? swaps.stream().map(Swap::share).filter(Objects::nonNull).toList() : List.of();
+        return linked(new Shown(new FormattedText(out),List.copyOf(spans),shares));
     }
     /** Trailing characters that end a sentence rather than a link. */
     private static final String LINK_TAIL=".,;:!?)]}'\"";
@@ -829,50 +859,64 @@ public final class ChatService implements Listener,AutoCloseable {
         }
         if(!found)return shown;
         spans.sort(Comparator.comparingInt(ChatOutput.Span::start));
-        return new Shown(shown.body(),List.copyOf(spans));
+        return new Shown(shown.body(),List.copyOf(spans),shown.shares());
     }
-    /**
-     * [inv] and [ender] (chat.inventory): the first of each becomes a label that opens a read-only copy of the
-     * writer's inventory or ender chest, taken now, for whoever clicks it.
-     */
-    private void shareSwaps(Player sender,FormattedText body,List<Swap> swaps){
-        ChatSnapshotSettings rules=snapshotSettings;
-        if(!rules.enabled())return;
-        for(ChatSnapshots.Kind kind:ChatSnapshots.Kind.values()){
-            boolean inventory=kind==ChatSnapshots.Kind.INVENTORY;
-            if(!sender.hasPermission(inventory?ChatSnapshotSettings.INVENTORY_PERMISSION:ChatSnapshotSettings.ENDER_PERMISSION))continue;
-            int[] at=find(body,inventory?rules.inventoryTokens():rules.enderTokens(),swaps);
-            if(at==null)continue;
-            ChatSnapshots.Shared copy=snapshots.take(sender,kind,mentionClock.getAsLong());
-            FormattedText label=TextFormatter.parse((inventory?rules.inventoryFormat():rules.enderFormat()).replace("{player}",sender.getName()));
-            var hover=rules.hover().isBlank()?null:new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
-                    SpigotComponents.of(TextFormatter.parse(rules.hover().replace("{player}",sender.getName()))));
-            swaps.add(new Swap(at[0],at[1],label,hover,new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND,"/chatview "+copy.id())));
+    /** Render the read-only view and optional public preview from the same copy. */
+    private void shareSwaps(Player sender, FormattedText body, List<Swap> swaps, boolean publish, ShareRequest request) {
+        ChatSnapshotSettings rules = snapshotSettings;
+        if (!rules.enabled()) return;
+        for (ChatSnapshots.Kind kind : ChatSnapshots.Kind.values()) {
+            if (!sender.hasPermission(kind.permission)) continue;
+            int[] at = find(body, kind.tokens(rules), swaps, request, kind.permission);
+            if (at == null) continue;
+            FormattedText label = TextFormatter.parse(kind.format(rules).replace("{player}", sender.getName()));
+            if (label.length() == 0) continue;
+            ChatSnapshots.Shared copy = snapshots.take(sender, kind, mentionClock.getAsLong());
+            var hover = rules.hover().isBlank() ? null : new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
+                    SpigotComponents.of(TextFormatter.parse(rules.hover().replace("{player}", sender.getName()))));
+            var click = new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.RUN_COMMAND, "/chatview " + copy.id());
+            swaps.add(new Swap(at[0], at[1], label, hover, click, publish ? ChatItems.preview(copy) : null));
         }
     }
-    /** The held item in place of the first chat.item token, or null: no token, nothing held, or the cooldown (which the sender is told). */
-    private Swap itemSwap(Player sender,FormattedText body){
-        ChatItemSettings rules=itemSettings;
-        if(!rules.enabled()||rules.tokens().isEmpty()||!sender.hasPermission(ChatItemSettings.PERMISSION))return null;
-        int[] at=find(body,rules.tokens(),List.of());
-        if(at==null)return null;
-        var held=ChatItems.held(sender);
-        if(held==null)return null;
-        long now=mentionClock.getAsLong();
-        if(rules.cooldownMillis()>0&&!sender.hasPermission(ChatItemSettings.BYPASS)){
-            Long previous=lastItem.get(sender.getUniqueId());
-            if(previous!=null&&now-previous<rules.cooldownMillis()){
-                tell(sender,Messages.CHAT_ITEM_COOLDOWN,"{time}",formatRetrySeconds(rules.cooldownMillis()-(now-previous)));
-                return null;
+
+    /** Both hands share the item cooldown. Only check and charge it once per message. */
+    private boolean itemSwaps(Player sender, FormattedText body, List<Swap> swaps, boolean publish, ShareRequest request) {
+        ChatItemSettings rules = itemSettings;
+        if (!rules.enabled()) return true;
+        for (boolean offhand : List.of(false, true)) {
+            String permission = offhand ? ChatItemSettings.OFFHAND_PERMISSION : ChatItemSettings.PERMISSION;
+            if (!sender.hasPermission(permission)) continue;
+            int[] at = find(body, offhand ? rules.offhandTokens() : rules.tokens(), swaps, request, permission);
+            if (at == null) continue;
+            var held = ChatItems.held(sender, offhand);
+            if (held == null) continue;
+            if (swaps.isEmpty() && rules.cooldownMillis() > 0 && !sender.hasPermission(ChatItemSettings.BYPASS)) {
+                long now = mentionClock.getAsLong();
+                Long previous = lastItem.get(sender.getUniqueId());
+                if (previous != null && now - previous < rules.cooldownMillis()) {
+                    tell(sender, request != null ? Messages.CHAT_SHARE_COOLDOWN : Messages.CHAT_ITEM_COOLDOWN,
+                            "{time}", formatRetrySeconds(rules.cooldownMillis() - (now - previous)));
+                    return false;
+                }
+                lastItem.put(sender.getUniqueId(), now);
             }
-            lastItem.put(sender.getUniqueId(),now);
+            var hover = new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
+                    new net.md_5.bungee.api.chat.BaseComponent[]{new net.md_5.bungee.api.chat.TextComponent(ChatItems.tooltip(held.stack()))});
+            ChatShare share = publish ? new ChatShare(sender.getName(), offhand ? "offhand" : "item",
+                    List.of(ChatItems.preview(held.slot(), held.stack()))) : null;
+            swaps.add(new Swap(at[0], at[1], ChatItems.label(held.stack(), rules), hover, null, share));
         }
-        var hover=new net.md_5.bungee.api.chat.HoverEvent(net.md_5.bungee.api.chat.HoverEvent.Action.SHOW_TEXT,
-                new net.md_5.bungee.api.chat.BaseComponent[]{new net.md_5.bungee.api.chat.TextComponent(ChatItems.tooltip(held))});
-        return new Swap(at[0],at[1],ChatItems.label(held,rules),hover);
+        return true;
     }
     /** Where the first of {@code tokens} (lowercase, matched in any case) is in {@code body} clear of {@code taken}, or null. */
-    private static int[] find(FormattedText body,List<String> tokens,List<Swap> taken){
+    private static int[] find(FormattedText body, List<String> tokens, List<Swap> taken,
+                              ShareRequest request, String permission) {
+        // A command requests one specific feature. A custom token may overlap another token
+        // or even share its spelling. Never turn that into an unintended inventory preview.
+        if (request != null) {
+            return request.permission().equals(permission) && tokens.contains(request.token())
+                    ? new int[]{0, body.length()} : null;
+        }
         var glyphs=body.glyphs();
         for(int i=0;i<glyphs.size();i++){
             for(String token:tokens){
@@ -1033,7 +1077,106 @@ public final class ChatService implements Listener,AutoCloseable {
             UtilitySupport.onOwner(plugin,observer,()->TextSender.sendLiteral(observer,formatted));
         }
     }
-    /** {@code /chatview <id>}: opens an [inv] or [ender] copy shared in chat, read-only, while it is kept. */
+    private boolean hiddenFromDiscord(Player player) {
+        return PlayerNameVisibility.isVanished(player)
+                || plugin.getModuleManager().getModule("moderation") instanceof ModerationModule mod
+                && mod.isEnabled() && mod.moderation().isVanished(player);
+    }
+
+    /**
+     * Capture a linked player's own preview on their owner thread for a Discord command.
+     * The caller authenticates the link and rate-limits requests. A null result must not be shared.
+     */
+    public static @org.jetbrains.annotations.Nullable ChatShare snapshot(Player player, String type) {
+        var plugin = PluginStart.getInstance();
+        if (plugin == null || !(plugin.getModuleManager().getModule("chat") instanceof ChatModule module)
+                || !module.isEnabled() || module.chat() == null) return null;
+        return module.chat().discordSnapshot(player, type);
+    }
+
+    ChatShare discordSnapshot(Player player, String type) {
+        if (BukkitServerThread.isFolia() && !BukkitServerThread.entity(plugin, player).isServerThread()) return null;
+        if (!ownsChat() || !player.isOnline() || !ready(player.getUniqueId()) || hiddenFromDiscord(player)) return null;
+        var channel = settings.channels().get(settings.defaultChannel());
+        if (channel == null || channel.local() || channel.id().equals(settings.staffChannel())
+                || channel.excludeFromDiscord() || !canWrite(player, channel)) return null;
+        if (plugin.getModuleManager().getModule("moderation") instanceof ModerationModule mod && mod.isEnabled()
+                && (!mod.moderation().isMuteStateReady(player.getUniqueId()) || mod.moderation().isMuted(player.getUniqueId()))) return null;
+        if ("item".equals(type) || "offhand".equals(type)) {
+            boolean offhand = type.equals("offhand");
+            ChatItemSettings rules = itemSettings;
+            if (!rules.enabled() || (offhand ? rules.offhandTokens() : rules.tokens()).isEmpty()
+                    || !player.hasPermission(offhand ? ChatItemSettings.OFFHAND_PERMISSION : ChatItemSettings.PERMISSION)) return null;
+            var held = ChatItems.held(player, offhand);
+            return held == null ? null : new ChatShare(player.getName(), type, List.of(ChatItems.preview(held.slot(), held.stack())));
+        }
+        ChatSnapshotSettings rules = snapshotSettings;
+        if (rules.enabled()) {
+            for (var kind : ChatSnapshots.Kind.values()) {
+                if (kind.type.equals(type) && !kind.tokens(rules).isEmpty() && player.hasPermission(kind.permission)) {
+                    return ChatItems.preview(ChatSnapshots.capture(player, kind, "", mentionClock.getAsLong()));
+                }
+            }
+        }
+        return null;
+    }
+
+    private record ShareRequest(String permission, String token) {}
+
+    /** Resolve command types to configured tokens. The renderer still checks permission before reading anything. */
+    private Map<String, ShareRequest> shareTypes(Player player) {
+        Map<String, ShareRequest> types = new LinkedHashMap<>();
+        Map<String, ShareRequest> aliases = new LinkedHashMap<>();
+        ChatItemSettings items = itemSettings;
+        if (items.enabled()) {
+            shareType(types, aliases, "item", ChatItemSettings.PERMISSION, items.tokens());
+            shareType(types, aliases, "offhand", ChatItemSettings.OFFHAND_PERMISSION, items.offhandTokens());
+        }
+        ChatSnapshotSettings copies = snapshotSettings;
+        if (copies.enabled()) {
+            for (var kind : ChatSnapshots.Kind.values()) {
+                shareType(types, aliases, kind.type, kind.permission, kind.tokens(copies));
+            }
+        }
+        for (var token : tokenSettings.tokens()) {
+            shareType(types, aliases, token.name().toLowerCase(Locale.ROOT), token.permission(), token.match());
+        }
+        // Resolve names before checking permissions, so losing access never changes what a command shares.
+        aliases.forEach(types::putIfAbsent);
+        types.values().removeIf(request -> !player.hasPermission(request.permission()));
+        return types;
+    }
+
+    private static void shareType(Map<String, ShareRequest> types, Map<String, ShareRequest> aliases,
+                                  String name, String permission, List<String> tokens) {
+        if (tokens.isEmpty()) return;
+        types.putIfAbsent(name, new ShareRequest(permission, tokens.get(0)));
+        for (String token : tokens) {
+            if (token.startsWith("[") && token.endsWith("]") && token.length() > 2) {
+                aliases.putIfAbsent(token.substring(1, token.length() - 1), new ShareRequest(permission, token));
+            }
+        }
+    }
+
+    public List<String> completeShares(Player player, String prefix) {
+        if (!ownsChat() || !player.hasPermission("allium.chatshow")) return List.of();
+        String start = prefix.toLowerCase(Locale.ROOT);
+        return shareTypes(player).keySet().stream().filter(type -> type.startsWith(start)).sorted().limit(64).toList();
+    }
+
+    private void show(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) throw new ChatFailure(Messages.CHAT_CHANNEL_PLAYER_ONLY);
+        if (args.length != 1) throw new UsageFailure();
+        String type = args[0].toLowerCase(Locale.ROOT);
+        UtilitySupport.onOwner(plugin, player, () -> {
+            if (!player.hasPermission("allium.chatshow")) { tell(player, Messages.NO_PERMISSION); return; }
+            ShareRequest request = shareTypes(player).get(type);
+            if (request == null) { tell(player, Messages.CHAT_SHARE_UNAVAILABLE); return; }
+            sendOnOwner(player, null, request.token(), null, null, request);
+        });
+    }
+
+    /** {@code /chatview <id>}: opens a shared inventory, armor or ender chest copy read-only. */
     private void view(CommandSender sender,String[] args){
         if(!(sender instanceof Player p))throw new ChatFailure(Messages.CHAT_CHANNEL_PLAYER_ONLY);
         if(args.length!=1)throw new UsageFailure();
@@ -1209,7 +1352,7 @@ public final class ChatService implements Listener,AutoCloseable {
                 applyNicknameFromGui(player, player.getUniqueId(), raw.isBlank() ? null : raw);
             })) return;
         }
-        try{switch(action){case "nick"->nick(sender,args);case "channel"->channel(sender,context.label(),args);case "delmsg"->delete(sender,args);case "action"->action(sender,args);case "chatview"->view(sender,args);default->throw new IllegalArgumentException();}}
+        try{switch(action){case "nick"->nick(sender,args);case "channel"->channel(sender,context.label(),args);case "delmsg"->delete(sender,args);case "action"->action(sender,args);case "chatview"->view(sender,args);case "chatshow"->show(sender,args);default->throw new IllegalArgumentException();}}
         catch(UsageFailure usage){context.sendInvalidArgs(context.spec().selfUsage());}
         catch(IllegalArgumentException error){tell(sender,error instanceof ChatFailure failure?failure.message:Messages.CHAT_ARGUMENT_ERROR,"{message}",Objects.toString(error.getMessage(),"Invalid chat arguments."));}
     }
@@ -1418,6 +1561,10 @@ public final class ChatService implements Listener,AutoCloseable {
         for(Session s:snapshot){
             if(!s.player.isOnline())continue;
             boolean resetTab=s.lastTab!=null;
+            // A disabled host can neither submit work nor reset another region's player.
+            // A replacement instance refreshes connected sessions in enable().
+            if(BukkitServerThread.isFolia()&&!plugin.isEnabled()
+                    &&!BukkitServerThread.entity(plugin,s.player).isServerThread())continue;
             if(!BukkitServerThread.isFolia()||!plugin.isEnabled()){
                 s.player.setDisplayName(s.player.getName());
                 if(resetTab)s.player.setPlayerListName(null);

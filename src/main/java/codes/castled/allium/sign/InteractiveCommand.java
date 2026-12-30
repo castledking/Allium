@@ -12,6 +12,8 @@ record InteractiveCommand(String name, UUID id, boolean published, String permis
                           List<String> lines, List<Action> actions) {
     private static final Pattern HEADER = Pattern.compile("(?i)^\\[ic:([a-z0-9_-]{1,32})]$");
     private static final Pattern ARGUMENT = Pattern.compile("\\$([1-3])(?!\\d)");
+    private static final Pattern LINE = Pattern.compile("(?i)^\\[line[:= ]([1-4])]\\s*");
+    static final List<String> LINE_TAGS = List.of("[line:1]", "[line:2]", "[line:3]", "[line:4]");
     static final List<String> TAGS = List.of("[console]", "[chat]", "[player]", "[msg]", "[sound]",
             "[delay]", "[broadcast]", "[title]", "[subtitle]", "[actionbar]", "[perm]");
 
@@ -34,6 +36,16 @@ record InteractiveCommand(String name, UUID id, boolean published, String permis
         if (first == null) return null;
         Matcher match = HEADER.matcher(first.trim());
         return match.matches() ? match.group(1).toLowerCase(Locale.ROOT) : null;
+    }
+
+    boolean hasLineActions() {
+        return actions.stream().anyMatch(action -> action.signLine() != 0);
+    }
+
+    /** Line zero denotes an ordinary block, an entity, or a hit outside the text surface. */
+    List<Action> actionsFor(int signLine) {
+        if (!hasLineActions()) return actions;
+        return actions.stream().filter(action -> action.signLine() == 0 || action.signLine() == signLine).toList();
     }
 
     boolean privileged() {
@@ -61,9 +73,18 @@ record InteractiveCommand(String name, UUID id, boolean published, String permis
 
     enum Kind { CONSOLE, CHAT, MSG, SOUND, DELAY, BROADCAST, TITLE, SUBTITLE, ACTIONBAR, PERM }
 
-    record Action(Kind kind, String text, int ticks, float volume, float pitch) {
+    record Action(Kind kind, String text, int ticks, float volume, float pitch, int signLine) {
         static Action parse(String raw) {
             String line = raw.trim();
+            int signLine = 0;
+            Matcher target = LINE.matcher(line);
+            if (target.find()) {
+                signLine = Integer.parseInt(target.group(1));
+                line = line.substring(target.end());
+            }
+            if (line.regionMatches(true, 0, "[line", 0, 5) || line.isEmpty() && signLine != 0) {
+                throw new IllegalArgumentException("Prefix one action with [line:1] through [line:4], e.g. [line:2] [player] /warp shop.");
+            }
             int end = line.indexOf(']');
             if (!line.startsWith("[") || end < 2) throw new IllegalArgumentException("Start with an action tag such as [msg] or [chat].");
             String tag = line.substring(1, end).toUpperCase(Locale.ROOT);
@@ -95,16 +116,16 @@ record InteractiveCommand(String name, UUID id, boolean published, String permis
             if (kind == Kind.DELAY) {
                 String amount = text.replaceFirst("(?i)\\s+ticks?$", "");
                 int ticks = number(amount, 1, 72000, "Use [delay] <1-72000> ticks.");
-                return new Action(kind, amount, ticks, 1, 1);
+                return new Action(kind, amount, ticks, 1, 1, signLine);
             }
             if (kind == Kind.SOUND) {
                 String[] parts = text.split("\\s+");
                 if (parts.length > 3 || !parts[0].matches("[a-zA-Z0-9_.:/-]+")) {
                     throw new IllegalArgumentException("Use [sound] <type> [volume] [pitch].");
                 }
-                return new Action(kind, text, 0, parts.length > 1 ? decimal(parts[1], 16) : 1, parts.length > 2 ? decimal(parts[2], 2) : 1);
+                return new Action(kind, text, 0, parts.length > 1 ? decimal(parts[1], 16) : 1, parts.length > 2 ? decimal(parts[2], 2) : 1, signLine);
             }
-            return new Action(kind, text, 0, 1, 1);
+            return new Action(kind, text, 0, 1, 1, signLine);
         }
 
         private static float decimal(String value, int max) {
@@ -115,7 +136,10 @@ record InteractiveCommand(String name, UUID id, boolean published, String permis
             throw new IllegalArgumentException("Use volume 0–16 and pitch 0–2.");
         }
 
-        String line() { return "[" + kind.name().toLowerCase(Locale.ROOT) + "] " + text; }
+        String line() {
+            String prefix = signLine == 0 ? "" : LINE_TAGS.get(signLine - 1) + " ";
+            return prefix + "[" + kind.name().toLowerCase(Locale.ROOT) + "] " + text;
+        }
 
         String render(String player, List<String> args, UnaryOperator<String> expand) {
             String body = substitute(text, args).replace("[playerName]", player)

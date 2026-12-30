@@ -48,6 +48,8 @@ public final class AlliumPlaceholders {
     static final long SNAPSHOT_MILLIS = 1_000;
     static final long STORAGE_REFRESH_MILLIS = 10_000;
     private static final String GRADIENT_DISPLAY_NAME = "gradientdisplayname";
+    private static final java.time.format.DateTimeFormatter SERVER_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss zzz", Locale.ROOT);
 
     /** The supported per-player placeholders. */
     public static final List<String> PLAYER_KEYS = List.of(
@@ -146,6 +148,7 @@ public final class AlliumPlaceholders {
     @Nullable
     public String request(@Nullable OfflinePlayer target, String params) {
         String key = params.toLowerCase(Locale.ROOT);
+        if (key.equals("server_time")) return SERVER_TIME.format(java.time.ZonedDateTime.now());
         if (key.startsWith("balance") || key.startsWith("baltop_") || key.startsWith("mail_")) {
             startStorage();
         }

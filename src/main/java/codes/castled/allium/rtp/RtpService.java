@@ -604,6 +604,7 @@ public final class RtpService implements Listener {
                 if (tries < 20) firstJoin(player, tries + 1, fallback);
                 return;
             }
+            if (tp.assignedArrival(player).isPresent()) return;
             Runnable onFailure = () -> executeJoinFallback(player, fallback);
             randomWithFallback(plugin.getServer().getConsoleSender(), player, settings().firstJoinLocation(), onFailure);
         }, () -> {}, 1000L);

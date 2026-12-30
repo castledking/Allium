@@ -1,0 +1,27 @@
+# No network requests until you add a watch. Use public GitHub repositories only.
+# /sm watch status [id] shows the last comparison and a link to review it.
+# /sm watch check [id] checks now, subject to GitHub rate limits.
+# /sm watch ack <id> acknowledges the current notice without changing its base.
+# After a manual sync, update incorporated and local.commit together, then reload.
+# Paths and patch lists are review metadata. The addon never opens your working tree.
+mcgit:
+  watches: []
+  # Replace [] with a list, for example:
+  #   - id: packetevents
+  #     name: PacketEvents
+  #     source: {repo: retrooper/packetevents, branch: "2.0"}
+  #     local: {kind: snapshot, path: plugins/packetevents, commit: 31cbda4a}
+  #     incorporated: "44fc624f9fcf314e26ac98eedb3e4fd1495f5bde"
+  #     review: [LibsDisguises, Vulcan, CMB]
+  #     notes: "Review packet handling changes before merging."
+  #     patches: []  # exact upstream paths changed locally
+  #     poll: 6h     # 15m to 7d. The first check runs shortly after startup.
+  #     policy: notify
+  #
+  # For a public fork with shared history, replace local with, for example:
+  #     local: {kind: fork, repo: example/packetevents, branch: "2.0"}
+  # The fork head is the live comparison base. No recorded SHA is needed.
+  # Instead of branch, a source can specify release: latest or tag: v1.2.3.
+  # Set local.dirty: true to flag unrecorded changes for review. To display a
+  # recorded version when its file is unchanged, set version-file and
+  # version-at-base on a snapshot watch. These are never used to infer a sync.

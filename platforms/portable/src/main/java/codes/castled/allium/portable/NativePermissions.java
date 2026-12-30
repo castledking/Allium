@@ -22,6 +22,10 @@ public final class NativePermissions {
     private static final String[] BUILT_IN_PERMISSIONS = {
             "allium.afk", "allium.afk.auto", "allium.afk.kick.exempt", "allium.afk.message",
             "allium.anvil.others", "allium.back.others", "allium.broadcasts.receive",
+            "allium.chatshow", "allium.chat.item", "allium.chat.item.bypass", "allium.chat.inventory",
+            "allium.chat.enderchest", "allium.chat.armor", "allium.chat.offhand", "allium.chat.token.ping",
+            "allium.chat.token.pos", "allium.chat.token.money", "allium.chat.token.playtime",
+            "allium.chat.token.gametime", "allium.chat.token.time", "allium.chat.token.*",
             "allium.give", "allium.give.bypass.policy", "allium.give.item.*",
             "allium.help", "allium.help.info", "allium.help.plugins",
             "allium.hide.admin", "allium.hide.bypass", "allium.kits.*", "allium.mods", "allium.nick.others",

@@ -67,6 +67,7 @@ class EssentialsCommandsTest {
         when(self.getName()).thenReturn("Alice");
         when(other.getName()).thenReturn("Bob");
         when(server.getPlayer("Bob")).thenReturn(other);
+        when(server.getPlayerExact("Bob")).thenReturn(other);
         when(self.getActivePotionEffects()).thenReturn(Collections.emptyList());
         when(other.getActivePotionEffects()).thenReturn(Collections.emptyList());
 

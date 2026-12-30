@@ -1,0 +1,36 @@
+# All platforms use plugins/Allium/addons/Discord/config.yml.
+# Start with either a Discord webhook (outgoing only) or a bot. The bot also supports slash commands.
+enabled: false
+server-name: Allium
+# Only these public Minecraft channel identifiers may leave the server.
+public-channels: [default, global]
+# Set the environment variable named below to the channel webhook URL. An empty variable disables it.
+webhook-env: ALLIUM_DISCORD_WEBHOOK
+# Optional webhook environment variables per public channel. An override takes priority over the bot.
+# For another public Paper channel, list it in public-channels AND give it a dedicated webhook here.
+# webhooks:
+#   global: MY_PUBLIC_WEBHOOK
+webhooks: {}
+bot:
+  token-env: ALLIUM_DISCORD_TOKEN
+  guild-id: ''
+  channel-id: ''
+  # Guild commands in the channel above. Use a dedicated bot application.
+  commands: true
+  # Optional, also enable Message Content Intent on the bot. Never enable two inbound bridges on one channel.
+  discord-to-game: false
+  # Only enable on servers with authenticated player identities. Codes go to the online Minecraft player.
+  linking: false
+# Optional fixed Discord account ID to Minecraft UUID mappings. Quote Discord IDs.
+# links:
+#   '123456789012345678': '00000000-0000-0000-0000-000000000001'
+links: {}
+# auto looks for matching local client assets first. If missing it fetches the matching client
+# from Mojang once, checks the launcher hashes and reads it as a ZIP. No client code runs.
+# local uses existing files only. 'off' disables vanilla lookup. A custom pack takes priority.
+vanilla-assets: auto
+# Optional local pack directory, resource-pack ZIP or Minecraft client JAR for slot textures.
+# Relative paths start in this addon folder. Original icons and labels are used for missing textures.
+textures: ''
+# Information returned by the /resourcepack command in Discord.
+resource-pack: ''

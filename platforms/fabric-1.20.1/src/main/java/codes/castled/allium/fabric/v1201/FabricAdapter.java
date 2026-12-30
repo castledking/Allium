@@ -87,6 +87,18 @@ public final class FabricAdapter implements DedicatedServerModInitializer {
     /** Item names and lore before 1.20.5: the display compound of the item's NBT, lore as JSON text. */
     private static final class NbtItemText implements MinecraftNativePlatform.ItemText {
         @Override
+        public String powerTool(ItemStack stack) {
+            CompoundTag tag = stack.getTag();
+            return tag != null && tag.contains(TOOL_KEY) ? tag.getString(TOOL_KEY) : null;
+        }
+
+        @Override
+        public void powerTool(ItemStack stack, String data) {
+            if (data == null) stack.removeTagKey(TOOL_KEY);
+            else stack.getOrCreateTag().putString(TOOL_KEY, data);
+        }
+
+        @Override
         public boolean hasSkullOwner(ItemStack stack) {
             return stack.hasTag() && stack.getTag().contains("SkullOwner");
         }

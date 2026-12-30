@@ -1,5 +1,6 @@
 package codes.castled.allium;
 
+import codes.castled.allium.api.PluginReload;
 import codes.castled.allium.command.CommandManager;
 import codes.castled.allium.compat.GodModeCompatProvider;
 import codes.castled.allium.config.ConfigManager;
@@ -119,6 +120,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     private ResourcePackSettings.Owner startupPackOwner = ResourcePackSettings.Owner.NONE;
     private codes.castled.allium.addon.AlliumApiService addonApi;
     private codes.castled.allium.addon.AddonManager addonManager;
+    private codes.castled.allium.alert.StaffAlerts staffAlerts;
     private codes.castled.allium.importer.ImportApplyCoordinator importApplyCoordinator;
     private long startupStartTime;
 
@@ -149,6 +151,9 @@ public class PluginStart implements Plugin, AlliumRuntime {
         codes.castled.allium.portable.ConfigLayout.moveInstalled(dataFolder, "creativemanager.yml", logger::info, logger::warning);
         configManager = new ConfigManager(this);
         configManager.loadAll();
+        if (getConfig().getBoolean("preload-classes", true)) {
+            codes.castled.allium.core.ClassPreloader.preload(getLogger());
+        }
 
         languageManager = new LanguageManager(this, configManager.getSyncManager());
         languageManager.load();
@@ -212,6 +217,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
             playerNames = null;
         }
 
+        staffAlerts = new codes.castled.allium.alert.StaffAlerts(this);
         commandManager = new CommandManager(this);
         listenerManager = new ListenerManager(this);
         importApplyCoordinator = new codes.castled.allium.importer.ImportApplyCoordinator(this);
@@ -275,6 +281,11 @@ public class PluginStart implements Plugin, AlliumRuntime {
                 new codes.castled.allium.addon.CoreTradeItemCatalog(itemService), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
         getServer().getServicesManager().register(codes.castled.allium.api.WorthPrices.class,
                 new codes.castled.allium.addon.CoreWorthPrices(this), bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
+        getServer().getServicesManager().register(PluginReload.class, () -> {
+            var report = reloadConfigurationReport(logger::info);
+            if (!report.success()) return PluginReload.Outcome.REJECTED;
+            return report.restartRequired().isEmpty() ? PluginReload.Outcome.APPLIED : PluginReload.Outcome.RESTART_REQUIRED;
+        }, bukkitPlugin(), org.bukkit.plugin.ServicePriority.Normal);
         addonApi.install();
         if (downloadedOnEnable > 0) {
             refreshResourcePack(logger::info);
@@ -508,9 +519,8 @@ public class PluginStart implements Plugin, AlliumRuntime {
             @Override
             public java.util.List<codes.castled.allium.config.ReloadReport.Entry> publishRoot(
                     org.bukkit.configuration.file.FileConfiguration candidateRoot) {
-                var previous = getConfig();
                 configManager.reloadAll();
-                return codes.castled.allium.config.ConfigManager.detectRestartOnlyChanges(previous, getConfig());
+                return configManager.pendingRestart();
             }
         };
 
@@ -614,6 +624,7 @@ public class PluginStart implements Plugin, AlliumRuntime {
     public void onDisable() {
         FastStatsBootstrap.stop();
         if (addonApi != null) addonApi.closeAll();
+        if (staffAlerts != null) staffAlerts.close();
         if (packDelivery != null) packDelivery.disable();
         textAnimator.stop();
         if (placeholders != null) {
@@ -829,6 +840,10 @@ public class PluginStart implements Plugin, AlliumRuntime {
     @org.jetbrains.annotations.Nullable
     public codes.castled.allium.addon.AlliumApiService getAddonApi() {
         return addonApi;
+    }
+
+    public codes.castled.allium.alert.StaffAlerts getStaffAlerts() {
+        return staffAlerts;
     }
 
     @org.jetbrains.annotations.Nullable

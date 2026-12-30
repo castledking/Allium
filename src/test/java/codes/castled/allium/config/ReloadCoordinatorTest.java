@@ -29,6 +29,32 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ReloadCoordinatorTest {
+    @Test
+    void restartWarningsCompareNestedValuesToStartupAcrossRepeatedReloads() throws Exception {
+        var boot = new YamlConfiguration();
+        boot.loadFromString("""
+                database:
+                  mysql:
+                    pool:
+                      minimum-idle: 2
+                addons:
+                  enabled:
+                    servermanager: true
+                """);
+        var baseline = ConfigManager.RestartSettings.read(boot);
+        var reloaded = new YamlConfiguration();
+        reloaded.loadFromString(boot.saveToString());
+        assertTrue(baseline.pending(reloaded).isEmpty());
+        reloaded.set("database.mysql.pool.minimum-idle", 3);
+        boot.set("addons.enabled.servermanager", false);
+        assertEquals("addons", baseline.pending(boot).get(0).target());
+        for (int pass = 0; pass < 2; pass++) {
+            assertEquals(List.of("database"), baseline.pending(reloaded).stream().map(ReloadReport.Entry::target).toList());
+            reloaded.loadFromString(reloaded.saveToString());
+        }
+        reloaded.set("database.mysql.pool.minimum-idle", 2);
+        assertTrue(baseline.pending(reloaded).isEmpty());
+    }
 
     private static final String VALID_RTP = """
             enabled: true

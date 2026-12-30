@@ -107,6 +107,17 @@ class AddonManagerTest {
     }
 
     @Test
+    void serverManagerMatchesTheOriginalBukkitPluginName() {
+        var manager = AddonCatalog.find("servermanager").orElseThrow();
+        assertEquals("ServerManager", manager.displayName());
+        assertEquals(manager, AddonCatalog.find(manager.displayName()).orElseThrow());
+        assertEquals("Addon-ServerManager-1.1.0.jar", manager.jarFileName("1.1.0"));
+        var config = new YamlConfiguration();
+        config.set("addons.enabled.servermanager", false);
+        assertFalse(AddonCatalog.isEnabledInConfig(config, manager.displayName()));
+    }
+
+    @Test
     void buildsExactGithubReleaseUrlsForOfficialAddons() {
         var curios = AddonCatalog.find("curios").orElseThrow();
         assertEquals(

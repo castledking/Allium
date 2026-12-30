@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -73,18 +72,9 @@ public final class BukkitHideGroupEdits {
         String group = groupPath(config, name);
         boolean follows = add && defaultScope
                 && HidePolicyEngine.tabFollowsCommands(config.getStringList(group + ".tabcompletes"));
-        List<String> written = new ArrayList<>(rules.size());
-        for (String rule : rules) written.add(rule.startsWith("/") ? "/" + rule : rule);
         for (String scope : follows ? Collections.singletonList("commands") : scopes) {
             String path = group + "." + scope;
-            LinkedHashSet<String> values = new LinkedHashSet<>(config.getStringList(path));
-            if (add) {
-                values.addAll(written);
-            } else {
-                values.removeAll(written);
-                values.removeAll(rules);
-            }
-            config.set(path, new ArrayList<>(values));
+            config.set(path, HideAdmin.changeRules(config.getStringList(path), rules, add));
         }
         return follows;
     }

@@ -123,7 +123,7 @@ class NativeKitCommandsTest {
         assertTrue(last(admin).contains("already claimed one-time kit tools"), admin.text().toString());
 
         assertEquals(1, run(admin, "showkit tools"));
-        assertTrue(last(admin).contains("32x minecraft:torch"), admin.text().toString());
+        assertTrue(last(admin).contains("32x Torch"), admin.text().toString());
         assertEquals(1, run(admin, "delkit tools"));
         assertFalse(Files.exists(folder.resolve("kits/tools.yml")));
         assertEquals(0, run(admin, "kit tools"));
@@ -136,6 +136,7 @@ class NativeKitCommandsTest {
                 "minecraft:diamond_axe 2 name:&cBig_Axe lore:\"First line|second\" sharpness:3 unbreakable");
         assertEquals(1, out.size());
         assertEquals(2, out.get(0).amount);
+        assertEquals("Big Axe", out.get(0).displayName);
         assertEquals("minecraft:diamond_axe[minecraft:enchantments={\"minecraft:sharpness\":3},"
                 + "minecraft:custom_name={\"text\":\"§cBig Axe\",\"italic\":false},"
                 + "minecraft:lore=[{\"text\":\"First line\",\"italic\":false},{\"text\":\"second\",\"italic\":false}],"

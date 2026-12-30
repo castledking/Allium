@@ -5,6 +5,10 @@
 # Internal version tracker - do not modify
 config-version: 4
 
+# Define Bukkit classes at startup so an in-place JAR overwrite cannot strand shutdown code.
+# Prefer atomic file replacement or plugins/update/ for the next restart.
+preload-classes: true
+
 # Commands disabled in Allium (canonical name or alias, e.g. [heal, gm]).
 # Disabling a command family blocks its canonical label, all aliases, and allium:<label>
 # forms. At startup Allium leaves those labels free for Minecraft, plugins and mods.
@@ -85,7 +89,7 @@ modules:
   rtp: true
   # Item prices and selling: /worth (/price), /sell, /setworth and modules/worth.yml. /sell needs economy.
   worth: true
-  # Explosion regeneration and /antioch, /fireball, /beezooka, /kittycannon, /nuke, /explode; modules/explosions.yml.
+  # Explosion regeneration and /antioch, /fireball, /beezooka, /kittycannon, /nuke, /explode and /meteor in modules/explosions.yml.
   explosions: true
   # Modified-client detection; settings in modules/modguard.yml.
   modguard: true
@@ -278,8 +282,10 @@ addons:
     menus: false
     ores: false
     partylocator: false
+    servermanager: false
     spawnercraft: false
     voting: false
+    discord: false
 
 # Update checks. Allium reads its GitHub releases (no data about this server is sent) and tells
 # staff with allium.update.notify when a new release is out. After an update, staff with
@@ -364,6 +370,12 @@ end-gateway:
   search-radius: 5
 
 teleport:
+  # /searchmob: radius used when none is given, largest accepted radius, most matches listed,
+  # and how long unselected matches stay glowing.
+  searchmob-default-radius: 100
+  searchmob-max-radius: 512
+  searchmob-max-results: 20
+  searchmob-glow-seconds: 120
   # Use the saved home named "home" on death before falling back to the configured spawn.
   respawn-at-home: true
   # Opt-in newcomer onboarding: send brand-new players to the group/default spawn on their first join.

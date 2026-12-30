@@ -35,10 +35,21 @@ import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.core.AbstractModule;
 import codes.castled.allium.item.ArmorDyes;
 import codes.castled.allium.item.library.SkullProfiles;
+import codes.castled.allium.player.PendingGamemodes;
 import org.bukkit.Bukkit;
 import org.bukkit.event.HandlerList;
 
+import java.util.UUID;
+
 public final class EssentialsModule extends AbstractModule {
+
+    private volatile PendingGamemodes pendingGamemodes;
+
+    /** CreativeManager checks this before restoring a player's previous mode on join. */
+    public boolean hasPendingGamemode(UUID player) {
+        PendingGamemodes pending = pendingGamemodes;
+        return pending != null && pending.has(player);
+    }
 
     private codes.castled.allium.player.FlightRestoration flights;
     public codes.castled.allium.player.FlightRestoration flights(){return flights;}
@@ -145,7 +156,8 @@ public final class EssentialsModule extends AbstractModule {
         pvp = new codes.castled.allium.player.PvpService(plugin);
         pvp.enable();
         plugin.getCommandManager().register(new codes.castled.allium.command.essentials.PvpCommand(plugin));
-        plugin.getCommandManager().register(new GamemodeCommand(plugin));
+        pendingGamemodes = PendingGamemodes.start(plugin);
+        plugin.getCommandManager().register(new GamemodeCommand(plugin, pendingGamemodes));
 
         plugin.getCommandManager().register(new SpeedCommand(plugin));
         plugin.getCommandManager().register(new ScaleCommand(plugin));
@@ -286,6 +298,10 @@ public final class EssentialsModule extends AbstractModule {
 
     @Override
     public void onDisable() {
+        if (pendingGamemodes != null) {
+            pendingGamemodes.close();
+            pendingGamemodes = null;
+        }
         if (armorDyes != null) {
             armorDyes.close();
             armorDyes = null;

@@ -1,0 +1,16 @@
+name: JarProbe
+version: 'VERSION_HERE'
+main: smoke.JarProbe
+api-version: '1.20'
+folia-supported: true
+commands:
+  jarstatus:
+    usage: /jarstatus [lazy]
+    permission: jarprobe.admin
+permissions:
+  jarprobe.admin:
+    default: op
+  jarprobe.canary:
+    default: false
+    children:
+      jarprobe.child: true

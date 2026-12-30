@@ -12,6 +12,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -91,7 +92,7 @@ public final class NativeGiveCommands<S, P> {
         int free = overflow.equals("drop") ? Integer.MAX_VALUE : platform.freeSlots(target);
         Set<String> empty = spec.equip() ? new HashSet<>(platform.emptyArmorSlots(target)) : new HashSet<>();
         List<String> commands = new ArrayList<>();
-        List<String> names = new ArrayList<>();
+        Set<String> names = new LinkedHashSet<>();
         int requested = 0;
         int given = 0;
         String who = StringArgumentType.escapeIfRequired(platform.name(target));
@@ -102,7 +103,7 @@ public final class NativeGiveCommands<S, P> {
                 throw new IllegalArgumentException("unknown item " + id);
             }
             var delivery = NativeKitCommands.delivery(item.reference(), item.tokens(), stack);
-            names.add(id.startsWith("minecraft:") ? id.substring(10) : id);
+            names.add(delivery.displayName);
             int amount = delivery.amount;
             requested += amount;
             String slot = armorSlot(id);
@@ -114,8 +115,8 @@ public final class NativeGiveCommands<S, P> {
             if (amount == 0) continue;
             int fits = (int) Math.min(amount, (long) free * stack);
             if (fits < amount && overflow.equals("refuse")) {
-                say(platform, source, "item.give.refused", "{prefix} &c{player}'s inventory is full.",
-                        "{player}", platform.name(target));
+                say(platform, source, "item.give.refused", "{prefix} &c{player}'s inventory cannot hold &f{amount}x {item}&c, so nothing was given.",
+                        "{player}", platform.name(target), "{amount}", Integer.toString(delivery.amount), "{item}", delivery.displayName);
                 return 0;
             }
             free -= (fits + stack - 1) / stack;
@@ -142,11 +143,11 @@ public final class NativeGiveCommands<S, P> {
         String[] values = {"{item}", namesText, "{amount}", String.valueOf(requested), "{given}", String.valueOf(given),
                 "{leftover}", String.valueOf(requested - given), "{player}", platform.name(target)};
         if (given < requested) {
-            say(platform, source, "item.give.partial", "{prefix} &eGave {given} of {amount} to {player}.", values);
+            say(platform, source, "item.give.partial", "{prefix} &eGave &f{given}&e of &f{amount}x {item} &eto &f{player}&e.", values);
         } else {
-            say(platform, source, "item.give.delivered", "{prefix} &aGave {amount} {item} to {player}.", values);
+            say(platform, source, "item.give.delivered", "{prefix} &aGave &f{amount} {item} &ato &f{player}&a.", values);
             if (target != platform.playerOrNull(source)) {
-                tell(platform, source, target, "item.give.received", "{prefix} &aReceived {amount} {item}.", values);
+                tell(platform, source, target, "item.give.received", "{prefix} &aYou received &f{amount} {item}&a.", values);
             }
         }
         return given > 0 ? 1 : 0;

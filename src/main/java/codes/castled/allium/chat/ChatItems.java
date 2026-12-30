@@ -1,5 +1,6 @@
 package codes.castled.allium.chat;
 
+import codes.castled.allium.chatshare.ChatShare;
 import codes.castled.allium.text.FormattedText;
 import codes.castled.allium.text.TextFormatter;
 import net.md_5.bungee.api.ChatColor;
@@ -32,13 +33,39 @@ final class ChatItems {
     private ChatItems() {
     }
 
-    /** What to show: the main-hand item, else the off-hand item, else nothing. */
-    static @Nullable ItemStack held(Player player) {
+    record Held(ItemStack stack, int slot) {}
+
+    /** The usual item token falls back to the off hand. An explicit offhand token never reads the main hand. */
+    static @Nullable Held held(Player player, boolean offhand) {
         var inventory = player.getInventory();
-        ItemStack main = inventory.getItemInMainHand();
-        if (main != null && main.getType() != Material.AIR && main.getAmount() > 0) return main;
+        if (!offhand) {
+            ItemStack main = inventory.getItemInMainHand();
+            if (main != null && !main.getType().isAir() && main.getAmount() > 0) return new Held(main, inventory.getHeldItemSlot());
+        }
         ItemStack off = inventory.getItemInOffHand();
-        return off != null && off.getType() != Material.AIR && off.getAmount() > 0 ? off : null;
+        return off != null && !off.getType().isAir() && off.getAmount() > 0 ? new Held(off, 40) : null;
+    }
+
+    /** Convert only the visible summary on the owner's thread. Nothing here retains the Bukkit stack. */
+    static ChatShare.Item preview(int slot, ItemStack item) {
+        ItemMeta meta = item.getItemMeta();
+        String display = meta != null && meta.hasDisplayName() ? meta.getDisplayName() : null;
+        String name = display == null || stripped(display).isBlank() ? typeName(item.getType())
+                : cut(legacy(display), 128).toPlainText();
+        int damage = meta instanceof Damageable worn ? Math.max(0, worn.getDamage()) : 0;
+        boolean glint = !item.getEnchantments().isEmpty() || item.getType() == Material.ENCHANTED_GOLDEN_APPLE
+                || meta instanceof EnchantmentStorageMeta book && book.hasStoredEnchants();
+        return new ChatShare.Item(slot, item.getType().getKey().toString(), name, item.getAmount(),
+                damage, Math.max(0, item.getType().getMaxDurability()), glint);
+    }
+
+    static ChatShare preview(ChatSnapshots.Shared copy) {
+        var items = new ArrayList<ChatShare.Item>();
+        for (int slot = 0; slot < copy.items().length; slot++) {
+            ItemStack item = copy.items()[slot];
+            if (item != null) items.add(preview(slot, item));
+        }
+        return new ChatShare(copy.ownerName(), copy.kind().type, items);
     }
 
     /**

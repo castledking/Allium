@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>ServerManager</title>
+  <link rel="stylesheet" href="/editor/codemirror.css">
+  <link rel="stylesheet" href="/editor/editor.css">
+  <link rel="stylesheet" href="/editor/panel.css">
+  <script defer src="/editor/codemirror.js"></script>
+  <script defer src="/editor/editor-state.js"></script>
+  <script defer src="/editor/png-codec.js"></script>
+  <script defer src="/editor/texture-model.js"></script>
+  <script defer src="/editor/texture-editor.js"></script>
+  <script defer src="/editor/console.js"></script>
+  <script defer src="/editor/editor.js"></script>
+</head>
+<body>
+  <svg class="panel-waves" fill="url(#wave-fade)" aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="wave-fade" x2="0" y2="1">
+        <stop stop-color="currentColor" stop-opacity=".32"/>
+        <stop offset=".42" stop-color="currentColor" stop-opacity="0"/>
+      </linearGradient>
+      <path id="wave" d="M0 0 q75 -68 150 -24 t150 24 q75 -20 150 24 t150 -24 q75 -68 150 -24 t150 24 q75 -20 150 24 t150 -24 q75 -68 150 -24 t150 24 q75 -20 150 24 t150 -24 V800 H0Z"/>
+    </defs>
+    <use href="#wave" y="248"/>
+    <use href="#wave" y="309"/>
+    <use href="#wave" y="372"/>
+    <use href="#wave" y="431"/>
+    <use href="#wave" y="499"/>
+    <use href="#wave" y="560"/>
+    <use href="#wave" y="608"/>
+  </svg>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M13 19h7"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3M6 9l6-6 6 6M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM3 17l5-5 4 4 5-6 4 5M9 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M5 12l7-7 7 7M12 5v15"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 12l7 7 7-7M12 19V4"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 5l-7 7 7 7M5 12h15"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M9 12h12M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v12H9zM15 6V3H4v12h2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 4l18 8-18 8 3-8zM6 12h15"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 6h18M6 12h12M9 18h6"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 2 6M3 5v7h7M12 7v5l4 2"/></symbol>
+  </svg>
+  <header id="panel-header" class="hidden">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M5 11 16 5l11 6-11 6L5 11Zm0 5 3-1.6 8 4.4 8-4.4 3 1.6-11 6L5 16Zm0 5 3-1.6 8 4.4 8-4.4 3 1.6-11 6L5 21Z"/></svg>
+        <img id="editor-server-icon" hidden alt="">
+      </span>
+      <span id="editor-server-name">ServerManager</span>
+    </div>
+    <nav aria-label="Server">
+      <button id="nav-files" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg> Files</button>
+      <button id="nav-console" class="hidden"><svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg> Console</button>
+    </nav>
+    <button id="editor-close-session" class="ghost" title="Close session" aria-label="Close session"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg> <span>Close session</span></button>
+  </header>
+
+  <section id="editor-session" class="notice" role="status">
+    <h1>ServerManager</h1>
+    <p id="session-error">Connecting to your server…</p>
+    <p>Use <code>/sm editor</code> in game for a new sign-in link.</p>
+  </section>
+  <section id="editor-session-closed" class="notice hidden" role="status">
+    <h1>Session closed</h1>
+    <p>Use <code>/sm editor</code> in game to reconnect.</p>
+  </section>
+
+  <main id="editor-workspace" class="editor-workspace hidden">
+    <div class="view-heading">
+      <div class="view-title">
+        <button id="files-back" class="icon-btn hidden" title="Return to file list" aria-label="Return to file list"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+        <h1>Files</h1>
+        <span class="muted" id="file-count"></span>
+      </div>
+      <div class="save-group">
+        <select id="file-drafts" aria-label="Reopen an unsaved file" hidden></select>
+        <span id="editor-save-status" role="status"></span>
+        <button id="editor-node-toggle" class="hidden">Node editor</button>
+        <button id="editor-apply-btn" class="primary" disabled>Apply changes</button>
+      </div>
+    </div>
+    <div id="editor-trust-banner" class="editor-trust-banner hidden">Changes require approval in game.</div>
+    <div class="editor-toolbar">
+      <div class="editor-toolbar-main">
+        <div class="editor-folder-jump">
+          <input
+            type="text"
+            id="editor-folder-jump-input"
+            class="editor-folder-jump-input"
+            placeholder="Jump to folder…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Go to folder"
+            aria-expanded="false"
+            aria-controls="editor-folder-jump-results"
+          />
+          <div id="editor-folder-jump-results" class="editor-folder-jump-results hidden" role="listbox"></div>
+        </div>
+        <button id="file-search" title="Search and replace in files (Ctrl+Shift+F)"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg> Search</button>
+      </div>
+      <div id="editor-select-toolbar" role="toolbar" aria-label="File actions">
+        <div id="editor-create-actions" class="editor-toolbar-action-group">
+          <input type="file" id="file-upload-input" hidden multiple>
+          <button id="file-upload"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg> Upload</button>
+          <button id="editor-toolbar-new-folder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg> New folder</button>
+          <button id="editor-toolbar-new-png"><svg class="icon" aria-hidden="true"><use href="#i-image"/></svg> New PNG</button>
+          <button id="editor-toolbar-new-file" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> New file</button>
+        </div>
+      <div id="editor-selection-actions" class="editor-toolbar-action-group hidden">
+        <span id="editor-select-count" class="editor-select-count">0 selected</span>
+        <span class="editor-select-sep"></span>
+        <button type="button" id="editor-toolbar-new-folder-with-items" class="editor-tool-btn" title="Create a folder containing the selected items">New folder with (0) items</button>
+        <button type="button" id="editor-toolbar-archive" class="editor-tool-btn" title="Archive selected into archive.tar.gz">Archive</button>
+        <button type="button" id="editor-toolbar-download" class="editor-tool-btn" title="Download selected">Download</button>
+        <button type="button" id="editor-toolbar-move" class="editor-tool-btn" title="Move selected to a folder">Move</button>
+        <button type="button" id="editor-toolbar-rename" class="editor-tool-btn" title="Rename (single selection)">Rename</button>
+        <button type="button" id="editor-toolbar-duplicate" class="editor-tool-btn" title="Duplicate selected">Duplicate</button>
+        <button type="button" id="editor-toolbar-delete" class="editor-tool-btn editor-tool-danger" title="Delete selected">Delete</button>
+      </div>
+      </div>
+    </div>
+    <section class="editor-panes" aria-label="File browser">
+      <div class="editor-sidebar">
+        <div class="editor-path-bar">
+          <button class="icon-btn" id="file-up" aria-label="Parent folder" title="Parent folder"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+          <div id="editor-breadcrumb" class="editor-breadcrumb" role="navigation" aria-label="Current folder"></div>
+          <button class="icon-btn" id="file-refresh" aria-label="Refresh folder" title="Refresh folder"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+        <div class="file-header">
+          <input type="checkbox" id="editor-select-all" class="file-tree-checkbox" aria-label="Select all in folder">
+          <button class="column-name" id="name-sort">Name <svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+          <span class="column-type">Type</span>
+        </div>
+        <div id="file-tree-list" class="file-tree-list"></div>
+      </div>
+      <div id="editor-pane" class="editor-pane hidden">
+        <div class="editor-pane-header">
+          <svg class="icon" aria-hidden="true"><use href="#i-code"/></svg> <span id="editor-path" class="editor-path"></span>
+          <button id="find-text" class="icon-btn" title="Find and replace (Ctrl+F)" aria-label="Find and replace"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+        </div>
+        <div id="conflict" class="hidden" role="status">
+          <span>File changed on disk. Your edits are still here.</span>
+          <button id="conflict-compare">Compare changes</button>
+        </div>
+        <div class="editor-content-wrap">
+          <textarea id="editor-content" class="editor-content" spellcheck="false" placeholder="Open a file from the tree"></textarea>
+          <div id="editor-find-bar" class="editor-find-bar hidden" role="search" aria-label="Find and replace">
+            <div class="editor-find-row">
+              <input id="editor-find-input" type="text" class="editor-find-input" placeholder="Find" autocomplete="off" spellcheck="false" aria-label="Find" />
+              <span id="editor-find-count" class="editor-find-count"></span>
+              <button type="button" id="editor-find-case" class="editor-find-btn editor-find-toggle" title="Match case" aria-pressed="false">Aa</button>
+              <button type="button" id="editor-find-prev" class="editor-find-btn" title="Previous match (Shift+Enter)" aria-label="Previous match">&#9650;</button>
+              <button type="button" id="editor-find-next" class="editor-find-btn" title="Next match (Enter)" aria-label="Next match">&#9660;</button>
+              <button type="button" id="editor-find-toggle-replace" class="editor-find-btn" title="Toggle replace (Ctrl+H)" aria-label="Toggle replace">&#8646;</button>
+              <button type="button" id="editor-find-close" class="editor-find-btn editor-find-close" title="Close (Esc)" aria-label="Close">&times;</button>
+            </div>
+            <div id="editor-replace-row" class="editor-find-row editor-replace-row hidden">
+              <input id="editor-replace-input" type="text" class="editor-find-input" placeholder="Replace" autocomplete="off" spellcheck="false" aria-label="Replace" />
+              <button type="button" id="editor-replace-all" class="editor-find-btn editor-find-action" title="Replace all">All</button>
+              <button type="button" id="editor-replace-one" class="editor-find-btn editor-find-action" title="Replace">Replace</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="editor-node-pane" class="editor-pane editor-node-pane hidden">
+        <div class="editor-pane-header"><span id="editor-node-path" class="editor-path"></span><span class="editor-node-badge">Node editor</span></div>
+        <div class="editor-node-canvas-wrap">
+          <aside id="editor-node-sidebar" class="editor-node-sidebar">
+            <div id="editor-node-library" class="editor-node-sidebar-panel">
+              <h2 class="editor-node-sidebar-title">LIBRARY</h2>
+              <div class="editor-node-library-section">
+                <h3 class="editor-node-library-heading">Triggers</h3>
+                <button type="button" class="editor-node-palette-btn editor-node-palette-trigger" data-type="trigger" draggable="true" title="Drag onto canvas">+ Trigger</button>
+              </div>
+              <div class="editor-node-library-section">
+                <h3 class="editor-node-library-heading">Conditions</h3>
+                <button type="button" class="editor-node-palette-btn editor-node-palette-condition" data-type="condition" draggable="true" title="Drag onto canvas">+ Condition</button>
+              </div>
+              <div class="editor-node-library-section">
+                <h3 class="editor-node-library-heading">Effects</h3>
+                <button type="button" class="editor-node-palette-btn editor-node-palette-effect" data-type="effect" draggable="true" title="Drag onto canvas">+ Effect</button>
+              </div>
+            </div>
+            <div id="editor-node-inspector" class="editor-node-sidebar-panel hidden">
+              <div class="editor-node-inspector-header">
+                <h2 class="editor-node-sidebar-title">INSPECTOR</h2>
+                <button type="button" id="editor-node-clear-selection" class="editor-node-clear-btn">Clear selection</button>
+              </div>
+              <input type="text" id="editor-node-inspector-search" class="editor-node-inspector-search" placeholder="Search triggers, effects..." autocomplete="off" />
+              <div class="editor-node-inspector-section">
+                <label class="editor-node-inspector-label">NODE TYPE</label>
+                <span id="editor-node-inspector-type-pill" class="editor-node-type-pill"></span>
+              </div>
+              <div class="editor-node-inspector-section">
+                <label class="editor-node-inspector-label" for="editor-node-inspector-preset">Preset</label>
+                <select id="editor-node-inspector-preset" class="editor-node-inspector-select"></select>
+              </div>
+              <div class="editor-node-inspector-section">
+                <label class="editor-node-inspector-label" for="editor-node-inspector-label">LABEL</label>
+                <textarea id="editor-node-inspector-label" class="editor-node-inspector-textarea" rows="3" placeholder="e.g. on break, command /x &lt;text&gt;"></textarea>
+              </div>
+            </div>
+          </aside>
+          <div id="editor-node-canvas" class="editor-node-canvas">
+            <div id="editor-node-canvas-inner" class="editor-node-canvas-inner">
+              <svg id="editor-node-connections" class="editor-node-connections" aria-hidden="true"></svg>
+              <div id="editor-node-nodes" class="editor-node-nodes"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="editor-texture-pane" class="editor-pane editor-texture-pane hidden" aria-hidden="true"></div>
+    </section>
+  </main>
+
+  <main id="console-view" class="hidden">
+    <div class="view-heading">
+      <div class="view-title"><h1>Console</h1><span id="console-status" role="status">Connecting</span></div>
+      <div class="console-tools">
+        <button id="console-pause" aria-pressed="false" title="Pause log updates"><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg> <span>Pause</span></button>
+        <button id="console-copy" title="Copy displayed lines"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg> Copy</button>
+        <button id="console-clear" title="Clear this view"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg> Clear</button>
+      </div>
+    </div>
+    <section class="terminal" aria-label="Server console">
+      <div class="log-tools">
+        <label class="filter"><svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg> <input type="search" id="console-filter" placeholder="Filter log output" aria-label="Filter log output"></label>
+        <select id="console-level" aria-label="Log level">
+          <option value="">All levels</option><option value="error">Errors</option>
+          <option value="warn">Warnings</option><option value="info">Info</option>
+        </select>
+        <span id="console-count" class="muted"></span>
+        <label class="follow"><input type="checkbox" id="console-follow" checked>Auto-scroll</label>
+      </div>
+      <div class="log-wrap">
+        <div id="console-log" tabindex="0" role="log" aria-live="off" aria-label="Console output"></div>
+        <div id="console-empty">Waiting for log output…</div>
+        <button id="console-end" class="hidden"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg> Jump to latest</button>
+      </div>
+      <div id="console-readonly" class="muted">Read-only console. Command access is disabled for this session.</div>
+      <form id="console-form" autocomplete="off" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-terminal"/></svg>
+        <input id="console-command" maxlength="512" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Enter a server command" aria-label="Server command">
+        <button id="console-history" type="button" class="icon-btn" title="Previous command (↑)" aria-label="Previous command"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></button>
+        <button id="console-send" class="primary"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg> Send</button>
+      </form>
+    </section>
+    <div class="console-footer"><span id="console-feedback" role="status"></span><span id="console-keys" hidden>↑ ↓ History &nbsp;·&nbsp; Enter to send</span></div>
+  </main>
+
+  <dialog id="compare-dialog">
+    <h2>Review external changes</h2>
+    <p id="compare-path" class="muted"></p>
+    <div class="compare-grid">
+      <label>On disk<textarea id="compare-disk" readonly spellcheck="false"></textarea></label>
+      <label>Your working copy<textarea id="compare-local" spellcheck="false"></textarea></label>
+    </div>
+    <div class="compare-actions">
+      <button id="compare-cancel">Cancel</button>
+      <button id="compare-discard">Use disk version</button>
+      <button id="compare-keep" class="primary">Keep working copy</button>
+    </div>
+  </dialog>
+    <div id="editor-global-find" class="editor-global-find hidden" role="search" aria-label="Search in files">
+      <div class="editor-global-find-head">
+        <span class="editor-global-title">Search in files</span>
+        <span id="editor-global-find-scope" class="editor-global-scope"></span>
+        <button type="button" id="editor-global-find-close" class="editor-find-btn editor-find-close" title="Close (Esc)" aria-label="Close">&times;</button>
+      </div>
+      <div class="editor-find-row editor-global-row">
+        <input id="editor-global-find-input" type="text" class="editor-find-input" placeholder="Find in files" autocomplete="off" spellcheck="false" aria-label="Find in files" />
+        <button type="button" id="editor-global-find-case" class="editor-find-btn editor-find-toggle" title="Match case" aria-pressed="false">Aa</button>
+        <button type="button" id="editor-global-find-go" class="editor-find-btn editor-find-action" title="Search (Enter)">Search</button>
+      </div>
+      <div class="editor-find-row editor-global-row">
+        <input id="editor-global-replace-input" type="text" class="editor-find-input" placeholder="Replace with" autocomplete="off" spellcheck="false" aria-label="Replace with" />
+        <button type="button" id="editor-global-replace-all" class="editor-find-btn editor-find-action" title="Replace in every listed file">Replace all</button>
+      </div>
+      <div id="editor-global-find-status" class="editor-global-find-status" aria-live="polite"></div>
+      <div id="editor-global-find-results" class="editor-global-find-results"></div>
+    </div>
+    <div id="editor-modal" class="editor-modal hidden">
+      <div class="editor-modal-backdrop"></div>
+      <div class="editor-modal-box" role="dialog" aria-modal="true" aria-labelledby="editor-modal-message">
+        <p id="editor-modal-message"></p>
+        <ul id="editor-modal-files" class="editor-modal-files hidden" aria-label="Files to apply"></ul>
+        <input type="text" id="editor-modal-input" class="editor-modal-input hidden" placeholder="e.g. welcome" autocomplete="off" />
+        <div id="editor-modal-size" class="editor-modal-size hidden">
+          <span class="editor-modal-size-label">Size</span>
+          <div class="editor-modal-size-presets" role="group" aria-label="Size presets">
+            <button type="button" class="editor-tool-btn" data-size="16">16×16</button>
+            <button type="button" class="editor-tool-btn" data-size="32">32×32</button>
+            <button type="button" class="editor-tool-btn" data-size="64">64×64</button>
+            <button type="button" class="editor-tool-btn" data-size="128">128×128</button>
+          </div>
+          <div class="editor-modal-size-custom">
+            <input type="number" id="editor-modal-width" class="editor-modal-size-input" min="1" max="4096" aria-label="Width in pixels" />
+            <span aria-hidden="true">×</span>
+            <input type="number" id="editor-modal-height" class="editor-modal-size-input" min="1" max="4096" aria-label="Height in pixels" />
+            <span class="editor-modal-size-unit">px</span>
+          </div>
+        </div>
+        <div id="editor-modal-location" class="editor-modal-location hidden"></div>
+        <div class="editor-modal-actions">
+          <button type="button" id="editor-modal-cancel" class="btn-download">Cancel</button>
+          <button type="button" id="editor-modal-confirm" class="btn-download">Create</button>
+        </div>
+      </div>
+    </div>
+    <div id="editor-toast" class="editor-toast hidden" role="status"></div>
+    <div id="editor-drop-overlay" class="editor-drop-overlay hidden">
+      <div class="editor-drop-overlay-box">
+        <div class="editor-drop-overlay-icon">&#8681;</div>
+        <div class="editor-drop-overlay-title">Drag and drop files to upload</div>
+        <div id="editor-drop-overlay-sub" class="editor-drop-overlay-sub">Drop into <span id="editor-drop-target"></span></div>
+      </div>
+    </div>
+    <div id="editor-context-menu" class="editor-context-menu hidden" role="menu"></div>
+</body>
+</html>

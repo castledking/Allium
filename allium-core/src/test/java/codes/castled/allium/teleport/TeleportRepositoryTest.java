@@ -65,6 +65,26 @@ class TeleportRepositoryTest {
     }
 
     @Test
+    void loginDestinationIsOneShotAndDoesNotReplaceLogoutOrBack() throws Exception {
+        for (var database : TeleportDatabases.all(directory)) {
+            try (var db = database) {
+                var repo = repository(db);
+                repo.save(ALICE, "logout", SPAWN);
+                repo.save(ALICE, "back", OTHER);
+                repo.save(ALICE, "join", ORIGIN);
+                repo.save(ALICE, "join", OTHER);
+                var reopened = new TeleportRepository(db.source(), db.dialect(), System::currentTimeMillis);
+                assertFalse(reopened.removeIfUnchanged(ALICE, "join", ORIGIN));
+                assertEquals(OTHER, reopened.load(ALICE, "join").orElseThrow());
+                assertTrue(reopened.removeIfUnchanged(ALICE, "join", OTHER));
+                assertTrue(reopened.load(ALICE, "join").isEmpty());
+                assertEquals(SPAWN, reopened.load(ALICE, "logout").orElseThrow());
+                assertEquals(OTHER, reopened.load(ALICE, "back").orElseThrow());
+            }
+        }
+    }
+
+    @Test
     void cooldownsRoundTripUpsertReplayAndZeroOverwriteOnlyTheSpecifiedCommandAndOwner() throws Exception {
         for (TeleportDatabases.Db database : TeleportDatabases.all(directory)) {
             try (var db = database) {

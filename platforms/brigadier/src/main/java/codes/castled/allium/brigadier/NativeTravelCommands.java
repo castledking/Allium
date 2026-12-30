@@ -299,7 +299,8 @@ public final class NativeTravelCommands {
             if (recipientId.equals(anchorId) || modState.isVanished(recipientId)) continue;
             if (!settings.get(recipientId, NativeSettings.Toggle.TPA) || settings.isIgnoring(recipientId, anchorId)) continue;
             if (settings.get(recipientId, NativeSettings.Toggle.TP_AUTO)) {
-                if (!teleportWithBack(platform, teleports, source, recipient, platform.positionOf(anchor))) continue;
+                Homes.Position landing = platform.requestLanding(recipient, anchor);
+                if (landing == null || !NativeCommands.moveRequest(platform, teleports, source, recipient, landing)) continue;
                 tell(platform, source, recipient, "teleport.auto-accepted",
                         "{prefix} &aAutomatically accepted teleport request from &f{player}&a.", "{player}", platform.name(anchor));
                 sent++;

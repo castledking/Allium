@@ -67,7 +67,8 @@ final class PacketGlowTeams implements GlowService.Teams {
     private void send(Player viewer, WrapperPlayServerTeams packet) {
         try {
             if (players.getUser(viewer) == null) return;
-            players.sendPacketSilently(viewer, packet);
+            // Nametag plugins need the create and every colour update to apply their visibility rules.
+            players.sendPacket(viewer, packet);
         } catch (RuntimeException failed) {
             plugin.logger().debug("Glow: no team packet for " + viewer.getName() + ": " + failed.getMessage());
         }

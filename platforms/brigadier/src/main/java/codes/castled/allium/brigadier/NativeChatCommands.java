@@ -1,5 +1,7 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.chatshare.ChatShare;
+import codes.castled.allium.chatshare.ChatShares;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeChatChannels;
 import codes.castled.allium.portable.NativeConfig;
@@ -10,6 +12,7 @@ import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativePlayerInfo;
 import codes.castled.allium.portable.NativeSettings;
+import codes.castled.allium.portable.NativeText;
 import codes.castled.allium.portable.NativeTextPages;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -28,7 +31,7 @@ import static codes.castled.allium.brigadier.NativeMessages.tell;
  * Shared Brigadier chat channel, staff chat, action, and live chat/lifecycle routing for native
  * Fabric (1.14–26.3) and NeoForge (1.20.2–26.3):
  * {@code /channel} ({@code /ch}), {@code /g}, {@code /l}, {@code /a} ({@code /ac}, {@code /amsg},
- * {@code /staffchat}), and {@code /me} ({@code /action}).
+ * {@code /staffchat}), {@code /chatshow} and {@code /me} ({@code /action}).
  */
 public final class NativeChatCommands {
     private NativeChatCommands() {}
@@ -64,20 +67,52 @@ public final class NativeChatCommands {
                                 NativeChatChannels.Channel.fromName(StringArgumentType.getString(ctx, "name")))));
         registerAliases(dispatcher, channel, "channel", "ch");
 
+        NativeCommandTree.Permission<S> canShow = NativeCommandTree.permission(platform, "allium.chatshow", true);
+        LiteralArgumentBuilder<S> show = LiteralArgumentBuilder.<S>literal("allium:chatshow")
+                .requires(canShow)
+                .then(RequiredArgumentBuilder.<S, String>argument("type", StringArgumentType.word())
+                        .suggests((ctx, builder) -> {
+                            S source = ctx.getSource();
+                            P player = platform.playerOrNull(source);
+                            if (player != null && canShow.test(source)) {
+                                String prefix = builder.getRemaining().toLowerCase(Locale.ROOT);
+                                NativeChatTokens.of(platform.config(source))
+                                        .suggestions(platform.id(player), platform.isGamemasterPlayer(player)).stream()
+                                        .filter(name -> name.startsWith(prefix)).sorted().limit(64).forEach(builder::suggest);
+                            }
+                            return builder.buildFuture();
+                        })
+                        .executes(ctx -> {
+                            S source = ctx.getSource();
+                            P player = requirePlayer(platform, source);
+                            if (player == null || !canShow.test(source)) return 0;
+                            NativeConfig cfg = platform.config(source);
+                            NativeChatChannels.Channel active = cfg.raw().getBoolean("chat.channels.enabled", true)
+                                    ? new NativeChatChannels(platform.dataDirectory(source)).activeChannel(platform.id(player), cfg)
+                                    : NativeChatChannels.Channel.GLOBAL;
+                            if (active == NativeChatChannels.Channel.STAFF && !platform.isGamemasterPlayer(player)) {
+                                say(platform, source, "error.no-permission", "{prefix} &cYou don't have permission to do that.");
+                                return 0;
+                            }
+                            return sendChannelCommand(platform, playerSessions, modState, discord, source, active,
+                                    StringArgumentType.getString(ctx, "type"), true);
+                        }));
+        registerAliases(dispatcher, show, "chatshow", "viewchat", "showchat");
+
         // /g [message]
         LiteralArgumentBuilder<S> global = LiteralArgumentBuilder.<S>literal("allium:g")
                 .executes(ctx -> switchChannel(platform, ctx.getSource(), NativeChatChannels.Channel.GLOBAL))
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
-                        .executes(ctx -> sendChannelCommand(platform, playerSessions, discord, ctx.getSource(),
-                                NativeChatChannels.Channel.GLOBAL, StringArgumentType.getString(ctx, "message"))));
+                        .executes(ctx -> sendChannelCommand(platform, playerSessions, modState, discord, ctx.getSource(),
+                                NativeChatChannels.Channel.GLOBAL, StringArgumentType.getString(ctx, "message"), false)));
         registerAliases(dispatcher, global, "g", "global", "shout");
 
         // /l [message]
         LiteralArgumentBuilder<S> local = LiteralArgumentBuilder.<S>literal("allium:l")
                 .executes(ctx -> switchChannel(platform, ctx.getSource(), NativeChatChannels.Channel.LOCAL))
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
-                        .executes(ctx -> sendChannelCommand(platform, playerSessions, discord, ctx.getSource(),
-                                NativeChatChannels.Channel.LOCAL, StringArgumentType.getString(ctx, "message"))));
+                        .executes(ctx -> sendChannelCommand(platform, playerSessions, modState, discord, ctx.getSource(),
+                                NativeChatChannels.Channel.LOCAL, StringArgumentType.getString(ctx, "message"), false)));
         registerAliases(dispatcher, local, "l", "local");
 
         // /a [message] (staff chat)
@@ -85,16 +120,33 @@ public final class NativeChatCommands {
                 .requires(platform.gamemasterRequirement())
                 .executes(ctx -> toggleStaffChannel(platform, ctx.getSource()))
                 .then(RequiredArgumentBuilder.<S, String>argument("message", StringArgumentType.greedyString())
-                        .executes(ctx -> sendChannelCommand(platform, playerSessions, discord, ctx.getSource(),
-                                NativeChatChannels.Channel.STAFF, StringArgumentType.getString(ctx, "message"))));
+                        .executes(ctx -> sendChannelCommand(platform, playerSessions, modState, discord, ctx.getSource(),
+                                NativeChatChannels.Channel.STAFF, StringArgumentType.getString(ctx, "message"), false)));
         registerAliases(dispatcher, staff, "a", "ac", "amsg", "staffchat");
 
         // /me <action>
         LiteralArgumentBuilder<S> me = LiteralArgumentBuilder.<S>literal("allium:me")
                 .then(RequiredArgumentBuilder.<S, String>argument("action", StringArgumentType.greedyString())
-                        .executes(ctx -> sendAction(platform, playerSessions, discord, ctx.getSource(),
+                        .executes(ctx -> sendAction(platform, playerSessions, ctx.getSource(),
                                 StringArgumentType.getString(ctx, "action"))));
         registerAliases(dispatcher, me, "me", "action");
+    }
+
+    /** Linked account requests run on the server thread; the Discord handler owns their rate limits. */
+    public static <S, P> ChatShare discordSnapshot(NativePlatform<S, P> platform, S source, String type,
+                                                   NativeModeration.SessionState moderation) {
+        P player = platform.playerOrNull(source);
+        if (player == null || type == null || moderation == null) return null;
+        UUID id = platform.id(player);
+        NativeConfig cfg = platform.config(source);
+        if (moderation.isVanished(id) || !cfg.isModuleEnabled("chat")
+                || cfg.raw().getBoolean("chat.channels.list.default.exclude-from-discord", false)
+                || NativeChatChannels.Channel.fromName(cfg.raw().getString("chat.channels.default-write-channel", "default"))
+                        != NativeChatChannels.Channel.GLOBAL
+                || !NativeChatTokens.of(cfg).canShare(id, platform.isGamemasterPlayer(player), type)
+                || new NativeModeration(platform.dataDirectory(source)).activeMute(id, System.currentTimeMillis()) != null) return null;
+        ChatShare share = platform.chatShare(player, type);
+        return share != null && share.items.isEmpty() && ("item".equals(type) || "offhand".equals(type)) ? null : share;
     }
 
     /**
@@ -134,23 +186,21 @@ public final class NativeChatCommands {
         boolean channelsEnabled = cfg.raw().getBoolean("chat.channels.enabled", true);
         String displayName = displayNameOf(dir, playerId, playerName);
 
-        if (!channelsEnabled) {
-            if (isStaff && rawMessage.startsWith("#") && rawMessage.length() > 1
-                    && !rawMessage.substring(1).trim().isEmpty()) {
-                NativeChatChannels.RoutedMessage routed = new NativeChatChannels.RoutedMessage(
-                        NativeChatChannels.Channel.STAFF, rawMessage.substring(1).trim(), false);
-                deliverRouted(platform, source, player, playerId, playerName, displayName, isStaff, cfg, routed, discord);
-                return true;
-            }
-            if (discord != null) {
-                discord.postChat(cfg, "global", playerId, playerName, displayName, rawMessage);
-            }
+        NativeChatChannels.RoutedMessage routed;
+        if (channelsEnabled) {
+            NativeChatChannels.Channel active = new NativeChatChannels(dir).activeChannel(playerId, cfg);
+            routed = NativeChatChannels.resolveOutgoing(active, isStaff, cfg, rawMessage);
+        } else if (isStaff && rawMessage.startsWith("#") && !rawMessage.substring(1).trim().isEmpty()) {
+            routed = new NativeChatChannels.RoutedMessage(NativeChatChannels.Channel.STAFF, rawMessage.substring(1).trim(), false);
+        } else {
+            routed = new NativeChatChannels.RoutedMessage(NativeChatChannels.Channel.GLOBAL, rawMessage, false);
+        }
+        NativeChatTokens.Body body = NativeChatTokens.of(cfg).expand(platform, source, player, playerSessions, routed.message, false);
+        if (!channelsEnabled && routed.channel == NativeChatChannels.Channel.GLOBAL && !body.changed()) {
+            relay(cfg, routed.channel, playerId, playerName, displayName, body, modState, discord);
             return false;
         }
-
-        NativeChatChannels.Channel active = new NativeChatChannels(dir).activeChannel(playerId, cfg);
-        NativeChatChannels.RoutedMessage routed = NativeChatChannels.resolveOutgoing(active, isStaff, cfg, rawMessage);
-        deliverRouted(platform, source, player, playerId, playerName, displayName, isStaff, cfg, routed, discord);
+        deliverRouted(platform, source, player, playerId, playerName, displayName, isStaff, cfg, routed, body, modState, discord);
         return true;
     }
 
@@ -282,14 +332,15 @@ public final class NativeChatCommands {
 
     private static <S, P> int sendChannelCommand(NativePlatform<S, P> platform,
                                                  NativePlayerInfo.SessionState playerSessions,
+                                                 NativeModeration.SessionState modState,
                                                  NativeDiscordRelay discord, S source,
-                                                 NativeChatChannels.Channel channel, String message) {
+                                                 NativeChatChannels.Channel channel, String message, boolean direct) {
         P sender = platform.playerOrNull(source);
         Path dir = platform.dataDirectory(source);
         NativeConfig cfg = platform.config(source);
         long now = playerSessions != null ? playerSessions.now() : System.currentTimeMillis();
 
-        if (sender != null && channel != NativeChatChannels.Channel.STAFF) {
+        if (sender != null && (direct || channel != NativeChatChannels.Channel.STAFF)) {
             NativeModeration.MuteRecord mute = new NativeModeration(dir).activeMute(platform.id(sender), now);
             if (mute != null) {
                 String rem = mute.isPermanent() ? "permanent"
@@ -304,8 +355,10 @@ public final class NativeChatCommands {
         String senderName = sender == null ? "Console" : platform.name(sender);
         String displayName = sender == null ? "Console" : displayNameOf(dir, senderId, senderName);
         boolean isStaff = sender == null || platform.isGamemasterPlayer(sender);
+        NativeChatTokens.Body body = NativeChatTokens.of(cfg).expand(platform, source, sender, playerSessions, message, direct);
+        if (body == null) return 0;
         NativeChatChannels.RoutedMessage routed = new NativeChatChannels.RoutedMessage(channel, message, false);
-        deliverRouted(platform, source, sender, senderId, senderName, displayName, isStaff, cfg, routed, discord);
+        deliverRouted(platform, source, sender, senderId, senderName, displayName, isStaff, cfg, routed, body, modState, discord);
         if (sender == null) {
             platform.reply(source, NativeChatChannels.formatChat(cfg, routed, senderName, displayName, true,
                     NativePermissions.ChatMeta.EMPTY, template -> platform.expandPlaceholders(source, template)));
@@ -315,7 +368,7 @@ public final class NativeChatCommands {
 
     private static <S, P> int sendAction(NativePlatform<S, P> platform,
                                          NativePlayerInfo.SessionState playerSessions,
-                                         NativeDiscordRelay discord, S source, String action) {
+                                         S source, String action) {
         P sender = platform.playerOrNull(source);
         Path dir = platform.dataDirectory(source);
         long now = playerSessions != null ? playerSessions.now() : System.currentTimeMillis();
@@ -334,8 +387,9 @@ public final class NativeChatCommands {
         String displayName = sender == null ? "Console" : displayNameOf(dir, senderId, senderName);
         boolean isStaff = sender == null || platform.isGamemasterPlayer(sender);
         NativeConfig cfg = platform.config(source);
-        String formatted = NativeChatChannels.formatAction(cfg, senderName, displayName, action, isStaff,
-                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template));
+        NativeChatTokens.Body body = NativeChatTokens.of(cfg).expand(platform, source, sender, playerSessions, action, false);
+        NativeText formatted = body.render(NativeChatChannels.formatAction(cfg, senderName, displayName, body.marked, isStaff,
+                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template)));
         NativeSettings settings = new NativeSettings(dir);
         for (P recipient : platform.onlinePlayers(source)) {
             if (senderId != null && !isStaff && settings.isIgnoring(platform.id(recipient), senderId)) {
@@ -343,19 +397,17 @@ public final class NativeChatCommands {
             }
             platform.send(recipient, formatted);
         }
-        if (discord != null) {
-            discord.postChat(cfg, "global", senderId, senderName, displayName, "* " + action);
-        }
         return 1;
     }
 
     private static <S, P> void deliverRouted(NativePlatform<S, P> platform, S source, P sender,
                                              UUID senderId, String senderName, String displayName,
                                              boolean isStaff, NativeConfig cfg,
-                                             NativeChatChannels.RoutedMessage routed,
-                                             NativeDiscordRelay discord) {
-        String formatted = NativeChatChannels.formatChat(cfg, routed, senderName, displayName, isStaff,
-                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template));
+                                             NativeChatChannels.RoutedMessage routed, NativeChatTokens.Body body,
+                                             NativeModeration.SessionState modState, NativeDiscordRelay discord) {
+        NativeChatChannels.RoutedMessage marked = new NativeChatChannels.RoutedMessage(routed.channel, body.marked, routed.question);
+        NativeText formatted = body.render(NativeChatChannels.formatChat(cfg, marked, senderName, displayName, isStaff,
+                NativePermissions.chatMeta(senderId), template -> platform.expandPlaceholders(source, template)));
         Path dir = platform.dataDirectory(source);
 
         if (routed.channel == NativeChatChannels.Channel.STAFF) {
@@ -364,9 +416,7 @@ public final class NativeChatCommands {
                     platform.send(online, formatted);
                 }
             }
-            if (discord != null) {
-                discord.postChat(cfg, "staff", senderId, senderName, displayName, routed.message);
-            }
+            relay(cfg, routed.channel, senderId, senderName, displayName, body, modState, discord);
             return;
         }
 
@@ -394,9 +444,7 @@ public final class NativeChatCommands {
             if (heard == 0) {
                 tell(platform, source, sender, "chat.local-nobody", "{prefix} &7Nobody is near enough to hear you. Use &f/g &7or start with &f>&7.");
             }
-            if (discord != null) {
-                discord.postChat(cfg, "local", senderId, senderName, displayName, routed.message);
-            }
+            relay(cfg, routed.channel, senderId, senderName, displayName, body, modState, discord);
             return;
         }
 
@@ -407,9 +455,21 @@ public final class NativeChatCommands {
             }
             platform.send(recipient, formatted);
         }
-        if (discord != null) {
-            discord.postChat(cfg, "global", senderId, senderName, displayName, routed.message);
-        }
+        relay(cfg, routed.channel, senderId, senderName, displayName, body, modState, discord);
+    }
+
+    private static void relay(NativeConfig cfg, NativeChatChannels.Channel channel, UUID id, String name,
+                              String displayName, NativeChatTokens.Body body, NativeModeration.SessionState moderation,
+                              NativeDiscordRelay discord) {
+        if (!cfg.isModuleEnabled("chat") || (id != null && moderation != null && moderation.isVanished(id))) return;
+        boolean global = channel == NativeChatChannels.Channel.GLOBAL;
+        boolean local = channel == NativeChatChannels.Channel.LOCAL;
+        String route = global ? "list.default" : local ? "local-channel" : "list.staff-chat";
+        if (cfg.raw().getBoolean("chat.channels." + route + ".exclude-from-discord", local)) return;
+        if (discord == null && !(global && id != null && ChatShares.active())) return;
+        String text = body.plain();
+        if (global && id != null && ChatShares.publish("global", name, text, body.shares)) return;
+        if (discord != null) discord.postChat(cfg, channel.id, id, name, displayName, text);
     }
 
     private static String displayNameOf(Path dataDir, UUID playerId, String realName) {

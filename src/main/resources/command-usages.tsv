@@ -16,6 +16,7 @@ U	reload	Reloads the configuration and language files	allium.reload
 U	debug	Lists the types of debug lines and which are on	allium.debug
 U	debug <type> [on|off]	Turns one type of debug lines on or off (flips it without on|off) and reloads; all sets every type	allium.debug
 U	status	Shows Allium's version, modules, addons, storage, hooked plugins and server access	allium.status
+U	alerts [page]	Shows recent staff alerts, newest first	allium.core.alerts
 U	commands [module]	Lists Allium's commands by module, with those that are off or answered by another plugin	allium.status
 U	perm [player] <permission>	Shows whether a player has a permission and where it comes from	allium.checkperm
 U	perm [player] /<command>	Shows who answers a command and whether a player may run it	allium.checkperm
@@ -39,6 +40,7 @@ U	creativemanager <player|group> <name> [edit|list|check|add|remove] [flag]	Edit
 U	hide status	Shows command hiding status and groups	allium.hide.admin
 U	hide reload	Reloads hide.yml	allium.hide.admin
 U	hide enabled <true|false>	Turns command hiding on or off	allium.hide.admin
+U	hide user <player> info	Lists an online player's hide groups and available commands	allium.hide.admin
 U	hide resolve <player> <command>	Shows which permission decides a player's access to a command	allium.hide.admin
 U	hide fix <command> <permission>	Maps a permission for a command with no named native permission	allium.hide.admin
 U	hide unfix <command>	Removes a permission override	allium.hide.admin
@@ -46,6 +48,7 @@ U	hide creategroup <name>	Creates a whitelist hide group	allium.hide.admin
 U	hide creategroup <name> <whitelist|blacklist>	Creates a hide group with the chosen mode	allium.hide.admin
 U	hide removegroup <name>	Removes a hide group and references to it in inheritance lists	allium.hide.admin
 U	hide group <name> create <whitelist|blacklist>	Creates a hide group	allium.hide.admin
+U	hide group <name> list	Lists the group's mode, parents, command rules and Tab rules	allium.hide.admin
 U	hide group <name> whitelist <true|false>	Switches a group between whitelist and blacklist	allium.hide.admin
 U	hide group <name> inherit <parent>	Adds a parent for both command and completion rules	allium.hide.admin
 U	hide group <name> inherit <commands|tabcompletes> <groups>	Inherits rules from other groups	allium.hide.admin
@@ -107,6 +110,8 @@ C	channel	g,global,shout,l,local,a,ac,amsg,staffchat	Join, leave or write to a c
 U		Lists the channels you can read	
 U	join <channel> [read|write]	Joins a channel to read it, or to write to it	
 U	leave <channel>	Leaves a channel	
+C	chatshow	showchat,viewchat	Share an item, inventory or chat token in your current channel
+U	<type>	Shares a chat token such as item, inv, ender, armor, offhand or ping	allium.chatshow
 C	chatview		Open an inventory shared in chat
 U	<id>	Opens an inventory or ender chest shared in chat with [inv] or [ender]	
 C	checkcommand		Show who answers a command and whether a player may run it
@@ -298,8 +303,8 @@ C	interactivecommands	icmd	Create and bind interactive commands
 U	list	List saved interactive commands	allium.ic
 U	new <name>	Create a private action list	allium.ic
 U	edit <name>	Open the editor for a saved list	allium.ic
-U	add <action>	Append a tagged action	allium.ic
-U	set <number> <action>	Replace an action	allium.ic
+U	add [line:1-4] <action>	Append an action, optionally for a sign row, e.g. [line:2] [player] /warp shop	allium.ic
+U	set <number> [line:1-4] <action>	Replace an action including its optional sign row	allium.ic
 U	remove <number>	Remove one action	allium.ic
 U	line <1-4> [text]	Set or clear a public sign display line	allium.ic
 U	public <on|off>	Allow players with permission to create signs for this list	allium.ic
@@ -380,6 +385,8 @@ U		Shows your private-message sound volume
 U	volume <0-1>	Sets your private-message sound volume	
 U	toggle	Turns private-message sounds on or off	
 U	reset	Goes back to the server's default volume	
+C	meteor		Open the Meteor Strike menu
+U		Choose a meteor type and power, then launch it where you aim	allium.meteor
 C	more		Refill the held item stack
 U		Fills the stack in your hand	
 U	<amount>	Sets the size of the stack in your hand	
@@ -525,6 +532,10 @@ U	<0-16>	Sets your size
 U	<0-16> <player>	Sets another player's size	allium.scale.others
 C	searchcommand		Find registered command labels by name
 U	<keyword>	Finds registered command labels by name	
+C	searchmob	findmob	Allium safe teleport: searchmob
+U	<entity[,entity...]> [radius] [name]		
+C	searchmobact		Allium safe teleport: searchmobact
+U	<goto|bring|select|kill> <uuid>		
 C	searchperm		Find known permission nodes by name
 U	<keyword>	Finds known permission nodes by name	
 C	searchplaceholder		Find placeholder names
@@ -544,6 +555,8 @@ C	setjail	createjail	Create or move a jail here
 U	<name>		
 C	setspawn		Set the spawn point here
 U	[group]		
+C	settpoffline	setotp	Set an offline player's next login location here
+U	<player>	Sends an offline player here the next time they join	allium.tp.offline.set
 C	settpr	settprandom	Set a random teleport location's centre, range, shape and heights
 U	<location> center	Centres the location where you stand	allium.settpr
 U	<location> minrange <blocks>	Sets how close to the centre a spot may be	allium.settpr
@@ -747,6 +760,7 @@ U	<amount|amountL|all> [player]
 C	xray		Inspect ore discoveries and mining activity
 U	alerts [on|off]	Toggles your ore alerts	allium.xray.alerts
 U	blocks [ore]	Lists the configured ore groups and thresholds	allium.xray.blocks
+U	glow [on|off]	Toggles glowing ore outlines while spectating	allium.xray.glow
 U	log [block] [ore] [page]	Shows recent ore discoveries	allium.xray.log
 U	log player <player> [ore] [page]	Shows a player's ore discoveries	allium.xray.log
 U	stats [player]	Shows mined and newly found ore totals	allium.xray.stats

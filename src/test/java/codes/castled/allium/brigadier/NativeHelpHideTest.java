@@ -38,6 +38,7 @@ class NativeHelpHideTest {
     TestPlatform platform;
     CommandDispatcher<TestPlatform.Source> dispatcher;
     NativeHide hide;
+    NativeModeration.SessionState moderation;
 
     @BeforeEach
     void register() {
@@ -52,9 +53,10 @@ class NativeHelpHideTest {
                 .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("survival").executes(ctx -> 1)));
         platform.dispatcher = dispatcher;
         hide = new NativeHide();
+        moderation = new NativeModeration.SessionState();
         NativeCommands.register(dispatcher, platform, new TeleportRequests(), new DirectMessages(),
                 new NativeEconomy.PendingConfirmations(), new NativePlayerInfo.SessionState(),
-                new NativeTextPages.BroadcastState(), new NativeModeration.SessionState(), new NativeDiscordRelay(),
+                new NativeTextPages.BroadcastState(), moderation, new NativeDiscordRelay(),
                 new NativeRtpRuntime(), hide);
         NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<TestPlatform.Source>literal("allium:probe")
                 .then(LiteralArgumentBuilder.<TestPlatform.Source>literal("open").executes(ctx -> 1))
@@ -105,10 +107,8 @@ class NativeHelpHideTest {
         dispatcher.register(LiteralArgumentBuilder.<TestPlatform.Source>literal("msg").executes(ctx -> 8));
         platform.dispatcher = dispatcher;
         NativeCommands.register(dispatcher, platform);
-        NativeCommandTree.register(dispatcher, LiteralArgumentBuilder.<TestPlatform.Source>literal("allium:ping")
-                .executes(ctx -> 9), "ping", "pong");
 
-        for (String label : List.of("allium:msg", "pm", "allium:m", "allium:help", "ping", "pong", "allium:ping")) {
+        for (String label : List.of("allium:msg", "pm", "allium:m", "allium:help", "ping", "pong", "allium:ping", "allium:pong")) {
             assertNull(dispatcher.getRoot().getChild(label), label);
         }
         assertEquals(7, run(admin, "help"));
@@ -367,6 +367,52 @@ class NativeHelpHideTest {
         assertEquals(List.of("^", "list"), saved.getStringList("groups.default.tabcompletes"));
         assertTrue(NativeHideConfig.read(lines).policy.select(List.of("default")).get(0).allowsNormalized("probe", true));
         assertTrue(op.text().stream().anyMatch(line -> line.contains("Tab completion follows the commands list (^)")));
+    }
+
+    @Test
+    void hideAdminWithoutVanishSightCannotCompleteOrInspectAVanishedPlayer() throws Exception {
+        var staff = platform.join("Staff", false);
+        var source = new TestPlatform.Source(staff, true);
+        var target = platform.join("Hidden", false);
+        assertEquals(1, dispatcher.execute("core hide user Hidden info", source));
+        moderation.setVanished(platform.id(target), true);
+        assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("core hide user Hi", source)).get().isEmpty());
+        assertEquals(0, dispatcher.execute("core hide user Hidden info", source));
+        assertEquals(0, dispatcher.execute("core hide resolve Hidden help", source));
+    }
+
+    @Test
+    void coreHideListsDirectRulesCompletesEditsAndInspectsTheTargetsTree() throws Exception {
+        writeHide("settings:", "  enabled: true", "groups:", "  base:", "    commands: [help]",
+                "  default:", "    commands: [gamemode survival, //wand]", "    tabcompletes: ['^', list]",
+                "    inherits:", "      commands: [base]");
+        TestPlatform.Player op = platform.join("Admin", true);
+        TestPlatform.Player member = platform.join("Steve", false);
+        Path file = folder.resolve("modules/hide.yml");
+        String before = Files.readString(file);
+        assertThrows(CommandSyntaxException.class, () -> run(member, "core hide user Steve info"));
+        assertEquals(1, run(op, "core hide group DEFAULT list"));
+        assertTrue(op.text().stream().anyMatch(line -> line.contains("Command parents base")));
+        assertTrue(op.text().stream().anyMatch(line -> line.contains("Command rules (2) gamemode survival, //wand")));
+        assertTrue(op.text().stream().anyMatch(line -> line.contains("Tab rules (2) ^, list")));
+        for (String action : List.of("add", "remove")) {
+            String base = "core hide group default " + action + " ";
+            String typed = base + "-c gamemode su";
+            var completions = dispatcher.getCompletionSuggestions(dispatcher.parse(typed, op.source())).get().getList();
+            assertEquals(List.of(base + "-c gamemode survival"), completions.stream().map(s -> s.apply(typed)).toList());
+            assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse(base + "-t li", op.source()))
+                    .get().getList().stream().anyMatch(s -> s.getText().equals("list")));
+            assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse(base + "he", op.source())).get().isEmpty());
+        }
+        assertTrue(dispatcher.getCompletionSuggestions(dispatcher.parse("core hide user st", op.source()))
+                .get().getList().stream().anyMatch(s -> s.getText().equals("Steve")));
+        assertEquals(1, run(op, "core hide user Steve info"));
+        assertTrue(op.text().stream().anyMatch(line -> line.contains("Steve") && line.contains("Hide groups default")));
+        String commands = op.text().stream().filter(line -> line.contains("Available commands")).findFirst().orElseThrow();
+        assertTrue(commands.contains("/help") && commands.contains("/gamemode survival"), commands);
+        assertFalse(commands.contains("/tpa") || commands.contains("creative"), commands);
+        assertEquals(0, run(op, "core hide user Offline info"));
+        assertEquals(before, Files.readString(file));
     }
 
     @Test

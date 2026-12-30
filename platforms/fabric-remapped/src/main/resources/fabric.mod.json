@@ -13,6 +13,7 @@
   "icon": "assets/allium/icon.png",
   "environment": "server",
   "entrypoints": { "server": ["codes.castled.allium.fabric.${adapterPackage}.FabricAdapter"] },
+  "mixins": ["allium.mixins.json"],
   "depends": {
     "minecraft": "${minecraftVersion}",
     "fabricloader": ">=${loaderVersion}",

@@ -27,6 +27,7 @@ public final class CoreCommandSpecs {
             Map.entry("tpohere", "Teleport a player to you, bypassing /tptoggle"),
             Map.entry("tpall", "Teleport all online players to your location, bypassing /tptoggle"),
             Map.entry("tpoffline", "Teleport to where an offline player logged out"),
+            Map.entry("settpoffline", "Set an offline player's next login location here"),
             Map.entry("there", "Teleport to the block you are looking at, or send selected entities there"),
             Map.entry("top", "Teleport to the highest block above you"),
             Map.entry("bottom", "Teleport to the lowest block below you"),
@@ -65,11 +66,13 @@ public final class CoreCommandSpecs {
             Map.entry("channel", "Join, leave or write to a chat channel"),
             Map.entry("delmsg", "Delete a chat message for everyone"),
             Map.entry("action", "Describe what you are doing in chat"),
+            Map.entry("chatshow", "Share an item, inventory or chat token in your current channel"),
             Map.entry("chatview", "Open an inventory shared in chat"));
 
     private static String chatUsage(String name) {
         return switch (name) {
             case "action" -> "/action <message>";
+            case "chatshow" -> "/chatshow <type>";
             case "chatview" -> "/chatview <id>";
             default -> "/" + name;
         };
@@ -233,7 +236,7 @@ public final class CoreCommandSpecs {
                     CommandArgSpec.optional(
                             "player",
                             "allium.gamemode.others",
-                            SuggestionSpec.onlinePlayers("allium.gamemode.others")
+                            SuggestionSpec.knownOrOnlinePlayers("allium.gamemode.others", "allium.gamemode.offline")
                     )
             ),
             List.of(),
@@ -313,8 +316,8 @@ public final class CoreCommandSpecs {
             "core",
             List.of("core"),
             "Allium administration",
-            "/allium <reload|debug|status|commands|perm|placeholder|dump|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
-            "/allium <reload|debug|status|commands|perm|placeholder|dump|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
+            "/allium <reload|debug|status|alerts|commands|perm|placeholder|dump|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
+            "/allium <reload|debug|status|alerts|commands|perm|placeholder|dump|version|update|changelog|addon|sethomes|import <lang|vouchers|legacy|essentials>|escalate|adopt-window [<duration>|off]|hide|creativemanager|modguard>",
             null,
             null,
             List.of(),
@@ -328,7 +331,7 @@ public final class CoreCommandSpecs {
                             new CommandNodeSpec("disable", List.of(), "allium.addon", "/allium addon disable <addon>",
                                     List.of(CommandArgSpec.required("addon", "allium.addon", SuggestionSpec.none())), List.of()))),
                     new CommandNodeSpec("hide", List.of(), "allium.hide.admin",
-                            "/allium hide <status|reload|enabled|group|creategroup|removegroup|resolve|fix|unfix>", List.of(), List.of()),
+                            "/allium hide <status|reload|enabled|group|user|creategroup|removegroup|resolve|fix|unfix>", List.of(), List.of()),
                     new CommandNodeSpec("debug", List.of(), "allium.debug", "/allium debug [type] [on|off]",
                             List.of(CommandArgSpec.optional("type", "allium.debug",
                                             SuggestionSpec.literals(List.of("general", "hide", "modguard", "chat", "channel", "discord", "filter", "all", "on", "off"), null)),
@@ -342,6 +345,8 @@ public final class CoreCommandSpecs {
                             List.of(CommandArgSpec.optional("text", "allium.checkplaceholder", SuggestionSpec.literals(List.of("list"), null))),
                             List.of()),
                     new CommandNodeSpec("status", List.of(), "allium.status", "/allium status", List.of(), List.of()),
+                    new CommandNodeSpec("alerts", List.of(), "allium.core.alerts", "/allium alerts [page]",
+                            List.of(CommandArgSpec.optional("page", "allium.core.alerts", SuggestionSpec.none())), List.of()),
                     new CommandNodeSpec("commands", List.of(), "allium.status", "/allium commands [module]",
                             List.of(CommandArgSpec.optional("module", "allium.status", SuggestionSpec.literals(List.of("alts", "chat", "core",
                                     "creative", "economy", "essentials", "explosions", "info", "kits", "mail", "messaging", "moderation",
@@ -854,11 +859,13 @@ public final class CoreCommandSpecs {
             CommandMessageKeys.ofOutcomes(Map.of()));
 
     public static final CommandSpec XRAY = new CommandSpec("xray", CommandSpec.DEFAULT_NAMESPACE, "xray", List.of(),
-            "Inspect ore discoveries and mining activity", "/xray <alerts|blocks|log|stats|top|reload>",
-            "/xray <blocks|log|stats|top|reload>", null, null, List.of(), List.of(
+            "Inspect ore discoveries and mining activity", "/xray <alerts|blocks|glow|log|stats|top|reload>",
+            "/xray <blocks|glow|log|stats|top|reload>", null, null, List.of(), List.of(
                     xrayNode("alerts", "[on|off]", List.of(CommandArgSpec.optional("state", null,
                             SuggestionSpec.literals(List.of("on", "off"), null)))),
                     xrayNode("blocks", "[ore]", List.of()),
+                    xrayNode("glow", "[on|off]", List.of(CommandArgSpec.optional("state", null,
+                            SuggestionSpec.literals(List.of("on", "off"), null)))),
                     xrayNode("log", "[block|player <player>] [ore] [page]", List.of()),
                     xrayNode("stats", "[player]", List.of(CommandArgSpec.optional("player", null, SuggestionSpec.knownPlayers(null)))),
                     xrayNode("top", "[mined|found] [ore] [page]", List.of()),
@@ -873,14 +880,16 @@ public final class CoreCommandSpecs {
             java.util.stream.Stream.of(VANISH, MUTE, UNMUTE, MUTES, INVSEE, ENDERCHEST, COMMANDSPY, SPY, SPECTATE, REPORT, ESCALATE, HELPOP),
             DISCIPLINE_SPECS.stream()).toList();
 
-    public static final List<CommandSpec> CHAT_SPECS = java.util.stream.Stream.of("nick","channel","delmsg","action","chatview")
+    public static final List<CommandSpec> CHAT_SPECS = java.util.stream.Stream.of("nick","channel","delmsg","action","chatshow","chatview")
         .map(name->new CommandSpec(name,CommandSpec.DEFAULT_NAMESPACE,"chat",
             switch(name){case "nick"->List.of("nickname");case "delmsg"->List.of("deletemsg");case "action"->List.of("me","describe");
+                case "chatshow"->List.of("showchat","viewchat");
                 case "chatview"->List.<String>of();
                 default->List.of("g","global","shout","l","local","a","ac","amsg","staffchat");},
             describe(name,"Allium chat: "+name),chatUsage(name),chatUsage(name),
             switch(name){case "delmsg"->null;case "action"->"allium.me";default->"allium."+name;},null,
-            List.of(CommandArgSpec.optional(name.equals("action")?"message":name.equals("chatview")?"id":"arguments",null,null)),List.of(),CommandMessageKeys.ofOutcomes(Map.of()))).toList();
+            List.of(name.equals("chatshow") ? CommandArgSpec.required("type",null,null)
+                    : CommandArgSpec.optional(name.equals("action")?"message":name.equals("chatview")?"id":"arguments",null,null)),List.of(),CommandMessageKeys.ofOutcomes(Map.of()))).toList();
 
     public static final CommandSpec CLEAR_CHAT = new CommandSpec("clearchat", CommandSpec.DEFAULT_NAMESPACE, "chat", List.of(),
             "Clear the chat window for everyone or one player", "/clearchat [player]", "/clearchat [player]",
@@ -1039,6 +1048,7 @@ public final class CoreCommandSpecs {
             teleportSpec("tppet", List.of(CommandArgSpec.optional("player","allium.tppet.others",SuggestionSpec.onlinePlayers("allium.tppet.others")))),
             teleportSpec("tpent", List.of(CommandArgSpec.optional("player","allium.tpmob.others",SuggestionSpec.onlinePlayers("allium.tpmob.others")))),
             teleportSpec("tpoffline", List.of(CommandArgSpec.required("player", null, SuggestionSpec.knownPlayers(null)))),
+            teleportSpec("settpoffline", List.of(CommandArgSpec.required("player", null, SuggestionSpec.knownPlayers(null)))),
             teleportSpec("tppos", List.of(CommandArgSpec.required("x", null, SuggestionSpec.literals(List.of("~"), null)),
                     CommandArgSpec.required("y", null, SuggestionSpec.literals(List.of("~"), null)),
                     CommandArgSpec.required("z", null, SuggestionSpec.literals(List.of("~"), null)),
@@ -1046,12 +1056,18 @@ public final class CoreCommandSpecs {
                     CommandArgSpec.optional("pitch", null, SuggestionSpec.literals(List.of("~"), null)),
                     CommandArgSpec.optional("world", null, SuggestionSpec.none()))),
             teleportSpec("tphere", List.of(CommandArgSpec.required("player", null, SuggestionSpec.onlinePlayers(null)))),
+            teleportSpec("searchmob", List.of(CommandArgSpec.required("entities", null, SuggestionSpec.none()),
+                    CommandArgSpec.optional("radius", null, SuggestionSpec.none()),
+                    CommandArgSpec.optional("name", null, SuggestionSpec.none()))),
+            teleportSpec("searchmobact", List.of(CommandArgSpec.required("action", null,
+                    SuggestionSpec.literals(List.of("goto", "bring", "select", "kill"), null)),
+                    CommandArgSpec.required("uuid", null, SuggestionSpec.none()))),
             teleportSpec("jump", List.of()),
             teleportSpec("top", List.of()), teleportSpec("bottom", List.of()));
 
     private static CommandSpec teleportSpec(String command, List<CommandArgSpec> args) {
         String usage = "/" + command + switch(command) {
-            case "tpa", "tpahere", "tpoffline", "tpohere" -> " <player>";
+            case "tpa", "tpahere", "tpoffline", "settpoffline", "tpohere" -> " <player>";
             case "tpo" -> " <player> [target]";
             case "tphere", "there" -> " [players|selectors...]";
             case "tppet", "tpent", "tpall", "tpaall", "tpacancel", "back" -> " [player]";
@@ -1061,6 +1077,8 @@ public final class CoreCommandSpecs {
             case "tp" -> " <player> [target] | /tp <x> <y> <z> [yaw] [pitch] [world]";
             case "tppos" -> " <x> <y> <z> [yaw] [pitch] [world]";
             case "tptoggle", "tpauto" -> " [on|off] [player]";
+            case "searchmob" -> " <entity[,entity...]> [radius] [name]";
+            case "searchmobact" -> " <goto|bring|select|kill> <uuid>";
             default -> "";
         };
         List<String> aliases = switch (command) {
@@ -1072,9 +1090,11 @@ public final class CoreCommandSpecs {
             case "tpacancel" -> List.of("tpcancel");
             case "jump" -> List.of("j", "jumpto");
             case "tpoffline" -> List.of("otp", "offlinetp", "tpoff");
+            case "settpoffline" -> List.of("setotp");
             case "tphere" -> List.of("here", "s");
             case "there" -> List.of("tpthere");
             case "tpent" -> List.of("tpentity", "tpmob", "teleportmob", "tpm", "tpe");
+            case "searchmob" -> List.of("findmob");
             default -> List.of();
         };
         String othersPerm = switch (command) {
@@ -1085,8 +1105,16 @@ public final class CoreCommandSpecs {
             case "world" -> "allium.world.others";
             default -> null;
         };
+        String permission = switch (command) {
+            case "tpoffline" -> "allium.tp.offline";
+            case "settpoffline" -> "allium.tp.offline.set";
+            case "there" -> "allium.tpthere";
+            case "tpent", "searchmob", "searchmobact" -> "allium.tpmob";
+            default -> "allium." + command;
+        };
         return new CommandSpec(command, CommandSpec.DEFAULT_NAMESPACE, "teleport", aliases, describe(command, "Allium safe teleport: " + command),
-                usage, command.equals("back") ? "/back <player>" : usage, command.equals("tpoffline")?"allium.tp.offline":command.equals("there")?"allium.tpthere":command.equals("tpent")?"allium.tpmob":"allium." + command, othersPerm, args, List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
+                usage, command.equals("back") ? "/back <player>" : usage, permission, othersPerm, args, List.of(),
+                CommandMessageKeys.ofOutcomes(Map.of()));
     }
 
     public static final CommandSpec REPAIR = new CommandSpec(
@@ -1962,7 +1990,16 @@ public final class CoreCommandSpecs {
             List.of(),
             CommandMessageKeys.ofOutcomes(Map.of()));
 
-    public static final List<CommandSpec> EXPLOSION_SPECS = List.of(ANTIOCH, FIREBALL, BEEZOOKA, KITTYCANNON, NUKE, EXPLODE);
+    public static final CommandSpec METEOR = new CommandSpec(
+            "meteor", CommandSpec.DEFAULT_NAMESPACE, "explosions", List.of(),
+            "Open the Meteor Strike menu",
+            "/meteor", "/meteor",
+            "allium.meteor", null,
+            List.of(),
+            List.of(),
+            CommandMessageKeys.ofOutcomes(Map.of()));
+
+    public static final List<CommandSpec> EXPLOSION_SPECS = List.of(ANTIOCH, FIREBALL, BEEZOOKA, KITTYCANNON, NUKE, EXPLODE, METEOR);
 
     private CoreCommandSpecs() {
     }

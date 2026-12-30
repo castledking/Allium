@@ -426,6 +426,76 @@ public final class ChequeService implements Listener {
         }, () -> send(sender, Messages.PLAYER_NOT_FOUND, "{player}", targetName));
     }
 
+    /**
+     * Prepare the Token Shop's admin cheque at $2,500 per unit. The return value
+     * tells BeastTokens only whether issuance was queued. Its owner-thread callback
+     * must confirm both delivery and payment. A rejected note is voided.
+     */
+    public boolean prepareTokenCheque(Player target, int tokens,
+                                      java.util.function.Predicate<ItemStack> accept, Runnable failed) {
+        Objects.requireNonNull(accept, "accept");
+        Objects.requireNonNull(failed, "failed");
+        if (tokens < 1 || tokens > 2304 || closed || !runtime.ready()
+                || !BukkitServerThread.entity(plugin, target).isServerThread()
+                || !target.isOnline() || plugin.getServer().getPlayer(target.getUniqueId()) != target
+                || busy(target) || target.getInventory().firstEmpty() < 0 || !emptyCursor(target)) {
+            return false;
+        }
+        UUID account = target.getUniqueId();
+        UUID id = UUID.randomUUID();
+        Money amount = Money.exact(java.math.BigDecimal.valueOf(2500L * tokens));
+        String signer = "Token Shop";
+        ChequeRecord record = new ChequeRecord(id, amount, new Money(0), null, signer,
+                true, "ISSUED", null, null, null, System.currentTimeMillis(), null);
+        ItemStack note = createChequeItem(id, amount, signer, runtime.display());
+        if (!busy.add(account)) return false;
+        try {
+            io.execute(() -> {
+                try {
+                    if (!repository.insertAdminIssued(record)) {
+                        throw new SQLException("admin cheque insert affected 0 rows");
+                    }
+                } catch (SQLException | RuntimeException error) {
+                    plugin.logger().warning("Token Shop cheque " + id + " failed: " + error.getMessage());
+                    Runnable reject = () -> {
+                        busy.remove(account);
+                        failed.run();
+                    };
+                    onPlayer(target, reject, reject);
+                    return;
+                }
+
+                Runnable unavailable = () -> {
+                    busy.remove(account);
+                    voidAsync(id);
+                    failed.run();
+                };
+                onPlayer(target, () -> {
+                    if (closed || !runtime.ready() || plugin.getServer().getPlayer(account) != target
+                            || !target.isOnline() || !emptyCursor(target)) {
+                        unavailable.run();
+                        return;
+                    }
+                    boolean delivered = false;
+                    try {
+                        delivered = accept.test(note);
+                    } finally {
+                        busy.remove(account);
+                        if (!delivered) voidAsync(id);
+                    }
+                    if (delivered) {
+                        plugin.logger().info("Delivered Token Shop cheque " + id + " to " + account + " for " + tokens + " tokens");
+                        target.saveData();
+                    }
+                }, unavailable);
+            });
+            return true;
+        } catch (RejectedExecutionException full) {
+            busy.remove(account);
+            return false;
+        }
+    }
+
     private void voidAsync(UUID chequeId) {
         try {
             io.execute(() -> {

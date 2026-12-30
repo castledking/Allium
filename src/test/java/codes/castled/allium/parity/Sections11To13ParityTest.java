@@ -303,6 +303,8 @@ class Sections11To13ParityTest {
 
         DestinationSafety safety = mock(DestinationSafety.class);
         when(safety.resolve(any(), any())).thenAnswer(inv -> Optional.of(((Location) inv.getArgument(0)).clone()));
+        when(safety.requestLanding(eq(plugin), any(Location.class)))
+                .thenAnswer(inv -> Optional.of(((Location) inv.getArgument(1)).clone()));
 
         ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>()) {
             @Override public void execute(Runnable command) { command.run(); }

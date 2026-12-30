@@ -7,7 +7,7 @@ import codes.castled.allium.message.Messages;
 import codes.castled.allium.teleport.SavedLocation;
 import codes.castled.allium.teleport.TeleportService;
 import org.bukkit.Location;
-import org.bukkit.Material;
+import org.bukkit.DyeColor;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
@@ -57,6 +57,9 @@ public final class TravelService implements Listener {
     /** Points compass at first home when {@code homes.compass-towards-home-perm: true}. */
     public static final String PERMISSION_HOME_COMPASS="allium.home.compass";
     public static final String BED="bed";
+    // Only colored beds set spawn. Straw beds (26.4+) must retain vanilla sleep behavior.
+    private static final Set<String> RESPAWN_BEDS = Arrays.stream(DyeColor.values())
+            .map(color -> color.name() + "_BED").collect(java.util.stream.Collectors.toUnmodifiableSet());
     private static final Map<PluginStart,TravelService> OWNERS=new WeakHashMap<>();
     private final PluginStart plugin;
     private final TravelRepository repository;
@@ -848,7 +851,7 @@ public final class TravelService implements Listener {
     @EventHandler(priority=EventPriority.NORMAL,ignoreCancelled=true) public void onDaytimeBedClick(PlayerInteractEvent e){
         if(!homesEnabled||e.getAction()!=Action.RIGHT_CLICK_BLOCK||e.getHand()!=EquipmentSlot.HAND)return;
         var block=e.getClickedBlock();
-        if(block==null||!isBed(block.getType()))return;
+        if(block==null || !RESPAWN_BEDS.contains(block.getType().name()))return;
         Player player=e.getPlayer();
         if(player.isSneaking()||!player.hasPermission(PERMISSION_SETHOME_BED))return;
         World world=block.getWorld();
@@ -858,5 +861,4 @@ public final class TravelService implements Listener {
             send(player,Messages.HOME_BED_SET);
         }
     }
-    private static boolean isBed(Material type){return type!=null&&type.name().endsWith("_BED");}
 }

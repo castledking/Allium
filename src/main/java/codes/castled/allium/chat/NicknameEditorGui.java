@@ -1,6 +1,7 @@
 package codes.castled.allium.chat;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.text.TextFormatter;
@@ -132,6 +133,10 @@ public final class NicknameEditorGui implements Listener, AutoCloseable {
         HandlerList.unregisterAll(this);
         if (plugin.getServer() != null) {
             for (Player online : plugin.getServer().getOnlinePlayers()) {
+                // On Folia the host is already disabled in onDisable. A reload manager
+                // must close foreign owners' menus before it begins the swap.
+                if (BukkitServerThread.isFolia() && !plugin.isEnabled()
+                        && !BukkitServerThread.entity(plugin, online).isServerThread()) continue;
                 UtilitySupport.onOwner(plugin, online, () -> {
                     if (online.isOnline() && online.getOpenInventory().getTopInventory().getHolder() instanceof EditorHolder) {
                         online.closeInventory();

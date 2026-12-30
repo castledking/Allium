@@ -24,6 +24,18 @@ class AddonFoldersTest {
     }
 
     @Test
+    void spigotAlreadyChoosesTheAddonFolderAndPreviouslyNestedDataIsRecoveredOnce() throws Exception {
+        Path target = server.resolve("plugins/Allium/addons/AlliumServerManager");
+        Path nested = target.getParent().resolve("Allium/addons/AlliumServerManager");
+        assertEquals(target.toFile(), AddonFolders.folderFor(target.toFile(), "AlliumServerManager"));
+        Files.createDirectories(nested);
+        Files.writeString(nested.resolve("reloads.yml"), "reload-commands: {}");
+        assertEquals(AddonFolders.Outcome.MOVED, AddonFolders.recoverNested(target));
+        assertEquals("reload-commands: {}", Files.readString(target.resolve("reloads.yml")));
+        assertEquals(AddonFolders.Outcome.NOTHING, AddonFolders.recoverNested(target));
+    }
+
+    @Test
     void anOlderFolderMovesAcrossWithEverythingInIt() throws IOException {
         Path old = server.resolve("plugins/Crops");
         Files.createDirectories(old.resolve("data"));

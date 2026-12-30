@@ -24,11 +24,13 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Bee;
+import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Fireball;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.PluginManager;
@@ -122,6 +124,68 @@ class ExplosionFoliaTest {
             entityTasks.add(c.getArgument(1));
             return mock(TaskHandle.class);
         });
+    }
+
+    @Test
+    void meteorRejectsForeignRegionBeforeReadingBlocksAndClipsTheTargetingRay() throws Exception {
+        RegenerationService regen = new RegenerationService(plugin);
+        regen.enable();
+        MeteorService meteors = new MeteorService(plugin, regen);
+        Location eye = new Location(world, 6, 65, 8, -90, 0);
+        when(world.isChunkLoaded(0, 0)).thenReturn(true);
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            platform.when(BukkitServerThread::isFolia).thenReturn(true);
+            platform.when(() -> BukkitServerThread.region(plugin, world, 0, 0)).thenReturn(centerRegion);
+            platform.when(() -> BukkitServerThread.region(plugin, world, 1, 0)).thenReturn(neighborRegion);
+            assertEquals(8, meteors.traceRange(eye, 80));
+            Location center = new Location(world, 14.5, 64.5, 8.5);
+            var crater = MeteorCrater.plan(plugin, regen, new MeteorProtection(plugin), center, 3);
+            assertEquals(Messages.METEOR_UNAVAILABLE, crater.refusal());
+            verify(world, never()).getBlockAt(anyInt(), anyInt(), anyInt());
+            verify(world, never()).isChunkLoaded(1, 0);
+        }
+    }
+
+    @Test
+    void interruptedMeteorKeepsFlyingBlocksInJournalEvenIfFoliaReportsThreadOwnership() throws Exception {
+        RegenerationService regen = new RegenerationService(plugin);
+        regen.enable();
+        Block block = mockStoneBlock(8, 64, 8);
+        BlockDisplay display = mock(BlockDisplay.class);
+        Location center = new Location(world, 8.5, 64.5, 8.5);
+        when(world.spawn(center, BlockDisplay.class)).thenReturn(display);
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            platform.when(BukkitServerThread::isFolia).thenReturn(true);
+            platform.when(() -> BukkitServerThread.region(plugin, world, 0, 0)).thenReturn(centerRegion);
+            assertTrue(regen.meteor(center, List.of(block), regen.settings().meteor()));
+            verify(block).setType(Material.AIR, false);
+            for (int tick = 0; tick <= regen.settings().meteor().aftermathTicks(); tick++) centerTasks.remove().run();
+            verify(display).setPersistent(false);
+            assertTrue(regen.waiting(block));
+            BlockSpreadEvent spread = mock(BlockSpreadEvent.class);
+            Block floor = mockStoneBlock(8, 63, 8);
+            when(floor.getRelative(BlockFace.UP)).thenReturn(block);
+            when(spread.getBlock()).thenReturn(floor);
+            regen.onSpread(spread);
+            verify(spread).setCancelled(true);
+            regen.disable();
+            verify(block.getState(), never()).update(true, false);
+            verify(display, never()).remove();
+            var entries = new RegenJournal(tempDir.resolve("regeneration")).readAll(message -> fail(message));
+            assertEquals(1, entries.size());
+            assertEquals(1, entries.get(0).blocks().size());
+        }
+    }
+
+    @Test
+    void meteorJournalFailureDoesNotTouchTerrain() throws Exception {
+        RegenerationService regen = new RegenerationService(plugin);
+        regen.enable();
+        Files.writeString(tempDir.resolve("regeneration"), "not a directory");
+        Block block = mockStoneBlock(8, 64, 8);
+        assertFalse(regen.meteor(new Location(world, 8.5, 64.5, 8.5), List.of(block), regen.settings().meteor()));
+        assertFalse(regen.waiting(block));
+        verify(block, never()).setType(any(), anyBoolean());
     }
 
     @Test

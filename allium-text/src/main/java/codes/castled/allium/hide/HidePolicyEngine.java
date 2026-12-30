@@ -25,7 +25,24 @@ import java.util.regex.Pattern;
 public final class HidePolicyEngine {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
-    public static final class Definition {
+    /** The editable lists, before parent groups and the tab-completion caret are expanded. */
+    public interface GroupDefinition {
+        String name();
+        boolean whitelist();
+        List<String> commands();
+        List<String> completions();
+        List<String> commandParents();
+        List<String> completionParents();
+    }
+
+    /** Command paths to consider when inspecting a player's compiled groups. */
+    public interface SelectedGroup {
+        String name();
+        List<String> commands();
+        List<String> inheritedAllowed();
+    }
+
+    public static final class Definition implements GroupDefinition {
         private final String name;
         private final boolean whitelist;
         private final List<String> commands;
@@ -51,7 +68,7 @@ public final class HidePolicyEngine {
         public List<String> completionParents() { return completionParents; }
     }
 
-    public static final class Group {
+    public static final class Group implements SelectedGroup {
         private final String name;
         private final boolean whitelist;
         private final List<String> commands;
@@ -112,6 +129,7 @@ public final class HidePolicyEngine {
         }
     }
 
+    private final Map<String, Definition> definitions;
     private final Map<String, Group> groups;
 
     public HidePolicyEngine(Collection<Definition> definitions) {
@@ -128,6 +146,7 @@ public final class HidePolicyEngine {
         for (String name : raw.keySet()) {
             compile(name, raw, compiled, new HashSet<String>());
         }
+        this.definitions = Collections.unmodifiableMap(raw);
         this.groups = Collections.unmodifiableMap(compiled);
     }
 
@@ -174,6 +193,10 @@ public final class HidePolicyEngine {
 
     public Set<String> groupNames() {
         return groups.keySet();
+    }
+
+    public Definition definition(String name) {
+        return definitions.get(name.toLowerCase(Locale.ROOT));
     }
 
     public List<Group> select(Collection<String> memberships) {

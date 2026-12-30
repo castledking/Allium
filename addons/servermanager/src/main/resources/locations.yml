@@ -1,0 +1,11 @@
+# Saved locations for /sm editor and /sm edit
+# Format: locationName: "relative/path/to/folder"
+# Usage: /sm editor <location_name>
+
+  # Example locations:
+  # skript: "Skript/scripts"
+  # plugins: "plugins"
+  # config: "config.yml"
+  # worlds: "worlds"
+
+locations: {}

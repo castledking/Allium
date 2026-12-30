@@ -17,10 +17,18 @@ import org.bukkit.inventory.PlayerInventory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -101,6 +109,129 @@ class ChequeFoliaTest {
             targetRetires.add(c.getArgument(2));
             return mock(TaskHandle.class);
         });
+    }
+
+    private ChequeService tokenShop(MockedStatic<BukkitServerThread> platform, ItemStack note) {
+        platform.when(BukkitServerThread::isFolia).thenReturn(true);
+        platform.when(() -> BukkitServerThread.entity(plugin, target)).thenReturn(targetOwner);
+        when(targetOwner.isServerThread()).thenReturn(true);
+        try (var files = mockStatic(PlayerDataFiles.class)) {
+            files.when(() -> PlayerDataFiles.directory(server)).thenReturn(tempDir);
+            ChequeService service = spy(new ChequeService(plugin, runtime, repository, workers::add));
+            doReturn(note).when(service).createChequeItem(any(), any(), anyString(), any());
+            return service;
+        }
+    }
+
+    @Test
+    void tokenShopRefusesInvalidRequestsBeforeIssuingAnything() {
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            var service = tokenShop(platform, mock(ItemStack.class));
+            Runnable failed = mock(Runnable.class);
+            when(targetOwner.isServerThread()).thenReturn(false);
+            assertFalse(service.prepareTokenCheque(target, 1, note -> fail(), failed));
+            verify(target, never()).getInventory();
+            when(targetOwner.isServerThread()).thenReturn(true);
+            for (int tokens : new int[]{-1, 0, 2305}) {
+                assertFalse(service.prepareTokenCheque(target, tokens, note -> fail(), failed));
+            }
+            when(target.getInventory().firstEmpty()).thenReturn(-1);
+            assertFalse(service.prepareTokenCheque(target, 1, note -> fail(), failed));
+            assertFalse(service.busy(target));
+            assertTrue(workers.isEmpty());
+            verifyNoInteractions(repository, failed);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shopSettlesExactlyOnceOnTheBuyerOwnerAndVoidsIfDebitFails(boolean accepted) throws Exception {
+        when(repository.insertAdminIssued(any())).thenReturn(true);
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            ItemStack note = mock(ItemStack.class);
+            var service = tokenShop(platform, note);
+            var deliveries = new ArrayList<ItemStack>();
+            Runnable failed = mock(Runnable.class);
+            assertTrue(service.prepareTokenCheque(target, 3, item -> {
+                assertTrue(targetOwner.isServerThread());
+                deliveries.add(item);
+                return accepted;
+            }, failed));
+            assertTrue(service.busy(target));
+            assertFalse(service.prepareTokenCheque(target, 1, item -> fail(), failed));
+            verifyNoInteractions(repository);
+            assertEquals(1, workers.size());
+            when(targetOwner.isServerThread()).thenReturn(false);
+            workers.remove().run();
+            var issued = ArgumentCaptor.forClass(ChequeRecord.class);
+            verify(repository).insertAdminIssued(issued.capture());
+            ChequeRecord record = issued.getValue();
+            assertEquals(750_000L, record.amount().minor());
+            assertEquals("Token Shop", record.issuerName());
+            assertTrue(record.adminIssued());
+            verify(service).createChequeItem(eq(record.chequeId()), eq(record.amount()), eq("Token Shop"), any());
+            assertTrue(deliveries.isEmpty());
+            assertEquals(1, targetTasks.size());
+
+            when(targetOwner.isServerThread()).thenReturn(true);
+            targetTasks.remove().run();
+            targetRetires.remove().run(); // A late retirement must not undo the delivery.
+            assertEquals(List.of(note), deliveries);
+            assertFalse(service.busy(target));
+            verifyNoInteractions(failed);
+            if (accepted) {
+                verify(target).saveData();
+                verify(repository, never()).markVoided(any());
+            } else {
+                verify(target, never()).saveData();
+                workers.remove().run();
+                verify(repository).markVoided(record.chequeId());
+            }
+            assertTrue(workers.isEmpty());
+        }
+    }
+
+    private enum InterruptedIssue { DISCONNECT, REJOIN, RETIRED, INSERT_REFUSED, SQL_ERROR }
+
+    @ParameterizedTest
+    @EnumSource(InterruptedIssue.class)
+    void interruptedTokenIssueFailsOnceAndVoidsOnlyAnIssuedNote(InterruptedIssue reason) throws Exception {
+        boolean inserted = reason != InterruptedIssue.INSERT_REFUSED && reason != InterruptedIssue.SQL_ERROR;
+        if (reason == InterruptedIssue.SQL_ERROR) {
+            when(repository.insertAdminIssued(any())).thenThrow(new SQLException("test insert failed"));
+        } else {
+            when(repository.insertAdminIssued(any())).thenReturn(inserted);
+        }
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            var service = tokenShop(platform, mock(ItemStack.class));
+            Runnable failed = mock(Runnable.class);
+            assertTrue(service.prepareTokenCheque(target, 1, note -> fail("must not settle"), failed));
+            workers.remove().run();
+            var issued = ArgumentCaptor.forClass(ChequeRecord.class);
+            verify(repository).insertAdminIssued(issued.capture());
+            if (reason == InterruptedIssue.DISCONNECT) when(target.isOnline()).thenReturn(false);
+            if (reason == InterruptedIssue.REJOIN) {
+                Player replacement = mock(Player.class);
+                UUID account = target.getUniqueId();
+                when(replacement.getUniqueId()).thenReturn(account);
+                when(replacement.isOnline()).thenReturn(true);
+                when(server.getPlayer(target.getUniqueId())).thenReturn(replacement);
+            }
+            Runnable retire = targetRetires.remove();
+            if (reason == InterruptedIssue.RETIRED) retire.run();
+            targetTasks.remove().run();
+            retire.run();
+            verify(failed).run();
+            assertFalse(service.busy(target));
+            verify(target, never()).saveData();
+            if (inserted) {
+                workers.remove().run();
+                verify(repository).markVoided(issued.getValue().chequeId());
+            } else {
+                verify(repository, never()).markVoided(any());
+            }
+            assertTrue(workers.isEmpty());
+        }
     }
 
     @Test

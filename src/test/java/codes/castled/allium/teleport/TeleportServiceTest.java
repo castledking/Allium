@@ -8,7 +8,10 @@ import codes.castled.allium.messaging.IgnoreService;
 import codes.castled.allium.messaging.MessagePolicy;
 import codes.castled.allium.messaging.MessagingService;
 import codes.castled.allium.module.MessagingModule;
+import codes.castled.allium.module.ModerationModule;
 import codes.castled.allium.module.PreferencesModule;
+import codes.castled.allium.moderation.DisciplineService;
+import codes.castled.allium.naming.NameCache;
 import codes.castled.allium.preference.EffectivePreferences;
 import codes.castled.allium.preference.PreferenceKey;
 import codes.castled.allium.preference.PreferenceSessions;
@@ -117,6 +120,8 @@ class TeleportServiceTest {
         when(ignores.ignores(any(UUID.class), any(UUID.class))).thenReturn(MessagePolicy.Ignore.NO);
         when(repository.load(any(UUID.class), anyString())).thenReturn(Optional.empty());
         when(repository.loadCooldowns(any(UUID.class))).thenReturn(Map.of());
+        when(safety.requestLanding(eq(plugin), any(Location.class)))
+                .thenAnswer(call -> Optional.of(((Location) call.getArgument(1)).clone()));
         when(safety.resolve(any(Location.class), any(TeleportSettings.class)))
                 .thenAnswer(call -> Optional.of(((Location) call.getArgument(0)).clone()));
         when(scheduler.runOnServer(any(Runnable.class))).thenAnswer(call -> {
@@ -149,6 +154,56 @@ class TeleportServiceTest {
     }
 
     private final java.util.Set<String> granted = new java.util.HashSet<>();
+
+    @Test void tpaUsesLandingEvenWithFlightAndUnsafePermission() {
+        enable();
+        Location air = new Location(world, 7.5, 160, 42.5);
+        Location ground = new Location(world, 7.5, -32, 42.5);
+        when(target.getLocation()).thenReturn(air);
+        when(mover.getAllowFlight()).thenReturn(true);
+        when(safety.requestLanding(plugin, air)).thenReturn(Optional.of(ground));
+        service.request(mover, target, RequestTracker.Kind.TO_TARGET);
+        service.accept(target, null);
+        verify(mover).teleport(ground, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        verify(mover).setFallDistance(0);
+        verify(mover).setVelocity(new org.bukkit.util.Vector());
+        verify(safety, never()).resolve(any(), any());
+    }
+
+    @Test void automaticHereMovesTheRecipientAndLeavesTheFlyingRequesterAlone() {
+        enable();
+        when(preferences.effective(target.getUniqueId())).thenReturn(Optional.of(
+                new EffectivePreferences(true, true, true, 1, false, false, false, true)));
+        Location air = new Location(world, 3.5, 200, 4.5);
+        Location ground = new Location(world, 3.5, 68, 4.5);
+        when(mover.getLocation()).thenReturn(air);
+        when(safety.requestLanding(plugin, air)).thenReturn(Optional.of(ground));
+        service.request(mover, target, RequestTracker.Kind.HERE);
+        verify(target).teleport(ground, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        verify(target).setFallDistance(0);
+        verify(mover, never()).setFallDistance(anyFloat());
+        assertEquals(0, service.pendingRequests());
+    }
+
+    @Test void hereChecksTheLiveColumnAgainAfterWarmupAndRejectsDangerForBothPlayers() throws Exception {
+        warmup();
+        enable();
+        service.request(mover, target, RequestTracker.Kind.HERE);
+        service.accept(target, mover);
+        assertTrue(service.warming(target.getUniqueId()));
+        var overLava = new Location(world, 125, 250, 125);
+        when(mover.getLocation()).thenReturn(overLava);
+        when(safety.requestLanding(plugin, overLava)).thenReturn(Optional.empty());
+        tickAfterWarmup();
+        drainWorker();
+        verify(safety).requestLanding(plugin, overLava);
+        verify(target, never()).teleport(any(Location.class), any(PlayerTeleportEvent.TeleportCause.class));
+        verify(target, never()).setFallDistance(anyFloat());
+        verify(target, never()).setVelocity(any());
+        verify(plugin.getMessageManager()).send(mover, codes.castled.allium.message.Messages.TELEPORT_UNSAFE);
+        verify(plugin.getMessageManager()).send(target, codes.castled.allium.message.Messages.TELEPORT_UNSAFE);
+        verify(repository, never()).saveHistory(any(), any(), anyMap());
+    }
 
     @Test
     void regionalMoveAwaitsSafetyAndNativeCompletionBeforeReportingArrival() throws Exception {
@@ -689,6 +744,18 @@ class TeleportServiceTest {
     }
 
     @Test
+    void staffSummonSkipsTheRecipientsMovementTimer() throws Exception {
+        config.set("teleport.warmup-seconds", 10);
+        enable();
+        service.force(staff, mover, staff, "tphere");
+        service.move(new org.bukkit.event.player.PlayerMoveEvent(mover, mover.getLocation(), destination()));
+        drainWorker();
+        verify(mover).teleport(any(Location.class), eq(PlayerTeleportEvent.TeleportCause.PLUGIN));
+        verify(plugin.getMessageManager()).send(staff, codes.castled.allium.message.Messages.TELEPORT_HERE_SUCCESS,
+                "{player}", "Mover");
+    }
+
+    @Test
     void tphereTellsTheMoverWhoBroughtThemAndConfirmsToTheActor() throws Exception {
         enable();
         service.force(staff, mover, staff, "tphere");
@@ -780,6 +847,118 @@ class TeleportServiceTest {
         order.verify(repository).saveHistory(eq(reconnect.getUniqueId()), any(), anyMap());
         order.verify(repository).load(reconnect.getUniqueId(), "back");
         order.verify(repository).loadCooldowns(reconnect.getUniqueId());
+    }
+
+    @Test
+    void setOfflineCapturesPositionBeforeLookupAndConfirmsOnlyAfterSaving() throws Exception {
+        enable();
+        UUID id = offlineFixture();
+        var lookup = new CompletableFuture<Optional<NameCache.Entry>>();
+        when(plugin.getPlayerNames().resolve("Departed")).thenReturn(lookup);
+        SavedLocation point = snapshot(staff.getLocation());
+        service.setOffline(staff, "Departed");
+        when(staff.getLocation()).thenReturn(destination());
+        lookup.complete(Optional.of(new NameCache.Entry(id, "Departed", 1)));
+        verify(repository, never()).save(any(), anyString(), any());
+        verify(plugin.getMessageManager(), never()).send(eq(staff), eq(Messages.TELEPORT_OFFLINE_SET), any(String[].class));
+        drainWorker();
+        verify(repository).save(id, "join", point);
+        verify(repository, never()).save(eq(id), eq("logout"), any());
+        verify(plugin.getMessageManager()).send(eq(staff), eq(Messages.TELEPORT_OFFLINE_SET), any(String[].class));
+    }
+
+    @Test
+    void setOfflineRejectsUnknownPlayersAndRechecksOnlineStatusAndPermissionAfterLookup() throws Exception {
+        enable();
+        UUID id = offlineFixture();
+        when(plugin.getPlayerNames().resolve("Unknown")).thenReturn(CompletableFuture.completedFuture(Optional.empty()));
+        service.setOffline(staff, "Unknown");
+        var lookup = new CompletableFuture<Optional<NameCache.Entry>>();
+        when(plugin.getPlayerNames().resolve("Departed")).thenReturn(lookup);
+        service.setOffline(staff, "Departed");
+        when(staff.hasPermission("allium.tp.offline.set")).thenReturn(false);
+        lookup.complete(Optional.of(new NameCache.Entry(id, "Departed", 1)));
+        verify(plugin.getMessageManager()).send(staff, Messages.NO_PERMISSION);
+        when(staff.hasPermission("allium.tp.offline.set")).thenReturn(true);
+        var reconnect = new CompletableFuture<Optional<NameCache.Entry>>();
+        when(plugin.getPlayerNames().resolve("Departed")).thenReturn(reconnect);
+        service.setOffline(staff, "Departed");
+        join(player("NewName", id));
+        reconnect.complete(Optional.of(new NameCache.Entry(id, "Departed", 1)));
+        drainWorker();
+        verify(plugin.getMessageManager(), times(2)).send(staff, Messages.TELEPORT_OFFLINE_REQUIRED);
+        verify(repository, never()).save(any(), eq("join"), any());
+    }
+
+    private Player assignedLogin() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(server.getConsoleSender()).thenReturn(mock(org.bukkit.command.ConsoleCommandSender.class));
+        SavedLocation point = snapshot(destination());
+        when(repository.load(id, "join")).thenReturn(Optional.of(point));
+        Player recipient = player("Departed", id);
+        join(recipient);
+        return recipient;
+    }
+
+    @Test
+    void loginSkipsWarmupAndPreferencesAndKeepsBackAndLogoutIntact() throws Exception {
+        config.set("teleport.warmup-seconds", 10);
+        when(preferences.isEnabled()).thenReturn(false);
+        enable();
+        verify(repository, never()).load(any(), eq("join")); // Enabling with players online is not a login.
+        Player recipient = assignedLogin();
+        UUID id = recipient.getUniqueId();
+        drainWorker();
+        verify(recipient).teleport(destination(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+        verify(repository).removeIfUnchanged(id, "join", snapshot(destination()));
+        verify(repository, never()).saveHistory(eq(id), any(), anyMap());
+        verify(repository, never()).save(eq(id), anyString(), any());
+        assertTrue(service.assignedArrival(recipient).orElseThrow().toCompletableFuture().getNow(false));
+        assertFalse(service.warming(id));
+    }
+
+    @Test
+    void cancelledArrivalStaysQueuedUntilASuccessfulLogin() throws Exception {
+        enable();
+        Player first = assignedLogin();
+        UUID id = first.getUniqueId();
+        when(first.teleport(destination(), PlayerTeleportEvent.TeleportCause.PLUGIN)).thenReturn(false);
+        drainWorker();
+        verify(first).teleport(destination(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+        verify(repository, never()).removeIfUnchanged(any(), anyString(), any());
+        assertFalse(service.assignedArrival(first).orElseThrow().toCompletableFuture().getNow(true));
+        Player next = player("Departed", id);
+        join(next);
+        drainWorker();
+        assertTrue(service.assignedArrival(first).isEmpty());
+        verify(next).teleport(destination(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+        verify(repository).removeIfUnchanged(id, "join", snapshot(destination()));
+    }
+
+    @Test
+    void loginDefersToModerationAndNeverConsumesAnUnavailableWorld() throws Exception {
+        enable();
+        var module = mock(ModerationModule.class);
+        var discipline = mock(DisciplineService.class);
+        when(modules.getModule("moderation")).thenReturn(module);
+        when(module.isEnabled()).thenReturn(true);
+        when(module.discipline()).thenReturn(discipline);
+        Player jailed = assignedLogin();
+        when(discipline.jailed(jailed.getUniqueId())).thenReturn(true);
+        Player frozen = assignedLogin();
+        when(discipline.isFrozen(frozen.getUniqueId())).thenReturn(true);
+        Player waiting = assignedLogin();
+        drainWorker();
+        assertFalse(service.assignedArrival(waiting).orElseThrow().toCompletableFuture().isDone());
+        when(discipline.ready(waiting.getUniqueId())).thenReturn(true);
+        when(server.getWorld(world.getUID())).thenReturn(null);
+        later.removeFirst().run();
+        drainWorker();
+        for (Player player : List.of(jailed, frozen, waiting)) {
+            verify(player, never()).teleport(any(Location.class), any(PlayerTeleportEvent.TeleportCause.class));
+            assertFalse(service.assignedArrival(player).orElseThrow().toCompletableFuture().getNow(true));
+        }
+        verify(repository, never()).removeIfUnchanged(any(), anyString(), any());
     }
 
     private UUID offlineFixture()throws Exception{

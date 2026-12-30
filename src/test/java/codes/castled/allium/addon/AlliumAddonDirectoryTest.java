@@ -5,6 +5,7 @@ import codes.castled.allium.api.AddonRefusedException;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.Server;
 import org.bukkit.event.server.PluginEnableEvent;
+import org.bukkit.event.server.PluginDisableEvent;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.ServicesManager;
@@ -125,6 +126,27 @@ class AlliumAddonDirectoryTest {
         service.closeAll();
         verify(pm).disablePlugin(second);
         verify(pm, never()).disablePlugin(first);
+    }
+
+    @Test
+    void aLateDisableCannotRetireTheNewInstanceOrShareItsSession() {
+        PluginStart allium = mockAllium(tempDir.resolve("Allium"), mock(PluginManager.class));
+        when(allium.getModuleManager()).thenReturn(mock(codes.castled.allium.core.ModuleManager.class));
+        when(allium.getItemService()).thenReturn(mock(codes.castled.allium.item.ItemService.class));
+        AlliumApiService service = new AlliumApiService(allium);
+        String descriptor = "name: Example\nmain: example.Plugin\nversion: '1'\nallium-api: '^1.13'\n";
+        Plugin original = addon("Example", descriptor);
+        Plugin replacement = addon("Example", descriptor);
+        var first = service.connect(original);
+        assertSame(first, service.connect(original));
+        assertThrows(AddonRefusedException.class, () -> service.connect(replacement));
+        when(original.isEnabled()).thenReturn(false);
+        var second = service.connect(replacement);
+        assertNotSame(first, second);
+        assertSame(replacement, second.plugin());
+        service.onDisable(new PluginDisableEvent(original));
+        assertSame(second, service.connect(replacement));
+        service.closeAll();
     }
 
     @Test

@@ -16,10 +16,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.inventory.*;
-import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -47,7 +45,7 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
         previewKey = new NamespacedKey(this, "recipe_preview");
         try {
             heads = new Heads(core.items(), Objects.requireNonNull(getResource("heads.tsv")),
-                    Objects.requireNonNull(getResource("legacy-heads.tsv")));
+                    Objects.requireNonNull(getResource("legacy-heads.tsv")), getConfig().getStringList("ingredient-mobs"));
             recipes = new HeadRecipes(heads, core, this::cards);
             loadRecipes(readImported());
             if (core.powerTools().available()) {
@@ -73,7 +71,12 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
             return;
         }
         getServer().getPluginManager().registerEvents(this, this);
-        getServer().getPluginManager().registerEvents(new MobHeadDrops(heads, this::getConfig), this);
+        getServer().getPluginManager().registerEvents(new HeadInteractions(heads, this::openGuide), this);
+        MobHeadDrops drops = new MobHeadDrops(getServer(), heads, this::getConfig);
+        getServer().getPluginManager().registerEvents(drops, this);
+        getLogger().info(drops.moreMobHeadsEnabled()
+                ? "More Mob Heads detected. SpawnerCraft rolls ingredient heads only."
+                : "More Mob Heads not detected. SpawnerCraft rolls all configured mob heads.");
         if (getServer().getPluginManager().isPluginEnabled("Curios")) {
             try {
                 CuriosTradeHeads.register(this, heads);
@@ -81,7 +84,8 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
                 // Older versions of Curios do not take trade-in heads; they pay the card's trade-item.
             }
         }
-        getLogger().info("Loaded " + heads.ids().size() + " signed head definitions across " + heads.mobs().size() + " mob families.");
+        getLogger().info("Loaded " + heads.ids().size() + " signed heads across " + heads.mobs().size()
+                + " mob families. " + heads.ingredientMobs().size() + " families are recipe ingredients.");
     }
 
     AddonConnection connection() { return allium(); }
@@ -122,24 +126,6 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
                 craft.setResult(null);
             }
         }
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST)
-    public void onInteract(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND) return;
-        Action action = event.getAction();
-        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
-        if (action == Action.RIGHT_CLICK_BLOCK && event.useItemInHand() == org.bukkit.event.Event.Result.DENY) return;
-        String core = heads.coreMob(event.getItem());
-        String mob = core != null ? core : heads.mob(event.getItem());
-        if (mob == null) return;
-        event.setCancelled(true);
-        if (event.getPlayer().hasPermission("spawnercraft.use")) openGuide(event.getPlayer(), mob, core != null);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onCorePlace(BlockPlaceEvent event) {
-        if (heads.coreMob(event.getItemInHand()) != null) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -334,6 +320,9 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
                     reloadConfig();
                     loadRecipes(readImported());
                     sender.sendMessage("§aReloaded SpawnerCraft drop chances and recipes.");
+                    if (!heads.ingredientMobs().equals(Set.copyOf(getConfig().getStringList("ingredient-mobs")))) {
+                        sender.sendMessage("§eRestart the server to apply ingredient-mobs changes and register core variants.");
+                    }
                 }
                 default -> { return false; }
             }
@@ -390,9 +379,9 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
                     : getServer().getPluginManager().getPlugin("Nexo").getDataFolder().toPath();
             if (plugins != null) source = plugins;
         }
-        Set<String> available = PlushieImport.discover(source, heads.mobs());
+        Set<String> available = PlushieImport.discover(source, heads.ingredientMobs());
         var staged = readImported();
-        int count = PlushieImport.merge(staged, heads.mobs(), available);
+        int count = PlushieImport.merge(staged, heads.ingredientMobs(), available);
         if (count > 0) {
             PlushieImport.save(staged, importedFile);
             loadRecipes(staged);
@@ -405,12 +394,12 @@ public final class SpawnerCraft extends AlliumAddon implements Listener {
         boolean admin = sender.hasPermission("spawnercraft.admin");
         Stream<String> candidates = switch (args.length) {
             case 1 -> admin ? Stream.of("guide", "give", "import", "reload") : Stream.of("guide");
-            case 2 -> args[0].equals("guide") ? heads.mobs().stream() : admin && args[0].equals("give")
+            case 2 -> args[0].equals("guide") ? heads.ingredientMobs().stream() : admin && args[0].equals("give")
                     ? Bukkit.getOnlinePlayers().stream().map(Player::getName) : Stream.empty();
             case 3 -> admin && args[0].equals("give") ? Stream.of("head", "core") : Stream.empty();
             case 4 -> admin && args[0].equals("give") ? (args[2].equals("head")
                     ? Stream.concat(heads.mobs().stream(), heads.ids().stream()).distinct()
-                    : heads.mobs().stream().filter(mob -> heads.type(mob) != null)) : Stream.empty();
+                    : heads.ingredientMobs().stream().filter(mob -> heads.type(mob) != null)) : Stream.empty();
             default -> Stream.empty();
         };
         if (args.length == 0) return List.of();

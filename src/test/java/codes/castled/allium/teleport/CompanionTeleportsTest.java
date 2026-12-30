@@ -15,6 +15,7 @@ import org.bukkit.entity.AnimalTamer;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Wolf;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.inventory.EquipmentSlot;
@@ -38,6 +39,8 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -98,6 +101,99 @@ class CompanionTeleportsTest {
         event.setCancelled(cancelled);
         service.click(event);
         while (!callbacks.isEmpty()) callbacks.remove().run();
+    }
+
+    private boolean preprocess(String command) {
+        var event = new PlayerCommandPreprocessEvent(owner, command, java.util.Set.of());
+        service.killSelected(event);
+        return event.isCancelled();
+    }
+
+    @Test
+    void onlyBareKillInEntityModeIsIntercepted() {
+        assertFalse(preprocess("/kill"));
+        service.toggle(owner, owner, true);
+        click(false, EquipmentSlot.HAND);
+        assertFalse(preprocess("/kill"));
+        service.toggle(owner, owner, false);
+        assertFalse(preprocess("/kill @e[type=cow]"));
+        assertFalse(preprocess("/minecraft:kill"));
+        assertFalse(preprocess("/killall"));
+        assertTrue(preprocess("/KiLl  "));
+        verify(wolf, never()).setHealth(0);
+        verify(owner, never()).setHealth(0);
+    }
+
+    @Test
+    void killConsumesOnlySuccessfulTargetsAndKeepsEmptySelectionSafe() {
+        service.toggle(owner, owner, false);
+        when(wolf.getWorld()).thenReturn(point.getWorld());
+        click(false, EquipmentSlot.HAND);
+        // A plugin can prevent death. Keep the selection so staff can retry.
+        doNothing().doAnswer(call -> {
+            when(wolf.isDead()).thenReturn(true);
+            return null;
+        }).when(wolf).setHealth(0);
+        assertTrue(preprocess("/kill"));
+        verify(wolf, never()).setGlowing(false);
+        assertTrue(preprocess("/kill"));
+        verify(wolf).setGlowing(false);
+        assertTrue(preprocess("/kill"));
+        verify(wolf, times(2)).setHealth(0);
+        verify(owner, never()).setHealth(0);
+    }
+
+    @Test
+    void deniedStaleAndPlayerTargetsDoNotFallThroughToSelfKill() {
+        service.toggle(owner, owner, false);
+        click(false, EquipmentSlot.HAND);
+        when(wolf.getWorld()).thenReturn(point.getWorld());
+        when(owner.hasPermission("minecraft.command.kill")).thenReturn(false);
+        assertTrue(preprocess("/kill"));
+        when(owner.hasPermission("minecraft.command.kill")).thenReturn(true);
+        when(owner.hasPermission("allium.tpmob")).thenReturn(false);
+        assertTrue(preprocess("/kill"));
+        when(owner.hasPermission("allium.tpmob")).thenReturn(true);
+        when(wolf.isValid()).thenReturn(false);
+        assertTrue(preprocess("/kill"));
+        when(plugin.getServer().getEntity(wolf.getUniqueId())).thenReturn(owner);
+        assertTrue(preprocess("/kill"));
+        verify(wolf, never()).setHealth(0);
+        verify(owner, never()).setHealth(0);
+    }
+
+    @Test
+    void regionalKillRechecksSelectionAndRunsOnMobOwner() {
+        var playerRegion = mock(ServerThread.class);
+        var wolfRegion = mock(ServerThread.class);
+        var tasks = new RegionalTasks(playerRegion, wolfRegion);
+        when(wolf.getWorld()).thenReturn(point.getWorld());
+        doAnswer(call -> {
+            assertEquals(wolfRegion, tasks.current.get());
+            return null;
+        }).when(wolf).setHealth(0);
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            platform.when(BukkitServerThread::isFolia).thenReturn(true);
+            platform.when(() -> BukkitServerThread.entity(plugin, owner)).thenReturn(playerRegion);
+            platform.when(() -> BukkitServerThread.entity(plugin, wolf)).thenReturn(wolfRegion);
+            tasks.current.set(playerRegion);
+            for (int i = 0; i < 2; i++) {
+                service.toggle(owner, owner, false);
+                click(false, EquipmentSlot.HAND);
+                tasks.run(playerRegion);
+                tasks.run(wolfRegion);
+                tasks.run(playerRegion);
+                tasks.run(wolfRegion);
+                assertTrue(preprocess("/kill"));
+                verify(wolf, never()).setHealth(0);
+                if (i == 0) service.toggle(owner, owner, false);
+                tasks.run(wolfRegion);
+                tasks.run(playerRegion);
+                if (i == 0) tasks.run(wolfRegion);
+            }
+            verify(wolf).setHealth(0);
+            verify(owner, never()).setHealth(0);
+        }
     }
 
     @Test

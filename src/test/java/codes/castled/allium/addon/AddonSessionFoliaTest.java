@@ -1,12 +1,14 @@
 package codes.castled.allium.addon;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.alert.StaffAlerts;
 import codes.castled.allium.api.AddonCommands;
 import codes.castled.allium.api.AddonConnection;
 import codes.castled.allium.api.AddonItems;
 import codes.castled.allium.api.AddonText;
 import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.scheduler.TaskScheduler;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
@@ -18,6 +20,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +71,7 @@ class AddonSessionFoliaTest {
         when(entity.teleport(dest, TeleportCause.PLUGIN)).thenReturn(true);
 
         assertFalse(connection.isFolia());
+        connection.alert("Hosts without the staff inbox can ignore alerts.");
         assertFalse(connection.ownsEntity(entity));
         assertFalse(connection.ownsRegion(world, 0, 0));
 
@@ -89,6 +93,27 @@ class AddonSessionFoliaTest {
 
         assertTrue(connection.teleport(entity, dest, TeleportCause.PLUGIN).join());
         verify(entity).teleport(dest, TeleportCause.PLUGIN);
+    }
+
+    @Test
+    void alertsUseTheSessionIdentityAndStopOnDisconnect() {
+        PluginStart allium = mock(PluginStart.class);
+        Plugin addon = mock(Plugin.class);
+        when(addon.getName()).thenReturn("ServerManager");
+        when(allium.getModuleManager()).thenReturn(mock(codes.castled.allium.core.ModuleManager.class));
+        when(allium.getItemService()).thenReturn(mock(codes.castled.allium.item.ItemService.class));
+        when(allium.logger()).thenReturn(mock(codes.castled.allium.util.AlliumLogger.class));
+        StaffAlerts alerts = mock(StaffAlerts.class);
+        when(allium.getStaffAlerts()).thenReturn(alerts);
+        AddonSession session = new AddonSession(allium, addon);
+        var active = ArgumentCaptor.forClass(BooleanSupplier.class);
+        session.alert("Update ready");
+        verify(alerts).post(eq("ServerManager"), eq("Update ready"), active.capture());
+        assertTrue(active.getValue().getAsBoolean());
+        session.close();
+        assertFalse(active.getValue().getAsBoolean());
+        session.alert("Stale notice");
+        verifyNoMoreInteractions(alerts);
     }
 
     @Test
@@ -122,8 +147,22 @@ class AddonSessionFoliaTest {
         scheduled.forEach(Runnable::run);
         assertEquals(3, executed.get());
 
-        session.text().send(player, "&aHello {who}", Map.of("who", "World"));
-        verify(player).sendMessage(contains("Hello World"));
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(false);
+            session.onOwner(player, executed::incrementAndGet);
+            session.text().send(player, "&aHello {who}", Map.of("who", "World"));
+            assertEquals(5, scheduled.size());
+            assertEquals(3, executed.get());
+            verify(player, never()).sendMessage(anyString());
+
+            bukkit.when(Bukkit::isPrimaryThread).thenReturn(true);
+            scheduled.subList(3, 5).forEach(Runnable::run);
+            assertEquals(4, executed.get());
+            verify(player).sendMessage(contains("Hello World"));
+            session.text().send(player, "On the main thread");
+            verify(player).sendMessage(contains("On the main thread"));
+            assertEquals(5, scheduled.size());
+        }
 
         Location target = new Location(world, 4, 64, 8);
         when(player.teleport(target, TeleportCause.PLUGIN)).thenReturn(true);

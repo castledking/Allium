@@ -1,0 +1,95 @@
+name: ServerManager
+main: codes.castled.ServerManager.ServerManager
+version: '${version}'
+api-version: '1.20'
+author: castledking
+depend: [Allium]
+softdepend: [Skript]
+allium-api: '^1.13'
+allium-addon-dir: true
+folia-supported: true
+commands:
+  sm:
+    aliases: [servermanager, asm, alliumsm]
+    description: Manage files, console, plugins and upstream watches
+    usage: /sm <editor|edit|console|pm|watch|reload>
+    permission: allium.servermanager.use
+  editorreload:
+    aliases: [ereload]
+    permission: allium.servermanager.admin
+    description: Reload ServerManager settings
+  editorperm:
+    permission: servermanager.admin
+    description: Manage in-game file access
+permissions:
+  servermanager.use:
+    default: op
+    children:
+      allium.servermanager.use: true
+  servermanager.editor:
+    description: Manage files using the web panel
+    default: op
+    children:
+      allium.servermanager.use: true
+  servermanager.console:
+    description: Create a panel session with full server console access
+    default: op
+    children:
+      servermanager.editor: true
+  servermanager.skript.editor:
+    description: Open the web panel scoped to Skript/scripts
+    default: op
+    children:
+      allium.servermanager.use: true
+  servermanager.pluginmanager.admin:
+    default: op
+    children:
+      allium.servermanager.pluginmanager.admin: true
+  servermanager.admin:
+    description: Administer ServerManager and in-game file permissions
+    default: op
+    children:
+      servermanager.editor: true
+      servermanager.skript.editor: true
+      servermanager.use: true
+      servermanager.pluginmanager.admin: true
+      allium.servermanager.admin: true
+  allium.servermanager.lifecycle:
+    description: Use explicitly enabled plugin lifecycle controls
+    default: op
+    children:
+      allium.servermanager.pluginmanager.admin: true
+  allium.servermanager.reloadjar:
+    description: Use explicitly enabled plugin JAR reloads
+    default: op
+    children:
+      allium.servermanager.lifecycle: true
+  allium.servermanager.worlds:
+    description: Manage world-specific plugin rules
+    default: op
+    children:
+      allium.servermanager.use: true
+  allium.servermanager.use:
+    description: Open ServerManager help
+    default: op
+  allium.servermanager.pluginmanager.view:
+    description: Inspect plugin versions, dependencies and reload support
+    default: op
+    children:
+      allium.servermanager.use: true
+  allium.servermanager.pluginmanager.admin:
+    description: Invoke registered reload handlers and approved plugin commands as console
+    default: op
+    children:
+      allium.servermanager.pluginmanager.view: true
+  allium.servermanager.watch:
+    description: Inspect, check and acknowledge configured upstream watches
+    default: op
+    children:
+      allium.servermanager.use: true
+  allium.servermanager.admin:
+    description: Reload ServerManager settings, inspect plugins and manage upstream watches
+    default: op
+    children:
+      allium.servermanager.pluginmanager.admin: true
+      allium.servermanager.watch: true

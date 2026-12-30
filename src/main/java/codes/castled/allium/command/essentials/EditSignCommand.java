@@ -5,6 +5,7 @@ import codes.castled.allium.command.BukkitCommandContext;
 import codes.castled.allium.command.SpecCommandHandler;
 import codes.castled.allium.command.spec.*;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.portable.SignClipboard;
 import codes.castled.allium.sign.SignService;
 import org.bukkit.ChatColor;
 import org.bukkit.NamespacedKey;
@@ -14,6 +15,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.block.SignChangeEvent;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,16 +23,17 @@ import java.util.WeakHashMap;
 
 public final class EditSignCommand implements SpecCommandHandler {
 
+    private static final List<String> ACTIONS = List.of("set", "clear", "copy", "paste");
     private static final String USAGE = "/editsign <set|clear|copy|paste> [line] [text]";
     public static final CommandSpec SPEC = new CommandSpec(
             "editsign", CommandSpec.DEFAULT_NAMESPACE, "essentials", List.of("sign"),
             "Edit or copy text on the sign face you are looking at", USAGE, USAGE, "allium.editsign", null,
-            List.of(CommandArgSpec.required("action", null, SuggestionSpec.literals(List.of("set", "clear", "copy", "paste"), null)),
+            List.of(CommandArgSpec.required("action", null, SuggestionSpec.literals(ACTIONS, null)),
                     CommandArgSpec.optional("line", null, SuggestionSpec.literals(List.of("1", "2", "3", "4"), null))),
             List.of(), CommandMessageKeys.ofOutcomes(Map.of()));
 
     private final PluginStart plugin;
-    private final Map<Player, String[]> clipboard = new WeakHashMap<>();
+    private final Map<Player, SignClipboard> clipboard = Collections.synchronizedMap(new WeakHashMap<>());
 
     public EditSignCommand(PluginStart plugin) {
         this.plugin = plugin;
@@ -50,13 +53,12 @@ public final class EditSignCommand implements SpecCommandHandler {
         String[] args = context.args();
         String operation = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
         boolean set = operation.equals("set");
-        if (!(set && args.length >= 3 || operation.equals("clear") && args.length <= 2
-                || (operation.equals("copy") || operation.equals("paste")) && args.length == 1)) {
+        if (!ACTIONS.contains(operation) || (set ? args.length < 3 : args.length > 2)) {
             context.sendInvalidArgs(USAGE);
             return;
         }
         int line = -1;
-        if (set || operation.equals("clear") && args.length == 2) {
+        if (args.length >= 2) {
             if (!args[1].matches("[1-4]")) {
                 UtilitySupport.send(plugin, player, Messages.NUMBER_INVALID, "{input}", args[1]);
                 return;
@@ -74,9 +76,9 @@ public final class EditSignCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, player, Messages.BLOCK_TOOL_DENIED);
             return;
         }
-        String[] changes = sign.getSide(side).getLines().clone();
+        String[] original = sign.getSide(side).getLines();
         if (operation.equals("copy")) {
-            clipboard.put(player, changes);
+            clipboard.put(player, new SignClipboard(original, line));
             UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_COPIED);
             return;
         }
@@ -85,13 +87,14 @@ public final class EditSignCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_LOCKED);
             return;
         }
+        String[] changes = original.clone();
         if (operation.equals("paste")) {
-            changes = clipboard.get(player);
-            if (changes == null) {
+            SignClipboard copied = clipboard.get(player);
+            if (copied == null) {
                 UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_NO_COPY);
                 return;
             }
-            changes = changes.clone();
+            changes = copied.paste(original, line);
         } else if (set) {
             String value = String.join(" ", Arrays.copyOfRange(args, 2, args.length));
             if (value.length() > 384) {
@@ -111,7 +114,10 @@ public final class EditSignCommand implements SpecCommandHandler {
             UtilitySupport.send(plugin, player, Messages.BLOCK_TOOL_DENIED);
             return;
         }
-        for (int i = 0; i < 4; i++) current.getSide(side).setLine(i, event.getLine(i));
+        // Preserve rich text on untouched lines when editing through the legacy string API.
+        for (int i = 0; i < 4; i++) {
+            if (!java.util.Objects.equals(original[i], event.getLine(i))) current.getSide(side).setLine(i, event.getLine(i));
+        }
         if (current.update(false, false)) {
             UtilitySupport.send(plugin, player, Messages.EDIT_SIGN_CHANGED);
         }

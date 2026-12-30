@@ -476,10 +476,13 @@ class HideFoliaTest {
         }
     }
 
-    @Test
-    void adminResolveRunsOnTargetRegionAndRepliesOnActorRegion(@TempDir Path dir) throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"resolve", "user"})
+    void adminLookupRunsOnTargetRegionAndRepliesOnActorRegion(String action, @TempDir Path dir) throws Exception {
         Harness h = harness(dir);
         when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+        boolean info = action.equals("user");
+        Messages response = info ? Messages.HIDE_USER_INFO : Messages.HIDE_PERMISSION;
 
         try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
             platform.when(BukkitServerThread::isFolia).thenReturn(true);
@@ -487,10 +490,10 @@ class HideFoliaTest {
             platform.when(() -> BukkitServerThread.entity(h.plugin(), h.target())).thenReturn(h.targetOwner());
 
             var targetTask = ArgumentCaptor.forClass(Runnable.class);
-            h.service().admin(h.actor(), new String[]{"resolve", "Target", "/guarded"});
+            h.service().admin(h.actor(), new String[]{action, "Target", info ? "info" : "/guarded"});
 
             verify(h.scheduler()).runOn(eq(h.targetOwner()), targetTask.capture(), any(), eq(0L));
-            verify(h.messages(), never()).send(eq(h.actor()), eq(Messages.HIDE_PERMISSION), any(String[].class));
+            verify(h.messages(), never()).send(eq(h.actor()), eq(response), any(String[].class));
 
             when(h.actorOwner().isServerThread()).thenReturn(false);
             when(h.targetOwner().isServerThread()).thenReturn(true);
@@ -501,9 +504,108 @@ class HideFoliaTest {
             when(h.actorOwner().isServerThread()).thenReturn(true);
             actorReply.getValue().run();
 
-            verify(h.messages()).send(eq(h.actor()), eq(Messages.HIDE_PERMISSION), any(String[].class));
+            verify(h.messages()).send(eq(h.actor()), eq(response), any(String[].class));
         } finally {
             h.service().close();
+        }
+    }
+
+    @Test
+    void groupListAndEditsUseDirectRulesAndPreserveSlashAndWordBoundaries(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        Path file = dir.resolve("hide.yml");
+        var config = YamlConfiguration.loadConfiguration(file.toFile());
+        config.set("groups.Builder.commands", List.of("/Help", "Team   Join", "//wand", "wand"));
+        config.set("groups.Builder.tabcompletes", List.of("^", "team leave"));
+        config.set("groups.Builder.inherits.commands", List.of("default"));
+        config.save(file.toFile());
+        String before = Files.readString(file);
+        var serverTasks = new LinkedBlockingQueue<Runnable>();
+        when(h.scheduler().runOnServer(any())).thenAnswer(call -> {
+            serverTasks.add(call.getArgument(0));
+            return TaskHandle.NONE;
+        });
+        when(h.messages().resolve(Messages.INFO_NONE)).thenReturn("none");
+        try (HideService service = h.service()) {
+            service.prepareReload().publish();
+            assertEquals(List.of(), service.complete(h.actor(), "group builder remove ".split(" ", -1)));
+            when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+            assertEquals(List.of("list"), service.complete(h.actor(), "group Builder li".split(" ")));
+            service.admin(h.actor(), "group BUILDER list".split(" "));
+            verify(h.messages()).send(h.actor(), Messages.HIDE_GROUP_LIST, "{group}", "builder", "{mode}", "whitelist");
+            verify(h.messages()).send(h.actor(), Messages.HIDE_GROUP_PARENTS, "{commands}", "default", "{tabs}", "none");
+            verify(h.messages()).send(h.actor(), Messages.HIDE_COMMAND_RULES, "{count}", "4", "{rules}", "help, team join, //wand, wand");
+            verify(h.messages()).send(h.actor(), Messages.HIDE_TAB_RULES, "{count}", "2", "{rules}", "^, team leave");
+            var rules = service.complete(h.actor(), "group Builder remove ".split(" ", -1));
+            assertTrue(rules.containsAll(List.of("-c", "-t", "-tc", "help", "//wand", "team join", "team leave")));
+            assertFalse(rules.contains("guarded"), "inherited rules cannot be removed from the child");
+            for (String action : List.of("add", "remove")) {
+                String base = "group Builder " + action + " ";
+                assertEquals(List.of("join"), service.complete(h.actor(), (base + "-c team J").split(" ")));
+                assertEquals(List.of("leave"), service.complete(h.actor(), (base + "-t team ").split(" ", -1)));
+                assertEquals(List.of("help,//wand"), service.complete(h.actor(), (base + "-tc help,//w").split(" ")));
+                assertEquals(List.of("/help"), service.complete(h.actor(), (base + "/he").split(" ")));
+                assertEquals(List.of(), service.complete(h.actor(), (base + "help,he").split(" ")));
+            }
+            assertEquals(before, Files.readString(file));
+            service.admin(h.actor(), "group Builder remove -c help,team join,//wand".split(" "));
+            applyEdit(serverTasks);
+            assertEquals(List.of("wand"), YamlConfiguration.loadConfiguration(file.toFile()).getStringList("groups.Builder.commands"));
+            assertEquals(List.of("wand"), service.complete(h.actor(), "group Builder remove -c ".split(" ", -1)));
+        }
+    }
+
+    @Test
+    void userInfoUsesPlayerExecutionRulesNativePermissionsAndVisibleNames(@TempDir Path dir) throws Exception {
+        Harness h = harness(dir);
+        when(h.messages().resolve(Messages.INFO_YES)).thenReturn("yes");
+        when(h.messages().resolve(Messages.INFO_NO)).thenReturn("no");
+        when(h.messages().resolve(Messages.INFO_NONE)).thenReturn("none");
+        var config = new YamlConfiguration();
+        config.set("settings.enabled", true);
+        config.set("groups.default.commands", List.of("help", "guarded", "team join"));
+        config.set("groups.default.tabcompletes", List.of("tabonly"));
+        config.set("groups.builder.commands", List.of("build", "market:*"));
+        config.set("groups.builder.inherits.commands", List.of("default"));
+        config.set("groups.restricted.whitelist", false);
+        config.set("groups.restricted.commands", List.of("help"));
+        Command allowed = mock(Command.class);
+        when(allowed.getPermission()).thenReturn("example.allowed");
+        when(allowed.testPermissionSilent(h.target())).thenReturn(true);
+        Command denied = mock(Command.class);
+        when(denied.getPermission()).thenReturn("example.guarded");
+        try (HideService service = h.service()) {
+            HideHelpTest.set(service, "settings", HideSettings.read(config, Map.of()));
+            HideHelpTest.set(service, "commands", Map.of("help", allowed, "team", allowed, "guarded", denied,
+                    "tabonly", allowed, "build", allowed, "other:help", allowed, "market:trade", allowed));
+            String[] query = {"user", "Target", "info"};
+            service.admin(h.actor(), query);
+            verify(h.messages()).send(h.actor(), Messages.NO_PERMISSION);
+            assertTrue(service.complete(h.actor(), new String[]{"user", "T"}).isEmpty());
+            when(h.actor().hasPermission(HideService.ADMIN)).thenReturn(true);
+            assertEquals(List.of("Target"), service.complete(h.actor(), new String[]{"user", "ta"}));
+            assertEquals(List.of("info"), service.complete(h.actor(), new String[]{"user", "Target", "i"}));
+            service.admin(h.actor(), query);
+            verify(h.messages()).send(h.actor(), Messages.HIDE_USER_INFO, "{player}", "Target", "{groups}", "default",
+                    "{enabled}", "yes", "{bypass}", "no");
+            verify(h.messages()).send(h.actor(), Messages.HIDE_USER_COMMANDS, "{count}", "2", "{rules}", "/help, /team join");
+            when(h.target().hasPermission("group.builder")).thenReturn(true);
+            when(h.target().hasPermission("group.restricted")).thenReturn(true);
+            service.admin(h.actor(), query);
+            verify(h.messages()).send(h.actor(), Messages.HIDE_USER_INFO, "{player}", "Target", "{groups}", "builder, restricted",
+                    "{enabled}", "yes", "{bypass}", "no");
+            verify(h.messages()).send(h.actor(), Messages.HIDE_USER_COMMANDS, "{count}", "3", "{rules}", "/build, /market:trade, /team join");
+            when(h.target().hasPermission(HideService.BYPASS)).thenReturn(true);
+            service.admin(h.actor(), query);
+            verify(h.messages()).send(h.actor(), Messages.HIDE_USER_INFO, "{player}", "Target", "{groups}", "builder, restricted",
+                    "{enabled}", "yes", "{bypass}", "yes");
+            var vanished = mock(org.bukkit.metadata.MetadataValue.class);
+            when(vanished.asBoolean()).thenReturn(true);
+            when(h.target().getMetadata("vanished")).thenReturn(List.of(vanished));
+            assertTrue(service.complete(h.actor(), new String[]{"user", "ta"}).isEmpty());
+            service.admin(h.actor(), query);
+            service.admin(h.actor(), new String[]{"user", "Offline", "info"});
+            verify(h.messages(), times(2)).send(h.actor(), Messages.CHAT_PLAYER_NOT_FOUND);
         }
     }
 

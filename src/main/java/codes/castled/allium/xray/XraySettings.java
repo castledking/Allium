@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 /** Validated settings shared by the listeners and commands until the next successful reload. */
 public record XraySettings(Map<String, Rule> rules, Map<Material, Rule> byMaterial, Set<String> worlds,
                            boolean ignorePlaced, boolean ignoreSilkTouch, boolean alerts, boolean consoleAlerts,
-                           boolean discordDiscoveries) {
+                           boolean discordDiscoveries, int glowRadius, int glowMaxBlocks) {
     public static final String FILE = "xray.yml";
 
     public record Rule(String id, String name, Set<Material> materials, boolean enabled, boolean discoveryAlerts,
@@ -96,7 +96,8 @@ public record XraySettings(Map<String, Rule> rules, Map<Material, Rule> byMateri
         return new XraySettings(Collections.unmodifiableMap(rules), Collections.unmodifiableMap(byMaterial), worlds,
                 bool(config, "ignore-player-placed", true), bool(config, "ignore-silk-touch", false),
                 bool(config, "alerts.enabled", true), bool(config, "alerts.console", false),
-                bool(config, "alerts.discord-discoveries", true));
+                bool(config, "alerts.discord-discoveries", true),
+                number(config, "glow.radius", 32, 8, 64), number(config, "glow.max-blocks", 512, 1, 4096));
     }
 
     private static List<String> strings(ConfigurationSection section, String path) {

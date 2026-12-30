@@ -907,6 +907,7 @@ public final class NativeModerationCommands {
                 : previous ? previousLevel : Math.max(1, NativeVanishLevels.useLevel(platform, source, target));
         boolean levelChanged = previous && next && level != previousLevel;
         modState.setVanished(targetId, next, level);
+        platform.onVanishChanged(target);
         P actor = platform.playerOrNull(source);
         boolean self = actor != null && platform.id(actor).equals(targetId);
         if (levelChanged) {

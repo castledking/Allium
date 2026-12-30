@@ -21,7 +21,9 @@ import java.util.regex.Pattern;
 /**
  * Blocking JDBC storage for teleport locations and cooldowns; callers run it off the server thread.
  * Server-wide spawn uses owner {@code new UUID(0, 0)}, slot {@code spawn}; player return locations
- * use slot {@code back}; last successful logout snapshots use {@code logout}. Slot {@code death} is reserved for an optional death-location adapter.
+ * use slot {@code back}; last successful logout snapshots use {@code logout}. One-time login
+ * destinations use {@code join}, scoped by server on shared storage. Slot {@code death} is
+ * reserved for an optional death-location adapter.
  */
 public final class TeleportRepository {
 
@@ -99,6 +101,25 @@ public final class TeleportRepository {
         Objects.requireNonNull(location, "location");
         try (Connection connection = connections.connection()) {
             save(connection, owner, slot, location);
+        }
+    }
+
+    /** A late arrival callback must not discard a replacement destination. */
+    public boolean removeIfUnchanged(UUID owner, String slot, SavedLocation expected) throws SQLException {
+        validateSlot(slot);
+        try (Connection connection = connections.connection();
+             PreparedStatement delete = connection.prepareStatement("DELETE FROM " + LOCATIONS_TABLE
+                     + " WHERE owner = ? AND slot = ? AND world_id = ? AND x = ? AND y = ? AND z = ?"
+                     + " AND yaw = ? AND pitch = ?")) {
+            delete.setString(1, owner.toString());
+            delete.setString(2, slot);
+            delete.setString(3, expected.worldId().toString());
+            delete.setDouble(4, expected.x());
+            delete.setDouble(5, expected.y());
+            delete.setDouble(6, expected.z());
+            delete.setDouble(7, expected.yaw());
+            delete.setDouble(8, expected.pitch());
+            return delete.executeUpdate() == 1;
         }
     }
 

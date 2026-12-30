@@ -1,6 +1,8 @@
 package codes.castled.allium.chat;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.chatshare.ChatShare;
+import codes.castled.allium.chatshare.ChatShares;
 import codes.castled.allium.core.ModuleManager;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
@@ -44,6 +46,7 @@ import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -186,12 +189,16 @@ class ChatItemTest {
     }
 
     private void view(ChatService chat, Player viewer, String id) {
+        command(chat, viewer, "chatview", "chatview", id);
+    }
+
+    private void command(ChatService chat, Player viewer, String name, String label, String... args) {
         var context = mock(codes.castled.allium.command.BukkitCommandContext.class);
         when(context.sender()).thenReturn(viewer);
-        when(context.label()).thenReturn("chatview");
-        when(context.args()).thenReturn(new String[]{id});
+        when(context.label()).thenReturn(label);
+        when(context.args()).thenReturn(args);
         when(context.spec()).thenReturn(codes.castled.allium.command.spec.CoreCommandSpecs.CHAT_SPECS.stream()
-                .filter(spec -> spec.canonicalName().equals("chatview")).findFirst().orElseThrow());
+                .filter(spec -> spec.canonicalName().equals(name)).findFirst().orElseThrow());
         chat.dispatch(context);
     }
 
@@ -344,7 +351,8 @@ class ChatItemTest {
             shipped.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         List<String> warnings = new ArrayList<>();
-        assertEquals(new ChatItemSettings(true, List.of("[item]", "[i]"), ChatItemSettings.DEFAULT_FORMAT, 0, 40),
+        assertEquals(new ChatItemSettings(true, List.of("[item]", "[i]", "[hand]"), List.of("[offhand]", "[off]"),
+                        ChatItemSettings.DEFAULT_FORMAT, 0, 40),
                 ChatItemSettings.read(shipped, warnings::add));
         assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
 
@@ -453,8 +461,10 @@ class ChatItemTest {
         }
         List<String> warnings = new ArrayList<>();
         ChatTokenSettings read = ChatTokenSettings.read(shipped, warnings::add);
-        assertEquals(List.of("ping", "pos", "money", "playtime"), read.tokens().stream().map(ChatTokenSettings.Token::name).toList());
+        assertEquals(List.of("ping", "pos", "money", "playtime", "gametime", "time"),
+                read.tokens().stream().map(ChatTokenSettings.Token::name).toList());
         assertEquals(List.of("[pos]", "[loc]"), read.tokens().get(1).match());
+        assertEquals(List.of("[money]", "[bal]", "[m]"), read.tokens().get(2).match());
         assertEquals("allium.chat.token.playtime", read.tokens().get(3).permission());
         assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
 
@@ -474,6 +484,185 @@ class ChatItemTest {
         assertEquals(List.of("[here]"), read.tokens().get(1).match());
         assertEquals(5, warnings.size(), String.join(" | ", warnings));
     }
+    @Test
+    void showAliasesOfferOnlyAllowedTokensAndDoNotPostFailedRequests() throws Exception {
+        tokens();
+        config.set("chat.item.cooldown-seconds", 5);
+        config.set("chat.inventory.enabled", false);
+        alicePerms.add(ChatSnapshotSettings.INVENTORY_PERMISSION);
+        alicePerms.add(ChatItemSettings.OFFHAND_PERMISSION);
+        try (var chat = chat()) {
+            assertTrue(chat.completeShares(alice, "").isEmpty());
+            alicePerms.add("allium.chatshow");
+            assertEquals(List.of("hand", "i", "item", "loc", "off", "offhand", "ping", "pos"),
+                    chat.completeShares(alice, ""));
+            command(chat, alice, "chatshow", "chatshow", "inv");
+            command(chat, alice, "chatshow", "chatshow", "ender");
+            command(chat, alice, "chatshow", "chatshow", "item");
+            verify(alice, never()).getEnderChest();
+            verify(inventory, never()).getItem(anyInt());
+            verify(messages, times(3)).send(eq(alice), eq(Messages.CHAT_SHARE_UNAVAILABLE));
+            assertTrue(chat.history().visible(bob.getUniqueId(), System.currentTimeMillis()).isEmpty());
+
+            command(chat, alice, "chatshow", "showchat", "LOC");
+            assertTrue(plain(lastLineFor(chat, bob)).endsWith("[1, 64, -3]"));
+            ItemStack stack = sword("Blade", 1, 25, List.of());
+            when(inventory.getItemInOffHand()).thenReturn(stack);
+            command(chat, alice, "chatshow", "viewchat", "off");
+            assertTrue(plain(lastLineFor(chat, bob)).endsWith("[Blade]"));
+            command(chat, alice, "chatshow", "chatshow", "hand");
+            verify(messages).send(eq(alice), eq(Messages.CHAT_SHARE_COOLDOWN), any(String[].class));
+            assertEquals(2, chat.history().visible(bob.getUniqueId(), System.currentTimeMillis()).size());
+        }
+    }
+
+    @Test
+    void aCustomCommandTypeCannotBeReinterpretedAsAnInventoryRequest() throws Exception {
+        config.set("chat.inventory.enabled", true);
+        config.set("chat.inventory.inventory-tokens", List.of("[bag]", "[status]"));
+        config.set("chat.tokens.status.match", List.of("[bag]", "[status]"));
+        config.set("chat.tokens.status.text", "Online");
+        alicePerms.addAll(Set.of("allium.chatshow", ChatSnapshotSettings.INVENTORY_PERMISSION, "allium.chat.token.status"));
+        var previews = new ArrayList<ChatShare>();
+        try (var chat = chat(); var connection = ChatShares.connect((channel, player, text, shares) -> {
+            previews.addAll(shares);
+            return true;
+        })) {
+            command(chat, alice, "chatshow", "chatshow", "status");
+            assertTrue(plain(lastLineFor(chat, bob)).endsWith("Online"));
+            verify(inventory, never()).getItem(anyInt());
+            assertTrue(previews.isEmpty());
+            alicePerms.remove("allium.chat.token.status");
+            assertTrue(chat.completeShares(alice, "status").isEmpty());
+            command(chat, alice, "chatshow", "chatshow", "status");
+            verify(inventory, never()).getItem(anyInt());
+
+            command(chat, alice, "chatshow", "showchat", "inv");
+            chat.send(alice, null, "[bag]", Set.of(alice.getUniqueId(), bob.getUniqueId()));
+            assertEquals(List.of("inv", "inv"), previews.stream().map(share -> share.type).toList());
+        }
+    }
+
+    @Test
+    void extraPublicChannelsNeedAnExplicitRouteAndStillRespectChannelExclusions() throws Exception {
+        config.set("chat.channels.list.trade.display-name", "Trade");
+        config.set("chat.channels.list.events.display-name", "Events");
+        config.set("chat.channels.list.events.exclude-from-discord", true);
+        config.set("chat.inventory.enabled", true);
+        alicePerms.addAll(Set.of("allium.channel.join.trade.write", "allium.channel.join.events.write",
+                "allium.staffchat", ChatSnapshotSettings.INVENTORY_PERMISSION));
+        var forwarded = new ArrayList<String>();
+        try (var chat = chat(); var connection = ChatShares.connect(new ChatShares.Relay() {
+            @Override public boolean accepts(String channel, boolean primary) { return !primary; }
+            @Override public boolean send(String channel, String player, String text, List<ChatShare> shares) {
+                return forwarded.add(channel + "/" + shares.size());
+            }
+        })) {
+            chat.send(alice, "trade", "[inv]", null);
+            chat.send(alice, "events", "[inv]", null);
+            chat.send(alice, null, "#[inv]", null);
+            chat.send(alice, null, "[inv]", null);
+            assertEquals(List.of("trade/1"), forwarded);
+        }
+    }
+
+    @Test
+    void aStoredStaffChannelIdIsNeverReinterpretedAsAPublicCommandAlias() throws Exception {
+        config.set("chat.channels.list.default.display-name", "General");
+        config.set("chat.channels.staff-channel", "global");
+        config.set("chat.channels.list.global.display-name", "Staff");
+        config.set("chat.inventory.enabled", true);
+        alicePerms.addAll(Set.of("allium.chatshow", ChatSnapshotSettings.INVENTORY_PERMISSION, "allium.staffchat"));
+        var forwarded = new ArrayList<String>();
+        try (var chat = chat(); var connection = ChatShares.connect((channel, player, text, shares) -> forwarded.add(channel))) {
+            command(chat, alice, "chatshow", "chatshow", "inv");
+            chat.send(alice, null, "#[inv]", null);
+            command(chat, alice, "channel", "a", "staff");
+            command(chat, alice, "channel", "a");
+            command(chat, alice, "chatshow", "chatshow", "inv");
+            assertEquals(List.of("default"), forwarded);
+            assertEquals(1, chat.history().visible(bob.getUniqueId(), System.currentTimeMillis()).size());
+            assertEquals(List.of("default", "global", "global", "global"),
+                    chat.history().visible(alice.getUniqueId(), System.currentTimeMillis()).stream().map(ChatHistory.Message::channel).toList());
+        }
+    }
+
+    @Test
+    void armorSharesOnlyEquipmentEvenWhenTheBagHasItems() throws Exception {
+        windows();
+        config.set("chat.inventory.enabled", true);
+        alicePerms.add("allium.chatshow");
+        alicePerms.add(ChatSnapshotSettings.ARMOR_PERMISSION);
+        ItemStack privateItem = sword("Private", 1, 0, List.of());
+        ItemStack boots = sword("Boots", 1, 15, List.of());
+        ItemStack helmet = sword("Helmet", 1, 10, List.of());
+        when(inventory.getItem(0)).thenReturn(privateItem);
+        when(inventory.getItem(36)).thenReturn(boots);
+        when(inventory.getItem(39)).thenReturn(helmet);
+        var previews = new ArrayList<ChatShare>();
+        try (var chat = chat(); var connection = ChatShares.connect((channel, player, text, shares) -> previews.addAll(shares))) {
+            assertEquals(List.of("armor", "armour"), chat.completeShares(alice, "AR"));
+            command(chat, alice, "chatshow", "chatshow", "armour");
+            String line = lastLineFor(chat, bob);
+            assertTrue(plain(line).endsWith("[Alice's Armor]"));
+            assertEquals(1, previews.size());
+            ChatShare share = previews.get(0);
+            assertEquals("armor", share.type);
+            assertEquals(List.of(36, 39), share.items.stream().map(item -> item.slot).toList());
+            verify(inventory, never()).getItem(0);
+            view(chat, bob, viewId(line));
+            assertEquals("Alice's Armor", titles.get(0));
+            assertEquals(helmet, windows.get(0).get(1));
+            assertEquals(boots, windows.get(0).get(7));
+            assertFalse(windows.get(0).containsValue(privateItem));
+        }
+    }
+
+    @Test
+    void relayAndLinkedCommandsUseRealSlotsAndRespectLivePermissions() throws Exception {
+        config.set("chat.inventory.enabled", true);
+        alicePerms.addAll(Set.of(ChatItemSettings.OFFHAND_PERMISSION, ChatSnapshotSettings.INVENTORY_PERMISSION,
+                ChatSnapshotSettings.ENDER_PERMISSION));
+        ItemStack blade = sword("§bExcalibur", 1, 37, List.of("Private lore"));
+        ItemStack offhand = sword(null, 3, 0, List.of());
+        when(inventory.getItemInMainHand()).thenReturn(blade);
+        when(inventory.getHeldItemSlot()).thenReturn(2);
+        when(inventory.getItemInOffHand()).thenReturn(offhand);
+        when(inventory.getItem(2)).thenReturn(blade);
+        when(inventory.getItem(40)).thenReturn(offhand);
+        var ender = mock(org.bukkit.inventory.Inventory.class);
+        ItemStack[] contents = new ItemStack[27];
+        contents[26] = blade;
+        when(ender.getContents()).thenReturn(contents);
+        when(alice.getEnderChest()).thenReturn(ender);
+        var previews = new ArrayList<ChatShare>();
+        try (var chat = chat(); var connection = ChatShares.connect((channel, player, text, shares) -> previews.addAll(shares))) {
+            chat.send(alice, null, "[e] [inv] [hand] [offhand] [armor] [item]", null);
+            assertEquals(List.of("ender", "inv", "item", "offhand"), previews.stream().map(share -> share.type).toList());
+            assertEquals(26, previews.get(0).items.get(0).slot);
+            assertEquals(List.of(2, 40), previews.get(1).items.stream().map(item -> item.slot).toList());
+            assertEquals("Alice", previews.get(2).player);
+            ChatShare.Item item = previews.get(2).items.get(0);
+            assertEquals("minecraft:diamond_sword", item.id);
+            assertEquals("Excalibur", item.name);
+            assertEquals(2, item.slot);
+            assertEquals(37, item.damage);
+            assertEquals(Material.DIAMOND_SWORD.getMaxDurability(), item.maxDamage);
+            assertTrue(item.enchanted);
+            assertEquals(3, previews.get(3).items.get(0).count);
+            assertEquals(40, previews.get(3).items.get(0).slot);
+            assertEquals(26, chat.discordSnapshot(alice, "ender").items.get(0).slot);
+            assertNull(chat.discordSnapshot(alice, "armor"));
+            alicePerms.remove(ChatSnapshotSettings.ENDER_PERMISSION);
+            assertNull(chat.discordSnapshot(alice, "ender"));
+            config.set("chat.inventory.enabled", false);
+            chat.reload();
+            assertNull(chat.discordSnapshot(alice, "inv"));
+            chat.send(alice, null, "[inv] [e]", null);
+            assertEquals(4, previews.size());
+        }
+    }
+
     @Test
     void invAndEnderShareACopyThatOthersOpenReadOnly() throws Exception {
         windows();
@@ -555,8 +744,9 @@ class ChatItemTest {
         }
         List<String> warnings = new ArrayList<>();
         ChatSnapshotSettings read = ChatSnapshotSettings.read(shipped, warnings::add);
-        assertEquals(new ChatSnapshotSettings(true, List.of("[inv]", "[inventory]"), List.of("[ender]", "[enderchest]", "[ec]"),
-                ChatSnapshotSettings.DEFAULT_INVENTORY_FORMAT, ChatSnapshotSettings.DEFAULT_ENDER_FORMAT, ChatSnapshotSettings.DEFAULT_HOVER,
+        assertEquals(new ChatSnapshotSettings(true, List.of("[inv]", "[inventory]"), List.of("[ender]", "[enderchest]", "[ec]", "[e]"),
+                List.of("[armor]", "[armour]"), ChatSnapshotSettings.DEFAULT_INVENTORY_FORMAT,
+                ChatSnapshotSettings.DEFAULT_ENDER_FORMAT, ChatSnapshotSettings.DEFAULT_ARMOR_FORMAT, ChatSnapshotSettings.DEFAULT_HOVER,
                 15 * 60_000L), read);
         assertTrue(warnings.isEmpty(), String.join(" | ", warnings));
 

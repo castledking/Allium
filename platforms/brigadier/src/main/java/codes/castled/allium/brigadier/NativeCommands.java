@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static codes.castled.allium.brigadier.NativeMessages.notifyTarget;
 import static codes.castled.allium.brigadier.NativeMessages.say;
@@ -171,14 +172,15 @@ public final class NativeCommands {
         NativeCompanionCommands.register(dispatcher, platform, onlinePlayers);
         registerUtilities(dispatcher, platform, modState, onlinePlayers);
         NativeHelpCommands.register(dispatcher, platform, tree);
-        registerAllium(dispatcher, platform, tree, hide);
+        registerAllium(dispatcher, platform, tree, hide, modState);
     }
 
     // ==================== /allium ====================
 
     /** {@code /allium} ({@code /core}): help, version, reload and the hide.yml editor. */
     private static <S, P> void registerAllium(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
-                                              NativeCommandTree<S> tree, NativeHide hide) {
+                                              NativeCommandTree<S> tree, NativeHide hide,
+                                              NativeModeration.SessionState modState) {
         LiteralArgumentBuilder<S> allium = LiteralArgumentBuilder.<S>literal("allium:allium")
                 .then(LiteralArgumentBuilder.<S>literal("help")
                         .executes(ctx -> NativeHelpCommands.alliumPage(platform, tree, ctx.getSource(), 1))
@@ -208,7 +210,7 @@ public final class NativeCommands {
                     }
                     return 1;
                 }))
-                .then(hide.adminCommand(platform))
+                .then(hide.adminCommand(platform, modState))
                 .then(LiteralArgumentBuilder.<S>literal("status").requires(platform.operatorPermission(NativeDiagnosticsCommands.STATUS))
                         .executes(ctx -> NativeDiagnosticsCommands.status(platform, ctx.getSource())))
                 .then(LiteralArgumentBuilder.<S>literal("commands").requires(platform.operatorPermission(NativeDiagnosticsCommands.STATUS))
@@ -420,19 +422,12 @@ public final class NativeCommands {
                         say(platform, source, "teleport.requester-offline", "{prefix} &cThat player is no longer online.");
                         return 0;
                     }
+                    if (!acceptRequest(platform, teleports, source, from, target, req.here)) return 0;
                     if (req.here) {
-                        if (!teleportWithBack(platform, teleports, source, target, platform.positionOf(from))) {
-                            say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
-                            return 0;
-                        }
                         say(platform, source, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
                                 "{target}", platform.name(from));
                         tell(platform, source, from, "teleport.accepted", "{prefix} &aTeleport request accepted.");
                     } else {
-                        if (!teleportWithBack(platform, teleports, source, from, platform.positionOf(target))) {
-                            say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
-                            return 0;
-                        }
                         tell(platform, source, from, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
                                 "{target}", platform.name(target));
                         say(platform, source, "teleport.accepted", "{prefix} &aTeleport request accepted.");
@@ -552,6 +547,27 @@ public final class NativeCommands {
         return 1;
     }
 
+    private static <S, P> boolean acceptRequest(NativePlatform<S, P> platform, TeleportRequests teleports, S source,
+                                                P sender, P recipient, boolean here) {
+        P mover = here ? recipient : sender;
+        P anchor = here ? sender : recipient;
+        Homes.Position landing = platform.requestLanding(mover, anchor);
+        if (landing != null && moveRequest(platform, teleports, source, mover, landing)) return true;
+        String key = landing == null ? "teleport.unsafe" : "teleport.failed";
+        String message = landing == null ? "{prefix} &cNo safe destination was found. Nothing was teleported."
+                : "{prefix} &cThe teleport could not be completed.";
+        tell(platform, source, mover, key, message);
+        tell(platform, source, anchor, key, message);
+        return false;
+    }
+
+    static <S, P> boolean moveRequest(NativePlatform<S, P> platform, TeleportRequests teleports, S source,
+                                      P mover, Homes.Position landing) {
+        if (!teleportWithBack(platform, teleports, source, mover, landing)) return false;
+        platform.resetRequestFall(mover);
+        return true;
+    }
+
     private static <S, P> int handleTpa(NativePlatform<S, P> platform, TeleportRequests teleports,
                                         NativeModeration.SessionState modState,
                                         S source, String query, boolean here) {
@@ -581,19 +597,12 @@ public final class NativeCommands {
             return 0;
         }
         if (settings.get(targetId, NativeSettings.Toggle.TP_AUTO)) {
+            if (!acceptRequest(platform, teleports, source, from, target, here)) return 0;
             if (here) {
-                if (!teleportWithBack(platform, teleports, source, target, platform.positionOf(from))) {
-                    say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
-                    return 0;
-                }
                 tell(platform, source, target, "teleport.auto-accepted",
                         "{prefix} &aAutomatically accepted teleport request from &f{player}&a.", "{player}", platform.name(from));
                 say(platform, source, "teleport.accepted", "{prefix} &aTeleport request accepted.");
             } else {
-                if (!teleportWithBack(platform, teleports, source, from, platform.positionOf(target))) {
-                    say(platform, source, "teleport.failed", "{prefix} &cThe teleport could not be completed.");
-                    return 0;
-                }
                 say(platform, source, "teleport.success", "{prefix} &aTeleported to &f{target}&a.",
                         "{target}", platform.name(target));
                 tell(platform, source, target, "teleport.auto-accepted",
@@ -811,6 +820,18 @@ public final class NativeCommands {
     private static <S, P> void registerUtilities(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
                                                  NativeModeration.SessionState modState,
                                                  SuggestionProvider<S> onlinePlayers) {
+        // /ping [player] and /pong. Brigadier may ask for suggestions without checking the argument's requirement.
+        Predicate<S> pingOthers = platform.operatorPermission("allium.ping.others");
+        registerAliases(dispatcher, LiteralArgumentBuilder.<S>literal("allium:ping")
+                .requires(NativeCommandTree.permission(platform, "allium.ping", true))
+                .executes(ctx -> ping(platform, modState, ctx.getSource(), null))
+                .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word())
+                        .requires(pingOthers)
+                        .suggests((ctx, builder) -> pingOthers.test(ctx.getSource())
+                                ? onlinePlayers.getSuggestions(ctx, builder) : builder.buildFuture())
+                        .executes(ctx -> ping(platform, modState, ctx.getSource(), StringArgumentType.getString(ctx, "player")))),
+                "ping", "pong");
+
         // /heal [player]
         registerPlayerAction(dispatcher, platform, onlinePlayers, "heal", true, (source, target, self, silent) -> {
             platform.heal(target);
@@ -891,11 +912,7 @@ public final class NativeCommands {
                         .executes(ctx -> condense(platform, ctx.getSource(), StringArgumentType.getString(ctx, "item"))));
         registerAliases(dispatcher, condense, "condense", "compact", "blocks", "toblocks");
 
-        // Gamemode shortcuts: /gmc, /gms, /gma, /gmsp
-        registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gmc", "creative", "gmc", "creativemode");
-        registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gms", "survival", "gms", "survivalmode");
-        registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gma", "adventure", "gma", "adventuremode");
-        registerGamemodeShortcut(dispatcher, platform, onlinePlayers, "gmsp", "spectator", "gmsp", "spectatormode");
+        new NativeGamemodeCommands<>(platform, modState, onlinePlayers).register(dispatcher);
 
         // /depth
         LiteralArgumentBuilder<S> depth = LiteralArgumentBuilder.<S>literal("allium:depth")
@@ -1048,6 +1065,28 @@ public final class NativeCommands {
         return copy.build();
     }
 
+    private static <S, P> int ping(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                    S source, String query) {
+        P sender = platform.playerOrNull(source);
+        if (query == null && sender == null) {
+            say(platform, source, "error.invalid-args", "{prefix} &cUsage: &f{usage}", "{usage}", "/ping <player>");
+            return 0;
+        }
+        P target = query == null ? sender : findPlayerSilently(platform, source, query);
+        if (target == null || !NativeVanishLevels.canSeeVanished(platform, modState, source, target)) {
+            say(platform, source, "error.player-not-found", "{prefix} &cPlayer &f{player} &cnot found.", "{player}", query);
+            return 0;
+        }
+        String latency = Integer.toString(Math.max(0, platform.ping(target)));
+        if (sender != null && platform.id(sender).equals(platform.id(target))) {
+            say(platform, source, "utility.ping-self", "{prefix} &aYour ping: &f{ping}ms&a.", "{ping}", latency);
+        } else {
+            say(platform, source, "utility.ping-other", "{prefix} &f{player}&a's ping: &f{ping}ms&a.",
+                    "{player}", platform.name(target), "{ping}", latency);
+        }
+        return 1;
+    }
+
     private interface PlayerAction<S, P> {
         /** {@code silent}: the command ended with {@code -s} ({@link SilentActions}). */
         void run(S source, P target, boolean self, boolean silent);
@@ -1085,24 +1124,6 @@ public final class NativeCommands {
         boolean isSelf = self != null && platform.id(self).equals(platform.id(target));
         action.run(source, target, isSelf, silent);
         return 1;
-    }
-
-    private static <S, P> void registerGamemodeShortcut(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,
-                                                        SuggestionProvider<S> onlinePlayers, String name,
-                                                        String mode, String... labels) {
-        registerPlayerAction(dispatcher, platform, onlinePlayers, name, true, (source, target, self, silent) -> {
-            if (!platform.setGameMode(target, mode)) {
-                say(platform, source, "player.gamemode-failed", "{prefix} &cCould not change the gamemode to &f{mode}&c.",
-                        "{mode}", mode);
-                return;
-            }
-            if (!self) {
-                say(platform, source, "player.gamemode-other", "{prefix} &aSet &f{player}&a's gamemode to &f{mode}&a.",
-                        "{player}", platform.name(target), "{mode}", mode);
-            }
-            notifyTarget(platform, source, target, self, silent, "player.gamemode-self", "{prefix} &aGamemode set to &f{mode}&a.",
-                    "{prefix} &aGamemode set to &f{mode} &aby &f{staff}&a.", "{mode}", mode);
-        }, labels);
     }
 
     private static <S, P> void registerTimeShortcut(CommandDispatcher<S> dispatcher, NativePlatform<S, P> platform,

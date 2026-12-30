@@ -1085,12 +1085,11 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
 
     void sendTpaRequest(Player from, Player target, boolean here) {
         if (settings.enabled(target.getUniqueId(), Setting.TP_AUTO)) {
+            if (!LegacyTeleportSafety.moveRequest(from, target, here, messageManager)) return;
             if (here) {
-                target.teleport(from.getLocation());
                 send(target, ChatColor.GREEN + "Auto-accepted teleport to " + from.getName() + ".");
                 send(from, ChatColor.GREEN + target.getName() + " auto-accepted your teleport request.");
             } else {
-                from.teleport(target.getLocation());
                 send(from, ChatColor.GREEN + "Teleported to " + target.getName() + " (auto-accepted).");
                 send(target, ChatColor.GREEN + "Auto-accepted teleport request from " + from.getName() + ".");
             }
@@ -1138,12 +1137,11 @@ public final class LegacyBukkitRuntime implements AlliumRuntime, Listener {
             send(target, ChatColor.RED + "That player is no longer online.");
             return true;
         }
+        if (!LegacyTeleportSafety.moveRequest(from, target, req.here, messageManager)) return true;
         if (req.here) {
-            target.teleport(from.getLocation());
             send(target, ChatColor.GREEN + "Teleported to " + from.getName() + ".");
             send(from, ChatColor.GREEN + target.getName() + " accepted your teleport request.");
         } else {
-            from.teleport(target.getLocation());
             send(from, ChatColor.GREEN + "Teleported to " + target.getName() + ".");
             send(target, ChatColor.GREEN + "Accepted teleport request from " + from.getName() + ".");
         }

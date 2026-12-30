@@ -53,6 +53,7 @@ import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
@@ -81,6 +82,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 
@@ -132,6 +134,9 @@ public final class RegenerationService implements Listener {
         final List<CapturedBlock> blocks;
         final Set<ChunkKey> chunks = new HashSet<>();
         final long startAt;
+        @Nullable FallingBlockAnimation animation;
+        int aftermathTicks;
+        double meteorRate;
         int next;
         double budget;
         volatile boolean dirty;
@@ -169,6 +174,7 @@ public final class RegenerationService implements Listener {
     private final Map<UUID, Job> jobs = new ConcurrentHashMap<>();
     private final Map<BlockKey, Job> pending = new ConcurrentHashMap<>();
     private final Map<ChunkKey, Integer> tickets = new ConcurrentHashMap<>();
+    private final Semaphore displays = new Semaphore(256);
     private final ThreadLocal<Deque<Window>> windows = ThreadLocal.withInitial(ArrayDeque::new);
     private final ThreadLocal<Boolean> sweepQueued = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
@@ -197,7 +203,7 @@ public final class RegenerationService implements Listener {
         }
     }
 
-    /** Puts every waiting block back at once, then stops listening. */
+    /** Restore now on Bukkit. On Folia the regions are already stopped at server shutdown. */
     public void disable() {
         closed = true;
         restoreNow(job -> true);
@@ -298,13 +304,14 @@ public final class RegenerationService implements Listener {
             return;
         }
         if (event.blockList().isEmpty() || !breaksBlocks(event) || !regenerates(event.getEntity())) return;
-        capture(event.getLocation(), event.blockList(), commandExplosive != null);
+        capture(event.getLocation(), event.blockList(), commandExplosive != null,
+                commandExplosive == null ? source(event.getEntity()).key() : commandExplosive.key());
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockExplode(BlockExplodeEvent event) {
         if (event.blockList().isEmpty() || !breaksBlocks(event) || !settings.regenerates(Source.BLOCK)) return;
-        capture(event.getBlock().getLocation().add(0.5D, 0.5D, 0.5D), event.blockList(), false);
+        capture(event.getBlock().getLocation().add(0.5D, 0.5D, 0.5D), event.blockList(), false, Source.BLOCK.key());
     }
 
     /** Wind charges (and anything else on newer servers that only toggles doors and buttons) break nothing. */
@@ -326,7 +333,7 @@ public final class RegenerationService implements Listener {
         }
     }
 
-    private void capture(Location center, List<Block> exploded, boolean commandExplosive) {
+    private void capture(Location center, List<Block> exploded, boolean commandExplosive, String source) {
         World world = center.getWorld();
         ExplosionSettings settings = this.settings;
         if (closed || world == null || !settings.worldEnabled(world.getName())) return;
@@ -368,9 +375,8 @@ public final class RegenerationService implements Listener {
                 if (captured.size() >= limit) break;
             }
         }
-        List<CapturedBlock> ordered = RegenOrder.sort(new ArrayList<>(captured.values()), center.getX(), center.getZ());
-        Job job = new Job(UUID.randomUUID(), world, center.getX(), center.getY(), center.getZ(), System.currentTimeMillis(),
-                ordered, System.currentTimeMillis() + settings.delayTicks() * 50L);
+        Job job = job(center, new ArrayList<>(captured.values()), settings.fallingBlockAnimations().contains(source),
+                settings.delayTicks());
         try {
             journal.write(job.remaining());
         } catch (IOException | RuntimeException failed) {
@@ -385,6 +391,41 @@ public final class RegenerationService implements Listener {
         }
         exploded.removeIf(block -> captured.containsKey(key(block)));
         start(job);
+    }
+
+    private Job job(Location center, List<CapturedBlock> blocks, boolean falling, long delayTicks) {
+        double x = center.getX(), z = center.getZ();
+        List<CapturedBlock> ordered = falling ? RegenOrder.spiral(blocks, x, z) : RegenOrder.sort(blocks, x, z);
+        long now = System.currentTimeMillis();
+        Job job = new Job(UUID.randomUUID(), center.getWorld(), x, center.getY(), z, now, ordered, now + delayTicks * 50L);
+        if (falling) job.animation = new FallingBlockAnimation(center.clone(), displays);
+        return job;
+    }
+
+    /**
+     * Unlike a vanilla explosion the meteor has no underlying block list to fall back on.
+     * Journal precisely the checked footprint before removing anything. Never expand it here.
+     */
+    boolean meteor(Location center, List<Block> blocks, MeteorSettings meteor) {
+        if (closed || blocks.isEmpty() || blocks.size() > settings.maxBlocks()
+                || !settings.worldEnabled(center.getWorld().getName())) return false;
+        List<CapturedBlock> captured = new ArrayList<>(blocks.size());
+        for (Block block : blocks) {
+            if (waiting(block)) return false;
+            captured.add(snapshot(block));
+        }
+        Job job = job(center, captured, meteor.fallingBlocks(), 0);
+        job.aftermathTicks = meteor.aftermathTicks();
+        job.meteorRate = meteor.blocksPerSecond() / 20.0;
+        try {
+            journal.write(job.remaining());
+        } catch (IOException | RuntimeException failed) {
+            warnOnce("meteor-journal", "Meteor cancelled because its journal could not be written: " + failed.getMessage());
+            return false;
+        }
+        start(job);
+        for (Block block : blocks) block.setType(Material.AIR, false);
+        return true;
     }
 
     private CapturedBlock snapshot(Block block) {
@@ -425,7 +466,7 @@ public final class RegenerationService implements Listener {
         for (ChunkKey chunk : job.chunks) {
             if (tickets.merge(chunk, 1, Integer::sum) == 1) {
                 UtilitySupport.onRegion(plugin, job.world, chunk.x(), chunk.z(),
-                        () -> job.world.addPluginChunkTicket(chunk.x(), chunk.z(), plugin));
+                        () -> job.world.addPluginChunkTicket(chunk.x(), chunk.z(), PluginStart.bukkitPlugin(plugin)));
             }
         }
         if (closed) return;
@@ -459,6 +500,28 @@ public final class RegenerationService implements Listener {
 
     // -- Restore ---------------------------------------------------------------------------------
 
+    /** Advance the display queue independently of the restore cursor. In-flight cells stay journaled. */
+    private int due(Job job, ExplosionSettings settings) {
+        if (job.aftermathTicks > 0) {
+            job.aftermathTicks--;
+            return job.next;
+        }
+        double perTick = job.meteorRate > 0 ? job.meteorRate : settings.blocksPerTick();
+        job.budget += perTick;
+        int count = (int) job.budget;
+        job.budget -= count;
+        if (job.animation != null) {
+            try {
+                return job.animation.advance(job.blocks, count);
+            } catch (RuntimeException | LinkageError failed) {
+                warnOnce("animation", "Falling-block animation unavailable, continuing regeneration: " + failed);
+                job.animation.close();
+                job.animation = null;
+            }
+        }
+        return Math.min(job.blocks.size(), job.next + count);
+    }
+
     private boolean tick() {
         if (closed) {
             ticker = null;
@@ -466,17 +529,15 @@ public final class RegenerationService implements Listener {
         }
         long now = System.currentTimeMillis();
         ExplosionSettings settings = this.settings;
-        double perTick = settings.blocksPerTick();
         for (Job job : new ArrayList<>(jobs.values())) {
             if (now < job.startAt) continue;
-            job.budget = Math.min(job.budget + perTick, Math.max(1.0D, perTick) * 2.0D);
+            int end = due(job, settings);
             Block last = null;
-            while (job.budget >= 1.0D && job.next < job.blocks.size()) {
-                job.budget -= 1.0D;
+            while (job.next < end) {
                 Block placed = restore(job, job.blocks.get(job.next++));
                 if (placed != null) {
                     last = placed;
-                    if (settings.effects()) particle(placed);
+                    if (settings.effects() && job.animation == null) particle(placed);
                 }
             }
             if (last != null && settings.effects()) {
@@ -504,18 +565,16 @@ public final class RegenerationService implements Listener {
         ServerThread centerRegion = BukkitServerThread.region(plugin, job.world,
                 ((int) Math.floor(job.centerX)) >> 4, ((int) Math.floor(job.centerZ)) >> 4);
         if (now >= job.startAt) {
-            double perTick = settings.blocksPerTick();
-            job.budget = Math.min(job.budget + perTick, Math.max(1.0D, perTick) * 2.0D);
+            int end = due(job, settings);
             Block last = null;
-            while (job.budget >= 1.0D && job.next < job.blocks.size()) {
-                job.budget -= 1.0D;
+            while (job.next < end) {
                 CapturedBlock entry = job.blocks.get(job.next++);
                 ServerThread blockRegion = BukkitServerThread.region(plugin, job.world, entry.x() >> 4, entry.z() >> 4);
                 if (blockRegion.isServerThread()) {
                     Block placed = restore(job, entry);
                     if (placed != null) {
                         last = placed;
-                        if (settings.effects()) particle(placed);
+                        if (settings.effects() && job.animation == null) particle(placed);
                     }
                 } else {
                     job.inFlightCrossRegion.incrementAndGet();
@@ -523,7 +582,7 @@ public final class RegenerationService implements Listener {
                         try {
                             Block placed = restore(job, entry);
                             if (placed != null && settings.effects()) {
-                                particle(placed);
+                                if (job.animation == null) particle(placed);
                                 placed.getWorld().playSound(placed.getLocation().add(0.5D, 0.5D, 0.5D), CHIME, 0.6F, 1.0F);
                             }
                         } finally {
@@ -547,7 +606,7 @@ public final class RegenerationService implements Listener {
             }
             return;
         }
-        if (job.dirty) {
+        if (job.dirty && job.inFlightCrossRegion.get() == 0) {
             persist(job);
         }
         job.task = plugin.getScheduler().runOn(centerRegion, () -> tickFoliaJob(job), () -> {}, 50L);
@@ -562,9 +621,10 @@ public final class RegenerationService implements Listener {
                 handle.cancel();
                 job.task = null;
             }
-            if (BukkitServerThread.isFolia() && !ownsAllRemaining(job)) {
-                // On Folia shutdown/unload off-region, preserve the journal for lossless resume on next start.
-                if (job.next < job.blocks.size()) persist(job);
+            if (BukkitServerThread.isFolia() && (closed || !ownsAllRemaining(job))) {
+                // Folia's shutdown thread can report ownership after the scheduler has halted,
+                // when no region data exists. Keep the journal, including any queued region work.
+                if (job.next < job.blocks.size() && job.inFlightCrossRegion.get() == 0) persist(job);
                 releaseStateWithoutDeletingJournal(job);
                 continue;
             }
@@ -585,6 +645,8 @@ public final class RegenerationService implements Listener {
 
     private void releaseStateWithoutDeletingJournal(Job job) {
         jobs.remove(job.id);
+        if (job.animation != null && plugin.isEnabled()) UtilitySupport.onRegion(plugin, job.world,
+                ((int) Math.floor(job.centerX)) >> 4, ((int) Math.floor(job.centerZ)) >> 4, job.animation::close);
         for (int i = 0; i < job.blocks.size(); i++) {
             CapturedBlock block = job.blocks.get(i);
             pending.remove(new BlockKey(job.world.getUID(), block.x(), block.y(), block.z()), job);
@@ -707,6 +769,7 @@ public final class RegenerationService implements Listener {
 
     private void finish(Job job) {
         jobs.remove(job.id);
+        if (job.animation != null) job.animation.close();
         for (int i = 0; i < job.blocks.size(); i++) {
             CapturedBlock block = job.blocks.get(i);
             BlockKey key = new BlockKey(job.world.getUID(), block.x(), block.y(), block.z());
@@ -716,7 +779,7 @@ public final class RegenerationService implements Listener {
             Integer left = tickets.compute(chunk, (k, count) -> count == null || count <= 1 ? null : count - 1);
             if (left == null) {
                 UtilitySupport.onRegion(plugin, job.world, chunk.x(), chunk.z(),
-                        () -> job.world.removePluginChunkTicket(chunk.x(), chunk.z(), plugin));
+                        () -> job.world.removePluginChunkTicket(chunk.x(), chunk.z(), PluginStart.bukkitPlugin(plugin)));
             }
         }
         deleteJournal(job.id);
@@ -795,7 +858,7 @@ public final class RegenerationService implements Listener {
 
     // -- Keeping waiting spots clear -------------------------------------------------------------
 
-    private boolean waiting(Block block) {
+    boolean waiting(Block block) {
         return !pending.isEmpty() && pending.containsKey(key(block));
     }
 
@@ -824,6 +887,14 @@ public final class RegenerationService implements Listener {
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onForm(BlockFormEvent event) {
         if (waiting(event.getBlock())) event.setCancelled(true);
+    }
+
+    /** Grass can spread to exposed dirt between landing and the layer above it returning. */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
+    public void onSpread(BlockSpreadEvent event) {
+        if (pending.isEmpty()) return;
+        Block block = event.getBlock();
+        if (waiting(block) || waiting(block.getRelative(BlockFace.UP))) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)

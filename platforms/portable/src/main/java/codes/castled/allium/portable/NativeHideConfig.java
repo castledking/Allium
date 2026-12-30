@@ -1,5 +1,6 @@
 package codes.castled.allium.portable;
 
+import codes.castled.allium.hide.HideAdmin;
 import codes.castled.allium.hide.HidePolicyEngine;
 
 import java.io.IOException;
@@ -256,20 +257,11 @@ public final class NativeHideConfig {
         Object tabs = group.get("tabcompletes");
         boolean follows = add && defaultScope && tabs instanceof List
                 && HidePolicyEngine.tabFollowsCommands((List<?>) tabs);
-        List<String> written = new ArrayList<String>();
-        // A WorldEdit-style rule (/wand after the dispatch slash) keeps its own slash in the file.
-        for (String rule : rules) written.add(rule.startsWith("/") ? "/" + rule : rule);
         for (String scope : follows ? Collections.singletonList("commands") : scopes) {
             Object current = group.get(scope);
             LinkedHashSet<String> values = new LinkedHashSet<String>();
             if (current instanceof List) for (Object value : (List<?>) current) values.add(String.valueOf(value));
-            if (add) {
-                values.addAll(written);
-            } else {
-                values.removeAll(written);
-                values.removeAll(rules);
-            }
-            group.put(scope, new ArrayList<String>(values));
+            group.put(scope, HideAdmin.changeRules(values, rules, add));
         }
         return new EditResult(writeGroups(lines, groups), follows);
     }

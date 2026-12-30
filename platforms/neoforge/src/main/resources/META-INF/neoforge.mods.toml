@@ -12,6 +12,9 @@ authors = "castledking"
 displayURL = "https://castled.codes"
 description = "Essentials-style server utilities: homes, warps, teleports, economy, chat, mail and moderation. Runs on the server; vanilla clients need nothing installed."
 
+[[mixins]]
+config = "allium.mixins.json"
+
 [[dependencies.allium]]
 modId = "neoforge"
 type = "required"

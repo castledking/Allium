@@ -156,7 +156,8 @@ class LegacyModulesTest {
                 "codes.castled.allium.legacy.LegacyTravelModule",
                 "codes.castled.allium.legacy.LegacyUtilitiesModule",
                 "codes.castled.allium.chat.ChatFilterEngine",
-                "codes.castled.allium.hide.HidePolicyEngine"
+                "codes.castled.allium.hide.HidePolicyEngine",
+                "codes.castled.allium.hide.HideAdmin"
         };
         for (String name : classNames) {
             Class<?> clazz = Class.forName(name);
@@ -694,6 +695,25 @@ class LegacyModulesTest {
     }
 
     @Test
+    void compatibilitySignClipboardCanMoveOneLineWithoutReplacingTheOtherThree() {
+        Harness h = createHarness();
+        Player player = h.addPlayer("Builder", UUID.randomUUID(), true);
+        Block block = mock(Block.class);
+        Sign sign = mock(Sign.class);
+        when(player.getTargetBlock(org.mockito.ArgumentMatchers.<Set<Material>>isNull(), eq(6))).thenReturn(block);
+        when(block.getState()).thenReturn(sign);
+        when(sign.getLines()).thenReturn(new String[]{"one", "two", "three", "four"},
+                new String[]{"a", "b", "c", "d"});
+        when(sign.update(false, false)).thenReturn(true);
+        assertTrue(h.run(player, "editsign", "copy", "2"));
+        assertTrue(h.run(player, "editsign", "paste", "4"));
+        verify(sign).setLine(0, "a");
+        verify(sign).setLine(1, "b");
+        verify(sign).setLine(2, "c");
+        verify(sign).setLine(3, "two");
+    }
+
+    @Test
     void compatibilitySignEditingUsesClipboardAndRespectsProtectionEvents() {
         Harness h = createHarness();
         Player player = h.addPlayer("Builder", UUID.randomUUID(), true);
@@ -860,10 +880,22 @@ class LegacyModulesTest {
         verify(alice).sendMessage(contains("not accepting teleport requests"));
         assertTrue(h.run(bob, "tptoggle")); // re-enable
 
-        // TpAuto immediately teleports
+        // TpAuto projects a flying Bob onto the first safe floor.
+        var stone = mock(org.bukkit.block.Block.class);
+        var air = mock(org.bukkit.block.Block.class);
+        when(stone.getType()).thenReturn(Material.STONE);
+        when(air.getType()).thenReturn(Material.AIR);
+        when(h.world().getBlockAt(anyInt(), anyInt(), anyInt()))
+                .thenAnswer(call -> call.<Integer>getArgument(1) < 64 ? stone : air);
+        var border = mock(org.bukkit.WorldBorder.class);
+        when(h.world().getWorldBorder()).thenReturn(border);
+        when(border.isInside(any(Location.class))).thenReturn(true);
+        when(bob.getLocation()).thenReturn(new Location(h.world(), 10, 138, 20));
+        when(alice.teleport(any(Location.class))).thenReturn(true);
         assertTrue(h.run(bob, "tpauto"));
         assertTrue(h.run(alice, "tpa", "Bob"));
-        verify(alice).teleport(any(Location.class));
+        verify(alice).teleport(new Location(h.world(), 10, 64, 20));
+        verify(alice).setFallDistance(0);
 
         // TpPos + Top
         when(h.world().getHighestBlockYAt(10, 20)).thenReturn(70);
@@ -1577,6 +1609,19 @@ class LegacyModulesTest {
 
         assertFalse(Files.exists(tempDir.resolve("hide.yml")));
         var hideFile = tempDir.resolve("modules/hide.yml").toFile();
+        Command core = mock(Command.class);
+        when(core.getName()).thenReturn("allium");
+        assertEquals(List.of("list"), h.runtime().onTabComplete(op, core, "core", new String[]{"hide", "group", "default", "li"}));
+        for (String action : List.of("add", "remove")) {
+            assertEquals(List.of("//wand"), h.runtime().onTabComplete(op, core, "core",
+                    new String[]{"hide", "group", "default", action, "-c", "//w"}));
+        }
+        assertTrue(h.runAs(op, "allium", "core", "hide", "group", "default", "list"));
+        verify(op).sendMessage(contains("help, spawn, //wand"));
+        assertEquals(List.of("Guest"), h.runtime().onTabComplete(op, core, "core", new String[]{"hide", "user", "gu"}));
+        assertTrue(h.runAs(op, "allium", "core", "hide", "user", "Guest", "info"));
+        verify(op).sendMessage(argThat((String msg) -> msg.contains("Guest") && msg.contains("default")));
+        verify(op).sendMessage(contains("Available commands"));
         assertTrue(h.runAs(op, "allium", "core", "hide", "creategroup", "Builders"));
         assertTrue(YamlConfiguration.loadConfiguration(hideFile).getBoolean("groups.builders.whitelist"));
         assertTrue(h.runAs(op, "allium", "core", "hide", "removegroup", "BUILDERS"));

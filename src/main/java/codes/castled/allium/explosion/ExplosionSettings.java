@@ -43,7 +43,9 @@ public record ExplosionSettings(
         boolean antiochAnnounce,
         boolean blockWitherSpawnAllWorlds,
         Set<String> witherSpawnBlockedWorlds,
-        boolean blockWitherSpawnAllReasons
+        boolean blockWitherSpawnAllReasons,
+        Set<String> fallingBlockAnimations,
+        MeteorSettings meteor
 ) {
 
     public ExplosionSettings(
@@ -66,7 +68,8 @@ public record ExplosionSettings(
     ) {
         this(sources, commands, delayTicks, blocksPerSecond, effects, disabledWorlds, skipClaims, ignored,
                 maxBlocks, protectHanging, fireballMaxSpeed, explodeMinPower, explodeMaxPower,
-                explodeDefaultPower, explodeIncendiary, antiochAnnounce, false, Set.of(), false);
+                explodeDefaultPower, explodeIncendiary, antiochAnnounce, false, Set.of(), false, Set.of(),
+                MeteorSettings.DEFAULT);
     }
 
     /** Explosions that do not come from Allium's commands. */
@@ -134,6 +137,7 @@ public record ExplosionSettings(
         commands = Collections.unmodifiableMap(new EnumMap<>(commands));
         disabledWorlds = Set.copyOf(disabledWorlds);
         witherSpawnBlockedWorlds = Set.copyOf(witherSpawnBlockedWorlds);
+        fallingBlockAnimations = Set.copyOf(fallingBlockAnimations);
         ignored = ignored.isEmpty() ? Set.of() : Collections.unmodifiableSet(EnumSet.copyOf(ignored));
     }
 
@@ -163,6 +167,15 @@ public record ExplosionSettings(
     /** Blocks put back per tick, per explosion: {@code blocksPerSecond / 20}. */
     public double blocksPerTick() {
         return blocksPerSecond / 20.0D;
+    }
+
+    static boolean fallingBlocks(ConfigurationSection section, String path, boolean fallback, Consumer<String> warn) {
+        String standard = fallback ? "falling-blocks" : "classic";
+        String value = section.getString(path, standard);
+        if ("falling-blocks".equalsIgnoreCase(value)) return true;
+        if ("classic".equalsIgnoreCase(value)) return false;
+        warn.accept("explosions.yml: " + path + " must be classic or falling-blocks; using " + standard + ".");
+        return fallback;
     }
 
     /** Reads {@code explosions.yml}; unknown or out-of-range values fall back to defaults with a warning. */
@@ -196,6 +209,19 @@ public record ExplosionSettings(
                 if (explosive == null || !explosive.regenerates) {
                     warn.accept("explosions.yml: regeneration.commands." + key + " has no switch; only antioch, fireball and explode"
                             + " break blocks.");
+                }
+            }
+        }
+        Set<String> animations = new LinkedHashSet<>();
+        ConfigurationSection animation = regen.getConfigurationSection("animations");
+        if (animation != null) {
+            for (String name : animation.getKeys(false)) {
+                boolean known = sources.keySet().stream().anyMatch(source -> source.key.equals(name))
+                        || commands.keySet().stream().anyMatch(command -> command.key.equals(name));
+                if (!known) {
+                    warn.accept("explosions.yml: unknown regeneration.animations source '" + name + "'.");
+                } else if (fallingBlocks(root, "regeneration.animations." + name, false, warn)) {
+                    animations.add(name);
                 }
             }
         }
@@ -257,6 +283,6 @@ public record ExplosionSettings(
                 regen.getBoolean("effects", true), worlds, regen.getBoolean("skip-claims", true), ignored, maxBlocks,
                 regen.getBoolean("protect-hanging", true), maxSpeed, min, max, fallback,
                 root.getBoolean("explode.incendiary", true), root.getBoolean("antioch.announce", true),
-                blockWitherAll, witherBlockedWorlds, blockWitherAllReasons);
+                blockWitherAll, witherBlockedWorlds, blockWitherAllReasons, animations, MeteorSettings.read(root, warn));
     }
 }

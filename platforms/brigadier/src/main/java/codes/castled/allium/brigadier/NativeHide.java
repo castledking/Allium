@@ -1,8 +1,10 @@
 package codes.castled.allium.brigadier;
 
 import codes.castled.allium.portable.ConfigLayout;
+import codes.castled.allium.hide.HideAdmin;
 import codes.castled.allium.hide.HidePolicyEngine;
 import codes.castled.allium.portable.NativeHideConfig;
+import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePermissions;
 import codes.castled.allium.portable.NativeYaml;
 import com.mojang.brigadier.CommandDispatcher;
@@ -11,6 +13,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 
@@ -370,21 +373,14 @@ public final class NativeHide {
 
     // -- /allium hide --
 
-    <S, P> LiteralArgumentBuilder<S> adminCommand(final NativePlatform<S, P> platform) {
+    <S, P> LiteralArgumentBuilder<S> adminCommand(NativePlatform<S, P> platform,
+                                                       NativeModeration.SessionState modState) {
         Predicate<S> admin = platform.operatorDefault(source -> NativeHelpCommands.permitted(platform, source, ADMIN));
         SuggestionProvider<S> groups = (ctx, builder) -> {
             for (String group : config.groupNames()) if (group.startsWith(builder.getRemaining().toLowerCase(Locale.ROOT))) builder.suggest(group);
             return builder.buildFuture();
         };
-        SuggestionProvider<S> players = (ctx, builder) -> {
-            for (P online : platform.onlinePlayers(ctx.getSource())) {
-                String name = platform.name(online);
-                if (name != null && name.toLowerCase(Locale.ROOT).startsWith(builder.getRemaining().toLowerCase(Locale.ROOT))) {
-                    builder.suggest(name);
-                }
-            }
-            return builder.buildFuture();
-        };
+        SuggestionProvider<S> players = NativeCommands.onlinePlayers(platform, modState);
         SuggestionProvider<S> labels = (ctx, builder) -> {
             CommandDispatcher<S> dispatcher = platform.commandDispatcher(ctx.getSource());
             if (dispatcher != null) {
@@ -416,8 +412,12 @@ public final class NativeHide {
                 .then(LiteralArgumentBuilder.<S>literal("resolve")
                         .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word()).suggests(players)
                                 .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.greedyString())
-                                        .executes(ctx -> resolve(platform, ctx.getSource(), StringArgumentType.getString(ctx, "player"),
+                                        .executes(ctx -> inspectPlayer(platform, modState, ctx,
                                                 StringArgumentType.getString(ctx, "command"))))))
+                .then(LiteralArgumentBuilder.<S>literal("user")
+                        .then(RequiredArgumentBuilder.<S, String>argument("player", StringArgumentType.word()).suggests(players)
+                                .then(LiteralArgumentBuilder.<S>literal("info")
+                                        .executes(ctx -> inspectPlayer(platform, modState, ctx, null)))))
                 .then(LiteralArgumentBuilder.<S>literal("fix")
                         .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.word()).suggests(labels)
                                 .then(RequiredArgumentBuilder.<S, String>argument("permission", StringArgumentType.word())
@@ -439,6 +439,8 @@ public final class NativeHide {
                                         lines -> NativeHideConfig.removeGroup(lines, group(ctx))))))
                 .then(LiteralArgumentBuilder.<S>literal("group")
                         .then(RequiredArgumentBuilder.<S, String>argument("name", StringArgumentType.word()).suggests(groups)
+                                .then(LiteralArgumentBuilder.<S>literal("list")
+                                        .executes(ctx -> listGroup(platform, ctx.getSource(), group(ctx))))
                                 .then(LiteralArgumentBuilder.<S>literal("create")
                                         .then(LiteralArgumentBuilder.<S>literal("whitelist").executes(ctx -> createGroup(platform, ctx, true)))
                                         .then(LiteralArgumentBuilder.<S>literal("blacklist").executes(ctx -> createGroup(platform, ctx, false))))
@@ -461,9 +463,11 @@ public final class NativeHide {
                                                                         commaList(StringArgumentType.getString(ctx, "groups"))))))))
                                 .then(LiteralArgumentBuilder.<S>literal("add")
                                         .then(RequiredArgumentBuilder.<S, String>argument("rules", StringArgumentType.greedyString())
+                                                .suggests(ruleSuggestions(true))
                                                 .executes(ctx -> rules(platform, ctx, true))))
                                 .then(LiteralArgumentBuilder.<S>literal("remove")
                                         .then(RequiredArgumentBuilder.<S, String>argument("rules", StringArgumentType.greedyString())
+                                                .suggests(ruleSuggestions(false))
                                                 .executes(ctx -> rules(platform, ctx, false))))
                                 .then(LiteralArgumentBuilder.<S>literal("check")
                                         .then(RequiredArgumentBuilder.<S, String>argument("rules", StringArgumentType.greedyString())
@@ -472,6 +476,29 @@ public final class NativeHide {
 
     private static <S> String group(CommandContext<S> ctx) {
         return StringArgumentType.getString(ctx, "name").toLowerCase(Locale.ROOT);
+    }
+
+    private <S> SuggestionProvider<S> ruleSuggestions(boolean add) {
+        return (ctx, builder) -> {
+            String input = builder.getRemaining();
+            SuggestionsBuilder word =
+                    builder.createOffset(builder.getStart() + input.lastIndexOf(' ') + 1);
+            for (String choice : HideAdmin.completeRules(config.policy.definition(group(ctx)), add, input)) {
+                word.suggest(choice);
+            }
+            return word.buildFuture();
+        };
+    }
+
+    private <S, P> int listGroup(NativePlatform<S, P> platform, S source, String name) {
+        HidePolicyEngine.Definition definition = config.policy.definition(name);
+        if (definition == null) {
+            NativeMessages.say(platform, source, "hide.failed", "{prefix} &cHide configuration was refused. Check console for details.");
+            return 0;
+        }
+        HideAdmin.listGroup(definition, none(platform, source),
+                (key, fallback, args) -> NativeMessages.say(platform, source, key, fallback, args));
+        return 1;
     }
 
     private <S, P> int createGroup(NativePlatform<S, P> platform, CommandContext<S> ctx, boolean whitelist) {
@@ -607,12 +634,18 @@ public final class NativeHide {
         return out;
     }
 
-    /** {@code /allium hide resolve <player> <command>}: what decides whether the player may run it. */
-    @SuppressWarnings("unchecked")
-    private <S, P> int resolve(NativePlatform<S, P> platform, S source, String name, String line) {
+    /** Both user info and resolve use the same visible online target. A null line requests the whole list. */
+    private <S, P> int inspectPlayer(NativePlatform<S, P> platform, NativeModeration.SessionState modState,
+                                     CommandContext<S> ctx, String line) {
+        S source = ctx.getSource();
+        String name = StringArgumentType.getString(ctx, "player");
         P target = null;
         for (P online : platform.onlinePlayers(source)) {
-            if (name.equalsIgnoreCase(platform.name(online))) target = online;
+            if (name.equalsIgnoreCase(platform.name(online))
+                    && NativeVanishLevels.canSeeVanished(platform, modState, source, online)) {
+                target = online;
+                break;
+            }
         }
         S as = target == null ? null : platform.sourceOf(target);
         CommandDispatcher<S> dispatcher = platform.commandDispatcher(source);
@@ -621,6 +654,25 @@ public final class NativeHide {
                     "{player}", name);
             return 0;
         }
+        if (line != null) return resolve(platform, source, target, as, dispatcher, line);
+        NativeHideConfig current = config;
+        Viewer viewer = viewer(platform, target, current, true);
+        boolean bypass = viewer.bypass != null ? viewer.bypass : platform.isGamemaster(as);
+        Set<String> roots = new LinkedHashSet<>();
+        for (CommandNode<S> root : dispatcher.getRoot().getChildren()) roots.add(root.getName());
+        Set<String> available = HideAdmin.availableCommands(roots, current.enabled ? viewer.groups : Collections.emptyList(),
+                path -> dispatcher.getRoot().getChild(HidePolicyEngine.rootOfPath(path)).canUse(as)
+                        && (path.indexOf(' ') < 0 || platform.parses(as, path)));
+        HideAdmin.userInfo(platform.name(target), viewer.groups, yesNo(platform, source, current.enabled),
+                yesNo(platform, source, bypass), available, none(platform, source),
+                (key, fallback, args) -> NativeMessages.say(platform, source, key, fallback, args));
+        return 1;
+    }
+
+    /** {@code /allium hide resolve <player> <command>}: what decides whether the player may run it. */
+    @SuppressWarnings("unchecked")
+    private <S, P> int resolve(NativePlatform<S, P> platform, S source, P target, S as,
+                               CommandDispatcher<S> dispatcher, String line) {
         String command = HidePolicyEngine.normalize(line);
         String label = HidePolicyEngine.rootOfPath(command);
         CommandNode<S> root = dispatcher.getRoot().getChild(label);

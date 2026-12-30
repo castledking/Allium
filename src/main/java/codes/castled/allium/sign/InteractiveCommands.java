@@ -40,6 +40,7 @@ import static codes.castled.allium.sign.InteractiveCommand.*;
 public final class InteractiveCommands implements SpecCommandHandler, Listener, AutoCloseable {
     private static final List<String> OPERATIONS = List.of("new", "edit", "list", "add", "set", "remove",
             "line", "public", "permission", "cooldown", "save", "cancel", "bind", "unbind", "delete");
+    private static final List<String> ACTION_STARTS = java.util.stream.Stream.concat(TAGS.stream(), LINE_TAGS.stream()).toList();
     private record Draft(InteractiveCommand previous, InteractiveCommand current) {}
     private final Map<UUID, Draft> editors = new ConcurrentHashMap<>();
     private final Map<UUID, Map<UUID, Long>> cooldowns = new ConcurrentHashMap<>();
@@ -218,6 +219,8 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                 button(entry.published() ? "[Public] " : "[Private] ", "public " + (entry.published() ? "off" : "on"), false),
                 button("[Cooldown " + entry.cooldown() + "t] ", "cooldown " + entry.cooldown(), true),
                 button("[Permission " + (entry.permission().isEmpty() ? "none" : entry.permission()) + "]", "permission " + entry.permission(), true));
+        player.spigot().sendMessage(button("[+ Line 1] ", "add [line:1] ", true), button("[+ Line 2] ", "add [line:2] ", true),
+                button("[+ Line 3] ", "add [line:3] ", true), button("[+ Line 4]", "add [line:4] ", true));
         if (entry.published()) {
             player.sendMessage("§7Sign header §f[ic:" + entry.name() + "] §7• $1, $2, $3 use the next three lines");
             for (int n = 1; n <= 4; n++) {
@@ -239,25 +242,31 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
     @Override public Optional<List<String>> customCompletions(CommandSender sender, String label, String[] args) {
         if (args.length == 0) return Optional.of(OPERATIONS);
         String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
-        if (args.length > 2 && !(args.length == 3 && args[0].equalsIgnoreCase("set"))) return Optional.of(List.of());
+        int tag = args[0].equalsIgnoreCase("add") ? 1 : args[0].equalsIgnoreCase("set") ? 2 : -1;
+        if (tag > 0 && args.length > tag) {
+            boolean afterLine = args.length == tag + 2 && LINE_TAGS.contains(args[tag].toLowerCase(Locale.ROOT));
+            var choices = args.length == tag + 1 ? ACTION_STARTS : afterLine ? TAGS : List.<String>of();
+            return Optional.of(choices.stream().filter(o -> o.startsWith(typed)).toList());
+        }
+        if (args.length > 2) return Optional.of(List.of());
         var options = args.length == 1 ? OPERATIONS : switch (args[0].toLowerCase(Locale.ROOT)) {
             case "edit", "delete" -> store.commands().keySet().stream().sorted().toList();
             case "public" -> List.of("on", "off");
             case "bind", "unbind" -> List.of("block", "entity");
             case "line" -> List.of("1", "2", "3", "4");
             case "set", "remove" -> {
-                if (args.length == 3) yield TAGS;
                 var draft = sender instanceof Player player ? editors.get(player.getUniqueId()) : null;
                 yield draft == null ? List.<String>of() : java.util.stream.IntStream.rangeClosed(1, draft.current.actions().size())
                         .mapToObj(Integer::toString).toList();
             }
-            case "add" -> TAGS;
             default -> List.<String>of();
         };
         return Optional.of(options.stream().filter(o -> o.startsWith(typed)).toList());
     }
 
-    void click(Player player, InteractiveCommand command, List<String> args) {
+    void click(Player player, InteractiveCommand command, List<String> args, int signLine) {
+        List<Action> actions = command.actionsFor(signLine);
+        if (actions.isEmpty()) return;
         UUID id = player.getUniqueId();
         if (!canUse(player, command)) {
             player.sendMessage("§cYou do not have permission to use this interaction.");
@@ -274,7 +283,7 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
             }
             times.put(command.id(), now + TimeUnit.MILLISECONDS.toNanos(command.cooldown() * TaskScheduler.MILLIS_PER_TICK));
         }
-        run(player, command, args, 0);
+        run(player, command, args, actions, 0);
     }
 
     private boolean canUse(Player player, InteractiveCommand command) {
@@ -282,14 +291,14 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                 && (command.permission().isEmpty() || player.hasPermission(command.permission()));
     }
 
-    private void run(Player player, InteractiveCommand command, List<String> args, int start) {
+    private void run(Player player, InteractiveCommand command, List<String> args, List<Action> actions, int start) {
         if (find(command.name()) != command || !canUse(player, command)) return;
         try {
-            for (int i = start; i < command.actions().size(); i++) {
-                Action action = command.actions().get(i);
+            for (int i = start; i < actions.size(); i++) {
+                Action action = actions.get(i);
                 int next = i + 1;
                 if (action.kind() == Kind.DELAY) {
-                    BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> run(player, command, args, next),
+                    BukkitServerThread.runFor(plugin, plugin.getScheduler(), player, () -> run(player, command, args, actions, next),
                             () -> {}, action.ticks() * TaskScheduler.MILLIS_PER_TICK);
                     return;
                 }
@@ -299,7 +308,7 @@ public final class InteractiveCommands implements SpecCommandHandler, Listener, 
                         Runnable dispatch = () -> {
                             if (find(command.name()) != command || !player.isOnline()) return;
                             plugin.getServer().dispatchCommand(plugin.getServer().getConsoleSender(), text);
-                            UtilitySupport.onOwner(plugin, player, () -> run(player, command, args, next));
+                            UtilitySupport.onOwner(plugin, player, () -> run(player, command, args, actions, next));
                         };
                         if (BukkitServerThread.isFolia()) plugin.getScheduler().runOnServer(dispatch);
                         else dispatch.run();

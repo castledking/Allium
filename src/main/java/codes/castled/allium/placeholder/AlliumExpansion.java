@@ -1,8 +1,10 @@
 package codes.castled.allium.placeholder;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.compat.ManagedBridge;
 import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.plugin.ServicePriority;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,6 +23,13 @@ final class AlliumExpansion extends PlaceholderExpansion {
 
     static AutoCloseable register(PluginStart plugin, AlliumPlaceholders placeholders) {
         AlliumExpansion expansion = new AlliumExpansion(plugin, placeholders);
+        if (ManagedBridge.managesPlaceholders(PluginStart.bukkitPlugin(plugin))) {
+            plugin.getServer().getServicesManager().register(
+                    PlaceholderExpansion.class, expansion, PluginStart.bukkitPlugin(plugin), ServicePriority.Lowest);
+            plugin.logger().info("Placeholder expansion published as a SugarcaneServices managed backend.");
+            return () -> plugin.getServer().getServicesManager()
+                    .unregister(PlaceholderExpansion.class, expansion);
+        }
         if (!expansion.register()) {
             throw new IllegalStateException("the allium placeholder identifier is already registered");
         }

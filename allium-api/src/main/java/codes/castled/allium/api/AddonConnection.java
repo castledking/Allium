@@ -23,6 +23,15 @@ public interface AddonConnection {
 
     Plugin plugin();
 
+    /**
+     * Records one actionable staff notice under this addon's name and notifies permitted staff.
+     * Call from any thread. Pass a plain, single-line summary (up to 300 characters). Never pass
+     * credentials, URLs, commands containing secrets, or raw external responses. Invalid entries
+     * are ignored, as are calls after disconnection or on hosts without this service.
+     * @since 1.13
+     */
+    default void alert(String message) {}
+
     /** Whether a synchronous inventory edit may proceed while Allium deliveries are active. */
     default boolean canEditInventory(Player player) {
         return false;

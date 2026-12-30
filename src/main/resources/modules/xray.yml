@@ -10,6 +10,15 @@ alerts:
   # Also send individual discoveries to the Xray Discord feed. Rapid finds use that feed whenever configured.
   discord-discoveries: true
 
+# /xray glow [on|off] (allium.xray.glow, spectator only) outlines enabled ore groups around the
+# staff member spectating, visible only to them. For an instant toggle with no dialog, staff can
+# rebind the vanilla Swap Hands keybind to X in Controls: pressing it while spectating toggles.
+# The optional datapack in datapacks/allium-xray-glow also puts a toggle button on the Quick
+# Actions key (default G).
+glow:
+  radius: 32
+  max-blocks: 512
+
 blocks:
   diamond:
     name: Diamond Ore

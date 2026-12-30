@@ -1,4 +1,6 @@
 # Defaults come from Vanilla Tweaks. Values are probabilities from 0 to 1.
+# With More Mob Heads active, SpawnerCraft handles only ingredient mobs and
+# replaces their matching datapack drops. Otherwise it rolls all configured mobs.
 # Set a mob override, or use a head ID from /spawnercraft give <player> head
 # for a specific variant. A head override takes precedence over the mob.
 drops:
@@ -11,7 +13,27 @@ drops:
   #   looting-chance: 0.0051
   #   looting-per-level: 0.0001
 
-# Every H slot must contain a recognized head of the same mob family.
+# Only these mob families supply recipe ingredients and signed spawner cores.
+# Their heads open the guide on right-click. Other heads still drop and can
+# be placed as decorations. Restart after changing this list to register cores.
+ingredient-mobs:
+  - chicken
+  - pig
+  - sheep
+  - cow
+  - zombie
+  - skeleton
+  - spider
+  - creeper
+  - squid
+  - glow_squid
+  - slime
+  - magma_cube
+  - blaze
+  - iron_golem
+  - enderman
+
+# Every H slot must contain a recognized ingredient head of the same mob family.
 # C selects that mob's signed spawner core. Exact vanilla materials and #wool
 # can be specified in ingredients. An item reference uses Allium's item providers.
 #

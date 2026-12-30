@@ -1,0 +1,8 @@
+name: Discord
+main: codes.castled.allium.discord.paper.DiscordAddon
+version: '${version}'
+api-version: '1.20'
+depend: [Allium]
+allium-api: '^1.13'
+allium-addon-dir: true
+folia-supported: true

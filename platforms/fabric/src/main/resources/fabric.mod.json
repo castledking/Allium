@@ -15,6 +15,7 @@
   "entrypoints": {
     "server": ["codes.castled.allium.fabric.AlliumFabric"]
   },
+  "mixins": ["allium.mixins.json"],
   "depends": {
     "fabricloader": ">=${loaderVersion}",
     "minecraft": ["${minecraftVersions}"],

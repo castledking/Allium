@@ -5,9 +5,11 @@ import codes.castled.allium.command.explosion.AntiochCommand;
 import codes.castled.allium.command.explosion.CannonCommand;
 import codes.castled.allium.command.explosion.ExplodeCommand;
 import codes.castled.allium.command.explosion.FireballCommand;
+import codes.castled.allium.command.explosion.MeteorCommand;
 import codes.castled.allium.command.explosion.NukeCommand;
 import codes.castled.allium.core.AbstractModule;
 import codes.castled.allium.explosion.ExplosionSettings;
+import codes.castled.allium.explosion.MeteorService;
 import codes.castled.allium.explosion.RegenerationService;
 
 import java.util.ArrayList;
@@ -15,11 +17,13 @@ import java.util.List;
 
 /**
  * Explosion regeneration and the explosive commands: {@code /antioch}, {@code /fireball},
- * {@code /beezooka}, {@code /kittycannon}, {@code /nuke} and {@code /explode}; {@code explosions.yml}.
+ * {@code /beezooka}, {@code /kittycannon}, {@code /nuke} {@code /explode} and {@code /meteor}; {@code explosions.yml}.
  */
 public final class ExplosionsModule extends AbstractModule {
 
     private RegenerationService regeneration;
+    private MeteorService meteors;
+    private MeteorCommand meteorCommand;
 
     public ExplosionsModule(PluginStart plugin) {
         super(plugin);
@@ -45,6 +49,11 @@ public final class ExplosionsModule extends AbstractModule {
         plugin.getCommandManager().register(CannonCommand.kittycannon(plugin, regeneration));
         plugin.getCommandManager().register(new NukeCommand(plugin, regeneration));
         plugin.getCommandManager().register(new ExplodeCommand(plugin, regeneration));
+        meteors = new MeteorService(plugin, regeneration);
+        meteors.enable();
+        meteorCommand = new MeteorCommand(plugin, regeneration, meteors);
+        meteorCommand.enable();
+        plugin.getCommandManager().register(meteorCommand);
         ExplosionSettings settings = regeneration.settings();
         List<String> sources = new ArrayList<>();
         for (ExplosionSettings.Source source : ExplosionSettings.Source.values()) {
@@ -64,6 +73,14 @@ public final class ExplosionsModule extends AbstractModule {
 
     @Override
     public void onDisable() {
+        if (meteorCommand != null) {
+            meteorCommand.disable();
+            meteorCommand = null;
+        }
+        if (meteors != null) {
+            meteors.disable();
+            meteors = null;
+        }
         if (regeneration != null) {
             regeneration.disable();
             regeneration = null;

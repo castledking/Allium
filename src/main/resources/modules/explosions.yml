@@ -1,12 +1,12 @@
 # Explosion regeneration and the explosive commands: /antioch (/grenade, /tnt), /fireball
-# (/fireentity, /fireskull), /beezooka (/beecannon), /kittycannon, /nuke and /explode.
+# (/fireentity, /fireskull), /beezooka (/beecannon), /kittycannon, /nuke, /explode and /meteor.
 #
 # An explosion that regenerates breaks its blocks with no drops: what containers held stays inside
 # them, and the torches, signs, plants and doors resting on the blocks (and the sand and gravel
 # above them) go with them instead of popping off or falling. After delay-seconds the blocks come
 # back, the lowest first and the attached ones last. Until then nothing can be placed, poured,
-# flow or spread into the hole, and its chunks stay loaded. Stopping the server puts everything
-# back at once; after a crash the next start finishes the job from plugins/Allium/regeneration/.
+# flow or spread into the hole, and its chunks stay loaded. Stopping a Bukkit server puts everything
+# back at once. After a crash or a Folia shutdown, the next start resumes from plugins/Allium/regeneration/.
 regeneration:
   # Which explosions put their blocks back. Those that are off break blocks as usual.
   sources:
@@ -28,11 +28,17 @@ regeneration:
     antioch: true
     fireball: true
     explode: true
+  # Choose classic or falling-blocks for any of the source or command names above.
+  # Classic restores blocks from the rim inward. Falling-blocks spirals them down into place.
+  # Missing entries use classic. An animation never enables a disabled regeneration source.
+  animations:
+    creeper: classic
+    explode: classic
   # Seconds after an explosion before its blocks start coming back.
   delay-seconds: 5
   # Blocks put back per second, per explosion.
   blocks-per-second: 40
-  # Hearts and a chime as blocks come back.
+  # Play a chime as blocks return. Classic also shows hearts.
   effects: true
   # Worlds where nothing regenerates.
   disabled-worlds: []
@@ -66,6 +72,31 @@ explode:
   default-power: 2
   # Whether its fireball sets fires.
   incendiary: true
+
+# /meteor opens Meteor Strike for players with allium.meteor (operators by default).
+# A strike always regenerates. It is refused in regeneration.disabled-worlds, in unloaded
+# terrain, over the block limit, or if its crater or support margin touches a GriefPrevention
+# claim or a local WorldGuard region. Global build and explosion restrictions also apply.
+# Unrelated __global__ settings such as fall-damage leave wilderness open.
+# Ownership, bypass and skip-claims cannot override this check.
+meteor:
+  # Five increasing crater radii in blocks, each between 2 and 10.
+  radii: [3, 4, 5, 6, 7]
+  default-power: 3
+  # Ticks between steps of the two glass trails around the menu.
+  border-ticks: 2
+  # Maximum distance to the block under the crosshair at launch.
+  range: 96
+  countdown-seconds: 3
+  descent-ticks: 40
+  # How long to show the magma pool, ice spires or vortex before rebuilding.
+  # The scenery cannot start fires, flow, hurt players or drop items.
+  aftermath-seconds: 4
+  # Horizontal speed at the impact point, fading to zero four blocks beyond the rim.
+  # Set to 0 to turn off knockback. Players and mobs on protected land are skipped.
+  knockback: 1.6
+  animation: falling-blocks
+  blocks-per-second: 160
 
 # Separate world rule for Wither spawning (independent of explosion regeneration above).
 wither-spawn:

@@ -33,6 +33,7 @@ class HeadRecipesDeliveryTest {
     @BeforeEach
     void setUp() {
         heads = mock(Heads.class);
+        when(heads.isIngredient("zombie")).thenReturn(true);
         headStack = mockItem(Material.PLAYER_HEAD, 2);
         paperStack = mockItem(Material.PAPER, 2);
         when(heads.mob(headStack)).thenReturn("zombie");

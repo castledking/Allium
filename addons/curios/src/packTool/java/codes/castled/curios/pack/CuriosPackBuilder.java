@@ -31,6 +31,9 @@ public final class CuriosPackBuilder {
     private static final int NEGATIVE_BASE = 0xE301;
     private static final int PANEL_IN = 0xE310;
     private static final String CURIOS_ASSETS = "assets/curios/";
+    private static final Set<String> NATIVE_PLUSHIE_BACKGROUNDS = Set.of(
+            CURIOS_ASSETS + "textures/gui/sprites/tooltip/simple_background.png",
+            CURIOS_ASSETS + "textures/gui/sprites/tooltip/fabled_background.png");
 
     static {
         ICONS.put("charm", "slot/charm");
@@ -82,6 +85,20 @@ public final class CuriosPackBuilder {
             }
         }
         return copy;
+    }
+
+    private static byte[] nativeTooltipBackground(Path source) throws IOException {
+        BufferedImage image = toArgb(ImageIO.read(source.toFile()));
+        if (image.getRGB(0, 0) != 0xffff00ff) {
+            return Files.readAllBytes(source);
+        }
+        // The three pixels encode the old card shader header. The vanilla tooltip draws them as color.
+        image.setRGB(0, 0, 0);
+        image.setRGB(1, 0, 0);
+        image.setRGB(2, 0, 0);
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(image, "PNG", png);
+        return png.toByteArray();
     }
 
     private static SliceResult slicePanel(BufferedImage image) {
@@ -423,7 +440,7 @@ public final class CuriosPackBuilder {
             }
             for (Path p : assetFiles) {
                 String path = packDir.relativize(p).toString().replace('\\', '/');
-                byte[] bytes = Files.readAllBytes(p);
+                byte[] bytes = NATIVE_PLUSHIE_BACKGROUNDS.contains(path) ? nativeTooltipBackground(p) : Files.readAllBytes(p);
                 writeBytes(archive, path, bytes);
                 // Saved lore still uses sf:card_frame, and the tooltip style still points to sf's sprites.
                 if (path.equals(CURIOS_ASSETS + "font/card_frame.json")

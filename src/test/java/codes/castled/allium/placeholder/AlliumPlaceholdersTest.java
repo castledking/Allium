@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -112,6 +113,7 @@ class AlliumPlaceholdersTest {
         assertEquals("Steve", placeholders.request(steve, "nickname"), "without chat, the player's name");
         assertEquals("12:00 PM", placeholders.request(steve, "world_time"));
         assertEquals("12:00", placeholders.request(steve, "world_time_24h"));
+        assertTrue(placeholders.request(null, "server_time").matches("[0-9]{2}/[0-9]{2}/[0-9]{4} [0-9:]{8} .+"));
         assertEquals("Feb 1, 0", placeholders.request(steve, "world_date"));
         assertEquals("-13 64 300", placeholders.request(steve, "x") + " " + placeholders.request(steve, "y") + " " + placeholders.request(steve, "z"),
                 "block coordinates, rounded down");

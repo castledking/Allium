@@ -8,6 +8,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockSupport;
+import org.bukkit.block.data.Levelled;
 
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -29,6 +30,95 @@ public final class DestinationSafety {
     private static final double HALF_WIDTH = 0.3;
     private static final double HEIGHT = 1.8;
     private static final int LANDING_SCAN = 16;
+
+    /**
+     * A player accepting a request cannot grant the traveler a safe flight. Search down from the
+     * live anchor, including when it is above build height. Never use a roof above it, jump past
+     * an obstruction into a cave, or generate chunks for a player who has already moved away.
+     * Called on the anchor owner, both at preflight and after any warmup.
+     */
+    public Optional<Location> requestLanding(PluginStart plugin, Location anchor) {
+        if (anchor == null || anchor.getWorld() == null || !coordinateBounds(anchor)) return Optional.empty();
+        World world = anchor.getWorld();
+        int x = anchor.getBlockX(), z = anchor.getBlockZ();
+        int min = world.getMinHeight(), max = world.getMaxHeight();
+        if (anchor.getY() < min || !world.isChunkLoaded(x >> 4, z >> 4)) return Optional.empty();
+        Location point = anchor.clone();
+        point.setY(Math.min(point.getY(), max - HEIGHT));
+        if (!withinWorld(point)) return Optional.empty();
+
+        for (int y = Math.min(max - 1, anchor.getBlockY()); y >= min; y--) {
+            Block block = world.getBlockAt(x, y, z);
+            if (landingHazard(block.getType())) return Optional.empty();
+            if (block.isPassable() && block.getType() != Material.WATER) continue;
+
+            // A cliff edge or a chunk boundary may not support every corner. Retry on the
+            // center of this same block only, never a different column or a deeper surface.
+            for (int attempt = 0; attempt < 2; attempt++) {
+                if (attempt == 1) {
+                    point.setX(x + .5);
+                    point.setZ(z + .5);
+                }
+                double top = support(world, block, x, y, z, point);
+                if (top <= 0 || (y + top > anchor.getY() + 1e-5 && block.getType() != Material.WATER)) continue;
+                point.setY(y + top);
+                if (withinWorld(point) && landingClear(plugin, world, point, y)) return Optional.of(point);
+            }
+            return Optional.empty();
+        }
+        return Optional.empty();
+    }
+
+    private static boolean landingHazard(Material type) {
+        return danger(type) || type == Material.SWEET_BERRY_BUSH || type == Material.WITHER_ROSE
+                || type == Material.NETHER_PORTAL || type == Material.END_PORTAL || type == Material.END_GATEWAY
+                || type == Material.POINTED_DRIPSTONE;
+    }
+
+    private static boolean landingClear(PluginStart plugin, World world, Location point, int surfaceY) {
+        var footprint = new Footprint(point);
+        int headY = floor(Math.nextDown(point.getY() + HEIGHT));
+        for (int x = footprint.minX(); x <= footprint.maxX(); x++) {
+            for (int z = footprint.minZ(); z <= footprint.maxZ(); z++) {
+                int cx = x >> 4, cz = z >> 4;
+                if (cx != point.getBlockX() >> 4 || cz != point.getBlockZ() >> 4) {
+                    if (BukkitServerThread.isFolia() && !BukkitServerThread.region(plugin, world, cx, cz).isServerThread()) return false;
+                    if (!world.isChunkLoaded(cx, cz)) return false;
+                }
+                if (x != point.getBlockX() || z != point.getBlockZ()) {
+                    Block neighbor = world.getBlockAt(x, surfaceY, z);
+                    if (landingHazard(neighbor.getType())
+                            || surfaceY + support(world, neighbor, x, surfaceY, z, point) != point.getY()) return false;
+                }
+                for (int y = surfaceY + 1; y <= headY; y++) {
+                    Block body = world.getBlockAt(x, y, z);
+                    if (!body.isPassable() || landingHazard(body.getType())) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static double support(World world, Block block, int x, int y, int z, Location point) {
+        if (block.getType() == Material.WATER) {
+            // A waterfall may run straight into a ravine or the void.
+            return block.getBlockData() instanceof Levelled water && water.getLevel() == 0 ? 1 : 0;
+        }
+        if (sturdy(world, x, y, z, block)) return 1;
+        if (block.isPassable() || block.getType().hasGravity()) return 0;
+        // A lower slab, path or carpet has a fractional standing height. Use the local collision
+        // shape, not the material's bounding cube. Narrow posts are not stable landing pads.
+        double left = Math.max(0, point.getX() - HALF_WIDTH - x), right = Math.min(1, point.getX() + HALF_WIDTH - x);
+        double near = Math.max(0, point.getZ() - HALF_WIDTH - z), far = Math.min(1, point.getZ() + HALF_WIDTH - z);
+        double top = 0, supported = 0;
+        for (var box : block.getCollisionShape().getBoundingBoxes()) {
+            if (box.getMinX() >= right || box.getMaxX() <= left || box.getMinZ() >= far || box.getMaxZ() <= near) continue;
+            top = Math.max(top, box.getMaxY());
+            if (box.getMinX() <= left && box.getMaxX() >= right && box.getMinZ() <= near && box.getMaxZ() >= far)
+                supported = Math.max(supported, box.getMaxY());
+        }
+        return top <= 1 && top == supported ? top : 0;
+    }
 
     public Optional<Location> resolve(Location requested, TeleportSettings rules) {
         Objects.requireNonNull(rules, "rules");

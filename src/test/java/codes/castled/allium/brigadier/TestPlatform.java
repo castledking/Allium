@@ -1,7 +1,9 @@
 package codes.castled.allium.brigadier;
 
+import codes.castled.allium.chatshare.ChatShare;
 import codes.castled.allium.portable.Homes;
 import codes.castled.allium.portable.NativeConfig;
+import codes.castled.allium.portable.NativeRequestLanding;
 import codes.castled.allium.portable.NativeText;
 import com.mojang.brigadier.CommandDispatcher;
 
@@ -21,6 +23,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         final UUID id = UUID.randomUUID();
         final String name;
         boolean op;
+        int ping;
         String gameMode = "survival";
         int treeRefreshes;
         Homes.Position position = new Homes.Position("minecraft:overworld", 0.5, 64, 0.5, 0F, 0F);
@@ -35,7 +38,7 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
         Homes.Position bed;
         /** Fall protection: in mid-air, and how many slow fall renewals were given. */
         boolean airborne;
-        int slowFalls;
+        int slowFalls, requestResets;
         int clears;
         /** Items by id in slot order, counted by clearItems; null when this pretend loader cannot count. */
         java.util.LinkedHashMap<String, Integer> items;
@@ -143,6 +146,11 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public String name(Player player) { return player.name; }
     @Override public Collection<Player> onlinePlayers(Source source) { return new ArrayList<>(online); }
     @Override public Homes.Position positionOf(Player player) { return player.position; }
+    NativeRequestLanding.Surface requestSurface = (x, y, z, box) -> y == 63 ? 1 : 0;
+    @Override public Homes.Position requestLanding(Player mover, Player anchor) {
+        return NativeRequestLanding.find(anchor.position, 0.6, 1.8, -64, 319, 0, 0, 60000000, requestSurface);
+    }
+    @Override public void resetRequestFall(Player mover) { mover.requestResets++; }
     @Override public Homes.Position defaultSpawn(Source source) { return spawn; }
     @Override public boolean teleport(Source source, Player player, Homes.Position destination) {
         if (destination == null || !reachableWorlds.contains(destination.world)) return false;
@@ -157,6 +165,12 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public void reply(Source source, String message) { console.add(message); }
     @Override public void send(Player player, String message) { player.lines.add(NativeText.of(message)); }
     @Override public void send(Player player, NativeText line) { player.lines.add(line); }
+    final List<String> captures = new ArrayList<>();
+    final Map<String, List<ChatShare.Item>> shareItems = new java.util.HashMap<>();
+    @Override public ChatShare chatShare(Player player, String type) {
+        captures.add(type);
+        return new ChatShare(player.name, type, shareItems.getOrDefault(type, List.of()));
+    }
     final List<String> broadcasts = new ArrayList<>();
     @Override public void broadcast(Source source, String message) { broadcasts.add(message.replaceAll("§.", "")); }
     @Override public void heal(Player player) { }
@@ -179,9 +193,9 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public void feed(Player player) { }
     @Override public boolean toggleFly(Player player) { return false; }
     @Override public String gameMode(Player player) { return player.gameMode; }
-    @Override public boolean setGameMode(Player player, String mode) { return false; }
+    @Override public boolean setGameMode(Player player, String mode) { player.gameMode = mode; return true; }
     @Override public int seaLevel(Player player) { return 63; }
-    @Override public int ping(Player player) { return 0; }
+    @Override public int ping(Player player) { return player.ping; }
     @Override public boolean setTime(Source source, long ticks) { return false; }
     @Override public boolean setWeather(Source source, String mode) { return false; }
     @Override public void clearInventory(Player player) { player.clears++; }
@@ -290,8 +304,13 @@ final class TestPlatform implements NativePlatform<TestPlatform.Source, TestPlat
     @Override public String heldItemId(Player player) { return player.heldId; }
     @Override public Boolean heldSkullHasOwner(Player player) { return player.heldSkullOwner != null; }
     @Override public boolean setHeldSkullOwner(Player player, String owner) { player.heldSkullOwner = owner; return true; }
-    @Override public int heldItemCount(Player player) { return 0; }
-    @Override public int consumeHeldItem(Player player) { return 0; }
+    @Override public int heldItemCount(Player player) { return player.heldCount; }
+    @Override public int consumeHeldItem(Player player) {
+        int removed = player.heldCount;
+        player.heldCount = 0;
+        player.heldId = player.heldName = player.customName = null;
+        return removed;
+    }
     @Override public Map<String, Integer> consumeSellableItems(Player player, Predicate<String> sellable) { return Collections.emptyMap(); }
     @Override public Object serverHandle(Source source) { return null; }
     @Override public int maxPlayers(Source source) { return 20; }

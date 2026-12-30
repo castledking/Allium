@@ -11,6 +11,7 @@ import codes.castled.allium.item.library.SkullProfiles;
 import codes.castled.allium.util.AlliumLogger;
 import codes.castled.allium.message.MessageManager;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.player.PendingGamemodes;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.ServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
@@ -107,6 +108,40 @@ class FoliaUtilityCommandsTest {
         when(p.isOnline()).thenReturn(true);
         when(p.hasPermission(anyString())).thenReturn(true);
         return p;
+    }
+
+    @Test
+    void retiringTargetQueuesForTheCheckedUuidAndRepliesOnStaffRegion() {
+        Harness h = harness();
+        var pending = mock(PendingGamemodes.class);
+        var cmd = new GamemodeCommand(h.plugin(), pending);
+        UUID id = h.target().getUniqueId();
+        when(pending.queueIfOffline(id, "Target", GameMode.SURVIVAL, "Sender", true))
+                .thenReturn(CompletableFuture.completedFuture(null));
+        try (var platform = mockStatic(BukkitServerThread.class, CALLS_REAL_METHODS)) {
+            platform.when(BukkitServerThread::isFolia).thenReturn(true);
+            platform.when(() -> BukkitServerThread.entity(h.plugin(), h.sender())).thenReturn(h.senderOwner());
+            platform.when(() -> BukkitServerThread.entity(h.plugin(), h.target())).thenReturn(h.targetOwner());
+            var retired = ArgumentCaptor.forClass(Runnable.class);
+            cmd.execute(new BukkitCommandContext(h.plugin(), CoreCommandSpecs.GAMEMODE, h.sender(), "gms",
+                    new String[]{"survival", "Target"}, true));
+            verify(h.scheduler()).runOn(eq(h.targetOwner()), any(), retired.capture(), eq(0L));
+            when(h.senderOwner().isServerThread()).thenReturn(false);
+            when(h.target().isOnline()).thenReturn(false);
+            retired.getValue().run();
+            verifyNoInteractions(pending);
+
+            var callbacks = ArgumentCaptor.forClass(Runnable.class);
+            verify(h.scheduler()).runOn(eq(h.senderOwner()), callbacks.capture(), any(), eq(0L));
+            when(h.senderOwner().isServerThread()).thenReturn(true);
+            callbacks.getValue().run();
+            verify(pending).queueIfOffline(id, "Target", GameMode.SURVIVAL, "Sender", true);
+            verify(h.scheduler(), times(2)).runOn(eq(h.senderOwner()), callbacks.capture(), any(), eq(0L));
+            callbacks.getValue().run();
+            verify(h.messages()).send(h.sender(), Messages.GAMEMODE_QUEUED, "{player}", "Target", "{mode}", "Survival");
+            verify(h.target(), never()).setGameMode(any());
+            verify(h.scheduler(), never()).runOnServer(any());
+        }
     }
 
     @Test

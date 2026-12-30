@@ -52,7 +52,7 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
 
     @Override
     public void onPacketSend(PacketSendEvent event) {
-        if (event.isCancelled() || !(event.getPlayer() instanceof Player player) || player.getGameMode() == GameMode.CREATIVE) return;
+        if (event.isCancelled() || !(event.getPlayer() instanceof Player player)) return;
         var type = event.getPacketType();
         try {
             if (type == PacketType.Play.Server.WINDOW_ITEMS) {
@@ -96,6 +96,12 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
 
     private ItemStack frame(ItemStack item, Player viewer) {
         if (item == null || item.isEmpty()) return item;
+        if (viewer.getGameMode() == GameMode.CREATIVE) {
+            // CraftEngine backs up both /frame markers and styled items before creative slot edits.
+            if (item.getVersion().isOlderThan(ClientVersion.V_1_21_2)) return item;
+            var data = item.getComponentOr(ComponentTypes.CUSTOM_DATA, null);
+            if (data == null || data.getTagOrNull("craftengine:network_data") == null) return item;
+        }
         if (item.getVersion().isOlderThan(ClientVersion.V_1_20_5)) return legacy(item, viewer);
         var lore = item.getComponentOr(ComponentTypes.LORE, null);
         if (lore == null) return item;
@@ -144,6 +150,7 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
             if (marker == null) content.add(line);
             else if (frame == null) frame = marker;
         }
+        if (frame == null) frame = craftEngineFrame(item);
         if (frame == null) return null;
         if (name == null) {
             var material = Material.matchMaterial(item.getType().getName().toString());
@@ -155,6 +162,8 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
         var panel = plugin.framePanels().panel(frame, plugin.automaticFrame(viewer), content.size(), width, 0);
         if (panel == null) return null;
         var shown = new ArrayList<Component>();
+        // Jade inserts the mod name before creative lore. Keep the raised crest clear of that line.
+        if (viewer.getGameMode() == GameMode.CREATIVE) shown.add(Component.empty());
         shown.add(glyph(panel.header(), panel.font()));
         for (int i = 0; i < content.size(); i++) {
             shown.add(Component.empty().append(glyph(panel.prefixes().get(i), panel.font())).append(content.get(i)));
@@ -162,6 +171,17 @@ final class FrameItemPackets extends PacketListenerAbstract implements AutoClose
         shown.add(glyph(panel.last(), panel.font()));
         if (panel.blankAfter()) shown.add(Component.empty());
         return shown;
+    }
+
+    private String craftEngineFrame(ItemStack item) {
+        if (item.getVersion().isOlderThan(ClientVersion.V_1_21_2)) return null;
+        var style = item.getComponentOr(ComponentTypes.TOOLTIP_STYLE, null);
+        if (style == null) return null;
+        var id = style.getTooltipLoc();
+        if (!"curios".equals(id.getNamespace()) || TOOLTIP.equals(id)) return null;
+        var data = item.getComponentOr(ComponentTypes.CUSTOM_DATA, null);
+        if (data == null || data.getStringTagValueOrNull("craftengine:id") == null) return null;
+        return plugin.framePanels().draws(id.getKey()) ? id.getKey() : null;
     }
 
     private static Component glyph(String value, String font) {

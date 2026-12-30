@@ -55,7 +55,7 @@ import java.util.stream.Stream;
 public final class AlliumApiService implements AlliumApi, Listener {
 
     /** The API version this Allium provides; kept equal to {@code alliumApiVersion} in gradle.properties. */
-    public static final ApiVersion API_VERSION = new ApiVersion(1, 12, 0);
+    public static final ApiVersion API_VERSION = new ApiVersion(1, 13, 0);
 
     /** Classes whose presence in an addon's own jar means it shaded the API. */
     static final List<Class<?>> API_PROBES = List.of(AlliumApi.class, CommandSpec.class, TaskScheduler.class);
@@ -404,7 +404,16 @@ public final class AlliumApiService implements AlliumApi, Listener {
         if (!addon.isEnabled()) {
             throw new AddonRefusedException(addon.getName() + " can connect only while it is enabled (call connect from onEnable).");
         }
-        return sessions.computeIfAbsent(addon.getName(), name -> new AddonSession(allium, addon));
+        return sessions.compute(addon.getName(), (name, current) -> {
+            if (current != null) {
+                if (current.plugin() == addon) return current;
+                if (current.plugin().isEnabled()) {
+                    throw new AddonRefusedException("Another instance of " + name + " is still connected to Allium.");
+                }
+                current.close();
+            }
+            return new AddonSession(allium, addon);
+        });
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -437,10 +446,13 @@ public final class AlliumApiService implements AlliumApi, Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDisable(PluginDisableEvent event) {
-        AddonSession session = sessions.remove(event.getPlugin().getName());
-        if (session != null) {
+        Plugin plugin = event.getPlugin();
+        // A late disable for a retired loader must never tear down the replacement's commands or tasks.
+        sessions.computeIfPresent(plugin.getName(), (name, session) -> {
+            if (session.plugin() != plugin) return session;
             session.close();
-        }
+            return null;
+        });
     }
 
     /** Disables managed directory addons and releases every addon's connection (Allium is disabling). */

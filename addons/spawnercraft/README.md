@@ -22,20 +22,33 @@ VanillaTweaks.net, used in accordance with their terms and conditions.
 Set `drops.mobs.<mob>` or `drops.heads.<head-id>` in `plugins/Allium/addons/SpawnerCraft/config.yml`.
 Each supports `enabled`, `chance` without Looting, `looting-chance` at Looting I, and
 `looting-per-level` above Looting I. Variant settings take precedence for the numeric fields.
-Setting `enabled: false` disables the whole mob or the specific head. If the datapack is
-installed, its regular heads still drop and can be placed as decorations. Crafting and
-guide interactions accept signed SpawnerCraft heads, legacy Allium heads, and matching
-More Mob Heads drops. Legacy head recognition uses the skin and note sound or the original Allium profile ID.
+Setting `enabled: false` disables the addon's roll for the whole mob or the specific head.
 
-- Eight heads from one mob around its spawner core produce a spawner of that type.
-- Eight heads from one mob around paper produce a bound Curios card of that mob.
-  Eight mob heads around a Paper craft a Simple trading card of that mob with a random quality roll (1–100) by default (`result.weights: { SIMPLE: 1 }`). Set `result.weights: {}` to use the Curios drop pool weights or specify custom tier odds.
+The `ingredient-mobs` list defaults to the 15 mob families in the spawner core shop.
+Only listed heads open the recipe guide, work in head recipes and are protected from placement.
+The other heads still drop, can be placed normally and have no recipe lore. All variants of
+a mob follow the same rule. This applies to signed SpawnerCraft items, recognized legacy
+Allium heads and matching More Mob Heads drops. Restart after editing `ingredient-mobs`
+so Allium can register the matching core variants.
+
+SpawnerCraft checks the active `more_mob_heads:entities/cow` loot table to detect Vanilla
+Tweaks' More Mob Heads. When active, the datapack handles decorative drops. SpawnerCraft
+removes matching datapack heads from ingredient mob loot before making its own roll, even
+if that roll misses. This includes SpawnerMeta virtual stack kills. Other loot, signed items
+and vanilla mob skulls are left alone. Without the pack, SpawnerCraft rolls both decorative
+and ingredient heads. Disabling the addon drops globally or for a mob leaves its datapack
+loot alone.
+
+- Eight ingredient heads from one mob around its spawner core produce a spawner of that type.
+- Eight matching ingredient heads around paper produce a bound Simple Curios card of that mob
+  with a random quality roll (1–100). Set `result.weights: {}` to use the Curios drop pool weights
+  or specify custom tier odds.
 - Trading a Curios card in (`/curios trade`, or the card menu) pays SpawnerCraft heads of the
   card's mob, in the mob's default look (pale wolf, white sheep).
-- Right-click a SpawnerCraft head or core, or run `/spawnercraft guide <mob>`, to see recipes in the
+- Right-click an ingredient head or core, or run `/spawnercraft guide <mob>`, to see recipes in the
   read-only crafting-table window. Pages rotate every three seconds. Left-click or right-click a
   recipe slot to go forward or back.
-- `/spawnercraft give <player> <head|core> <mob or head ID> [amount]` gives ingredients.
+- `/spawnercraft give <player> <head|core> <mob or head ID> [amount]` gives heads or cores.
   Tab completion lists head IDs for the drop settings. `/i allium:spawner_core;<mob>` also
   gives a signed core and completes the supported mob names.
 

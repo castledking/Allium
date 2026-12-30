@@ -239,6 +239,40 @@ class ChatFoliaTest {
     }
 
     @Test
+    void chatShowReadsOnlyOnTheWritersRegionAndRejectsOffThreadLinkedRequests() throws Exception {
+        FoliaHarness h = new FoliaHarness();
+        h.config.set("chat.inventory.enabled", true);
+        Player alice = h.player("Alice", h.world, 0, 0);
+        h.perms.get(alice).addAll(Set.of("allium.chatshow", ChatSnapshotSettings.INVENTORY_PERMISSION));
+        doAnswer(inv -> List.of(alice)).when(h.server).getOnlinePlayers();
+        var inventory = mock(org.bukkit.inventory.PlayerInventory.class);
+        when(alice.getInventory()).thenAnswer(inv -> {
+            assertEquals(h.regionOf(alice), h.currentRegion.get());
+            return inventory;
+        });
+        var context = mock(BukkitCommandContext.class);
+        when(context.sender()).thenReturn(alice);
+        when(context.label()).thenReturn("chatshow");
+        when(context.args()).thenReturn(new String[]{"inv"});
+        when(context.spec()).thenReturn(CoreCommandSpecs.CHAT_SPECS.stream()
+                .filter(spec -> spec.canonicalName().equals("chatshow")).findFirst().orElseThrow());
+
+        try (var ignored = h.mockFolia();
+             var service = new ChatService(h.plugin, h.repository, h.ioQueue::add, mock(ChatRelay.class))) {
+            service.enable();
+            h.drainIo();
+            h.drainRegion(alice);
+            assertEquals(null, service.discordSnapshot(alice, "inv"));
+            service.dispatch(context);
+            verify(alice, never()).getInventory();
+            h.drainRegion(alice);
+            verify(alice).getInventory();
+            assertEquals(1, service.history().visible(alice.getUniqueId(), System.currentTimeMillis()).size());
+            h.runInRegion(alice, () -> assertEquals("inv", service.discordSnapshot(alice, "inv").type));
+        }
+    }
+
+    @Test
     void periodicRefreshRoutesToEntityRegionAndCoalescesInFlight() throws Exception {
         FoliaHarness h = new FoliaHarness();
         Player alice = h.player("Alice", h.world, 0, 0);

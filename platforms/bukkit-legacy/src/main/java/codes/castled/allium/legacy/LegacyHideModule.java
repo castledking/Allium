@@ -5,6 +5,7 @@ import codes.castled.allium.hide.BukkitHideGroupEdits;
 import codes.castled.allium.hide.BukkitAltCommandGroup;
 import codes.castled.allium.hide.BukkitCommandOwners;
 import codes.castled.allium.hide.BukkitCommandPermissions;
+import codes.castled.allium.hide.HideAdmin;
 import codes.castled.allium.hide.HidePolicyEngine;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
@@ -407,16 +408,20 @@ final class LegacyHideModule implements Listener {
                 }
                 return true;
             }
-            if ("resolve".equalsIgnoreCase(args[0]) && args.length >= 3) {
+            boolean userInfo = "user".equalsIgnoreCase(args[0]) && args.length == 3 && "info".equalsIgnoreCase(args[2]);
+            if (userInfo || "resolve".equalsIgnoreCase(args[0]) && args.length >= 3) {
                 Player target = plugin.getServer().getPlayerExact(args[1]);
                 if (target == null || !canSeeTarget.test(actor, target)) {
                     messages.send(actor, "chat.player-not-found", "{prefix} &cPlayer not found.");
                     return true;
                 }
-                String line = joinArgs(args, 2);
                 Viewer viewer = viewerFor(target);
-                String normalized = HidePolicyEngine.normalize(line);
                 Map<String, Command> known = currentCommands();
+                if (userInfo) {
+                    userInfo(actor, target, viewer, known);
+                    return true;
+                }
+                String normalized = HidePolicyEngine.normalize(joinArgs(args, 2));
                 String label = HidePolicyEngine.rootOfPath(normalized);
                 GroupDecision rules = executionRules(viewer, normalized);
                 PermissionDecision d = rules == GroupDecision.ALLOWED
@@ -457,10 +462,32 @@ final class LegacyHideModule implements Listener {
             return true;
         }
         // The narrowest form that was wrong, as the modern platform shows it.
-        boolean known = args.length > 0 && Arrays.asList("enabled", "resolve", "fix", "unfix", "creategroup", "removegroup")
+        boolean known = args.length > 0 && Arrays.asList("enabled", "resolve", "user", "fix", "unfix", "creategroup", "removegroup")
                 .contains(args[0].toLowerCase(Locale.ROOT));
         LegacyUsageCards.invalid(actor, known ? "/allium hide " + args[0].toLowerCase(Locale.ROOT) : "/allium hide");
         return true;
+    }
+
+    private HideAdmin.Output report(CommandSender actor) {
+        return (key, fallback, args) -> messages.send(actor, key, fallback, args);
+    }
+
+    private void userInfo(CommandSender actor, Player target, Viewer viewer, Map<String, Command> known) {
+        // viewerFor appends a synthetic wildcard after the actual groups for bypass holders.
+        List<HidePolicyEngine.Group> selected = viewer.bypass
+                ? viewer.groups.subList(0, viewer.groups.size() - 1) : viewer.groups;
+        boolean active = isActive();
+        Set<String> available = HideAdmin.availableCommands(known.keySet(), active ? selected : Collections.emptyList(), path -> {
+            String root = HidePolicyEngine.rootOfPath(path);
+            Command command = known.get(root);
+            if (command == null || executionRules(viewer, path) != GroupDecision.ALLOWED) return false;
+            if (ownsLabel(root) && (commandManager.isDisabled(root) || commandManager.isModuleDisabled(root))) return false;
+            if (!active || !viewer.settings.useResolver || viewer.bypassesCompletionFilters()) {
+                return command.testPermissionSilent(target);
+            }
+            return resolvePermission(target, path, known, viewer).allowed;
+        });
+        HideAdmin.userInfo(target.getName(), selected, yesNo(active), yesNo(viewer.bypass), available, none(), report(actor));
     }
 
     private boolean editGroup(CommandSender actor, Consumer<YamlConfiguration> edit) {
@@ -472,7 +499,7 @@ final class LegacyHideModule implements Listener {
 
     private boolean handleGroupAdmin(CommandSender actor, String[] args) {
         if (args.length < 2) {
-            LegacyUsageCards.invalid(actor, "/allium hide group <name> <create|add|remove|check|whitelist|inherit> ...");
+            LegacyUsageCards.invalid(actor, "/allium hide group <name> <create|list|add|remove|check|whitelist|inherit> ...");
             return true;
         }
         final String name = args[0].toLowerCase(Locale.ROOT);
@@ -485,8 +512,13 @@ final class LegacyHideModule implements Listener {
             boolean whitelist = "whitelist".equalsIgnoreCase(args[2]);
             return editGroup(actor, c -> BukkitHideGroupEdits.createGroup(c, name, whitelist));
         }
-        if (!settings.policy.groupNames().contains(name)) {
+        HidePolicyEngine.Definition definition = settings.policy.definition(name);
+        if (definition == null) {
             throw new IllegalArgumentException("unknown group");
+        }
+        if ("list".equals(action) && args.length == 2) {
+            HideAdmin.listGroup(definition, none(), report(actor));
+            return true;
         }
         if ("whitelist".equals(action) && args.length == 3
                 && ("true".equalsIgnoreCase(args[2]) || "false".equalsIgnoreCase(args[2]))) {
@@ -576,19 +608,21 @@ final class LegacyHideModule implements Listener {
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         Collection<String> values = Collections.emptyList();
         if (args.length <= 1) {
-            values = Arrays.asList("status", "reload", "enabled", "group", "resolve", "fix", "unfix", "creategroup", "removegroup");
+            values = Arrays.asList("status", "reload", "enabled", "group", "user", "resolve", "fix", "unfix", "creategroup", "removegroup");
         } else if ("creategroup".equalsIgnoreCase(args[0]) && args.length == 3) {
             values = GROUP_MODES;
         } else if ("removegroup".equalsIgnoreCase(args[0]) && args.length == 2) {
             values = settings.policy.groupNames();
         } else if ("group".equalsIgnoreCase(args[0])) {
             if (args.length == 2) values = settings.policy.groupNames();
-            else if (args.length == 3) values = Arrays.asList("create", "add", "remove", "check", "whitelist", "inherit");
-            else if (args.length == 4) {
+            else if (args.length == 3) values = Arrays.asList("create", "list", "add", "remove", "check", "whitelist", "inherit");
+            else if ("add".equalsIgnoreCase(args[2]) || "remove".equalsIgnoreCase(args[2])) {
+                return HideAdmin.completeRules(settings.policy.definition(args[1]), "add".equalsIgnoreCase(args[2]), joinArgs(args, 3));
+            } else if (args.length == 4) {
                 if ("create".equalsIgnoreCase(args[2])) values = GROUP_MODES;
                 else if ("inherit".equalsIgnoreCase(args[2])) values = BukkitHideGroupEdits.inheritanceTargets(settings.policy.groupNames(), args[1]);
                 else if ("whitelist".equalsIgnoreCase(args[2])) values = Arrays.asList("true", "false");
-                else values = Arrays.asList("-c", "-t", "-tc");
+                else if ("check".equalsIgnoreCase(args[2])) values = Arrays.asList("-c", "-t", "-tc");
             } else if (args.length == 5 && "inherit".equalsIgnoreCase(args[2])
                     && ("commands".equalsIgnoreCase(args[3]) || "tabcompletes".equalsIgnoreCase(args[3]))) {
                 List<String> parents = new ArrayList<String>(settings.policy.groupNames());
@@ -597,7 +631,9 @@ final class LegacyHideModule implements Listener {
             }
         } else if ("enabled".equalsIgnoreCase(args[0]) && args.length == 2) {
             values = Arrays.asList("true", "false");
-        } else if ("resolve".equalsIgnoreCase(args[0]) && args.length == 2) {
+        } else if ("user".equalsIgnoreCase(args[0]) && args.length == 3) {
+            values = Collections.singletonList("info");
+        } else if (("resolve".equalsIgnoreCase(args[0]) || "user".equalsIgnoreCase(args[0])) && args.length == 2) {
             List<String> online = new ArrayList<String>();
             for (Player p : plugin.getServer().getOnlinePlayers()) {
                 if (canSeeTarget.test(actor, p)) online.add(p.getName());

@@ -104,7 +104,9 @@ final class InteractiveTargets implements Listener {
     void bind(Player player, InteractiveCommand command, String target) {
         Binding next = command == null ? null : new Binding(command, NO_ARGS, false);
         var protection = plugin.getProtectionService();
+        boolean signOnly = command != null && command.actionsFor(0).isEmpty();
         if (target.equals("entity")) {
+            if (signOnly) throw new IllegalArgumentException("Line actions need a sign. Aim at a sign and use /icmd bind.");
             var eye = player.getEyeLocation();
             var hit = player.getWorld().rayTrace(eye, eye.getDirection(), 6, FluidCollisionMode.NEVER,
                     true, 0.15, entity -> !(entity instanceof Player));
@@ -122,6 +124,7 @@ final class InteractiveTargets implements Listener {
             if (block == null) throw new IllegalArgumentException("Aim at a block within six blocks.");
             checkBlock(player, block, null);
             Sign sign = block.getState() instanceof Sign face ? face : null;
+            if (signOnly && sign == null) throw new IllegalArgumentException("Aim at a sign for line actions.");
             Side side = sign == null ? null : SignService.facing(sign, player.getEyeLocation());
             if (sign != null && (SignService.waxed(sign) || SignService.hasActionSign(plugin, sign, side))) {
                 throw new IllegalArgumentException("This sign face is locked.");
@@ -220,7 +223,10 @@ final class InteractiveTargets implements Listener {
         var binding = binding(block, sign, side);
         if (binding == null) return;
         event.setCancelled(true);
-        if (event.getHand() == EquipmentSlot.HAND) commands.click(player, binding.command, binding.args);
+        if (event.getHand() == EquipmentSlot.HAND) {
+            int line = sign != null && binding.command.hasLineActions() ? SignLineHit.line(event) : 0;
+            commands.click(player, binding.command, binding.args, line);
+        }
     }
 
     // Armor stands handle the precise hit packet before the usual entity interaction.
@@ -240,7 +246,7 @@ final class InteractiveTargets implements Listener {
         var protection = plugin.getProtectionService();
         if (event.getHand() == EquipmentSlot.HAND && (protection == null ||
                 protection.checkEntityInteraction(event.getPlayer(), entity, "ic", event).allowed())) {
-            commands.click(event.getPlayer(), binding.command, binding.args);
+            commands.click(event.getPlayer(), binding.command, binding.args, 0);
         }
     }
 

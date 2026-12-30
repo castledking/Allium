@@ -32,6 +32,51 @@ class DestinationSafetyTest {
 
     private final DestinationSafety safety = new DestinationSafety();
 
+    @Test void requestsProjectFromTheLiveHeightWithoutUsingRoofsOrSearchRadius() {
+        var plugin = mock(PluginStart.class);
+        var t = new Terrain();
+        t.groundY = -61;
+        t.put(3, 120, -3, Material.STONE);
+        Location anchor = new Location(t.world, 3.4, 116.25, -2.55, -46, 20);
+        assertEquals(new Location(t.world, 3.4, -60, -2.55, -46, 20),
+                safety.requestLanding(plugin, anchor).orElseThrow());
+        assertEquals(116.25, anchor.getY());
+        anchor.setY(440);
+        assertEquals(121, safety.requestLanding(plugin, anchor).orElseThrow().getY());
+        assertEquals(121, safety.requestLanding(plugin, t.at(3.5,121,-2.5)).orElseThrow().getY());
+    }
+
+    @Test void requestsRefuseVoidHazardsUnloadedChunksAndUnstableGround() {
+        var plugin = mock(PluginStart.class);
+        var t = new Terrain();
+        Location point = t.at(.5,-47,.5);
+        assertTrue(safety.requestLanding(plugin, point).isEmpty());
+        t.groundY = -60;
+        for (Material hazard : List.of(Material.LAVA, Material.FIRE, Material.MAGMA_BLOCK, Material.SAND,
+                Material.POWDER_SNOW, Material.SWEET_BERRY_BUSH, Material.OAK_FENCE)) {
+            t.put(0, -50, 0, hazard);
+            assertTrue(safety.requestLanding(plugin, point).isEmpty(), hazard.name());
+        }
+        t.unloaded.add(new ChunkPos(0,0));
+        assertTrue(safety.requestLanding(plugin, point).isEmpty());
+        verify(t.world, never()).getChunkAt(anyInt(), anyInt());
+    }
+
+    @Test void requestsCanUsePartialSurfacesAndRecenterOnEdgesWithoutLoadingNeighbors() {
+        var plugin = mock(PluginStart.class);
+        var t = new Terrain();
+        t.put(15,60,1,Material.STONE_SLAB);
+        t.unloaded.add(new ChunkPos(1,0));
+        assertEquals(t.at(15.5,60.5,1.5), safety.requestLanding(plugin, t.at(15.9,64,1.6)).orElseThrow());
+        assertEquals(t.at(15.4,60.5,1.4), safety.requestLanding(plugin, t.at(15.4,60.5,1.4)).orElseThrow());
+        t.put(15,60,1,Material.WATER);
+        assertEquals(61, safety.requestLanding(plugin, t.at(15.5,65,1.5)).orElseThrow().getY());
+        t.waterLevel = 8;
+        assertTrue(safety.requestLanding(plugin, t.at(15.5,65,1.5)).isEmpty());
+        t.borderRadius = 15;
+        assertTrue(safety.requestLanding(plugin, t.at(15.5,65,1.5)).isEmpty());
+    }
+
     @Test
     void regionalSafetyRejectsAHazardAcrossTheChunkBoundary() {
         var terrain = new Terrain();
@@ -364,6 +409,7 @@ class DestinationSafetyTest {
         final Set<ChunkPos> onDisk = new HashSet<>();
         final List<Pos> reads = new ArrayList<>();
         int groundY = -1000;
+        int waterLevel;
         double borderRadius = 30_000_000;
         boolean loadSucceeds = true;
 
@@ -401,7 +447,18 @@ class DestinationSafetyTest {
                 Block block = mock(Block.class);
                 when(block.getType()).thenReturn(material);
                 when(block.isPassable()).thenReturn(passable);
+                if (material == Material.STONE_SLAB || material == Material.OAK_FENCE) {
+                    var shape = mock(org.bukkit.util.VoxelShape.class);
+                    double top = material == Material.STONE_SLAB ? .5 : 1.5;
+                    when(shape.getBoundingBoxes()).thenReturn(List.of(new org.bukkit.util.BoundingBox(0,0,0,1,top,1)));
+                    when(block.getCollisionShape()).thenReturn(shape);
+                }
                 BlockData data = mock(BlockData.class);
+                if (material == Material.WATER) {
+                    var water = mock(org.bukkit.block.data.Levelled.class);
+                    when(water.getLevel()).thenReturn(waterLevel);
+                    data = water;
+                }
                 when(data.isFaceSturdy(BlockFace.UP, BlockSupport.FULL)).thenReturn(sturdy);
                 when(block.getBlockData()).thenReturn(data);
                 return block;

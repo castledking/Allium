@@ -193,14 +193,7 @@ public final class NativeEnchanting {
 
     /** {@code minecraft:fire_aspect} and {@code DIAMOND_SWORD} become {@code Fire Aspect} and {@code Diamond Sword}. */
     public static String title(String id) {
-        String path = id.substring(id.indexOf(':') + 1).toLowerCase(Locale.ROOT);
-        StringBuilder out = new StringBuilder();
-        for (String part : path.split("_")) {
-            if (part.isEmpty()) continue;
-            if (out.length() > 0) out.append(' ');
-            out.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
-        }
-        return out.toString();
+        return NativeNames.title(id);
     }
 
     private static <S, P> int usage(NativePlatform<S, P> platform, S source) {

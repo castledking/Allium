@@ -80,7 +80,7 @@ public final class ModuleManager {
             if (module.isEnabled()) {
                 try {
                     module.disable();
-                } catch (Exception e) {
+                } catch (Exception | LinkageError e) {
                     plugin.logger().severe("Failed to disable module [" + module.getName() + "]: " + e.getMessage());
                 }
             }

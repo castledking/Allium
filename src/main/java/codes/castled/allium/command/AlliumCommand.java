@@ -1,19 +1,24 @@
 package codes.castled.allium.command;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.alert.StaffAlerts;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.command.diagnostics.CoreDiagnostics;
+import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.importer.ImportCommands;
 import codes.castled.allium.lang.LegacyLangImport;
 import codes.castled.allium.lang.LegacyLangImporter;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.text.TextSender;
 import codes.castled.allium.util.AlliumLogger;
 import org.bukkit.command.CommandSender;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.IntStream;
 
 /**
  * {@code /allium version}, {@code /allium reload} (see {@link PluginStart#reloadConfiguration}) and
@@ -46,8 +51,11 @@ public final class AlliumCommand implements SpecCommandHandler {
                     return;
                 }
                 String target = context.args().length >= 2 ? context.args()[1] : null;
-                boolean ok = plugin.reloadConfiguration(target, line -> TextSender.send(sender, "&7" + line));
-                context.sendOutcome(sender, ok ? "reloaded" : "reload-failed");
+                onGlobal(() -> {
+                    boolean ok = plugin.reloadConfiguration(target, line -> UtilitySupport.onOwner(plugin, sender,
+                            () -> TextSender.send(sender, "&7" + line)));
+                    context.sendOutcome(sender, ok ? "reloaded" : "reload-failed");
+                });
             }
             case "import" -> {
                 if (!sender.hasPermission("allium.import")) {
@@ -146,6 +154,7 @@ public final class AlliumCommand implements SpecCommandHandler {
             case "status" -> {
                 if (permitted(sender, "allium.status", "allium status")) CoreDiagnostics.status(plugin, sender);
             }
+            case "alerts" -> alerts(context);
             case "commands" -> {
                 if (permitted(sender, "allium.status", "allium commands")) CoreDiagnostics.commands(plugin, sender, rest(context),
                         () -> context.sendInvalidArgs("/allium commands [module]"));
@@ -164,6 +173,41 @@ public final class AlliumCommand implements SpecCommandHandler {
             }
             default -> context.sendInvalidArgs(spec().selfUsage());
         }
+    }
+
+    private void onGlobal(Runnable action) {
+        if (BukkitServerThread.isFolia() && !plugin.getScheduler().isServerThread()) {
+            plugin.getScheduler().runOnServer(action);
+        } else action.run();
+    }
+
+    private void alerts(BukkitCommandContext context) {
+        CommandSender sender = context.sender();
+        if (!StaffAlerts.canRead(sender)) {
+            plugin.getMessageManager().sendByKey(sender, spec().messageKeys().noPermissionKey(), "{cmd}", "allium alerts");
+            return;
+        }
+        String[] args = context.args();
+        if (args.length > 2) {
+            context.sendInvalidArgs("/allium alerts [page]");
+            return;
+        }
+        int page;
+        try {
+            page = args.length == 1 ? 1 : Integer.parseInt(args[1]);
+        } catch (NumberFormatException invalid) {
+            context.sendInvalidArgs("/allium alerts [page]");
+            return;
+        }
+        plugin.getStaffAlerts().show(sender, page);
+    }
+
+    @Override
+    public Optional<List<String>> customCompletions(CommandSender sender, String label, String[] args) {
+        if (args.length < 2 || !args[0].equalsIgnoreCase("alerts")) return Optional.empty();
+        if (args.length != 2 || !StaffAlerts.canRead(sender)) return Optional.of(List.of());
+        return Optional.of(IntStream.rangeClosed(1, plugin.getStaffAlerts().pages()).mapToObj(Integer::toString)
+                .filter(page -> page.startsWith(args[1])).toList());
     }
 
     /**
@@ -197,6 +241,13 @@ public final class AlliumCommand implements SpecCommandHandler {
             return;
         }
         List<String> types = type.equals("all") ? AlliumLogger.DEBUG_TYPES : List.of(type);
+        String requested = state;
+        String selected = type;
+        onGlobal(() -> updateDebug(context, selected, types, requested));
+    }
+
+    private void updateDebug(BukkitCommandContext context, String type, List<String> types, String state) {
+        CommandSender sender = context.sender();
         java.nio.file.Path configPath = plugin.getDataFolder().toPath().resolve("config.yml");
         boolean enabled;
         try {
@@ -214,7 +265,8 @@ public final class AlliumCommand implements SpecCommandHandler {
             context.sendOutcome(sender, "reload-failed");
             return;
         }
-        boolean ok = plugin.reloadConfiguration(null, line -> TextSender.send(sender, "&7" + line));
+        boolean ok = plugin.reloadConfiguration(null, line -> UtilitySupport.onOwner(plugin, sender,
+                () -> TextSender.send(sender, "&7" + line)));
         context.sendOutcome(sender, ok ? (enabled ? "debug-on" : "debug-off") : "reload-failed", "{type}", type);
     }
 

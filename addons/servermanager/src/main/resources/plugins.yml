@@ -1,0 +1,30 @@
+# ServerManager plugin-lifecycle and per-world gate configuration.
+#
+# `worlds:` per-world plugin routing is off by default (enabled: false). Set it to
+# true to turn on gating, then list plugins under `worlds.plugins.<name>`.
+#
+#   - An entry that is empty (`[]`) or contains `:ignore` opts the plugin out: it
+#     runs in every world. This is the default for all plugins with no entry.
+#   - `blacklist: true`  -> the listed worlds are the ones the plugin is blocked in.
+#   - `blacklist: false` -> the listed worlds are the only ones the plugin runs in
+#     (a whitelist; every other world blocks it).
+#   - `g:groupName` references a shared world list under `worlds.groups`.
+#   - `prefix*` and `*suffix` expand against the worlds currently loaded.
+#
+# `async-policy` and `no-world-policy` decide events whose world cannot be
+# inspected safely: asynchronous events (their world must not be read off the main
+# thread) and events that have no world at all (ServerListPing, plugin messages).
+#   allow = delivered everywhere,  deny = blocked everywhere for gated plugins.
+
+worlds:
+  enabled: false
+  blacklist: true
+  async-policy: allow
+  no-world-policy: allow
+  groups:
+    lobby:
+      - world
+      - lobby_nether
+  plugins:
+    ExamplePlugin: [":ignore"]
+    AnotherPlugin: ["world_nether", "g:lobby", "survival_*"]

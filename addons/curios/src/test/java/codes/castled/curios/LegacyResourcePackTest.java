@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -41,6 +42,38 @@ class LegacyResourcePackTest {
                 try (var old = pack.getInputStream(pack.getEntry("assets/sf/" + path));
                      var current = pack.getInputStream(pack.getEntry("assets/curios/" + path))) {
                     assertArrayEquals(current.readAllBytes(), old.readAllBytes(), path);
+                }
+            }
+        }
+    }
+
+    @Test
+    void keepsNativePlushieBordersOutOfTheTooltipTextArea() throws IOException {
+        try (var pack = new ZipFile(System.getProperty("curios.resourcePack"))) {
+            for (String style : new String[]{"simple", "fabled"}) {
+                String path = "assets/curios/textures/gui/sprites/tooltip/" + style + "_background.png";
+                var scaling = json(pack, path + ".mcmeta").getAsJsonObject("gui").getAsJsonObject("scaling");
+                assertEquals("nine_slice", scaling.get("type").getAsString());
+                try (var stream = pack.getInputStream(pack.getEntry(path))) {
+                    var image = ImageIO.read(stream);
+                    int width = scaling.get("width").getAsInt();
+                    int height = scaling.get("height").getAsInt();
+                    var border = scaling.getAsJsonObject("border");
+                    assertEquals(12, border.get("top").getAsInt());
+                    assertEquals(12, border.get("bottom").getAsInt());
+                    int left = border.get("left").getAsInt() * image.getWidth() / width;
+                    int top = border.get("top").getAsInt() * image.getHeight() / height;
+                    int right = image.getWidth() - border.get("right").getAsInt() * image.getWidth() / width;
+                    int bottom = image.getHeight() - border.get("bottom").getAsInt() * image.getHeight() / height;
+                    for (int x = 0; x < 3; x++) {
+                        assertEquals(0, image.getRGB(x, 0), path);
+                    }
+                    int fill = image.getRGB(left, top);
+                    for (int y = top; y < bottom; y++) {
+                        for (int x = left; x < right; x++) {
+                            assertEquals(fill, image.getRGB(x, y), path);
+                        }
+                    }
                 }
             }
         }

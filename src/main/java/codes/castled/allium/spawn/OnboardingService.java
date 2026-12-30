@@ -338,6 +338,11 @@ public final class OnboardingService implements Listener {
             }
             return;
         }
+        var assignment = teleports.assignedArrival(player);
+        if (assignment.isPresent()) {
+            assignment.get().thenAccept(outcome);
+            return;
+        }
         teleports.forceLocation(plugin.getServer().getConsoleSender(), player, target.clone(), "spawn", outcome);
     }
 

@@ -1,6 +1,7 @@
 package codes.castled.allium.module;
 
 import codes.castled.allium.PluginStart;
+import codes.castled.allium.compat.ManagedBridge;
 import codes.castled.allium.core.AbstractModule;
 import codes.castled.allium.economy.EconomyRuntime;
 import codes.castled.allium.economy.EconomyUnavailableException;
@@ -46,8 +47,9 @@ public final class EconomyModule extends AbstractModule {
                 try{return names.byName(name).map(codes.castled.allium.naming.NameCache.Entry::uuid).orElse(null);}
                 catch(SQLException error){throw new EconomyUnavailableException("authoritative name storage unavailable",error);}
             });
-            plugin.getServer().getServicesManager().register(net.milkbowl.vault.economy.Economy.class,provider,PluginStart.bukkitPlugin(plugin),org.bukkit.plugin.ServicePriority.Highest);
-            plugin.logger().info("Vault economy registered after schema and recovery checks.");
+            boolean managed=ManagedBridge.managesVault(PluginStart.bukkitPlugin(plugin));
+            plugin.getServer().getServicesManager().register(net.milkbowl.vault.economy.Economy.class,provider,PluginStart.bukkitPlugin(plugin),managed?org.bukkit.plugin.ServicePriority.Lowest:org.bukkit.plugin.ServicePriority.Highest);
+            plugin.logger().info(managed?"Vault economy published as a SugarcaneServices managed backend after schema and recovery checks.":"Vault economy registered after schema and recovery checks.");
         }
         @Override public void close(){plugin.getServer().getServicesManager().unregister(net.milkbowl.vault.economy.Economy.class,provider);}
     }

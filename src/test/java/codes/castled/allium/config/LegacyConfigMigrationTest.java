@@ -256,7 +256,7 @@ class LegacyConfigMigrationTest {
         assertFalse(current.isSet("addons.enabled.modguard"));
         assertFalse(current.isSet("addons.enabled.custom-items"));
         assertEquals(
-                java.util.Set.of("crops", "curios", "menus", "ores", "partylocator", "spawnercraft", "voting"),
+                java.util.Set.of("crops", "curios", "discord", "menus", "ores", "partylocator", "servermanager", "spawnercraft", "voting"),
                 current.getConfigurationSection("addons.enabled").getKeys(false)
         );
         assertTrue(LegacyConfigMigration.leftovers(current, defaults).isEmpty());

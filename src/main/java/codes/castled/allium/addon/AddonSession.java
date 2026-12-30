@@ -55,6 +55,7 @@ final class AddonSession implements AddonConnection {
 
     private final PluginStart allium;
     private final Plugin addon;
+    private final String addonName;
     private final String namespace;
     private final AlliumScheduler scheduler;
     private final List<String> definedItems = new ArrayList<>();
@@ -70,8 +71,9 @@ final class AddonSession implements AddonConnection {
     AddonSession(PluginStart allium, Plugin addon) {
         this.allium = allium;
         this.addon = addon;
-        this.namespace = addon.getName().toLowerCase(Locale.ROOT);
-        this.economy = codes.castled.allium.economy.AddonMoney.of(allium, addon.getName());
+        this.addonName = addon.getName();
+        this.namespace = addonName.toLowerCase(Locale.ROOT);
+        this.economy = codes.castled.allium.economy.AddonMoney.of(allium, addonName);
         this.conditions = new codes.castled.allium.condition.AlliumConditions(allium);
         this.scheduler = new AlliumScheduler(BukkitServerThread.global(addon), message -> addon.getLogger().severe(message));
     }
@@ -79,6 +81,13 @@ final class AddonSession implements AddonConnection {
     @Override
     public Plugin plugin() {
         return addon;
+    }
+
+    @Override
+    public void alert(String message) {
+        if (closed) return;
+        var alerts = allium.getStaffAlerts();
+        if (alerts != null) alerts.post(addonName, message, () -> !closed);
     }
 
     @Override
@@ -163,7 +172,8 @@ final class AddonSession implements AddonConnection {
 
     @Override
     public void onOwner(CommandSender sender, Runnable task) {
-        BukkitServerThread.onOwner(addon, scheduler, sender, task);
+        if (isFolia()) BukkitServerThread.onOwner(addon, scheduler, sender, task);
+        else AddonConnection.super.onOwner(sender, task);
     }
 
     @Override
@@ -455,7 +465,7 @@ final class AddonSession implements AddonConnection {
     private final AddonText text = new AddonText() {
         @Override
         public void send(CommandSender recipient, String message) {
-            BukkitServerThread.onOwner(addon, scheduler, recipient, () -> TextSender.send(recipient, message));
+            onOwner(recipient, () -> TextSender.send(recipient, message));
         }
 
         @Override
@@ -465,7 +475,7 @@ final class AddonSession implements AddonConnection {
                 out = out.replace("{" + e.getKey() + "}", String.valueOf(e.getValue()));
             }
             String rendered = out;
-            BukkitServerThread.onOwner(addon, scheduler, recipient, () -> TextSender.send(recipient, rendered));
+            onOwner(recipient, () -> TextSender.send(recipient, rendered));
         }
 
         @Override

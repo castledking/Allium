@@ -81,11 +81,13 @@ public final class NativeKitCommands {
     /** One stack to hand out: the /give item forms to try, newest syntax first, and how many. */
     static final class Delivery {
         final String id;
+        final String displayName;
         final List<String> forms;
         final int amount;
 
-        Delivery(String id, List<String> forms, int amount) {
+        Delivery(String id, String customName, List<String> forms, int amount) {
             this.id = id;
+            this.displayName = NativeNames.item(id, customName);
             this.forms = forms;
             this.amount = amount;
         }
@@ -168,12 +170,17 @@ public final class NativeKitCommands {
     private static <S, P> int show(NativePlatform<S, P> platform, S source, String name) {
         Kit kit = load(platform.dataDirectory(source)).get(name.toLowerCase(Locale.ROOT));
         if (kit == null) return notFound(platform, source, name);
+        List<Delivery> preview;
+        try {
+            preview = deliveries(kit);
+        } catch (IllegalArgumentException invalid) {
+            return invalid(platform, source, kit, invalid.getMessage());
+        }
         say(platform, source, "kit.show-header", "{prefix} &fKit &e{name} &7({count} item(s)):",
-                "{name}", kit.name, "{count}", Integer.toString(kit.items.size()));
-        for (String item : kit.items) {
-            String[] parts = item.trim().split("\\s+");
-            String amount = parts.length > 1 && parts[1].matches("[0-9]+") ? parts[1] : "1";
-            say(platform, source, "kit.show-entry", "&7- &f{amount}x {item}", "{amount}", amount, "{item}", parts[0]);
+                "{name}", kit.name, "{count}", Integer.toString(preview.size()));
+        for (Delivery item : preview) {
+            say(platform, source, "kit.show-entry", "&7- &f{amount}x {item}",
+                    "{amount}", Integer.toString(item.amount), "{item}", item.displayName);
         }
         return 1;
     }
@@ -207,9 +214,9 @@ public final class NativeKitCommands {
                 return 0;
             }
         }
-        List<Delivery> deliveries = new ArrayList<Delivery>();
+        List<Delivery> deliveries;
         try {
-            for (String item : kit.items) deliveries.addAll(deliveries(item));
+            deliveries = deliveries(kit);
         } catch (IllegalArgumentException invalid) { // ItemSpecException included
             return invalid(platform, source, kit, invalid.getMessage());
         }
@@ -453,6 +460,12 @@ public final class NativeKitCommands {
 
     // -- item specs to /give ----------------------------------------------------------------------
 
+    private static List<Delivery> deliveries(Kit kit) {
+        List<Delivery> out = new ArrayList<Delivery>();
+        for (String item : kit.items) out.addAll(deliveries(item));
+        return out;
+    }
+
     /** The stacks one kit item spec hands out. */
     static List<Delivery> deliveries(String spec) {
         GiveSpec parsed = new ItemSpecParser(false).parse(spec);
@@ -494,7 +507,7 @@ public final class NativeKitCommands {
             throw new IllegalArgumentException(key.provider() + " items exist only on Paper");
         }
         String id = key.asString();
-        return new Delivery(id, forms(id, reference.raw().orElse(null), enchantments, name, lore, unbreakable),
+        return new Delivery(id, name, forms(id, reference.raw().orElse(null), enchantments, name, lore, unbreakable),
                 reference.amount().orElse(defaultAmount));
     }
 

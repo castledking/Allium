@@ -214,6 +214,22 @@ core:
     alerts-off:
       - "{prefix} {error}Alertas de ModGuard silenciadas."
       - "[sound] block.note_block.bass 0.9"
+  alerts:
+    header:
+      - "{prefix} {accent}Avisos para el equipo {primary}· Página {highlight}{page}{primary}/{pages} · UTC"
+    row:
+      - "{muted}{time} {warning}[{source}] {highlight}{message}"
+    live:
+      - "{prefix} {warning}[{source}] {highlight}{message}"
+      - "[sound] block.note_block.chime 1.2"
+    batch:
+      - "{prefix} {warning}{count} avisos nuevos para el equipo. {primary}Léelos con {highlight}/core alerts{primary}."
+      - "[sound] block.note_block.chime 1.2"
+    empty:
+      - "{prefix} {primary}Aún no hay avisos para el equipo."
+    page:
+      - "{prefix} {error}Elige una página del 1 al {pages}."
+      - "[sound] block.note_block.bass 0.9"
   addon:
     unknown:
       - "{prefix} {error}Addon desconocido '{highlight}{addon}{error}'. Usa {highlight}/allium addon list{error}."
@@ -461,6 +477,12 @@ teleport:
   offline-unavailable:
     - "{prefix} {error}No hay una ubicación guardada disponible para ese jugador."
     - "[sound] block.note_block.bass 0.8"
+  offline-required:
+    - "{prefix} {error}Escribe el nombre exacto de un jugador conocido que esté desconectado."
+    - "[sound] block.note_block.bass 0.8"
+  offline-set:
+    - "{prefix} {success}La próxima vez que se conecte, {highlight}{player} {success}aparecerá en {highlight}{x}, {y}, {z} {success}en {highlight}{world}{success}."
+    - "[sound] ui.button.click 1.25"
   ungenerated:
     - "{prefix} {error}Ese destino esta en un terreno que este mundo nunca genero."
     - "[sound] block.note_block.bass 0.8"
@@ -1186,6 +1208,10 @@ chat:
     - "{prefix} {warning}Solo se avisó a los primeros {count} jugadores que mencionaste."
   item-cooldown:
     - "{prefix} {warning}Tu mensaje se envió sin tu objeto. Podrás mostrar un objeto de nuevo en {time}s."
+  share-cooldown:
+    - "{prefix} {warning}Podrás mostrar otro objeto en {time}s."
+  share-unavailable:
+    - "{prefix} {error}No hay nada que compartir de ese tipo. Pulsa Tab después de {highlight}/chatshow {error}para ver tus opciones."
   snapshot-gone:
     - "{prefix} {error}Ese inventario compartido ya no está disponible."
   filter:
@@ -1722,6 +1748,11 @@ player:
   gamemode-other:
     - "{prefix} {success}Cambiaste el modo de juego de {highlight}{player} {success}a {highlight}{mode}{success}."
     - "[sound] ui.button.click 1.25"
+  gamemode-queued:
+    - "{prefix} {success}El modo de juego de {highlight}{player} {success}cambiará a {highlight}{mode} {success}cuando vuelva a conectarse."
+    - "[sound] ui.button.click 1.25"
+  gamemode-queue-failed:
+    - "{prefix} {error}No se pudo guardar el cambio de modo de juego de {highlight}{player}{error}. Inténtalo de nuevo."
   fly-toggle:
     - "{prefix} {highlight}Modo vuelo {state} {highlight}para {accent}{player}{highlight}."
     - "[sound] entity.bat.takeoff 1.15"
@@ -3065,6 +3096,18 @@ hide:
     - "{prefix} {highlight}{player} {primary}→ {highlight}{command}{primary}: permitido {allowed}{primary}, permiso {highlight}{permission} {primary}(segun {highlight}{source}{primary})"
   check:
     - "{prefix} {primary}Grupo {highlight}{group}{primary}, {highlight}{rule}{primary}: puede ejecutarse {command}{primary}, se muestra al tabular {tab}"
+  group-list:
+    - "{prefix} {primary}Grupo {highlight}{group} {primary}({mode})"
+  group-parents:
+    - "{prefix} {primary}Comandos heredados de {highlight}{commands} {muted}| {primary}Autocompletado heredado de {highlight}{tabs}"
+  command-rules:
+    - "{prefix} {primary}Reglas de comandos ({count}) {highlight}{rules}"
+  tab-rules:
+    - "{prefix} {primary}Reglas de autocompletado ({count}) {highlight}{rules}"
+  user-info:
+    - "{prefix} {highlight}{player} {muted}| {primary}Grupos de Hide {highlight}{groups} {muted}| {primary}Activado {enabled} {muted}| {primary}Exento {bypass}"
+  user-commands:
+    - "{prefix} {primary}Comandos disponibles ({count}) {highlight}{rules}"
   status:
     - "{prefix} {primary}Ocultar comandos activado: {enabled}{primary}. Grupos: {highlight}{groups}{primary}. Filtro de paquetes activo: {filter}"
   hint-failed:
@@ -3519,6 +3562,43 @@ explosion:
       - "{prefix} {secondary}Que la lluvia de la muerte caiga sobre ellos."
     sent:
       - "{prefix} {secondary}Bombardeados: {highlight}{players}{secondary}."
+  meteor:
+    menu:
+      title:
+        - "&8Impacto de meteorito"
+      fire:
+        - "&6&lFuego"
+        - "&7El cráter se convierte en un lago de lava."
+      ice:
+        - "&b&lHielo"
+        - "&7Del cráter helado brotan esquirlas de hielo."
+      void:
+        - "&5&lVacío"
+        - "&7Un agujero negro se traga los escombros."
+      power:
+        - "&fPotencia {power}"
+        - "{bar}"
+        - "&7Radio del cráter &f{radius} bloques"
+      selected:
+        - "&eSeleccionado"
+      select:
+        - "&8Haz clic para seleccionar"
+      launch:
+        - "&a&lLanzar meteorito"
+        - "{type} &7• Potencia &f{power}"
+        - ""
+        - "&eHaz clic para atacar donde apuntas"
+    countdown:
+      - "{color}&l{seconds}"
+      - "&7Se acerca un meteorito"
+    look-up:
+      - "{color}&l¡MIRA ARRIBA!"
+    protected:
+      - "{prefix} &cEl impacto alcanzaría terreno protegido. Apunta más lejos de las parcelas y regiones."
+    unavailable:
+      - "{prefix} &cEl meteorito no puede caer aquí. Apunta a terreno despejado en una zona cargada."
+    busy:
+      - "{prefix} &eEspera a que termine el impacto actual."
   explode:
     self:
       - "{prefix} {success}Explotando con potencia {warning}{power}{success}."
@@ -3741,5 +3821,11 @@ xray:
     - "{primary}Página anterior {highlight}{command}"
   next:
     - "{primary}Página siguiente {highlight}{command}"
+  glow-on:
+    - "{prefix} {success}Brillo de minerales activado."
+  glow-off:
+    - "{prefix} {warning}Brillo de minerales desactivado."
+  glow-spectator:
+    - "{prefix} {error}El brillo de minerales solo está disponible en modo espectador."
   storage-failed:
     - "{prefix} {error}El historial de minería no está disponible temporalmente."

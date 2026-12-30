@@ -282,9 +282,74 @@ class NativeTravelCommandsTest {
     }
 
     @Test
+    void acceptedTpaProjectsTheLatestAnchorDownToTheFirstSurfaceAndKeepsBack() throws Exception {
+        var traveller = platform.join("Travels", false);
+        var anchor = platform.join("Anchor", false);
+        var previous = traveller.position;
+        assertEquals(1, run(traveller, "tpa Anchor"));
+        platform.reachableWorlds.add("minecraft:the_end");
+        anchor.position = new Homes.Position("minecraft:the_end", 8.6, 150.5, -1.65, 42, -15);
+        platform.requestSurface = (x, y, z, box) -> y == 80 ? 0.5 : y == 63 || y == 187 ? 1 : 0;
+        assertEquals(1, run(anchor, "tpaccept"));
+        assertEquals(new Homes.Position("minecraft:the_end", 8.6, 80.5, -1.65, 42, -15).encode(), traveller.position.encode());
+        assertEquals(150.5, anchor.position.y);
+        assertSame(previous, teleports.backOf(traveller.id));
+        assertNull(teleports.backOf(anchor.id));
+        assertEquals(1, traveller.requestResets);
+        assertEquals(0, anchor.requestResets);
+    }
+
+    @Test
+    void tpahereAndAutomaticRequestsMoveOnlyTheTravellerAndClearTheirFall() throws Exception {
+        var traveller = platform.join("Travels", false);
+        var anchor = platform.join("Anchor", false);
+        anchor.position = new Homes.Position("minecraft:overworld", -2.5, 500, 1.5, 90, 12);
+        platform.requestSurface = (x, y, z, box) -> y == -64 ? 1 : 0;
+        assertEquals(1, run(anchor, "tpahere Travels"));
+        assertEquals(1, run(traveller, "tpyes"));
+        assertEquals(-63, traveller.position.y);
+        var settings = new NativeSettings(folder);
+        assertTrue(settings.set(traveller.id, NativeSettings.Toggle.TP_AUTO, true));
+        assertTrue(settings.set(anchor.id, NativeSettings.Toggle.TP_AUTO, true));
+        platform.requestSurface = (x, y, z, box) -> y == 70 ? 1 : 0;
+        assertEquals(1, run(anchor, "tpahere Travels"));
+        assertEquals(71, traveller.position.y);
+        anchor.position = at("minecraft:overworld", 4.3, 10.5);
+        platform.requestSurface = (x, y, z, box) -> y == 63 ? 1 : 0;
+        assertEquals(1, run(traveller, "tpa Anchor"));
+        assertEquals(anchor.position.encode(), traveller.position.encode());
+        assertEquals(3, traveller.requestResets);
+        assertEquals(0, anchor.requestResets);
+    }
+
+    @Test
+    void rejectedRequestsDoNotTunnelThroughHazardsOrOverwriteBackOrClearAnExistingFall() throws Exception {
+        var traveller = platform.join("Travels", false);
+        var anchor = platform.join("Anchor", true);
+        anchor.position = new Homes.Position("minecraft:overworld", 5.5, 120, 5.5, 0, 0);
+        var previous = at("minecraft:overworld", 33, 44);
+        var origin = traveller.position;
+        teleports.recordBack(traveller.id, previous);
+        platform.requestSurface = (x, y, z, box) -> y == 90 ? Double.NaN : y == 60 ? 1 : 0;
+        assertEquals(1, run(anchor, "tpahere Travels"));
+        assertEquals(0, run(traveller, "tpaccept"));
+        assertTrue(last(traveller).contains("No safe destination"));
+        assertTrue(last(anchor).contains("No safe destination"));
+        platform.requestSurface = (x, y, z, box) -> 0;
+        assertEquals(1, run(traveller, "tpa Anchor"));
+        assertEquals(0, run(anchor, "tpaccept"));
+        assertSame(origin, traveller.position);
+        assertSame(previous, teleports.backOf(traveller.id));
+        assertEquals(0, traveller.requestResets);
+        assertEquals(1, run(anchor, "tphere Travels"));
+        assertSame(anchor.position, traveller.position, "staff commands preserve the requested height");
+        assertEquals(0, traveller.requestResets);
+    }
+
+    @Test
     void tpaallAsksEveryoneWhoAcceptsRequests() throws Exception {
         TestPlatform.Player admin = platform.join("Admin", true);
-        admin.position = at("minecraft:overworld", 9, 9);
+        admin.position = new Homes.Position("minecraft:overworld", 9, 140, 9, 0, 0);
         TestPlatform.Player asked = platform.join("Asked", false);
         TestPlatform.Player closed = platform.join("Closed", false);
         TestPlatform.Player auto = platform.join("Auto", false);
@@ -303,6 +368,8 @@ class NativeTravelCommandsTest {
 
         assertEquals(1, run(asked, "tpaccept"));
         assertEquals(9, asked.position.x);
+        assertEquals(64, asked.position.y);
+        assertEquals(64, auto.position.y);
     }
 
     @Test

@@ -21,6 +21,8 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModList;
@@ -29,7 +31,9 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.lang.reflect.Constructor;
@@ -105,20 +109,60 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent event) -> {
             if (!MinecraftNativePlatform.allowDamage(event.getEntity(), event.getSource())) event.setCanceled(true);
         });
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickItem event) -> {
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
             if (MinecraftNativePlatform.handleUseItem(event.getEntity(), event.getHand())) {
                 event.setCanceled(true);
-                event.setCancellationResult(net.minecraft.world.InteractionResult.FAIL);
+                event.setCancellationResult(InteractionResult.FAIL);
             }
         });
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) ->
-                MinecraftNativePlatform.handleInteractEntity(event.getEntity(), event.getHand(), event.getTarget()));
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+            if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), null)) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock event) -> {
+            if (event.getAction() == PlayerInteractEvent.LeftClickBlock.Action.START
+                    && MinecraftNativePlatform.handleAttack(event.getEntity(), event.getHand(), null)) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((AttackEntityEvent event) -> {
+            if (MinecraftNativePlatform.handleAttack(event.getEntity(), InteractionHand.MAIN_HAND, event.getTarget())) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+            if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), event.getTarget())) {
+                event.setCanceled(true);
+                event.setCancellationResult(InteractionResult.FAIL);
+            }
+        });
+        try {
+            Class.forName(PlayerInteractEvent.class.getName() + "$EntityInteractSpecific", false, getClass().getClassLoader());
+            SpecificInteractions.register();
+        } catch (ClassNotFoundException removed) {
+            // From 26.2 the general entity event also covers interactions at a particular hit position.
+        }
         MinecraftNativePlatform.markCompanionHook();
+        MinecraftNativePlatform.markPowerToolHooks();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) ->
                 MinecraftNativePlatform.handleStopping());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) ->
                 MinecraftNativePlatform.handleTick(event.getServer()));
         MinecraftNativePlatform.markTicking();
+    }
+
+    /** Isolate the event type removed in 26.2 so newer servers never link it. */
+    private static final class SpecificInteractions {
+        static void register() {
+            NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteractSpecific event) -> {
+                if (MinecraftNativePlatform.handleTargetUse(event.getEntity(), event.getHand(), event.getTarget())) {
+                    event.setCanceled(true);
+                    event.setCancellationResult(InteractionResult.FAIL);
+                }
+            });
+        }
     }
 
     private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher,
@@ -140,8 +184,6 @@ public final class AlliumNeoForge implements NeoForgeAdapter {
                 player -> player.connection.latency(),
                 AlliumNeoForge::itemId,
                 AlliumNeoForge::teleport);
-        playerUtility(dispatcher, CoreCommandSpecs.PING,
-                player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()));
         playerUtility(dispatcher, CoreCommandSpecs.COORDS, player -> {
             BlockPos pos = player.blockPosition();
             return UtilityMessages.coordinates(player.getScoreboardName(), pos.getX(), pos.getY(), pos.getZ(),

@@ -1,0 +1,9 @@
+# /sm pm reload <plugin> calls a plugin's own reload handler. It never replaces a JAR.
+# Allium, Menus and ServerManager provide their own handlers through Allium's API.
+# Other plugins need an explicit mapping to a Bukkit command the plugin itself owns.
+# The command runs as console, with exactly these arguments. Only list commands you trust
+# and have tested on your server. On Folia they must support the global region.
+reload-commands:
+  Curios: 'frame reload'   # Reloads the frame registry only.
+  Voting: 'votes reload'
+  # ExamplePlugin: 'exampleplugin reload'

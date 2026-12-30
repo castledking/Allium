@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "codes.castled.allium.fabric.${adapterPackage}.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ChunkMapVanishMixin",
+    "TrackedEntityVanishMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

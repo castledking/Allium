@@ -1,5 +1,6 @@
 package codes.castled.allium.legacy;
 
+import codes.castled.allium.portable.SignClipboard;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -24,9 +25,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 final class LegacyEditSignCommand {
+    private static final List<String> ACTIONS = Arrays.asList("set", "clear", "copy", "paste");
     private final JavaPlugin plugin;
     private final LegacyMessageManager messages;
-    private final Map<UUID, String[]> clipboard = new HashMap<>();
+    private final Map<UUID, SignClipboard> clipboard = new HashMap<>();
 
     LegacyEditSignCommand(JavaPlugin plugin, LegacyMessageManager messages) {
         this.plugin = plugin;
@@ -43,10 +45,8 @@ final class LegacyEditSignCommand {
         if (args.length == 0) return false;
         String action = args[0].toLowerCase(Locale.ROOT);
         boolean set = "set".equals(action);
-        boolean clear = "clear".equals(action);
-        if (!(set && args.length >= 3 || clear && args.length <= 2
-                || args.length == 1 && ("copy".equals(action) || "paste".equals(action)))) return false;
-        boolean hasLine = set || clear && args.length == 2;
+        if (!ACTIONS.contains(action) || (set ? args.length < 3 : args.length > 2)) return false;
+        boolean hasLine = args.length >= 2;
         if (hasLine && !args[1].matches("[1-4]")) {
             messages.sendPrefixed(sender, ChatColor.RED + "Choose a sign line from 1 to 4.");
             return true;
@@ -65,17 +65,17 @@ final class LegacyEditSignCommand {
         UUID id = player.getUniqueId();
         String[] changes = ((Sign) state).getLines().clone();
         if ("copy".equals(action)) {
-            clipboard.put(id, changes);
+            clipboard.put(id, new SignClipboard(changes, line));
             messages.send(player, "utility.edit-sign-copied", "{prefix} &aSign text copied.");
             return true;
         }
         if ("paste".equals(action)) {
-            String[] copied = clipboard.get(id);
+            SignClipboard copied = clipboard.get(id);
             if (copied == null) {
                 messages.send(player, "utility.edit-sign-no-copy", "{prefix} &cCopy a sign first.");
                 return true;
             }
-            changes = copied.clone();
+            changes = copied.paste(changes, line);
         } else if (line >= 0) {
             changes[line] = player.hasPermission("allium.editsign.color")
                     ? ChatColor.translateAlternateColorCodes('&', text) : text;
@@ -118,8 +118,8 @@ final class LegacyEditSignCommand {
 
     List<String> complete(String[] args, String prefix) {
         List<String> candidates;
-        if (args.length == 1) candidates = Arrays.asList("set", "clear", "copy", "paste");
-        else if (args.length == 2 && ("set".equalsIgnoreCase(args[0]) || "clear".equalsIgnoreCase(args[0]))) {
+        if (args.length == 1) candidates = ACTIONS;
+        else if (args.length == 2 && ACTIONS.contains(args[0].toLowerCase(Locale.ROOT))) {
             candidates = Arrays.asList("1", "2", "3", "4");
         } else return Collections.emptyList();
         return candidates.stream().filter(value -> value.startsWith(prefix)).collect(Collectors.toList());

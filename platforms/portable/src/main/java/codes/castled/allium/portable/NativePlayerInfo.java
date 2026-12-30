@@ -30,6 +30,7 @@ public final class NativePlayerInfo {
 
     public static final class SessionState {
         private final Map<UUID, Long> sessionStart = new ConcurrentHashMap<UUID, Long>();
+        private final Map<UUID, Long> lastItemShown = new ConcurrentHashMap<>();
         private final Map<UUID, String> placeholderNicknames = new ConcurrentHashMap<>();
         private final Map<UUID, AfkPresence> afk = new ConcurrentHashMap<>();
         private final Map<UUID, Homes.Position> afkPositions = new ConcurrentHashMap<>();
@@ -59,8 +60,18 @@ public final class NativePlayerInfo {
             return start == null ? 0L : Math.max(0L, clock.getAsLong() - start.longValue());
         }
 
+        /** Zero accepts the item share, otherwise the remaining wait in milliseconds. */
+        public long showItem(UUID id, long cooldown) {
+            long now = now();
+            Long previous = lastItemShown.get(id);
+            if (previous != null && now - previous < cooldown) return cooldown - (now - previous);
+            lastItemShown.put(id, now);
+            return 0;
+        }
+
         public long finishSession(UUID id) {
             Long start = sessionStart.remove(id);
+            lastItemShown.remove(id);
             placeholderNicknames.remove(id);
             afk.remove(id);
             afkPositions.remove(id);

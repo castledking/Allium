@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.attributes.java.TargetJvmVersion
 import org.gradle.jvm.tasks.Jar
@@ -301,14 +303,16 @@ tasks {
         ":addons:menus",
         ":addons:ores",
         ":addons:partylocator",
+        ":addons:servermanager",
         ":addons:spawnercraft",
-        ":addons:voting"
+        ":addons:voting",
+        ":addons:discord"
     )
     officialAddonProjects.forEach { evaluationDependsOn(it) }
     val addonChecksums by registering {
         group = "build"
         description = "Generates SHA-256 checksums for official addon jars embedded in Allium.jar"
-        val jarTasks = officialAddonProjects.map { project(it).tasks.named<Jar>("jar") }
+        val jarTasks = officialAddonProjects.map { project(it).tasks.named<Jar>(if (it == ":addons:servermanager" || it == ":addons:discord") "shadowJar" else "jar") }
         dependsOn(jarTasks)
         val jarFiles = jarTasks.map { it.flatMap { jarTask -> jarTask.archiveFile } }
         inputs.files(jarFiles)
@@ -366,7 +370,7 @@ tasks {
         // The 1.12.2-1.19.4 compatibility runtime ships in Allium-Legacy-<version>.jar. The runtime
         // here uses two of the shared Java 8 helpers; the bootstrap names the right JAR on old servers.
         exclude("codes/castled/allium/legacy/**")
-        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch", "DiagnosticSearch", "SilentActions", "CustomTextFolder", "ConfigLayout", "LegacyEnchantments", "VanishLevels", "update/")
+        val modernPortable = listOf("SpectateCommands", "PlayerNameSearch", "DiagnosticSearch", "SilentActions", "CustomTextFolder", "ConfigLayout", "LegacyEnchantments", "SignClipboard", "VanishLevels", "update/")
         exclude { element ->
             val path = element.path
             path.startsWith("codes/castled/allium/portable/") && path.endsWith(".class")
@@ -482,9 +486,10 @@ val collectAddonJars by tasks.registering(Copy::class) {
     description = "Copies the versioned addon jars to build/libs/addons/."
     val addonProjects = listOf(
         ":addons:crops", ":addons:creativemanager", ":addons:curios", ":addons:importer",
-        ":addons:menus", ":addons:ores", ":addons:partylocator", ":addons:spawnercraft", ":addons:voting"
+        ":addons:menus", ":addons:ores", ":addons:partylocator", ":addons:servermanager",
+        ":addons:spawnercraft", ":addons:voting", ":addons:discord"
     )
-    from(addonProjects.map { project(it).tasks.named<Jar>("jar").flatMap { task -> task.archiveFile } })
+    from(addonProjects.map { project(it).tasks.named<Jar>(if (it == ":addons:servermanager" || it == ":addons:discord") "shadowJar" else "jar").flatMap { task -> task.archiveFile } })
     into(layout.buildDirectory.dir("libs/addons"))
 }
 
@@ -501,7 +506,31 @@ if (findProject(":allium-fabric") != null) {
     // its minecraft and voting packages, which are Java 25 bytecode only a Fabric 26.x
     // server could load — NeoForge's Java 17 copies of those loader-agnostic packages win
     // instead; Paper last.
+    // Standalone Fabric needs the nested core. Universal already ships its classes at
+    // the root from NeoForge/Paper, so remove both the second copy and its loader entry.
+    val fabricArtifact = layout.buildDirectory.file("platforms/fabric/Allium-Fabric-${project.version}.jar")
+    val nestedCore = "META-INF/jars/allium-core-${project.version}.jar"
+    val universalMetadata = layout.buildDirectory.file("generated/universal/fabric.mod.json")
+    val universalFabricMetadata by tasks.registering {
+        dependsOn(":allium-fabric-universal:stagePlatformJar")
+        inputs.file(fabricArtifact)
+        inputs.property("nestedCore", nestedCore)
+        outputs.file(universalMetadata)
+        doLast {
+            val metadata = ZipFile(fabricArtifact.get().asFile).use { zip ->
+                zip.getInputStream(zip.getEntry("fabric.mod.json")).reader().use {
+                    JsonSlurper().parse(it) as Map<*, *>
+                }
+            }
+            val jars = (metadata["jars"] as List<*>).filterNot { (it as Map<*, *>)["file"] == nestedCore }
+            val output = universalMetadata.get().asFile
+            output.parentFile.mkdirs()
+            output.writeText(JsonOutput.toJson(metadata + ("jars" to jars)))
+        }
+    }
+    val sharedCoreJar = coreProject.tasks.named<Jar>("jar").flatMap { it.archiveFile }
     val universalPlatformJar by tasks.registering(Jar::class) {
+        inputs.file(sharedCoreJar)
         group = "build"
         description = "Builds Allium-Universal-<version>.jar: Paper, Legacy, Fabric and NeoForge in one jar."
         archiveFileName.set("Allium-Universal-${project.version}.jar")
@@ -510,7 +539,9 @@ if (findProject(":allium-fabric") != null) {
             ":allium-neoforge:stagePlatformJar")
         fun staged(name: String) = layout.buildDirectory.file(name)
         from(zipTree(staged("platforms/legacy/Allium-Legacy-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
-        from(zipTree(staged("platforms/fabric/Allium-Fabric-${project.version}.jar"))) {
+        from(universalFabricMetadata)
+        from(zipTree(fabricArtifact)) {
+            exclude("fabric.mod.json", nestedCore)
             exclude("META-INF/MANIFEST.MF", "codes/castled/allium/minecraft/**", "codes/castled/allium/voting/**")
         }
         from(zipTree(staged("platforms/neoforge/Allium-NeoForge-${project.version}.jar"))) { exclude("META-INF/MANIFEST.MF") }
@@ -525,6 +556,22 @@ if (findProject(":allium-fabric") != null) {
         doLast {
             ZipFile(archiveFile.get().asFile).use { zip ->
                 val names = zip.entries().asSequence().map { it.name }.toSet()
+                check(names.none { it.startsWith("META-INF/jars/allium-core-") }) { "Duplicate core in universal JAR" }
+                val fabric = zip.getInputStream(zip.getEntry("fabric.mod.json")).reader().use {
+                    JsonSlurper().parse(it) as Map<*, *>
+                }
+                for (jar in fabric["jars"] as List<*>) {
+                    val path = (jar as Map<*, *>)["file"] as String
+                    check(path in names) { "Missing Fabric dependency $path" }
+                }
+                ZipFile(sharedCoreJar.get().asFile).use { core ->
+                    for (entry in core.entries().asSequence().filter { it.name.endsWith(".class") }) {
+                        val actual = zip.getEntry(entry.name)
+                        check(actual != null && actual.crc == entry.crc && actual.size == entry.size) {
+                            "Missing or conflicting shared core class: ${entry.name}"
+                        }
+                    }
+                }
                 val required = listOf(
                     "plugin.yml", "fabric.mod.json", "META-INF/neoforge.mods.toml",
                     "codes/castled/allium/AlliumBootstrap.class",

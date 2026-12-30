@@ -1,0 +1,85 @@
+# GUI Configuration
+
+layouts:
+  fileSeeker:
+    title: "File Browser - {folder}"
+    size: 54
+    items:
+      backButton:
+        slot: 48
+        material: ARROW
+        name: "&aGo Back"
+        lore:
+          - "&7Click to go back to parent folder"
+        action: "back"
+      filler:
+        material: GRAY_STAINED_GLASS_PANE
+        name: " "
+        slots: [0,1,2,3,4,5,6,7,8,17,26,35,44,45,46,47,49,50,51,52,53]
+
+  fileEditor:
+    title: "File Editor - {file}"
+    size: 54
+    items:
+      backButton:
+        slot: 48
+        material: ARROW
+        name: "&cBack"
+        lore:
+          - "&7Return to file browser"
+        action: "back"
+      saveButton:
+        slot: 50
+        material: LIME_STAINED_GLASS_PANE
+        name: "&aSave Changes"
+        lore:
+          - "&7Click to save this file"
+        action: "save"
+
+  permissionManager:
+    title: "Permissions - {player}"
+    size: 54
+    items:
+      backButton:
+        slot: 48
+        material: ARROW
+        name: "&cBack"
+        action: "back"
+      grantAll:
+        slot: 49
+        material: GREEN_WOOL
+        name: "&aGrant Full Access"
+        lore:
+          - "&7Give * permission with edit"
+        action: "grant_all"
+      grantView:
+        slot: 50
+        material: LIME_WOOL
+        name: "&aGrant View Access"
+        lore:
+          - "&7Give * permission (view only)"
+        action: "grant_view"
+      revokeAll:
+        slot: 51
+        material: RED_WOOL
+        name: "&cRevoke All"
+        lore:
+          - "&7Remove all permissions"
+        action: "revoke_all"
+
+# Materials for file types
+materials:
+  folder: CHEST
+  file: PAPER
+  yamlFile: PAPER
+  textFile: BOOK
+  propertiesFile: FILLED_MAP
+  skFile: WRITABLE_BOOK
+  lockedFile: BARRIER
+  backButton: ARROW
+  saveButton: LIME_STAINED_GLASS_PANE
+  addButton: GREEN_WOOL
+  removeButton: RED_WOOL
+  editButton: YELLOW_WOOL
+  infoButton: BOOK
+  filler: GRAY_STAINED_GLASS_PANE

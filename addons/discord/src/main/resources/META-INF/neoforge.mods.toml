@@ -1,0 +1,30 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "allium_discord"
+version = "${version}"
+displayName = "Allium Discord"
+description = "Discord chat and inventory previews for dedicated Allium servers."
+
+[[dependencies.allium_discord]]
+modId = "neoforge"
+type = "required"
+versionRange = "[20.5,)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.allium_discord]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.20.5,26.5)"
+ordering = "NONE"
+side = "SERVER"
+
+[[dependencies.allium_discord]]
+modId = "allium"
+type = "required"
+versionRange = "[1.0.7,)"
+ordering = "AFTER"
+side = "SERVER"

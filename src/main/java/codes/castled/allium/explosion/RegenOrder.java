@@ -26,6 +26,19 @@ public final class RegenOrder {
     private RegenOrder() {
     }
 
+    /** Concentric rings, sweeping clockwise from north in each layer. */
+    public static <T extends Placed> List<T> spiral(List<T> blocks, double centerX, double centerZ) {
+        List<T> sorted = new ArrayList<>(blocks);
+        sorted.sort(Comparator.<T>comparingInt(block -> block.attached() ? 1 : 0)
+                .thenComparingInt(Placed::y)
+                .thenComparingLong(block -> Math.round(Math.hypot(block.x() + 0.5 - centerX, block.z() + 0.5 - centerZ)))
+                .thenComparingDouble(block -> {
+                    double angle = Math.atan2(block.x() + 0.5 - centerX, centerZ - block.z() - 0.5);
+                    return angle < 0 ? angle + 2 * Math.PI : angle;
+                }));
+        return sorted;
+    }
+
     public static <T extends Placed> List<T> sort(List<T> blocks, double centerX, double centerZ) {
         List<T> sorted = new ArrayList<>(blocks);
         Comparator<T> order = Comparator.<T>comparingInt(block -> block.attached() ? 1 : 0)

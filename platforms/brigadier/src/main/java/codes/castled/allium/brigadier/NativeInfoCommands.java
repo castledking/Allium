@@ -339,7 +339,7 @@ public final class NativeInfoCommands {
                                     "{player}", target.name, "{playtime}", NativePlayerInfo.formatDuration(total));
                             return 1;
                         }));
-        registerAliases(dispatcher, playtime, "playtime", "pt");
+        registerAliases(dispatcher, playtime, "playtime");
     }
 
     // ==================== /afk ====================

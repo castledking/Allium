@@ -446,6 +446,7 @@ public final class NativeGameplayCommands {
                     S source = ctx.getSource();
                     P player = requirePlayer(platform, source);
                     if (player == null) return 0;
+                    String customName = platform.heldCustomName(player);
                     String worn = platform.wearHeldItem(player);
                     if (worn == null) return unsupported(platform, source);
                     NativeConfig cfg = platform.config(source);
@@ -454,7 +455,7 @@ public final class NativeGameplayCommands {
                         return 0;
                     }
                     platform.tell(player, cfg.message("utility.hat-equipped", "{prefix} &aEquipped &f{item} &aas your hat.",
-                            "{item}", itemName(worn)));
+                            "{item}", NativeNames.item(worn, customName)));
                     return 1;
                 }), "hat");
 
@@ -479,22 +480,11 @@ public final class NativeGameplayCommands {
             return 0;
         }
         List<String> names = new ArrayList<String>();
-        for (String id : repaired) names.add(itemName(id));
+        String customName = all ? null : platform.heldCustomName(player);
+        for (String id : repaired) names.add(NativeNames.item(id, customName));
         platform.tell(player, cfg.message(all ? "utility.repair-all" : "utility.repair-held", "{prefix} &aRepaired &f{items}&a.",
                 "{count}", Integer.toString(repaired.size()), "{items}", String.join(", ", names)));
         return 1;
-    }
-
-    /** {@code minecraft:diamond_sword} as {@code Diamond Sword}. */
-    static String itemName(String id) {
-        String path = id.indexOf(':') >= 0 ? id.substring(id.indexOf(':') + 1) : id;
-        StringBuilder out = new StringBuilder();
-        for (String word : path.split("_")) {
-            if (word.isEmpty()) continue;
-            if (out.length() > 0) out.append(' ');
-            out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
-        }
-        return out.toString();
     }
 
     // -- Menus ----------------------------------------------------------------------------------

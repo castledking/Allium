@@ -434,12 +434,12 @@ public final class NativeEconomyCommands {
                         say(platform, source, "utility.hold-item", "{prefix} &cHold an item in your main hand.");
                         return 0;
                     }
-                    return reportWorth(platform, source, itemId, count);
+                    return reportWorth(platform, source, itemId, count, platform.heldCustomName(player));
                 })
                 .then(RequiredArgumentBuilder.<S, String>argument("item", StringArgumentType.word())
                         .suggests(worthItems)
                         .executes(ctx -> reportWorth(platform, ctx.getSource(),
-                                StringArgumentType.getString(ctx, "item"), 1)));
+                                StringArgumentType.getString(ctx, "item"), 1, null)));
         registerAliases(dispatcher, worth, "worth", "price");
 
         LiteralArgumentBuilder<S> setWorth = LiteralArgumentBuilder.<S>literal("allium:setworth")
@@ -454,13 +454,14 @@ public final class NativeEconomyCommands {
                                 say(platform, source, "utility.hold-item", "{prefix} &cHold an item in your main hand.");
                                 return 0;
                             }
-                            return updateWorth(platform, source, itemId, StringArgumentType.getString(ctx, "price"));
+                            return updateWorth(platform, source, itemId, StringArgumentType.getString(ctx, "price"),
+                                    platform.heldCustomName(player));
                         })
                         .then(RequiredArgumentBuilder.<S, String>argument("item", StringArgumentType.word())
                                 .suggests(worthItems)
                                 .executes(ctx -> updateWorth(platform, ctx.getSource(),
                                         StringArgumentType.getString(ctx, "item"),
-                                        StringArgumentType.getString(ctx, "price")))));
+                                        StringArgumentType.getString(ctx, "price"), null))));
         registerAliases(dispatcher, setWorth, "setworth");
 
         LiteralArgumentBuilder<S> sell = LiteralArgumentBuilder.<S>literal("allium:sell")
@@ -470,7 +471,7 @@ public final class NativeEconomyCommands {
         registerAliases(dispatcher, sell, "sell");
     }
 
-    private static <S, P> int reportWorth(NativePlatform<S, P> platform, S source, String rawItem, int count) {
+    private static <S, P> int reportWorth(NativePlatform<S, P> platform, S source, String rawItem, int count, String customName) {
         String id = NativeWorth.normalizeItemId(rawItem);
         if (id.isEmpty()) {
             say(platform, source, "worth.unknown-item", "{prefix} &cUnknown item &f{item}&c.", "{item}", rawItem);
@@ -478,21 +479,22 @@ public final class NativeEconomyCommands {
         }
         NativeWorth worth = new NativeWorth(platform.dataDirectory(source));
         BigDecimal unit = worth.priceOf(id);
+        String label = NativeNames.item(id, customName);
         if (unit == null) {
-            say(platform, source, "worth.not-sellable", "{prefix} &f{item} &ccannot be sold.", "{item}", id);
+            say(platform, source, "worth.not-sellable", "{prefix} &f{item} &ccannot be sold.", "{item}", label);
             return 0;
         }
         if (count > 1) {
             BigDecimal stackTotal = unit.multiply(BigDecimal.valueOf(count)).setScale(2, RoundingMode.HALF_UP);
             say(platform, source, "worth.amount", "{prefix} &f{amount} {item} &7sell for &a{total} &7({each} each).",
-                    "{amount}", Integer.toString(count), "{item}", id, "{total}", NativeEconomy.format(stackTotal), "{each}", NativeEconomy.format(unit));
+                    "{amount}", Integer.toString(count), "{item}", label, "{total}", NativeEconomy.format(stackTotal), "{each}", NativeEconomy.format(unit));
         } else {
-            say(platform, source, "worth.each", "{prefix} &f{item} &7is worth &a{each} &7each.", "{item}", id, "{each}", NativeEconomy.format(unit));
+            say(platform, source, "worth.each", "{prefix} &f{item} &7is worth &a{each} &7each.", "{item}", label, "{each}", NativeEconomy.format(unit));
         }
         return 1;
     }
 
-    private static <S, P> int updateWorth(NativePlatform<S, P> platform, S source, String rawItem, String rawPrice) {
+    private static <S, P> int updateWorth(NativePlatform<S, P> platform, S source, String rawItem, String rawPrice, String customName) {
         String id = NativeWorth.normalizeItemId(rawItem);
         if (id.isEmpty()) {
             say(platform, source, "worth.unknown-item", "{prefix} &cUnknown item &f{item}&c.", "{item}", rawItem);
@@ -509,11 +511,12 @@ public final class NativeEconomyCommands {
             say(platform, source, "worth.save-failed", "{prefix} &cCould not save worth.yml: {reason}", "{reason}", id);
             return 0;
         }
+        String label = NativeNames.item(id, customName);
         if (price.compareTo(BigDecimal.ZERO) == 0) {
-            say(platform, source, "worth.removed", "{prefix} &f{item} &eno longer sells.", "{item}", id);
+            say(platform, source, "worth.removed", "{prefix} &f{item} &eno longer sells.", "{item}", label);
         } else {
             say(platform, source, "worth.set", "{prefix} &aSet the worth of &f{item} &ato &f{price} &aeach.",
-                    "{item}", id, "{price}", NativeEconomy.format(price));
+                    "{item}", label, "{price}", NativeEconomy.format(price));
         }
         return 1;
     }
@@ -529,14 +532,15 @@ public final class NativeEconomyCommands {
         }
         NativeWorth worth = new NativeWorth(platform.dataDirectory(source));
         BigDecimal unit = worth.priceOf(itemId);
+        String label = NativeNames.item(itemId, platform.heldCustomName(player));
         if (unit == null) {
-            say(platform, source, "worth.not-sellable", "{prefix} &f{item} &ccannot be sold.", "{item}", itemId);
+            say(platform, source, "worth.not-sellable", "{prefix} &f{item} &ccannot be sold.", "{item}", label);
             return 0;
         }
         NativeEconomyBackend eco = platform.economyBackend(source);
         BigDecimal preview = unit.multiply(BigDecimal.valueOf(count)).setScale(2, RoundingMode.HALF_UP);
         if (!eco.supportsDecimals() && preview.setScale(0, RoundingMode.HALF_UP).compareTo(BigDecimal.ONE) < 0) {
-            say(platform, source, "worth.worthless", "{prefix} &f{item} &cis worthless, so it is not sold.", "{item}", itemId);
+            say(platform, source, "worth.worthless", "{prefix} &f{item} &cis worthless, so it is not sold.", "{item}", label);
             return 0;
         }
         int removed = platform.consumeHeldItem(player);
@@ -547,7 +551,7 @@ public final class NativeEconomyCommands {
         BigDecimal earned = unit.multiply(BigDecimal.valueOf(removed)).setScale(2, RoundingMode.HALF_UP);
         eco.addBalance(platform.id(player), platform.name(player), earned);
         say(platform, source, "sell.sold", "{prefix} &aSold &f{amount} {item} &afor &f{total} &7({each} each)&a.",
-                "{amount}", Integer.toString(removed), "{item}", itemId, "{total}", eco.formatMoney(earned), "{each}", NativeEconomy.format(unit));
+                "{amount}", Integer.toString(removed), "{item}", label, "{total}", eco.formatMoney(earned), "{each}", NativeEconomy.format(unit));
         return 1;
     }
 

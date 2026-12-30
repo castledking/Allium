@@ -2,6 +2,9 @@ package codes.castled.spawnercraft;
 
 import codes.castled.allium.api.AddonItems;
 import codes.castled.allium.api.ItemDefinition;
+import net.md_5.bungee.api.chat.BaseComponent;
+import net.md_5.bungee.api.chat.TextComponent;
+import net.md_5.bungee.chat.ComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -10,6 +13,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.SkullMeta;
+import org.bukkit.profile.PlayerProfile;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -33,6 +37,7 @@ final class Heads {
     // Older head drops found on SF with the corresponding catalogue mob sound.
     private static final Map<String, String> OLD_TEXTURES = Map.of(
             "51a57c3d0a9b10e13f66df74200cb8a6d484c672226812d74e25f6c027410616", "toast_rabbit_head",
+            "233326765a190ebf90d5486d71f20e2597e4bee2a391fecbbd80debfe1f82d78", "jeb_sheep_head",
             "9b1760e3778f8087046b86bec6a0a83a567625f30f0d6bce866d4bed95dba6c1", "temperate_pig_head",
             "8f8ce3915a21168d8394214552e855e9e382001d596972fe3c009ea7d", "cow_head");
 
@@ -43,23 +48,30 @@ final class Heads {
     private final Map<String, Head> byId = new LinkedHashMap<>();
     private final Map<String, Head> byTexture = new HashMap<>();
     private final Map<String, List<Head>> byMob = new TreeMap<>();
+    private final Set<String> ingredientMobs;
     private final Map<String, EntityType> types = new TreeMap<>();
     private final Map<String, ItemStack> prototypes = new java.util.concurrent.ConcurrentHashMap<>();
 
-    Heads(AddonItems items, InputStream catalog, InputStream legacy) throws IOException {
+    Heads(AddonItems items, InputStream catalog, InputStream legacy, Collection<String> ingredients) throws IOException {
         this.items = items;
+        this.ingredientMobs = Set.copyOf(ingredients);
         for (EntityType type : EntityType.values()) {
-            if (type != EntityType.UNKNOWN && type.isAlive() && type.isSpawnable()) types.put(type.getKey().getKey(), type);
+            if (type != EntityType.UNKNOWN && type.isAlive() && type.isSpawnable() && isIngredient(type.getKey().getKey())) {
+                types.put(type.getKey().getKey(), type);
+            }
         }
         load(catalog);
         load(legacy);
+        for (String mob : ingredientMobs) {
+            if (!byMob.containsKey(mob)) throw new IllegalArgumentException("Unknown ingredient-mobs entry: " + mob);
+        }
         OLD_TEXTURES.forEach((texture, id) -> {
             Head head = byId.get(id);
             if (head != null) byTexture.putIfAbsent(texture, head);
         });
         Material core = Optional.ofNullable(Material.matchMaterial("TRIAL_SPAWNER")).orElse(Material.SPAWNER);
         items.defineStackableSigned(new ItemDefinition("spawner_core", core, "Spawner Core", null, Map.of(), true));
-        items.defineVariants("spawner_core", mobs().stream().filter(types::containsKey).toList(), this::initializeCore);
+        items.defineVariants("spawner_core", types.keySet(), this::initializeCore);
     }
 
     private void load(InputStream catalog) throws IOException {
@@ -73,6 +85,7 @@ final class Heads {
                 byMob.computeIfAbsent(head.mob(), ignored -> new ArrayList<>()).add(head);
                 if (carrier(head) == Material.PLAYER_HEAD) byTexture.putIfAbsent(head.texture(), head);
                 items.defineStackableSigned(new ItemDefinition(itemId(head), carrier(head), head.name(), null, Map.of(), true));
+                items.decorate(itemId(head), stack -> decorateHead(stack, head));
             }
         }
     }
@@ -89,6 +102,8 @@ final class Heads {
 
     Collection<String> ids() { return byId.keySet(); }
     Collection<String> mobs() { return byMob.keySet(); }
+    Set<String> ingredientMobs() { return ingredientMobs; }
+    boolean isIngredient(String mob) { return mob != null && ingredientMobs.contains(mob); }
     EntityType type(String mob) { return types.get(mob); }
 
     Head find(String idOrMob) {
@@ -111,12 +126,27 @@ final class Heads {
         return legacyMob(skull);
     }
 
-    private String legacyMob(SkullMeta skull) {
-        var profile = skull.getOwnerProfile();
+    private Head skin(PlayerProfile profile) {
         if (profile == null) return null;
         URL skin = profile.getTextures().getSkin();
         if (skin == null || !TEXTURE_HOST.equalsIgnoreCase(skin.getHost()) || !skin.getPath().startsWith(TEXTURE_PATH)) return null;
-        Head head = byTexture.get(skin.getPath().substring(TEXTURE_PATH.length()));
+        return byTexture.get(skin.getPath().substring(TEXTURE_PATH.length()));
+    }
+
+    // Inspect only generated loot. Never remove signed items, other plugins' tagged heads
+    // or ordinary vanilla skulls. Older packs can omit the note sound.
+    boolean isDatapackDrop(ItemStack stack, String mob) {
+        if (stack == null || stack.getType() != Material.PLAYER_HEAD || !(stack.getItemMeta() instanceof SkullMeta skull)
+                || !skull.getPersistentDataContainer().getKeys().isEmpty()) return false;
+        Head head = skin(skull.getOwnerProfile());
+        if (head == null || !head.mob().equals(mob)) return false;
+        NamespacedKey sound = noteSound(skull);
+        return sound == null || head.sound().equals(sound.toString());
+    }
+
+    private String legacyMob(SkullMeta skull) {
+        var profile = skull.getOwnerProfile();
+        Head head = skin(profile);
         if (head == null) return null;
         NamespacedKey sound = noteSound(skull);
         if (sound != null && head.sound().equals(sound.toString())) return head.mob();
@@ -143,27 +173,58 @@ final class Heads {
     }
 
     ItemStack create(Head head) {
-        return prototypes.computeIfAbsent(head.id(), ignored -> {
-            ItemStack stack = items.create("allium:" + itemId(head), 1).stack().orElseThrow();
-            if (stack.getItemMeta() instanceof SkullMeta skull) {
-                try {
-                    if (carrier(head) == Material.PLAYER_HEAD) {
-                        var profile = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(head.texture().getBytes(StandardCharsets.UTF_8)));
-                        var textures = profile.getTextures();
-                        textures.setSkin(URI.create("https://" + TEXTURE_HOST + TEXTURE_PATH + head.texture()).toURL());
-                        profile.setTextures(textures);
-                        skull.setOwnerProfile(profile);
-                        // Spigot 1.20.1 has the skull profile API but not note-block sounds on SkullMeta.
-                        if (!head.sound().isEmpty()) setNoteSound(skull, NamespacedKey.fromString(head.sound()));
-                    }
-                } catch (java.net.MalformedURLException e) {
-                    throw new IllegalArgumentException("Invalid texture for " + head.id(), e);
-                }
-                skull.setLore(List.of("§7SpawnerCraft ingredient", "§7Right-click to view recipes"));
-                stack.setItemMeta(skull);
+        return prototypes.computeIfAbsent(head.id(), ignored ->
+                items.create("allium:" + itemId(head), 1).stack().orElseThrow()).clone();
+    }
+
+    private void decorateHead(ItemStack stack, Head head) {
+        if (!(stack.getItemMeta() instanceof SkullMeta skull)) return;
+        if (carrier(head) == Material.PLAYER_HEAD) {
+            var profile = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(head.texture().getBytes(StandardCharsets.UTF_8)));
+            var textures = profile.getTextures();
+            try {
+                textures.setSkin(URI.create("https://" + TEXTURE_HOST + TEXTURE_PATH + head.texture()).toURL());
+            } catch (java.net.MalformedURLException e) {
+                throw new IllegalArgumentException("Invalid texture for " + head.id(), e);
             }
-            return stack;
-        }).clone();
+            profile.setTextures(textures);
+            skull.setOwnerProfile(profile);
+            if (!head.sound().isEmpty()) setNoteSound(skull, NamespacedKey.fromString(head.sound()));
+        }
+        setHeadName(skull, head.name());
+        if (isIngredient(head.mob())) {
+            skull.setLore(List.of("§7SpawnerCraft ingredient", "§7Right-click to view recipes"));
+        }
+        stack.setItemMeta(skull);
+    }
+
+    /** A custom name inherits italics from the tooltip unless its component explicitly opts out. */
+    static void setHeadName(SkullMeta skull, String name) {
+        var text = new TextComponent(name);
+        text.setItalic(false);
+        try {
+            // Paper exposes a component setter on the public ItemMeta API.
+            SkullMeta.class.getMethod("setDisplayNameComponent", BaseComponent[].class)
+                    .invoke(skull, (Object) new BaseComponent[]{text});
+            return;
+        } catch (NoSuchMethodException spigot) {
+            // Spigot's CraftMetaSkull inherits the JSON display name from CraftMetaItem.
+            for (Class<?> type = skull.getClass(); type != null; type = type.getSuperclass()) {
+                try {
+                    var field = type.getDeclaredField("displayName");
+                    if (field.getType() != String.class || !field.trySetAccessible()) break;
+                    field.set(skull, ComponentSerializer.toString(text));
+                    return;
+                } catch (NoSuchFieldException inherited) {
+                    // Continue up the metadata hierarchy.
+                } catch (IllegalAccessException | RuntimeException | LinkageError unsupported) {
+                    break;
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unsupported) {
+            // Preserve the catalogue name on unknown metadata implementations.
+        }
+        skull.setDisplayName(name);
     }
 
     private static void setNoteSound(SkullMeta skull, NamespacedKey sound) {

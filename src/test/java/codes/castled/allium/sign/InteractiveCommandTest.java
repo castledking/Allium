@@ -37,8 +37,32 @@ class InteractiveCommandTest {
         assertEquals("Hi Alex, shop 10", Action.parse("[msg] \"Hi [playerName], $1 $2\"").render("Alex", ARGS, s -> s));
     }
 
+    @Test void lineSelectionsKeepSharedAndMatchingActionsInOrder() {
+        var command = InteractiveCommand.create("routes");
+        for (String change : List.of("add [msg] Welcome", "add [line:1] [perm] shop.use",
+                "add [line:2] [delay] 5", "add [line:1] [player] /warp shop",
+                "add [LINE 2] [msg] Waited", "add [msg] Bye")) command = edit(command, change);
+        assertTrue(command.hasLineActions());
+        assertEquals(List.of("Welcome", "shop.use", "/warp shop", "Bye"),
+                command.actionsFor(1).stream().map(Action::text).toList());
+        assertEquals(List.of(Kind.MSG, Kind.DELAY, Kind.MSG, Kind.MSG),
+                command.actionsFor(2).stream().map(Action::kind).toList());
+        assertEquals(List.of("Welcome", "Bye"), command.actionsFor(0).stream().map(Action::text).toList());
+        assertEquals(command.actionsFor(0), command.actionsFor(4));
+        var changed = edit(command, "set 4 [line:4] [console] say Hello");
+        assertTrue(changed.privileged());
+        assertFalse(command.privileged());
+        assertEquals(Kind.CONSOLE, changed.actionsFor(4).get(1).kind());
+        assertFalse(changed.actionsFor(1).stream().anyMatch(a -> a.kind() == Kind.CONSOLE));
+        for (Action action : changed.actions()) assertEquals(action, Action.parse(action.line()));
+        var only = edit(InteractiveCommand.create("single"), "add [line:3] [msg] Three");
+        assertTrue(only.actionsFor(0).isEmpty());
+        assertTrue(only.actionsFor(2).isEmpty());
+    }
+
     @Test void invalidActionsAndUntrustedArgumentsFailBeforeDispatch() {
-        for (String action : List.of("give Steve stone", "[unknown] foo", "[msg] \"\"", "[sound] foo NaN",
+        for (String action : List.of("[line:0] [msg] Oops", "[line:5] [msg] Oops", "[line:1]",
+                "[line:2] [line:3] [player] /warp", "[line:4] [console] /$1 test", "give Steve stone", "[unknown] foo", "[msg] \"\"", "[sound] foo NaN",
                 "[sound] null 1 3", "[delay] -1", "[delay] 72001", "[perm] *", "[chat] /$1 stop",
                 "[console] %player% hi", "[console] /say hi\nstop")) {
             assertThrows(IllegalArgumentException.class, () -> Action.parse(action), action);
@@ -89,7 +113,7 @@ class InteractiveCommandTest {
         store.reload();
         var entry = InteractiveCommand.create("Market");
         for (String change : List.of("public on", "line 1 Go to $1", "cooldown 40", "permission shop.use",
-                "add [msg] \"Welcome %player%!\"", "add [delay] 20 ticks", "add [chat] /warp $1")) entry = edit(entry, change);
+                "add [msg] \"Welcome %player%!\"", "add [line:2] [delay] 20 ticks", "add [line:2] [chat] /warp $1")) entry = edit(entry, change);
         store.save(null, entry);
         var draft = edit(entry, "public off");
         var original = entry;

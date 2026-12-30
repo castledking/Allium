@@ -6,6 +6,7 @@ import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.creative.CreativeInventoryPolicy.Group;
 import codes.castled.allium.mail.MailItemCodec;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.module.EssentialsModule;
 import codes.castled.allium.tool.BukkitParticles;
 import org.bukkit.Color;
 import org.bukkit.GameMode;
@@ -504,11 +505,12 @@ public final class CreativeManager implements Listener {
         reconcile(player);
         GameMode last = parseMode(player.getPersistentDataContainer().get(lastModeKey, PersistentDataType.STRING));
         GameMode joined = player.getGameMode();
-        // Staff keep creative or spectator across sessions where the server resets gamemodes
-        // (force-gamemode), as long as they still hold that mode's node.
+        // A staff assignment runs later in this join through the normal swap events. Restoring the
+        // old mode first would briefly grant it again and could swap the inventory twice.
         if (settings.restoreOnJoin() && last != null && (last == GameMode.CREATIVE || last == GameMode.SPECTATOR)
                 && (joined == GameMode.SURVIVAL || joined == GameMode.ADVENTURE)
-                && player.hasPermission("allium.gamemode." + last.name().toLowerCase(Locale.ROOT))) {
+                && player.hasPermission("allium.gamemode." + last.name().toLowerCase(Locale.ROOT))
+                && !hasPendingGamemode(player.getUniqueId())) {
             player.setGameMode(last);
             plugin.getLogger().info("Restored " + player.getName() + " to " + last.name().toLowerCase(Locale.ROOT)
                     + " from their last session (joined in " + joined.name().toLowerCase(Locale.ROOT) + ").");
@@ -517,10 +519,31 @@ public final class CreativeManager implements Listener {
         }
     }
 
+    private boolean hasPendingGamemode(UUID player) {
+        if (!(plugin.getModuleManager().getModule("essentials") instanceof EssentialsModule essentials)) return false;
+        try {
+            return essentials.hasPendingGamemode(player);
+        } catch (NoSuchMethodError olderCore) {
+            // Earlier builds with the same Allium version have no offline assignments.
+            return false;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void rememberJoinedMode(PlayerJoinEvent event) {
+        // Folia can save players after plugins stop, without a quit callback. Persist the mode that
+        // actually won on join, including a queued assignment or a cancelled inventory swap.
+        rememberMode(event.getPlayer());
+    }
+
+    private void rememberMode(Player player) {
+        player.getPersistentDataContainer().set(lastModeKey, PersistentDataType.STRING, player.getGameMode().name());
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        player.getPersistentDataContainer().set(lastModeKey, PersistentDataType.STRING, player.getGameMode().name());
+        rememberMode(player);
         lastMessage.remove(player.getUniqueId());
         prepared.remove(player.getUniqueId());
     }

@@ -24,6 +24,7 @@ public final class ConfigManager {
     private BackupManager backupManager;
     private ConfigVersionManager versionManager;
     private ResourceSyncManager syncManager;
+    private RestartSettings startup;
     /** Module files whose settings are still read from config.yml because they could not be moved. */
     private java.util.Set<String> unmovedModules = java.util.Set.of();
 
@@ -51,6 +52,7 @@ public final class ConfigManager {
         configs.put("config", plugin.getConfig());
 
         versionManager.migrate();
+        if (startup == null) startup = RestartSettings.read(plugin.getConfig());
 
         backupManager.pruneOldBackups(10);
     }
@@ -275,31 +277,41 @@ public final class ConfigManager {
         return candidate;
     }
 
+    /** The config object itself is mutable and is replaced on every reload. Neither event restarts the server. */
+    record RestartSettings(Object database, Object modules, Object addons) {
+        static RestartSettings read(FileConfiguration config) {
+            // getValues(true) also returns nested ConfigurationSection instances, compared by identity.
+            return new RestartSettings(ModuleFiles.plain(config, "database"), ModuleFiles.plain(config, "modules"),
+                    ModuleFiles.plain(config, "addons.enabled"));
+        }
+
+        java.util.List<ReloadReport.Entry> pending(FileConfiguration config) {
+            var next = read(config);
+            java.util.List<ReloadReport.Entry> notices = new java.util.ArrayList<>();
+            if (!java.util.Objects.equals(database, next.database)) {
+                notices.add(new ReloadReport.Entry("database", "database backend changes take effect after a server restart"));
+            }
+            if (!java.util.Objects.equals(modules, next.modules)) {
+                notices.add(new ReloadReport.Entry("modules", "module enable/disable changes take effect after a server restart"));
+            }
+            if (!java.util.Objects.equals(addons, next.addons)) {
+                notices.add(new ReloadReport.Entry("addons", "addon enable/disable changes take effect after a server restart"));
+            }
+            return notices;
+        }
+    }
+
+    public java.util.List<ReloadReport.Entry> pendingRestart() {
+        return startup.pending(plugin.getConfig());
+    }
+
     /** Reports restart-only root settings whose values differ between {@code previous} and {@code next}. */
     public static java.util.List<ReloadReport.Entry> detectRestartOnlyChanges(
             FileConfiguration previous,
             FileConfiguration next
     ) {
         if (previous == null || next == null) return java.util.List.of();
-        java.util.List<ReloadReport.Entry> notices = new java.util.ArrayList<>();
-        if (sectionChanged(previous, next, "database")) {
-            notices.add(new ReloadReport.Entry("database", "database backend changes take effect after a server restart"));
-        }
-        if (sectionChanged(previous, next, "modules")) {
-            notices.add(new ReloadReport.Entry("modules", "module enable/disable changes take effect after a server restart"));
-        }
-        if (sectionChanged(previous, next, "addons.enabled")) {
-            notices.add(new ReloadReport.Entry("addons", "addon enable/disable changes take effect after a server restart"));
-        }
-        return notices;
-    }
-
-    private static boolean sectionChanged(FileConfiguration previous, FileConfiguration next, String path) {
-        var before = previous.getConfigurationSection(path);
-        var after = next.getConfigurationSection(path);
-        if (before == null && after == null) return false;
-        if (before == null || after == null) return true;
-        return !before.getValues(true).equals(after.getValues(true));
+        return RestartSettings.read(previous).pending(next);
     }
 
     public BackupManager getBackupManager() {

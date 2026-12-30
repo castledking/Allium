@@ -242,6 +242,16 @@ public final class CraftBukkitPlayerDataCodec implements PlayerDataCodec {
 
         private final Constructor<?> craftInvCtor;
 
+        // 26.4 widened the tag factory parameters. The list overload still takes HolderLookup.
+        private static Method tagFactory(Class<?> factory, String name, Class<?> reporter, Class<?> tag)
+                throws ReflectiveOperationException {
+            try {
+                return factory.getMethod(name, reporter, Class.forName("net.minecraft.core.HolderLookup$Provider"), tag);
+            } catch (NoSuchMethodException oldSignature) {
+                return factory.getMethod(name, reporter, Class.forName("net.minecraft.core.HolderGetter$Provider"), tag);
+            }
+        }
+
         CodecBackend(Server server, Class<?> craftInvClass) {
             try {
                 Object mcServer = server.getClass().getMethod("getServer").invoke(server);
@@ -264,20 +274,19 @@ public final class CraftBukkitPlayerDataCodec implements PlayerDataCodec {
                 this.mcPlayerType = mcRegistryClass.getField("PLAYER").get(null);
                 this.mcConvertTag = mcConverterClass.getMethod("convertTag", mcDataTypeClass, compoundTagClass, int.class, int.class);
 
-                Class<?> holderLookupProviderClass = Class.forName("net.minecraft.core.HolderLookup$Provider");
                 Class<?> codecClass = Class.forName("com.mojang.serialization.Codec");
 
                 Class<?> tagInputClass = Class.forName("net.minecraft.world.level.storage.TagValueInput");
                 Class<?> valueInputClass = Class.forName("net.minecraft.world.level.storage.ValueInput");
                 Class<?> typedInputListClass = Class.forName("net.minecraft.world.level.storage.ValueInput$TypedInputList");
-                this.tagInputCreate = tagInputClass.getMethod("create", problemReporterClass, holderLookupProviderClass, compoundTagClass);
+                this.tagInputCreate = tagFactory(tagInputClass, "create", problemReporterClass, compoundTagClass);
                 this.tagInputRead = valueInputClass.getMethod("read", String.class, codecClass);
                 this.tagInputListOrEmpty = valueInputClass.getMethod("listOrEmpty", String.class, codecClass);
 
                 Class<?> tagOutputClass = Class.forName("net.minecraft.world.level.storage.TagValueOutput");
                 Class<?> valueOutputClass = Class.forName("net.minecraft.world.level.storage.ValueOutput");
                 Class<?> typedOutputListClass = Class.forName("net.minecraft.world.level.storage.ValueOutput$TypedOutputList");
-                this.tagOutputCreateWrapping = tagOutputClass.getMethod("createWrappingWithContext", problemReporterClass, holderLookupProviderClass, compoundTagClass);
+                this.tagOutputCreateWrapping = tagFactory(tagOutputClass, "createWrappingWithContext", problemReporterClass, compoundTagClass);
                 this.tagOutputList = valueOutputClass.getMethod("list", String.class, codecClass);
                 this.tagOutputStore = valueOutputClass.getMethod("store", String.class, codecClass, Object.class);
                 this.tagOutputDiscard = valueOutputClass.getMethod("discard", String.class);
@@ -309,7 +318,7 @@ public final class CraftBukkitPlayerDataCodec implements PlayerDataCodec {
                 Class<?> containerClass = Class.forName("net.minecraft.world.Container");
                 this.craftInvCtor = craftInvClass.getConstructor(containerClass);
             } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("Failed to initialize Paper/Mojang player data codec backend", e);
+                throw new IllegalStateException("Failed to initialize Paper/Mojang player data codec backend (" + e + ")", e);
             }
         }
 

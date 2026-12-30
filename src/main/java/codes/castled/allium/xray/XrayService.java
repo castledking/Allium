@@ -6,6 +6,7 @@ import codes.castled.allium.discord.StaffFeeds;
 import codes.castled.allium.discord.StaffPost;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.scheduler.BukkitServerThread;
+import codes.castled.allium.scheduler.TaskHandle;
 import codes.castled.allium.xray.OreHistory.Mining;
 import codes.castled.allium.xray.OreHistory.Window;
 import org.bukkit.NamespacedKey;
@@ -39,7 +40,9 @@ public final class XrayService implements AutoCloseable {
     private final StaffFeeds feeds;
     private final ThreadPoolExecutor io;
     private final OreTracker tracker;
+    private final OreGlow glow;
     private final AtomicLong lastWarning = new AtomicLong();
+    private TaskHandle glowTick = TaskHandle.NONE;
     private volatile XraySettings settings;
     private volatile boolean closed;
 
@@ -51,10 +54,18 @@ public final class XrayService implements AutoCloseable {
         // A single worker keeps local discovery writes and rolling-window checks ordered.
         io = plugin.getScheduler().boundedPool("Allium-Xray", 1, 2048);
         tracker = new OreTracker(plugin, this::settings, this::record);
+        glow = new OreGlow(plugin, this::settings, this::onGlowKey);
     }
 
     public void start() {
-        plugin.getServer().getPluginManager().registerEvents(tracker, PluginStart.bukkitPlugin(plugin));
+        var manager = plugin.getServer().getPluginManager();
+        var host = PluginStart.bukkitPlugin(plugin);
+        manager.registerEvents(tracker, host);
+        manager.registerEvents(glow, host);
+        glowTick = plugin.getScheduler().repeatOnServer(() -> {
+            glow.tick();
+            return !closed;
+        }, 1_000L, 1_000L);
     }
 
     public void reload(XraySettings next) {
@@ -72,6 +83,18 @@ public final class XrayService implements AutoCloseable {
         if (enabled) data.remove(MUTED);
         else data.set(MUTED, PersistentDataType.BYTE, (byte) 1);
         return enabled;
+    }
+
+    /** Toggles the spectator ore glow; the caller checks the game mode for its own message. */
+    boolean glow(Player player, Boolean requested) {
+        return glow.toggle(player, requested);
+    }
+
+    /** Swap Hands key toggle (rebindable to X): confirm on the player's own thread. */
+    private void onGlowKey(Player player) {
+        boolean on = glow.toggle(player, null);
+        BukkitServerThread.onOwner(plugin, plugin.getScheduler(), player,
+                () -> plugin.getMessageManager().send(player, on ? Messages.XRAY_GLOW_ON : Messages.XRAY_GLOW_OFF));
     }
 
     private static boolean alertsEnabled(Player player) {
@@ -171,7 +194,10 @@ public final class XrayService implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        glowTick.cancel();
         HandlerList.unregisterAll(tracker);
+        HandlerList.unregisterAll(glow);
+        glow.close();
         io.shutdown();
         try {
             if (!io.awaitTermination(3, TimeUnit.SECONDS)) {

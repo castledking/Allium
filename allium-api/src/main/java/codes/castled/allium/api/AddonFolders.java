@@ -50,15 +50,36 @@ final class AddonFolders {
     /** {@code plugins/Allium/addons/<name>}, next to the {@code plugins/<name>} Bukkit chose. */
     static File folderFor(File bukkitFolder, String name) {
         File plugins = bukkitFolder.getAbsoluteFile().getParentFile();
+        // Spigot already puts a dynamically loaded plugin's data alongside the JAR.
+        if (plugins.getName().equals("addons") && plugins.getParentFile() != null
+                && plugins.getParentFile().getName().equals("Allium")) return new File(plugins, name);
         return new File(new File(new File(plugins, "Allium"), "addons"), name);
     }
 
+    static Outcome recoverNested(Path target) throws IOException {
+        Path nested = target.getParent().resolve("Allium/addons").resolve(target.getFileName());
+        return migrate(nested, target);
+    }
+
     /** Repoints a directory addon's data folder and config.yml; logs what moved. Leaves other plugins alone. */
-    static void adopt(JavaPlugin plugin) {
+    static void adopt(JavaPlugin plugin, boolean migrateStandalone) {
         File current = plugin.getDataFolder();
         if (current == null || !wantsAddonFolder(plugin)) return;
         File target = folderFor(current, plugin.getName());
-        if (same(current, target)) return;
+        if (same(current, target)) {
+            try {
+                Outcome recovered = recoverNested(target.toPath());
+                if (recovered == Outcome.BOTH) {
+                    plugin.getLogger().warning("Kept conflicting files in Allium/addons/Allium/addons/" + plugin.getName()
+                            + ". Check that folder for older settings. Using " + shown(target) + ".");
+                } else if (recovered != Outcome.NOTHING) {
+                    plugin.getLogger().info("Recovered the nested Spigot addon folder into " + shown(target) + ".");
+                }
+            } catch (IOException failed) {
+                throw new IllegalStateException("Could not recover the nested Spigot addon folder for " + plugin.getName(), failed);
+            }
+            return;
+        }
         Field dataFolder;
         Field configFile;
         try {
@@ -70,7 +91,7 @@ final class AddonFolders {
         }
         Outcome outcome;
         try {
-            outcome = migrate(current.toPath(), target.toPath());
+            outcome = migrateStandalone ? migrate(current.toPath(), target.toPath()) : Outcome.NOTHING;
         } catch (IOException failed) {
             plugin.getLogger().warning("Could not move " + shown(current) + " to " + shown(target) + " ("
                     + failed.getMessage() + "); keeping " + shown(current) + " for now.");

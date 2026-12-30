@@ -4,6 +4,7 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.*;
 import codes.castled.allium.command.spec.CommandSpec;
 import codes.castled.allium.message.Messages;
+import codes.castled.allium.naming.PlayerNameService;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.teleport.DestinationSafety;
 import codes.castled.allium.teleport.RequestTracker;
@@ -17,9 +18,11 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -31,11 +34,30 @@ public final class TeleportCommand implements SpecCommandHandler {
     private final PluginStart plugin;private final TeleportService service;private final CommandSpec spec;
     public TeleportCommand(PluginStart plugin,TeleportService service,CommandSpec spec){this.plugin=plugin;this.service=service;this.spec=spec;}
     @Override public CommandSpec spec(){return spec;}
+
+    @Override
+    public Optional<List<String>> customCompletions(CommandSender sender, String label, String[] args) {
+        if (!spec.canonicalName().equals("settpoffline")) return Optional.empty();
+        PlayerNameService names = plugin.getPlayerNames();
+        if (!(sender instanceof Player) || args.length != 1 || names == null) return Optional.of(List.of());
+
+        // Exclude live accounts, their old aliases and reused names before capping suggestions.
+        var onlineIds = new HashSet<UUID>();
+        var onlineNames = new HashSet<String>();
+        for (Player online : plugin.getServer().getOnlinePlayers()) {
+            onlineIds.add(online.getUniqueId());
+            onlineNames.add(online.getName().toLowerCase(Locale.ROOT));
+        }
+        return Optional.of(names.cache().complete(args[0], PlayerNameService.COMPLETION_LIMIT,
+                entry -> !onlineIds.contains(entry.uuid()) && !onlineNames.contains(entry.name().toLowerCase(Locale.ROOT))));
+    }
+
     @Override public void execute(BukkitCommandContext context){
         String[] args=context.args();String command=spec.canonicalName();CommandSender sender=context.sender();
         if(command.equals("tppos")||(command.equals("tp")||command.equals("tpo"))&&codes.castled.allium.teleport.CoordinateArgs.startsWithPosition(java.util.Arrays.asList(args))){position(context);return;}
         if((command.equals("tp")||command.equals("tpo"))&&args.length>=4&&codes.castled.allium.teleport.CoordinateArgs.startsWithPosition(java.util.Arrays.asList(args).subList(1,args.length))){positionForTarget(context);return;}
         if(java.util.Set.of("tp","tphere","there","tppet","tpent").contains(command)&&!(command.equals("tp")&&java.util.Arrays.stream(args).noneMatch(a->a.startsWith("@")))){extended(context);return;}
+        if(command.equals("searchmob")||command.equals("searchmobact")){searchMob(context);return;}
         if(command.equals("tptoggle")||command.equals("tpauto")){
             if(args.length>2||args.length>0&&!args[0].equalsIgnoreCase("on")&&!args[0].equalsIgnoreCase("off")){context.sendInvalidArgs(spec.selfUsage());return;}
             Player target=args.length==2?target(sender,args[1]):sender instanceof Player p?p:null;
@@ -89,6 +111,10 @@ public final class TeleportCommand implements SpecCommandHandler {
                 else service.setSpawn(player, args[0]);
             }
             case "tpoffline" -> {if(args.length!=1){context.sendInvalidArgs(spec.selfUsage());return;}service.offline(player,args[0]);}
+            case "settpoffline" -> {
+                if (args.length != 1) { context.sendInvalidArgs(spec.selfUsage()); return; }
+                service.setOffline(player, args[0]);
+            }
             case "tpa","tpahere","tphere","tpohere" -> {
                 if(args.length!=1){context.sendInvalidArgs(spec.selfUsage());return;}
                 Player to=target(sender,args[0]);if(to==null)return;
@@ -118,6 +144,51 @@ public final class TeleportCommand implements SpecCommandHandler {
             }
         }
     }
+    private void searchMob(BukkitCommandContext context) {
+        var actor = context.sender();
+        String command = spec.canonicalName();
+        String[] args = context.args();
+        var modules = plugin.getModuleManager();
+        var module = modules == null ? null : modules.getModule("teleport");
+        var companions = module instanceof codes.castled.allium.module.TeleportModule teleport ? teleport.companions() : null;
+        if (companions == null) { plugin.getMessageManager().send(actor, Messages.MODULE_DISABLED); return; }
+        if (!(actor instanceof Player player)) { plugin.getMessageManager().send(actor, Messages.PLAYER_ONLY); return; }
+        if (command.equals("searchmobact")) {
+            if (args.length != 2) { context.sendInvalidArgs(spec.selfUsage()); return; }
+            UUID id;
+            try { id = UUID.fromString(args[1]); } catch (IllegalArgumentException bad) { context.sendInvalidArgs(spec.selfUsage()); return; }
+            Entity entity = plugin.getServer().getEntity(id);
+            if (entity == null || !entity.isValid() || entity instanceof Player) {
+                plugin.getMessageManager().send(actor, Messages.TELEPORT_SELECTION, "{message}", "That mob is no longer there.");
+                return;
+            }
+            companions.searchAction(player, args[0].toLowerCase(Locale.ROOT), entity);
+            return;
+        }
+        if (args.length < 1) { context.sendInvalidArgs(spec.selfUsage()); return; }
+        var types = new java.util.LinkedHashSet<org.bukkit.entity.EntityType>();
+        for (String raw : args[0].split(",")) {
+            String name = raw.trim().toLowerCase(Locale.ROOT).replace("minecraft:", "");
+            if (name.isEmpty()) continue;
+            try { types.add(org.bukkit.entity.EntityType.valueOf(name.toUpperCase(Locale.ROOT))); }
+            catch (IllegalArgumentException bad) { context.sendInvalidArgs(spec.selfUsage()); return; }
+        }
+        if (types.isEmpty()) { context.sendInvalidArgs(spec.selfUsage()); return; }
+        var config = plugin.getConfig();
+        double radius = config == null ? 100 : config.getInt("teleport.searchmob-default-radius", 100);
+        if (radius <= 0) radius = 100;
+        int index = 1;
+        if (args.length > 1) {
+            try { radius = Double.parseDouble(args[1]); index = 2; } catch (NumberFormatException ignored) { }
+        }
+        int maxRadius = config == null ? 512 : config.getInt("teleport.searchmob-max-radius", 512);
+        if (maxRadius <= 0) maxRadius = 512;
+        radius = Math.max(1, Math.min(radius, maxRadius));
+        String name = index < args.length
+                ? String.join(" ", java.util.Arrays.copyOfRange(args, index, args.length)).trim().toLowerCase(Locale.ROOT) : "";
+        companions.search(player, types, radius, name);
+    }
+
     private void extended(BukkitCommandContext context) {
         var actor = context.sender();
         String command = spec.canonicalName();

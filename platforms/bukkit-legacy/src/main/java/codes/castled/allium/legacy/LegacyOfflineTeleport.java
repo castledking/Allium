@@ -2,7 +2,6 @@ package codes.castled.allium.legacy;
 
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -18,10 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Method;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -34,9 +30,6 @@ import java.util.stream.Collectors;
 final class LegacyOfflineTeleport implements Listener {
     private static final String PERMISSION = "allium.tp.offline";
     private static final String SEE_VANISHED = "allium.vanish.see";
-    private static final Set<String> HAZARDS = new HashSet<>(Arrays.asList("LAVA", "STATIONARY_LAVA",
-            "FIRE", "SOUL_FIRE", "CACTUS", "MAGMA", "MAGMA_BLOCK", "POWDER_SNOW",
-            "SWEET_BERRY_BUSH", "CAMPFIRE", "SOUL_CAMPFIRE", "WATER", "STATIONARY_WATER"));
 
     private final JavaPlugin plugin;
     private final LegacyConfigManager config;
@@ -164,38 +157,14 @@ final class LegacyOfflineTeleport implements Listener {
     }
 
     private boolean move(Player mover, Location destination) {
-        if (destination == null || destination.getWorld() == null || !inBounds(destination)
-                || (!mover.hasPermission("allium.teleport.unsafe") && !safe(destination))) {
+        if (destination == null || destination.getWorld() == null || !LegacyTeleportSafety.inBounds(destination)
+                || (!mover.hasPermission("allium.teleport.unsafe") && !LegacyTeleportSafety.safe(destination))) {
             messages.send(mover, "teleport.unsafe", "{prefix} &cThat teleport destination is unsafe.");
             return false;
         }
         if (mover.teleport(destination)) return true;
         messages.sendPrefixed(mover, ChatColor.RED + "The teleport was cancelled.");
         return false;
-    }
-
-    private static boolean inBounds(Location point) {
-        World world = point.getWorld();
-        return Math.abs(point.getX()) < 30_000_000 && Math.abs(point.getZ()) < 30_000_000
-                && point.getY() >= minimumHeight(world) && point.getY() < world.getMaxHeight()
-                && Float.isFinite(point.getYaw()) && Float.isFinite(point.getPitch());
-    }
-
-    private static boolean safe(Location point) {
-        Material feet = point.getBlock().getType();
-        Material head = point.clone().add(0, 1, 0).getBlock().getType();
-        Material floor = point.clone().subtract(0, 1, 0).getBlock().getType();
-        return !feet.isSolid() && !head.isSolid() && floor.isSolid()
-                && !HAZARDS.contains(feet.name()) && !HAZARDS.contains(head.name()) && !HAZARDS.contains(floor.name());
-    }
-
-    private static int minimumHeight(World world) {
-        try {
-            Method minimum = World.class.getMethod("getMinHeight");
-            return (Integer) minimum.invoke(world);
-        } catch (ReflectiveOperationException | LinkageError unsupported) {
-            return 0;
-        }
     }
 
     private boolean vanished(Player player) {

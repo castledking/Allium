@@ -3,6 +3,7 @@ package codes.castled.menus;
 import codes.castled.allium.api.AddonCommands;
 import codes.castled.allium.api.AddonConnection;
 import codes.castled.allium.api.AlliumAddon;
+import codes.castled.allium.api.PluginReload;
 import codes.castled.allium.api.SettingsPresentation;
 import codes.castled.allium.api.MenuData;
 import org.bukkit.Material;
@@ -46,6 +47,7 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
     private volatile MenuConfig config;
     private Path directory;
     private DialogRenderer paper;
+    private boolean escapeRestartPending;
     private MenuViews views;
     private MenuForms forms;
     private volatile MessagePacks messagePacks;
@@ -115,6 +117,10 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
                 "/joinmessages", USE, null, List.of(), List.of(), CommandMessageKeys.ofOutcomes(Map.of())), this::featureCommand);
         getServer().getServicesManager().register(codes.castled.allium.api.JoinQuitMessageSelection.class,
                 (player, kind) -> messagePacks.selected(player, kind), this, ServicePriority.Normal);
+        getServer().getServicesManager().register(PluginReload.class, () -> {
+            reload(true);
+            return escapeRestartPending ? PluginReload.Outcome.RESTART_REQUIRED : PluginReload.Outcome.APPLIED;
+        }, this, ServicePriority.Normal);
         getServer().getServicesManager().register(SettingsPresentation.class, new SettingsPresentation() {
             @Override public boolean open(Player player) { return MenusPlugin.this.open(player, SETTINGS, MenuConfig.Trigger.COMMAND); }
             @Override public boolean open(Player player, Screen screen) {
@@ -159,7 +165,7 @@ public final class MenusPlugin extends AlliumAddon implements Listener {
         synchronized (warpIcons) {
             var icons = warpIcons.read();
             if (!publish) return;
-            if (paper != null) EscapeMenuPack.write(this, candidate);
+            if (paper != null && EscapeMenuPack.write(this, candidate)) escapeRestartPending = true;
             views.shop(shop);
             messagePacks = messages;
             warpIcons.install(icons);

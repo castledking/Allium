@@ -28,6 +28,7 @@ class NativeGiveCommandsTest {
         platform.spawn = new Homes.Position("minecraft:overworld", 0, 64, 0, 0, 0);
         platform.stackSizes.put("minecraft:stick", 64);
         platform.stackSizes.put("minecraft:diamond", 64);
+        platform.stackSizes.put("minecraft:diamond_leggings", 1);
         platform.stackSizes.put("mod:coin", 16);
         for (String part : List.of("helmet", "chestplate", "leggings", "boots")) {
             platform.stackSizes.put("minecraft:leather_" + part, 1);
@@ -47,6 +48,23 @@ class NativeGiveCommandsTest {
     }
 
     @Test
+    void giveTitlesOnlyTheDisplayLabelAndPreservesPlayerNamesAndCustomNames() throws Exception {
+        var player = platform.join("gg_pots", false);
+        assertEquals(1, dispatcher.execute("allium:give gg_pots diamond_leggings 1", admin.source()));
+        assertEquals(List.of("give gg_pots minecraft:diamond_leggings 1"), commands());
+        assertTrue(admin.text().get(0).contains("Gave 1 Diamond Leggings to gg_pots."), admin.text().toString());
+        assertTrue(admin.lines.get(0).plain().contains("§f1 Diamond Leggings"));
+        assertTrue(player.text().get(0).contains("You received 1 Diamond Leggings."));
+
+        assertEquals(1, dispatcher.execute("i stick 1 name:\"&ceXact_CASE\"", admin.source()));
+        assertTrue(commands().get(1).contains("§ceXact_CASE"), commands().toString());
+        assertTrue(admin.lines.get(1).plain().contains("§f1 eXact_CASE"), admin.text().toString());
+        assertEquals(1, dispatcher.execute("i mod:coin 1", admin.source()));
+        assertEquals("give Alex mod:coin 1", commands().get(2));
+        assertTrue(admin.text().get(2).contains("Gave 1 Coin to Alex."));
+    }
+
+    @Test
     void namespacedGiveSharesArmorSetsWithSelfAndLeavesVanillaAvailable() throws Exception {
         assertEquals(7, dispatcher.execute("give", admin.source()));
         assertEquals(9, dispatcher.execute("item", admin.source()));
@@ -60,6 +78,7 @@ class NativeGiveCommandsTest {
                 "item replace entity Steve armor.legs with minecraft:leather_leggings 1",
                 "give Steve minecraft:leather_boots 1", "give Steve minecraft:leather_boots 1"), commands());
         assertTrue(guest.text().stream().anyMatch(line -> line.contains("5")));
+        assertTrue(guest.text().get(0).contains("5 Leather Helmet, Leather Chestplate, Leather Leggings, Leather Boots."));
         var suggestions = dispatcher.getCompletionSuggestions(dispatcher.parse("i stick,leatherg", admin.source()))
                 .join().getList();
         assertTrue(suggestions.stream().anyMatch(s -> s.apply("i stick,leatherg").equals("i stick,leathergear")));
@@ -105,6 +124,7 @@ class NativeGiveCommandsTest {
         platform.free = 1;
         assertEquals(0, dispatcher.execute("i lset,stick,diamond -e --overflow=refuse", admin.source()));
         assertTrue(platform.ran.isEmpty());
+        assertTrue(admin.text().get(0).contains("64x Diamond"), admin.text().toString());
         assertEquals(1, dispatcher.execute("i lset,stick,diamond -e --overflow=partial", admin.source()));
         assertEquals(5, commands().size());
         assertEquals("give Alex minecraft:stick 64", commands().get(4));

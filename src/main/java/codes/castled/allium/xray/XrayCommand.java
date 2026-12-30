@@ -9,6 +9,7 @@ import codes.castled.allium.command.spec.CoreCommandSpecs;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.naming.PlayerNameVisibility;
 import codes.castled.allium.text.TextSender;
+import org.bukkit.GameMode;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
@@ -56,6 +57,7 @@ public final class XrayCommand implements SpecCommandHandler {
             switch (action) {
                 case "alerts" -> alerts(sender, args);
                 case "blocks" -> blocks(sender, args);
+                case "glow" -> glow(sender, args);
                 case "log" -> log(sender, permission, args);
                 case "stats" -> stats(sender, permission, args);
                 case "top" -> top(sender, permission, args);
@@ -78,6 +80,24 @@ public final class XrayCommand implements SpecCommandHandler {
             default -> throw new IllegalArgumentException();
         };
         send(sender, service.alerts(player, requested) ? Messages.XRAY_ALERTS_ON : Messages.XRAY_ALERTS_OFF);
+    }
+
+    private void glow(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            send(sender, Messages.PLAYER_ONLY);
+            return;
+        }
+        if (args.length > 2) throw new IllegalArgumentException();
+        Boolean requested = args.length == 1 ? null : switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "on" -> true;
+            case "off" -> false;
+            default -> throw new IllegalArgumentException();
+        };
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            send(sender, Messages.XRAY_GLOW_SPECTATOR);
+            return;
+        }
+        send(sender, service.glow(player, requested) ? Messages.XRAY_GLOW_ON : Messages.XRAY_GLOW_OFF);
     }
 
     private void blocks(CommandSender sender, String[] args) {

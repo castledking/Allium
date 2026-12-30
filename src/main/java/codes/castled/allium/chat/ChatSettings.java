@@ -21,7 +21,7 @@ public record ChatSettings(boolean enabled,boolean formatting,boolean channelsEn
         if(entries!=null)for(String id:entries.getKeys(false)){
             ChatRepository.channel(id);var c=entries.getConfigurationSection(id);if(c==null)throw new IllegalArgumentException("channel must be a section");
             Set<String> aliases=new LinkedHashSet<>();for(String alias:c.getStringList("aliases"))aliases.add(ChatRepository.channel(alias));
-            channels.put(id,new Channel(id,c.getString("display-name",id),Set.copyOf(aliases),c.getString("format",format),0,c.getString("discord-channel-id",""),c.getString("discord-in-format","&8[Discord] &f{discord_username}: {message}"),c.getString("discord-out-format","{player}: {message}"),c.getBoolean("webhook-delivery",false)));
+            channels.put(id,new Channel(id,c.getString("display-name",id),Set.copyOf(aliases),c.getString("format",format),0,c.getString("discord-channel-id",""),c.getString("discord-in-format","&8[Discord] &f{discord_username}: {message}"),c.getString("discord-out-format","{player}: {message}"),c.getBoolean("webhook-delivery",false),c.getBoolean("exclude-from-discord",false)));
         }
         channels.putIfAbsent(def,new Channel(def,"Global",Set.of("g","global","shout"),format,0,"","{discord_username}: {message}","{player}: {message}",false));
         channels.putIfAbsent(staff,new Channel(staff,"Staff",Set.of("a","ac","amsg","staffchat"),"&8[Staff] <display_name>&f: <message>",0,"","{discord_username}: {message}","{player}: {message}",false));

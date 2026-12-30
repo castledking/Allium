@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,7 +33,7 @@ class LegacyHeadsTest {
         var items = mock(AddonItems.class);
         when(items.identify(any())).thenReturn(Optional.empty());
         heads = new Heads(items, getClass().getResourceAsStream("/heads.tsv"),
-                getClass().getResourceAsStream("/legacy-heads.tsv"));
+                getClass().getResourceAsStream("/legacy-heads.tsv"), List.of("cow", "creeper"));
     }
 
     @Test
@@ -40,6 +41,20 @@ class LegacyHeadsTest {
         assertEquals("cow", heads.mob(head(COW, null, "entity.cow.ambient", Set.of())));
         assertEquals("creeper", heads.mob(head(CREEPER, CREEPER_PROFILE, null, Set.of())));
         assertEquals("drowned", heads.mob(head(DROWNED, new UUID(0, 0), "entity.drowned.ambient", Set.of())));
+        assertFalse(heads.isIngredient("drowned"));
+    }
+
+    @Test
+    void packFilteringMatchesTheDeadMobAndPreservesSignedItemsAndVanillaSkulls() throws Exception {
+        var cow = head(COW, null, "entity.cow.ambient", Set.of());
+        assertTrue(heads.isDatapackDrop(cow, "cow"));
+        assertFalse(heads.isDatapackDrop(cow, "sheep"));
+        assertFalse(heads.isDatapackDrop(head(COW, null, "entity.cow.ambient",
+                Set.of(new NamespacedKey("allium", "signature"))), "cow"));
+        assertFalse(heads.isDatapackDrop(head(COW, null, "entity.pig.ambient", Set.of()), "cow"));
+        assertFalse(heads.isDatapackDrop(new ItemStack(Material.SKELETON_SKULL), "skeleton"));
+        assertTrue(heads.isDatapackDrop(head("233326765a190ebf90d5486d71f20e2597e4bee2a391fecbbd80debfe1f82d78",
+                null, "entity.sheep.shear", Set.of()), "sheep"));
     }
 
     @Test

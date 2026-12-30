@@ -4,10 +4,10 @@ import java.util.*;
 
 /** Immutable command-path policy; execution and suggestions are independent. */
 public final class HidePolicy {
-    public record Definition(String name,boolean whitelist,List<String> commands,List<String> completions,List<String> commandParents,List<String> completionParents) {
+    public record Definition(String name,boolean whitelist,List<String> commands,List<String> completions,List<String> commandParents,List<String> completionParents) implements HidePolicyEngine.GroupDefinition {
         public Definition {name=group(name);commands=rules(commands);completions=rules(completions);commandParents=List.copyOf(commandParents);completionParents=List.copyOf(completionParents);}
     }
-    public record Group(String name,boolean whitelist,List<String> commands,List<String> inheritedAllowed,List<String> completions) {
+    public record Group(String name,boolean whitelist,List<String> commands,List<String> inheritedAllowed,List<String> completions) implements HidePolicyEngine.SelectedGroup {
         public Group {commands=List.copyOf(commands);inheritedAllowed=List.copyOf(inheritedAllowed);completions=List.copyOf(completions);}
         boolean allows(String path,boolean completion){
             return allowsNormalized(normalize(path),completion);
@@ -18,10 +18,12 @@ public final class HidePolicy {
             return !whitelist&&(inheritedAllowed.isEmpty()||matchesNormalized(inheritedAllowed,normalizedPath,false));
         }
     }
+    private final Map<String,Definition> definitions;
     private final Map<String,Group> groups;
     public HidePolicy(Collection<Definition> definitions){
         if(definitions.size()>128)throw new IllegalArgumentException("too many hide groups");
         Map<String,Definition> raw=new LinkedHashMap<>();for(var d:definitions)if(raw.put(d.name(),d)!=null)throw new IllegalArgumentException("duplicate hide group");
+        this.definitions=Map.copyOf(raw);
         Map<String,Group> compiled=new LinkedHashMap<>();for(String name:raw.keySet())compile(name,raw,compiled,new HashSet<>());groups=Map.copyOf(compiled);
     }
     private static Group compile(String name,Map<String,Definition> raw,Map<String,Group> result,Set<String> visiting){
@@ -39,6 +41,7 @@ public final class HidePolicy {
         var g=new Group(name,d.whitelist(),List.copyOf(commands),List.copyOf(allowed),List.copyOf(tabs));visiting.remove(name);result.put(name,g);return g;
     }
     public Set<String> groupNames(){return groups.keySet();}
+    public Definition definition(String name){return definitions.get(name.toLowerCase(Locale.ROOT));}
     public Group findGroup(String name){return groups.get(name.toLowerCase(Locale.ROOT));}
     public List<Group> select(Collection<String> memberships){
         var selected=new ArrayList<Group>();for(String name:memberships){Group g=groups.get(name.toLowerCase(Locale.ROOT));if(g!=null&&!selected.contains(g))selected.add(g);}

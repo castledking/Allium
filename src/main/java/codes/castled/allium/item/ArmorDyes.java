@@ -150,6 +150,11 @@ public final class ArmorDyes implements AutoCloseable {
     }
 
     void update(Player player, long now, boolean scanAll) {
+        // Writing a slot back mid-drag (the player is unequipping or destroying a piece
+        // in the inventory screen) snaps the piece back equipped on the client, so the
+        // player can never remove it. Leave the inventory alone until the click finishes.
+        ItemStack cursor = player.getItemOnCursor();
+        if (cursor != null && !cursor.getType().isAir()) return;
         PlayerInventory inventory = player.getInventory();
         EnumMap<Mode, Color> colors = null;
         for (EquipmentSlot slot : SLOTS) {
@@ -164,11 +169,30 @@ public final class ArmorDyes implements AutoCloseable {
             Color color = colors.computeIfAbsent(mode, key -> render(key, player, now));
             if (!color.equals(meta.getColor())) {
                 meta.setColor(color);
-                if (item.setItemMeta(meta)) inventory.setItem(slot, item);
+                if (item.setItemMeta(meta) && sameDyePiece(inventory.getItem(slot), item)) {
+                    inventory.setItem(slot, item);
+                }
             }
         }
         if (colors != null && colors.containsKey(Mode.RAINBOW)) rainbowPlayers.add(player);
         else rainbowPlayers.remove(player);
+    }
+
+    /**
+     * Whether {@code current} (re-read from the slot) is still the piece {@code captured} was
+     * read from, ignoring its dye color. Writing the captured stack back after the player has
+     * unequipped or replaced it would respawn the piece in the slot.
+     */
+    private static boolean sameDyePiece(@Nullable ItemStack current, @Nullable ItemStack captured) {
+        if (current == captured) return true;
+        if (current == null || captured == null) return false;
+        if (current.getType() != captured.getType() || current.getAmount() != captured.getAmount()) return false;
+        LeatherArmorMeta currentMeta = leatherMeta(current);
+        LeatherArmorMeta capturedMeta = leatherMeta(captured);
+        if (currentMeta == null || capturedMeta == null) return current.isSimilar(captured);
+        String currentMode = currentMeta.getPersistentDataContainer().get(MODE_KEY, PersistentDataType.STRING);
+        String capturedMode = capturedMeta.getPersistentDataContainer().get(MODE_KEY, PersistentDataType.STRING);
+        return java.util.Objects.equals(currentMode, capturedMode);
     }
 
     private static @Nullable LeatherArmorMeta leatherMeta(@Nullable ItemStack item) {

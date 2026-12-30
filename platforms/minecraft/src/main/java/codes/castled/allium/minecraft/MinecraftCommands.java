@@ -47,8 +47,6 @@ public final class MinecraftCommands {
                 item -> BuiltInRegistries.ITEM.getKey(item).toString(),
                 (player, level, point) -> player.teleportTo(level, point.x, point.y, point.z,
                         Collections.emptySet(), point.yaw, point.pitch, true));
-        playerUtility(dispatcher, CoreCommandSpecs.PING,
-                player -> UtilityMessages.ping(player.getScoreboardName(), player.connection.latency()));
         playerUtility(dispatcher, CoreCommandSpecs.COORDS, player -> {
             var position = player.blockPosition();
             return UtilityMessages.coordinates(player.getScoreboardName(), position.getX(), position.getY(),

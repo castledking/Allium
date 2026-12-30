@@ -4,19 +4,24 @@ import codes.castled.allium.PluginStart;
 import codes.castled.allium.command.TargetNotices;
 import codes.castled.allium.command.essentials.UtilitySupport;
 import codes.castled.allium.core.FaultInjection;
+import codes.castled.allium.database.ServerIdentity;
 import codes.castled.allium.message.Messages;
 import codes.castled.allium.messaging.MessagePolicy;
 import codes.castled.allium.module.MessagingModule;
+import codes.castled.allium.module.ModerationModule;
 import codes.castled.allium.module.PreferencesModule;
+import codes.castled.allium.naming.NameCache;
 import codes.castled.allium.preference.PreferenceChange;
 import codes.castled.allium.preference.PreferenceKey;
 import codes.castled.allium.preference.PreferenceSessions;
 import codes.castled.allium.portable.SilentActions;
 import codes.castled.allium.scheduler.BukkitServerThread;
 import codes.castled.allium.scheduler.TaskHandle;
+import codes.castled.allium.storage.SqlDialect;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
@@ -34,6 +39,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.function.Supplier;
 import java.util.function.BooleanSupplier;
 
@@ -61,6 +67,9 @@ public final class TeleportService implements Listener {
         OfflineLookup(Session session){this.session=session;}
     }
     private final Map<UUID,OfflineLookup> offlineLookups=new ConcurrentHashMap<>();
+    private static final String SET_OFFLINE = "settpoffline";
+    private static final String SET_OFFLINE_PERMISSION = "allium.tp.offline.set";
+    private String joinSlot = "join";
     private final Set<UUID> committing=ConcurrentHashMap.newKeySet();
     private volatile TeleportSettings settings;
     private volatile WarmupBar warmupBar=WarmupBar.NONE;
@@ -79,12 +88,14 @@ public final class TeleportService implements Listener {
 
     private static final class Session {
         final Player player;
+        final boolean login;
+        CompletableFuture<Boolean> assignedArrival;
         SavedLocation back;
         boolean backIsDeath;
         final Map<String,Long> cooldowns=new ConcurrentHashMap<>();
         volatile boolean loaded;
         long historyRevision;
-        Session(Player p){player=p;}
+        Session(Player p, boolean login){player=p;this.login=login;}
     }
     private static final class Warmup {
         long due;
@@ -93,11 +104,18 @@ public final class TeleportService implements Listener {
         /** The boss bar shown for this warmup, or null; a reload doesn't change it. */
         @Nullable WarmupBar bar;
     }
+    // Region scheduling can return before the first safety check. Only announce acceptance
+    // after the live destination passes that check, including for automatic requests.
+    private record RequestDestination(Player anchor, Runnable accepted) implements Supplier<Location> {
+        @Override public Location get() { return anchor.getLocation(); }
+    }
     private record Operation(Session session,CommandSender actor,String command,Supplier<Location> destination,
                              @Nullable Player anchor,@Nullable RequestTracker.Request request,boolean force,
                              Location origin,long delay,TeleportSettings rules,BooleanSupplier policy,boolean mayMove,
                              Warmup warmup,@Nullable java.util.function.Consumer<Boolean> outcome,
-                             boolean backDeath, boolean silent) {}
+                             boolean backDeath, boolean silent) {
+        boolean playerRequest() { return destination instanceof RequestDestination; }
+    }
     private record HistoryWrite(UUID owner,Session session,SavedLocation origin,String command,long until,
                                 Map<String,Long> cooldowns,Runnable success) {}
 
@@ -122,6 +140,17 @@ public final class TeleportService implements Listener {
     }
     private void warnSetting(String problem){if(plugin.logger()!=null)plugin.logger().warning(problem);}
     public void enable() {
+        // A shared MySQL database can serve several servers with independent login locations.
+        var database = plugin.getDatabaseManager();
+        if (database != null && database.dialect() == SqlDialect.MYSQL) {
+            try {
+                String id = ServerIdentity.load(plugin.getDataFolder().toPath());
+                joinSlot = "join:" + UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.IOException failure) {
+                joinSlot = null;
+                plugin.logger().warning("Offline login locations unavailable. Cannot read the server ID (" + failure + ").");
+            }
+        }
         synchronized(OWNERS) {
             TeleportService previous=OWNERS.get(plugin);
             if(previous!=null&&previous!=this&&(!previous.closed||!previous.io.isTerminated()||!previous.pendingWrites.isEmpty()))
@@ -131,7 +160,7 @@ public final class TeleportService implements Listener {
         plugin.getServer().getPluginManager().registerEvents(this,codes.castled.allium.PluginStart.bukkitPlugin(plugin));
         registerWorldPermissions();
         loadSpawn(0);
-        for(Player p:plugin.getServer().getOnlinePlayers())onOwner(p,()->joined(p));
+        for(Player p:plugin.getServer().getOnlinePlayers())onOwner(p,()->joined(p,false));
         boolean regional=BukkitServerThread.isFolia();
         timer=plugin.getScheduler().repeatOnServer(()->{
             long now=System.currentTimeMillis();
@@ -188,6 +217,12 @@ public final class TeleportService implements Listener {
         return false;
     }
     public boolean ready(UUID id){Session s=sessions.get(id);return s!=null&&s.loaded&&!pendingWrites.containsKey(id);}
+    /** Keep the outcome for this login so late spawn tasks cannot override the staff destination. */
+    public Optional<CompletionStage<Boolean>> assignedArrival(Player player) {
+        Session session = sessions.get(player.getUniqueId());
+        if (session == null || session.player != player || session.assignedArrival == null) return Optional.empty();
+        return Optional.of(session.assignedArrival.minimalCompletionStage());
+    }
     public boolean warming(UUID id){return operations.containsKey(id);}
     public boolean historyPending(UUID id){return pendingWrites.containsKey(id);}
     public int pendingRequests(){return requests.size();}
@@ -207,10 +242,11 @@ public final class TeleportService implements Listener {
         if(tpAutoActive(recipient)){
             Player mover=kind==RequestTracker.Kind.TO_TARGET?sender:recipient;
             Player anchor=kind==RequestTracker.Kind.TO_TARGET?recipient:sender;
-            if(begin(mover,sender,kind==RequestTracker.Kind.TO_TARGET?"tpa":"tpahere",anchor::getLocation,anchor,null,false)){
+            var destination = new RequestDestination(anchor, () -> {
                 send(sender,Messages.TELEPORT_REQUEST_SENT,"{player}",recipient.getName());
                 send(recipient,Messages.TELEPORT_AUTO_ACCEPTED,"{player}",sender.getName());
-            }
+            });
+            begin(mover,sender,kind==RequestTracker.Kind.TO_TARGET?"tpa":"tpahere",destination,anchor,null,false);
             return;
         }
         var request=new RequestTracker.Request(sender.getUniqueId(),recipient.getUniqueId(),kind,System.currentTimeMillis()+settings.requestExpiryMillis());
@@ -230,10 +266,9 @@ public final class TeleportService implements Listener {
             if(recipient==null||!recipient.isOnline()||recipient.equals(anchor))continue;
             if(!visible(actor,recipient)||!allowed(anchor,recipient,anchor,false,false))continue;
             if(tpAutoActive(recipient)){
-                if(begin(recipient,anchor,"tpahere",anchor::getLocation,anchor,null,false)){
-                    send(recipient,Messages.TELEPORT_AUTO_ACCEPTED,"{player}",anchor.getName());
-                    sent++;
-                }
+                var destination = new RequestDestination(anchor, () ->
+                        send(recipient,Messages.TELEPORT_AUTO_ACCEPTED,"{player}",anchor.getName()));
+                if(begin(recipient,anchor,"tpahere",destination,anchor,null,false)) sent++;
                 continue;
             }
             var request=new RequestTracker.Request(anchor.getUniqueId(),recipient.getUniqueId(),RequestTracker.Kind.HERE,expires);
@@ -254,8 +289,9 @@ public final class TeleportService implements Listener {
         if(!allowed(sender,recipient,sender,false,true)){requests.remove(request.requester(),recipient.getUniqueId());return;}
         Player mover=request.kind()==RequestTracker.Kind.TO_TARGET?sender:recipient;
         Player anchor=request.kind()==RequestTracker.Kind.TO_TARGET?recipient:sender;
-        if(begin(mover,sender,request.kind()==RequestTracker.Kind.TO_TARGET?"tpa":"tpahere",anchor::getLocation,anchor,request,false)) {
-            requests.remove(request.requester(),recipient.getUniqueId());send(recipient,Messages.TELEPORT_ACCEPTED);
+        var destination = new RequestDestination(anchor, () -> send(recipient,Messages.TELEPORT_ACCEPTED));
+        if(begin(mover,sender,request.kind()==RequestTracker.Kind.TO_TARGET?"tpa":"tpahere",destination,anchor,request,false)) {
+            requests.remove(request.requester(),recipient.getUniqueId());
         }
     }
     public void deny(Player recipient,@Nullable Player requester) {
@@ -759,6 +795,60 @@ public final class TeleportService implements Listener {
             },0);}catch(SQLException|RuntimeException failure){onPlayerLater(mover,()->offlineFailed(mover,query,Messages.TELEPORT_STORAGE_FAILED),0);}},()->offlineFailed(mover,query,Messages.TELEPORT_BUSY));
         },0));
     }
+    /** Capture the staff member's exact position before starting the asynchronous name lookup. */
+    public void setOffline(Player staff, String name) {
+        if (!setOfflineEnabled()) { send(staff, Messages.MODULE_DISABLED); return; }
+        if (!staff.hasPermission(SET_OFFLINE_PERMISSION)) { send(staff, Messages.NO_PERMISSION); return; }
+        if (!NameCache.isValidName(name) || plugin.getServer().getPlayerExact(name) != null) {
+            send(staff, Messages.TELEPORT_OFFLINE_REQUIRED);
+            return;
+        }
+        var names = plugin.getPlayerNames();
+        if (names == null || joinSlot == null) { send(staff, Messages.TELEPORT_STORAGE_FAILED); return; }
+        SavedLocation point = saved(staff.getLocation());
+        names.resolve(name).whenComplete((found, error) -> onPlayerLater(staff, () -> {
+            if (!samePlayer(staff)) return;
+            if (!setOfflineEnabled()) { send(staff, Messages.MODULE_DISABLED); return; }
+            if (!staff.hasPermission(SET_OFFLINE_PERMISSION)) { send(staff, Messages.NO_PERMISSION); return; }
+            if (error != null) { send(staff, Messages.TELEPORT_STORAGE_FAILED); return; }
+            if (found.isEmpty()) { send(staff, Messages.TELEPORT_OFFLINE_REQUIRED); return; }
+            saveArrival(staff, found.get(), point);
+        }, 0));
+    }
+
+    private boolean setOfflineEnabled() {
+        return !closed && plugin.getConfig().getBoolean("modules.teleport", true)
+                && (plugin.getCommandManager() == null || !plugin.getCommandManager().getFamilyPolicy().isDisabled(SET_OFFLINE));
+    }
+
+    private void saveArrival(Player staff, NameCache.Entry target, SavedLocation point) {
+        UUID actor = staff.getUniqueId();
+        UUID id = target.uuid();
+        // Order admission against a concurrent Folia join. Both the write and the subsequent
+        // session load use the same FIFO worker. No SQL runs under this lock.
+        synchronized (sessions) {
+            if (sessions.containsKey(id) || plugin.getServer().getPlayer(id) != null
+                    || plugin.getServer().getPlayerExact(target.name()) != null) {
+                send(staff, Messages.TELEPORT_OFFLINE_REQUIRED);
+                return;
+            }
+            submit(() -> {
+                try {
+                    checkWrite();
+                    repository.save(id, joinSlot, point);
+                } catch (SQLException | RuntimeException failure) {
+                    plugin.logger().warning("Could not save login location for " + id + " (" + failure + ").");
+                    onPlayerLater(staff, () -> send(staff, Messages.TELEPORT_STORAGE_FAILED), 0);
+                    return;
+                }
+                plugin.logger().info("Teleport audit command=settpoffline actor=" + actor + " target=" + id + " destination=" + point);
+                onPlayerLater(staff, () -> send(staff, Messages.TELEPORT_OFFLINE_SET, "{player}", target.name(),
+                        "{world}", point.worldName(), "{x}", coordinate(point.x()), "{y}", coordinate(point.y()),
+                        "{z}", coordinate(point.z())), 0);
+            }, () -> send(staff, Messages.TELEPORT_BUSY));
+        }
+    }
+
     private boolean offlineEnabled(){return plugin.getConfig().getBoolean("modules.teleport",true)&&(plugin.getCommandManager()==null||!plugin.getCommandManager().getFamilyPolicy().isDisabled("tpoffline"));}
     private boolean offlineCurrent(Player p,OfflineLookup query){return !closed&&offlineLookups.get(p.getUniqueId())==query&&same(query.session);}
     private void offlineFailed(Player p,OfflineLookup query,Messages key){if(offlineLookups.remove(p.getUniqueId(),query))send(p,key);}
@@ -841,7 +931,8 @@ public final class TeleportService implements Listener {
                                @Nullable java.util.function.Consumer<Boolean> outcome,ActorAccess access,boolean silent) {
         if(closed)return false;
         if(!access.permitted()){send(actor,Messages.NO_PERMISSION);return false;}
-        if(!available(mover,command.equals("back")?actor:mover))return false;
+        // The login policy checks the session and moderation state. It needs no player preferences.
+        if(!command.equals(SET_OFFLINE) && !available(mover,command.equals("back")?actor:mover))return false;
         if(!policy.getAsBoolean()){send(actor,Messages.TELEPORT_INTERRUPTED,"{reason}","destination is no longer available");return false;}
         var lookup=offlineLookups.get(mover.getUniqueId());
         if(operations.containsKey(mover.getUniqueId())||lookup!=null&&lookup.loading){send(actor,Messages.TELEPORT_BUSY);return false;}
@@ -856,16 +947,29 @@ public final class TeleportService implements Listener {
             Location wanted=destination.get();
             if(!destinationAllowed(mover,actor,wanted,mayTellMover(mover,actor,silent)))return false;
             if(safety.ungenerated(wanted,rules)){send(actor,Messages.TELEPORT_UNGENERATED);return false;}
-            var checked=safety.resolve(wanted,safetyRules(mover,access.unsafe(),rules));
-            if(checked.isEmpty()){send(actor,Messages.TELEPORT_UNSAFE);return false;}
+            boolean playerRequest = destination instanceof RequestDestination;
+            var checked=playerRequest ? safety.requestLanding(plugin, wanted)
+                    : safety.resolve(wanted,safetyRules(mover,access.unsafe(),rules));
+            if(checked.isEmpty()){
+                send(actor,Messages.TELEPORT_UNSAFE);
+                if(playerRequest) send(mover == actor ? anchor : mover,Messages.TELEPORT_UNSAFE);
+                return false;
+            }
         }
-        long warmup=access.bypassWarmup()?0:rules.warmup(command);
+        // A forced transfer can still be waiting for a destination owner even with zero warmup.
+        // Do not make the recipient stand still while another person is moving them.
+        boolean staffTransfer=force && actor!=mover && request==null;
+        boolean summon=staffTransfer && (command.equals("tphere") || command.equals("tpohere"));
+        long warmup=summon || access.bypassWarmup()?0:rules.warmup(command);
         var operation=new Operation(session,actor,command,destination,anchor,request,force,mover.getLocation().clone(),warmup,rules,policy,
-                typed(mover,"timer.move",command),new Warmup(),outcome,command.equals("back")&&session.backIsDeath,silent);
+                staffTransfer || command.equals(SET_OFFLINE) || typed(mover,"timer.move",command),new Warmup(),outcome,command.equals("back")&&session.backIsDeath,silent);
         operations.put(mover.getUniqueId(),operation);
         if(regional)checkRegionalDestination(operation,true,access);
-        else if(warmup==0)complete(operation);
-        else startWarmup(operation,now,false);
+        else {
+            if(destination instanceof RequestDestination requestDestination) requestDestination.accepted().run();
+            if(warmup==0)complete(operation);
+            else startWarmup(operation,now,false);
+        }
         return true;
     }
     private void startWarmup(Operation operation,long now,boolean regional) {
@@ -954,7 +1058,8 @@ public final class TeleportService implements Listener {
         if(!canComplete(operation,access))return;
         Location targetLoc=operation.destination().get();
         if(!destinationAllowed(mover,operation.actor(),targetLoc,mayTellMover(operation))){discard(operation);return;}
-        var destination=safety.resolve(targetLoc,safetyRules(mover,access.unsafe(),operation.rules()));
+        var destination=operation.playerRequest() ? safety.requestLanding(plugin, targetLoc)
+                : safety.resolve(targetLoc,safetyRules(mover,access.unsafe(),operation.rules()));
         if(destination.isEmpty()){rejectDestination(operation,Messages.TELEPORT_UNSAFE);return;}
         commit(operation,destination.get(),false,access.bypassCooldown());
     }
@@ -975,12 +1080,20 @@ public final class TeleportService implements Listener {
         onParticipant(locationOwner,()->{
             if(!active(operation))return;
             Location wanted;
-            try { wanted=samePlayer(locationOwner)?operation.destination().get():null; }
+            try {
+                Location raw=samePlayer(locationOwner)?operation.destination().get():null;
+                wanted=operation.playerRequest() ? safety.requestLanding(plugin, raw).orElse(null) : raw;
+            }
             catch(RuntimeException failure){onOwner(mover,()->rejectDestination(operation,Messages.TELEPORT_UNSAFE));return;}
             onOwner(mover,()->{
                 if(!active(operation))return;
                 if(!destinationAllowed(mover,operation.actor(),wanted,mayTellMover(operation))){discard(operation);return;}
                 var rules=safetyRules(mover,access.unsafe(),operation.rules());
+                if (operation.playerRequest()) {
+                    regionalDestinationReady(operation,preflight,rules,
+                            new DestinationSafety.RegionalResult(Optional.ofNullable(wanted),false),null);
+                    return;
+                }
                 try {
                     safety.resolveRegional(plugin,wanted,rules).whenComplete((result,error)->onOwner(mover,()->
                             regionalDestinationReady(operation,preflight,rules,result,error)));
@@ -1005,6 +1118,7 @@ public final class TeleportService implements Listener {
                 checkRegionalDestination(operation,preflight,access);
                 return;
             }
+            if(preflight && operation.destination() instanceof RequestDestination request) request.accepted().run();
             if(preflight&&operation.delay()>0){startWarmup(operation,System.currentTimeMillis(),true);return;}
             Location destination=result.destination().get();
             if(!destinationAllowed(mover,operation.actor(),destination,mayTellMover(operation))){discard(operation);return;}
@@ -1018,7 +1132,10 @@ public final class TeleportService implements Listener {
         return false;
     }
     private void rejectDestination(Operation operation,Messages reason) {
-        if(discard(operation))send(operation.actor(),reason);
+        if(!discard(operation))return;
+        send(operation.actor(),reason);
+        Player mover = operation.session().player;
+        if(operation.playerRequest()) send(mover == operation.actor() ? operation.anchor() : mover,reason);
     }
     private boolean discard(Operation operation) {
         Player mover=operation.session().player;
@@ -1080,7 +1197,23 @@ public final class TeleportService implements Listener {
     private void finishCommit(Operation operation,Location origin,@Nullable OfflineLookup offline,boolean bypassCooldown) {
         Player mover=operation.session().player;
         UUID id=mover.getUniqueId();
+        if (operation.playerRequest()) {
+            mover.setFallDistance(0);
+            // Horizontal momentum can also throw a falling traveler off a small landing.
+            mover.setVelocity(new org.bukkit.util.Vector());
+        }
         finish(operation,true);
+        long graceMillis=operation.rules().arrivalPvpGraceMillis();
+        if(graceMillis>0)arrivalPvpGraceUntil.put(id,System.currentTimeMillis()+graceMillis);
+        if(BukkitServerThread.isFolia()){
+            try { regionalArrival.accept(mover); }
+            catch(RuntimeException failure) { plugin.logger().warning("Could not start companion follow: "+failure); }
+        }
+        if (operation.command().equals(SET_OFFLINE)) {
+            // A login placement is neither a player command nor a new /back origin.
+            send(mover, Messages.TELEPORT_POSITION, where(mover.getLocation()));
+            return;
+        }
         if(operation.force())plugin.logger().info("Teleport audit completed actor="+operation.actor().getName()+" mover="+id
                 +" target="+operation.anchor().getUniqueId()+" command="+operation.command()+" result=completed reason=bukkit-teleport-success world="+mover.getWorld().getUID());
         if(offline!=null)plugin.logger().info("Offline teleport audit actor="+mover.getUniqueId()+" target="+offline.target+" result=completed world="+mover.getWorld().getUID());
@@ -1090,13 +1223,7 @@ public final class TeleportService implements Listener {
         if(provider!=null){long custom=provider.applyAsLong(mover);if(custom>=0)configured=custom;}
         long until=System.currentTimeMillis()+(bypassCooldown?0:configured);
         session.cooldowns.put(operation.command(),until);
-        long graceMillis=operation.rules().arrivalPvpGraceMillis();
-        if(graceMillis>0)arrivalPvpGraceUntil.put(id,System.currentTimeMillis()+graceMillis);
         Location landed=mover.getLocation();
-        if(BukkitServerThread.isFolia()){
-            try { regionalArrival.accept(mover); }
-            catch(RuntimeException failure) { plugin.logger().warning("Could not start companion follow: "+failure); }
-        }
         saveHistory(session,session.back,operation.command(),until,0,()->announceArrival(operation,mover,landed,offline));
     }
     /** Commands that land on a spot rather than a player; their success line names the coordinates. */
@@ -1159,6 +1286,10 @@ public final class TeleportService implements Listener {
         return actor.hasPermission("allium.teleport.bypass.cooldown")||typed(actor,"cooldown.bypass",command);
     }
     private ActorAccess actorAccess(CommandSender actor,Player mover,String command) {
+        // Staff already authorized the saved assignment. Skip timers, but never inherit the
+        // console's unsafe teleport permission when placing the recipient.
+        if (command.equals(SET_OFFLINE) && actor instanceof ConsoleCommandSender)
+            return new ActorAccess(true, true, true, false);
         boolean permitted=actor.hasPermission(permission(command));
         if(permitted&&command.equals("back")&&!actor.equals(mover)) {
             permitted=actor.hasPermission("allium.back.others")&&visible(actor,mover);
@@ -1263,10 +1394,13 @@ public final class TeleportService implements Listener {
             onServer(()->send(write.session().player,Messages.TELEPORT_STORAGE_FAILED));
         }
     }
-    private void joined(Player player) {
+    private void joined(Player player, boolean login) {
         offlineLookups.remove(player.getUniqueId());
         for(OfflineLookup query:offlineLookups.values())if(player.getUniqueId().equals(query.target))query.valid=false;
-        Session session=new Session(player);sessions.put(player.getUniqueId(),session);
+        Session session=new Session(player, login);
+        synchronized (sessions) {
+            sessions.put(player.getUniqueId(),session);
+        }
         HistoryWrite pending=pendingWrites.get(player.getUniqueId());if(pending!=null)queueHistory(pending);
         load(session,0);
     }
@@ -1278,17 +1412,78 @@ public final class TeleportService implements Listener {
             return; // Exhausted writes keep this connection unavailable; never reload stale SQL.
         }
         long revision=session.historyRevision;
+        UUID id = session.player.getUniqueId();
+        boolean checkArrival = session.login && joinSlot != null && setOfflineEnabled();
         submit(()->{
             try{
                 if(FaultInjection.trip(FAULT_LOAD_FAIL))throw new SQLException("injected teleport load failure");
-                var back=repository.load(session.player.getUniqueId(),"back");var cooldowns=repository.loadCooldowns(session.player.getUniqueId());
+                var back=repository.load(id,"back");var cooldowns=repository.loadCooldowns(id);
+                SavedLocation arrival = checkArrival ? repository.load(id, joinSlot).orElse(null) : null;
                 onPlayerLater(session.player,()->{if(same(session)){
                     if(session.historyRevision!=revision){load(session,attempt);return;}
+                    if (arrival != null) session.assignedArrival = new CompletableFuture<>();
                     session.back=back.orElse(null);session.cooldowns.putAll(cooldowns);session.loaded=true;
+                    if (arrival != null) placeOnJoin(session, arrival, 0);
                 }},0);
             }catch(SQLException|RuntimeException e){onPlayerLater(session.player,()->retryLoad(session,attempt),0);}
         },()->retryLoad(session,attempt));
     }
+    private void placeOnJoin(Session session, SavedLocation point, int attempt) {
+        if (!setOfflineEnabled() || !same(session)) {
+            session.assignedArrival.complete(false);
+            return;
+        }
+        Player player = session.player;
+        UUID id = player.getUniqueId();
+        var discipline = plugin.getModuleManager().getModule("moderation") instanceof ModerationModule mod
+                && mod.isEnabled() ? mod.discipline() : null;
+        if (discipline != null && (discipline.jailed(id) || discipline.isFrozen(id)
+                || discipline.hasPendingRelease(player))) {
+            session.assignedArrival.complete(false);
+            return;
+        }
+        if (discipline != null && !discipline.ready(id)) {
+            if (attempt < 20) onPlayerLater(player, () -> placeOnJoin(session, point, attempt + 1), 250);
+            else {
+                session.assignedArrival.complete(false);
+                plugin.logger().warning("Login location for " + id + " deferred until next login. Player data was not ready.");
+            }
+            return;
+        }
+        Location destination = location(point);
+        if (destination == null) {
+            session.assignedArrival.complete(false);
+            plugin.logger().warning("Login location for " + id + " deferred. World " + point.worldId() + " is unavailable.");
+            return;
+        }
+        boolean begun = begin(player, plugin.getServer().getConsoleSender(), SET_OFFLINE, destination::clone,
+                null, null, false, () -> setOfflineEnabled() && same(session) && ready(id)
+                        && (discipline == null || (discipline.ready(id) && !discipline.jailed(id) && !discipline.isFrozen(id))),
+                arrived -> {
+                    if (arrived) consumeArrival(id, point);
+                    session.assignedArrival.complete(arrived);
+                });
+        if (!begun) {
+            session.assignedArrival.complete(false);
+            plugin.logger().warning("Could not place " + id + " at the saved login location. Will retry on next login.");
+        }
+    }
+
+    private void consumeArrival(UUID id, SavedLocation point) {
+        submit(() -> {
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    checkWrite();
+                    repository.removeIfUnchanged(id, joinSlot, point);
+                    return;
+                } catch (SQLException | RuntimeException failure) {
+                    if (attempt == 3) plugin.logger().severe("Could not clear the applied login location for " + id
+                            + ". It may apply again on next login (" + failure + ").");
+                }
+            }
+        }, () -> plugin.logger().severe("Teleport queue full. Could not clear the applied login location for " + id + "."));
+    }
+
     private void retryLoad(Session session,int attempt) {
         if(closed||!same(session))return;
         if(attempt<3)onPlayerLater(session.player,()->load(session,attempt+1),250L*(attempt+1));
@@ -1374,7 +1569,7 @@ public final class TeleportService implements Listener {
         return true;
     }
 
-    @EventHandler(priority=EventPriority.MONITOR) public void join(PlayerJoinEvent e){joined(e.getPlayer());}
+    @EventHandler(priority=EventPriority.MONITOR) public void join(PlayerJoinEvent e){joined(e.getPlayer(),true);}
     @EventHandler(priority=EventPriority.MONITOR) public void quit(PlayerQuitEvent e){
         Player player=e.getPlayer();
         saveLogout(player);offlineLookups.remove(player.getUniqueId());selectorConfirmations.remove(player.getUniqueId());arrivalPvpGraceUntil.remove(player.getUniqueId());

@@ -8,6 +8,10 @@ import codes.castled.allium.brigadier.NativePlatform;
 import codes.castled.allium.brigadier.NativeRtpCommands;
 import codes.castled.allium.brigadier.NativeTextCommands;
 import codes.castled.allium.brigadier.NativeUpdates;
+import codes.castled.allium.brigadier.NativeVanishLevels;
+import codes.castled.allium.chatshare.ChatShare;
+import codes.castled.allium.minecraft.ChunkMapVanishAccess;
+import codes.castled.allium.minecraft.TrackedEntityVanishAccess;
 import codes.castled.allium.portable.DirectMessages;
 import codes.castled.allium.portable.NativeBan;
 import codes.castled.allium.portable.NativeCommandFeedback;
@@ -17,6 +21,7 @@ import codes.castled.allium.portable.NativeDiscordRelay;
 import codes.castled.allium.portable.NativeEconomy;
 import codes.castled.allium.portable.NativeModeration;
 import codes.castled.allium.portable.NativePlayerInfo;
+import codes.castled.allium.portable.NativeRequestLanding;
 import codes.castled.allium.portable.NativeRtp;
 import codes.castled.allium.portable.NativeRtpRuntime;
 import codes.castled.allium.portable.NativeText;
@@ -36,8 +41,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -51,6 +60,7 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
@@ -84,14 +94,18 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -115,7 +129,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final NativeHide HIDE = new NativeHide();
     private static final MinecraftGlow GLOW = new MinecraftGlow();
     private static final codes.castled.allium.brigadier.NativeCommandSpy COMMAND_SPY = new codes.castled.allium.brigadier.NativeCommandSpy();
-    private static final AtomicBoolean FABRIC_USE_ITEM_HOOKED = new java.util.concurrent.atomic.AtomicBoolean(), FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_DAMAGE_HOOKED = new AtomicBoolean(false);
     /** CommandSourceStack's CommandSource: who the output goes to, which /execute as keeps. Null when unreadable. */
     private static final java.lang.reflect.Field OUTPUT = outputField();
     /** How this game version makes text clickable; null sends plain text. */
@@ -123,14 +137,22 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     private static final AtomicBoolean FABRIC_LIFECYCLE_HOOKED = new AtomicBoolean(false);
     private static final AtomicBoolean FABRIC_CONFIGURATION_HOOKED = new AtomicBoolean(false);
     private static final AtomicBoolean FABRIC_TICK_HOOKED = new AtomicBoolean(false);
-    private static final AtomicBoolean FABRIC_USE_ENTITY_HOOKED = new AtomicBoolean(false);
+    private static final AtomicBoolean FABRIC_INTERACTIONS_HOOKED = new AtomicBoolean(false);
+    private static volatile boolean powerToolHooks;
     private static final AtomicBoolean COMPANION_HOOKED = new AtomicBoolean(false);
     /** Set once the loader ticks Allium every server tick, which random teleport searches and portals need. */
     private static final AtomicBoolean TICKING = new AtomicBoolean(false);
     private static final NativeTickRate TICK_RATE = new NativeTickRate();
     /** TNT lit by /antioch and /nuke, exploded by Allium (breaking no blocks) just before vanilla would. Server thread only. */
     private static final List<PrimedTnt> HARMLESS_TNT = new ArrayList<PrimedTnt>();
+    /** Vanish verdicts by viewer/target pair ({@code {hidden, expiryMillis}}), recomputed at most every two seconds: the permission checks are too costly for every tracking update. */
+    private static final Map<String, long[]> VANISH_VERDICTS = new ConcurrentHashMap<String, long[]>();
+    /** Viewer/target pairs Allium has hidden, so each hide and show transition is sent once. */
+    private static final Set<String> VANISH_HIDDEN_PAIRS = ConcurrentHashMap.newKeySet();
+    private static int vanishSyncTicks;
     private static volatile MinecraftNativePlatform active;
+    static MinecraftNativePlatform current() { return active; }
+    private PowerTools<CommandSourceStack, ServerPlayer> powerTools;
 
     /** Optional server addon supplied by adapters that include Voting. One instance across command rebuilds. */
     public interface Voting {
@@ -148,7 +170,8 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     }
 
     boolean visible(CommandSourceStack source, ServerPlayer other) {
-        return isGamemaster(source) || other == playerOrNull(source) || !MOD_STATE.isVanished(other.getUUID());
+        ServerPlayer viewer = playerOrNull(source);
+        return viewer == null || !vanishHiddenFrom(viewer, other);
     }
 
     private static NativeUpdates<CommandSourceStack, ServerPlayer> updates;
@@ -206,6 +229,10 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     /** Item metadata stored in NBT before 1.20.5 and data components after. */
     public interface ItemText {
+        String TOOL_KEY = "allium:powertool";
+        String powerTool(ItemStack stack);
+        void powerTool(ItemStack stack, String data);
+
         boolean hasSkullOwner(ItemStack stack);
 
         void setSkullOwner(ItemStack stack, String name);
@@ -480,6 +507,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         registerItemCommands("NativeGiveCommands", dispatcher, instance);
         registerItemCommands("NativeXpBottleCommands", dispatcher, instance);
         registerItemCommands("NativeChequeCommands", dispatcher, instance);
+        registerItemCommands("NativePowerToolCommands", dispatcher, instance);
         if (voting != null) voting.register(dispatcher, instance);
     }
 
@@ -507,6 +535,9 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         MinecraftNativePlatform current = active;
         if (current == null || server == null) return;
         TICK_RATE.tick(System.nanoTime());
+        if (codes.castled.allium.chatshare.NativeChatBridge.needsHost())
+            codes.castled.allium.chatshare.NativeChatBridge.start(current.dataDirectory, new MinecraftChatHost(server, MOD_STATE));
+        if (current.powerTools != null) current.powerTools.tick();
         if (voting != null) voting.tick(server);
         CommandSourceStack console = server.createCommandSourceStack();
         if (updates != null) updates.tick(current, console);
@@ -529,6 +560,13 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
             codes.castled.allium.brigadier.NativeAutoRestart.shared().tick(current, console);
         } catch (RuntimeException failure) {
             System.err.println("[Allium] Autorestart tick failed: " + failure);
+        }
+        if (++vanishSyncTicks % 20 == 0) {
+            try {
+                current.syncVanishVisibility(server, null);
+            } catch (RuntimeException | LinkageError failure) {
+                System.err.println("[Allium] Vanish visibility sync failed: " + failure);
+            }
         }
         try {
             COMMAND_SPY.tick(current, console);
@@ -559,6 +597,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
 
     /** Called by the loader as the server stops: Allium's TNT is removed so it never explodes unguarded after a restart. */
     public static void handleStopping() {
+        codes.castled.allium.chatshare.NativeChatBridge.stop();
         if (voting != null) voting.stop();
         BROADCASTS.reset();
         for (PrimedTnt tnt : HARMLESS_TNT) {
@@ -575,6 +614,17 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     public static boolean handleChat(ServerPlayer player, String rawMessage) {
         MinecraftNativePlatform current = active;
         if (current == null || player == null) return false;
+        MinecraftServer server = levelOf(current, player).getServer();
+        if (!server.isSameThread()) {
+            // Chat callbacks can run on a network thread. Resolve inventory, moderation and
+            // recipients together on the server thread, and only for the same connection.
+            server.execute(() -> {
+                if (active == current && server.getPlayerList().getPlayer(player.getUUID()) == player) {
+                    current.chatAs(player, rawMessage);
+                }
+            });
+            return true;
+        }
         return NativeChatCommands.handleChat(current, player.createCommandSourceStack(), player,
                 rawMessage, PLAYER_SESSIONS, MOD_STATE, DISCORD);
     }
@@ -594,6 +644,11 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         if (updates != null) updates.join(current, player.createCommandSourceStack(), player);
         if (voting != null) voting.join(player);
         GLOW.join(player);
+        try {
+            current.syncVanishVisibility(levelOf(current, player).getServer(), null);
+        } catch (RuntimeException | LinkageError failure) {
+            System.err.println("[Allium] Vanish visibility sync failed: " + failure);
+        }
         codes.castled.allium.brigadier.NativeActionBarCommands.joined(current, player);
     }
 
@@ -605,12 +660,153 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         NativeRtpCommands.quit(current, player.createCommandSourceStack(), RTP, TELEPORTS, MOD_STATE, player);
         if (voting != null) voting.quit(player);
         HIDE.forget(player.getUUID());
+        if (current.powerTools != null) current.powerTools.quit(player.getUUID());
         codes.castled.allium.brigadier.NativeItemCommands.forget(player.getUUID());
         codes.castled.allium.brigadier.NativePreferenceCommands.forget(player.getUUID());
         COMMAND_SPY.forget(player.getUUID());
         PLAYER_TIME.remove(player.getUUID());
         GLOW.quit(player, levelOf(current, player).getServer());
         PLAYER_WEATHER.remove(player.getUUID());
+        UUID gone = player.getUUID();
+        VANISH_HIDDEN_PAIRS.removeIf(key -> key.startsWith(gone + "/") || key.endsWith("/" + gone));
+        VANISH_VERDICTS.keySet().removeIf(key -> key.startsWith(gone + "/") || key.endsWith("/" + gone));
+    }
+
+    // -- Vanish visibility: entity tracking (mixin) plus tab-list packets, reconciled here. --
+
+    /**
+     * Whether {@code target} is hidden from {@code viewer} by vanish: the target is vanished and
+     * the viewer may not see through it ({@code allium.vanish.see} and the layered levels, as in
+     * {@code /list}). The tracked-entity mixin asks this on every tracking update, so a hidden
+     * player is never spawned for that viewer; verdicts are cached for two seconds because the
+     * permission checks behind them are too costly for that hot path.
+     */
+    public static boolean vanishHiddenFrom(ServerPlayer viewer, ServerPlayer target) {
+        MinecraftNativePlatform current = active;
+        if (current == null || viewer == null || target == null) return false;
+        UUID viewerId = viewer.getUUID();
+        UUID targetId = target.getUUID();
+        if (viewerId.equals(targetId) || !MOD_STATE.isVanished(targetId)) return false;
+        String key = viewerId + "/" + targetId;
+        long now = System.currentTimeMillis();
+        long[] cached = VANISH_VERDICTS.get(key);
+        if (cached != null && cached[1] > now) return cached[0] != 0L;
+        boolean hidden;
+        try {
+            hidden = !NativeVanishLevels.canSeeVanished(current, MOD_STATE, viewer.createCommandSourceStack(), target);
+        } catch (RuntimeException | LinkageError failure) {
+            hidden = true;
+        }
+        VANISH_VERDICTS.put(key, new long[]{hidden ? 1L : 0L, now + 2000L});
+        return hidden;
+    }
+
+    @Override
+    public void onVanishChanged(ServerPlayer player) {
+        if (player == null) return;
+        try {
+            VANISH_VERDICTS.keySet().removeIf(key -> key.endsWith("/" + player.getUUID()));
+            syncVanishVisibility(levelOf.apply(player).getServer(), player);
+            if (MOD_STATE.isVanished(player.getUUID())) clearVanishMobTargets(player);
+        } catch (RuntimeException | LinkageError failure) {
+            System.err.println("[Allium] Vanish visibility sync failed: " + failure);
+        }
+    }
+
+    /**
+     * Reconciles every viewer/target pair with who may see vanished players: newly hidden pairs
+     * get the tab entry and entity removed (and their tracking dropped), newly visible pairs get
+     * them back, and still-hidden pairs have the removal re-sent so a join or respawn that
+     * re-announced the player cannot undo it. With {@code onlyTarget}, only that player's pairs
+     * are reconciled. Server thread only.
+     */
+    private void syncVanishVisibility(MinecraftServer server, ServerPlayer onlyTarget) {
+        if (server == null || server.getPlayerList() == null) return;
+        List<ServerPlayer> online = new ArrayList<ServerPlayer>(server.getPlayerList().getPlayers());
+        Set<String> desired = new HashSet<String>();
+        for (ServerPlayer target : online) {
+            if (onlyTarget != null && !onlyTarget.getUUID().equals(target.getUUID())) continue;
+            if (!MOD_STATE.isVanished(target.getUUID())) continue;
+            for (ServerPlayer viewer : online) {
+                if (viewer.getUUID().equals(target.getUUID())) continue;
+                if (!vanishHiddenFrom(viewer, target)) continue;
+                String key = vanishPairKey(viewer.getUUID(), target.getUUID());
+                desired.add(key);
+                if (VANISH_HIDDEN_PAIRS.add(key)) hideVanishedFrom(viewer, target);
+                else sendVanishedRemoval(viewer, target);
+            }
+        }
+        for (String key : new ArrayList<String>(VANISH_HIDDEN_PAIRS)) {
+            if (desired.contains(key)) continue;
+            int slash = key.indexOf('/');
+            if (slash < 0) continue;
+            if (onlyTarget != null && !key.substring(slash + 1).equals(onlyTarget.getUUID().toString())) continue;
+            VANISH_HIDDEN_PAIRS.remove(key);
+            ServerPlayer viewer = null;
+            ServerPlayer target = null;
+            for (ServerPlayer player : online) {
+                if (player.getUUID().toString().equals(key.substring(0, slash))) viewer = player;
+                if (player.getUUID().toString().equals(key.substring(slash + 1))) target = player;
+            }
+            if (viewer != null && target != null) showVanishedTo(viewer, target);
+        }
+    }
+
+    private static String vanishPairKey(UUID viewerId, UUID targetId) {
+        return viewerId + "/" + targetId;
+    }
+
+    private void hideVanishedFrom(ServerPlayer viewer, ServerPlayer target) {
+        refreshVanishTracking(viewer, target);
+        sendVanishedRemoval(viewer, target);
+    }
+
+    private void showVanishedTo(ServerPlayer viewer, ServerPlayer target) {
+        try {
+            viewer.connection.send(ClientboundPlayerInfoUpdatePacket.createPlayerInitializing(
+                    Collections.singletonList(target)));
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        refreshVanishTracking(viewer, target);
+    }
+
+    private static void sendVanishedRemoval(ServerPlayer viewer, ServerPlayer target) {
+        try {
+            viewer.connection.send(new ClientboundPlayerInfoRemovePacket(
+                    Collections.singletonList(target.getUUID())));
+            viewer.connection.send(new ClientboundRemoveEntitiesPacket(new int[]{target.getId()}));
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+    }
+
+    /** Re-runs vanilla's tracking decision for this pair through the mixin, when it is applied. */
+    private void refreshVanishTracking(ServerPlayer viewer, ServerPlayer target) {
+        try {
+            ServerLevel level = levelOf.apply(target);
+            if (level == null) return;
+            Object chunkMap = ((ServerChunkCache) level.getChunkSource()).chunkMap;
+            if (!(chunkMap instanceof ChunkMapVanishAccess)) return;
+            Object tracked = ((ChunkMapVanishAccess) chunkMap).allium$entityMap().get(target.getId());
+            if (tracked instanceof TrackedEntityVanishAccess) {
+                ((TrackedEntityVanishAccess) tracked).allium$updatePlayer(viewer);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // No mixin on this loader: the remove/add packets are all there is.
+        }
+    }
+
+    /** Nearby mobs stop targeting a player who just vanished, as on Paper. */
+    private void clearVanishMobTargets(ServerPlayer player) {
+        try {
+            ServerLevel level = levelOf.apply(player);
+            if (level == null) return;
+            for (net.minecraft.world.entity.Entity entity : level.getAllEntities()) {
+                if (!(entity instanceof net.minecraft.world.entity.Mob)) continue;
+                net.minecraft.world.entity.Mob mob = (net.minecraft.world.entity.Mob) entity;
+                if (mob.getTarget() == player && entity.distanceToSqr(player) < 4096.0D) mob.setTarget(null);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
     }
 
     public static String reloadAndMessage() {
@@ -638,15 +834,39 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                 target.createCommandSourceStack(), (ServerPlayer) attacker, target);
     }
 
-    /**
-     * A player used the item in {@code hand}: true when it was one of Allium's XP bottles or money notes,
-     * redeemed (or refused) here, so the loader must cancel the use.
+    /** True once the loader has registered the full set of supported powertool interactions. */
+    public static boolean powerToolHooksReady() {
+        return powerToolHooks;
+    }
+
+    public static void markPowerToolHooks() {
+        powerToolHooks = true;
+    }
+
+    /*
+     * One physical right-click may send use-at-entity, generic entity use, then use-item,
+     * or use-block then use-item. Keep the first result per player and hand so the fallback
+     * packets neither run another action nor undo a cancelled use. Server thread only.
      */
-    public static boolean handleUseItem(net.minecraft.world.entity.player.Player user, net.minecraft.world.InteractionHand hand) {
+    private static final Map<Player, TargetUse[]> TARGET_USES = new java.util.WeakHashMap<>();
+
+    private record TargetUse(int tick, int entityId, boolean cancelled) {}
+
+    public static boolean handleUseItem(Player user, InteractionHand hand) {
+        if (!(user instanceof ServerPlayer player) || hand == null) return false;
+        TargetUse[] hands = TARGET_USES.get(user);
+        TargetUse previous = hands == null ? null : hands[hand.ordinal()];
+        boolean fallback = previous != null && previous.tick() == user.tickCount;
+        if (fallback && previous.cancelled()) return true;
+        if (redeemItem(player, hand)) return true;
+        return !fallback && canUsePowerTool(player, hand) && handlePowerTool(player, hand, "right", null);
+    }
+
+    /** A redeemed or refused XP bottle or money note always consumes its use event. */
+    private static boolean redeemItem(ServerPlayer player, InteractionHand hand) {
         MinecraftNativePlatform current = active;
         ItemText text = itemText;
-        if (current == null || text == null || !(user instanceof ServerPlayer) || hand == null) return false;
-        ServerPlayer player = (ServerPlayer) user;
+        if (current == null || text == null) return false;
         final ItemStack stack = player.getItemInHand(hand);
         boolean bottle = stack.getItem() == net.minecraft.world.item.Items.EXPERIENCE_BOTTLE;
         if (stack.isEmpty() || !bottle && stack.getItem() != net.minecraft.world.item.Items.PAPER) return false;
@@ -671,17 +891,34 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         COMPANION_HOOKED.set(true);
     }
 
-    /**
-     * Called by the loader for every main-hand right-click on an entity. Selection only observes the
-     * click, as on Paper, so this never cancels it.
-     */
-    public static void handleInteractEntity(net.minecraft.world.entity.player.Player user,
-                                            net.minecraft.world.InteractionHand hand,
-                                            net.minecraft.world.entity.Entity clicked) {
+    private static boolean canUsePowerTool(Player user, InteractionHand hand) {
+        return powerToolHooks && user instanceof ServerPlayer && hand != null && user.isAlive()
+                && !user.isSpectator() && !user.getItemInHand(hand).isEmpty();
+    }
+
+    /** A null target here means the first attack on a block, never a mining progress packet. */
+    public static boolean handleAttack(Player user, InteractionHand hand, Entity target) {
+        return canUsePowerTool(user, hand)
+                && handlePowerTool(user, hand, target == null ? "left" : "on-hit", target);
+    }
+
+    /** A block use has no entity target. Companion selection still observes main-hand entity clicks. */
+    public static boolean handleTargetUse(Player user, InteractionHand hand, Entity target) {
+        if (!(user instanceof ServerPlayer player) || hand == null) return false;
+        TargetUse[] hands = TARGET_USES.computeIfAbsent(user, key -> new TargetUse[2]);
+        TargetUse previous = hands[hand.ordinal()];
+        if (target != null && previous != null && previous.tick() == user.tickCount
+                && previous.entityId() == target.getId()) return previous.cancelled();
+        if (target != null && hand == InteractionHand.MAIN_HAND) selectCompanion(player, target);
+        boolean cancel = canUsePowerTool(user, hand)
+                && handlePowerTool(user, hand, target == null ? "right" : "on-interact-entity", target);
+        hands[hand.ordinal()] = new TargetUse(user.tickCount, target == null ? -1 : target.getId(), cancel);
+        return cancel;
+    }
+
+    private static void selectCompanion(ServerPlayer player, Entity clicked) {
         MinecraftNativePlatform current = active;
-        if (current == null || !(user instanceof ServerPlayer) || hand == null || clicked == null
-                || hand != net.minecraft.world.InteractionHand.MAIN_HAND) return;
-        ServerPlayer player = (ServerPlayer) user;
+        if (current == null) return;
         java.util.UUID tamedOwner = null;
         if (clicked instanceof net.minecraft.world.entity.TamableAnimal) {
             net.minecraft.world.entity.TamableAnimal pet = (net.minecraft.world.entity.TamableAnimal) clicked;
@@ -713,80 +950,52 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         return null;
     }
 
-    /** Reflectively registers Fabric API's {@code UseEntityCallback} for /tppet and /tpent selection. */
-    public static void tryHookFabricUseEntityEvents() {
-        if (!FABRIC_USE_ENTITY_HOOKED.compareAndSet(false, true)) return;
-        try {
-            Class<?> callback = Class.forName("net.fabricmc.fabric.api.event.player.UseEntityCallback");
-            Object event = callback.getField("EVENT").get(null);
-            for (Method method : callback.getMethods()) {
-                if (!method.isDefault() && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
-                    useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
-                }
-            }
-            Object proxy = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
-                    new InvocationHandler() {
-                        @Override
-                        public Object invoke(Object proxy, Method method, Object[] args) {
-                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
-                            net.minecraft.world.entity.player.Player player = null;
-                            net.minecraft.world.InteractionHand hand = null;
-                            net.minecraft.world.entity.Entity entity = null;
-                            if (args != null) {
-                                for (Object arg : args) {
-                                    if (arg instanceof net.minecraft.world.entity.player.Player) {
-                                        player = (net.minecraft.world.entity.player.Player) arg;
-                                    } else if (arg instanceof net.minecraft.world.InteractionHand) {
-                                        hand = (net.minecraft.world.InteractionHand) arg;
-                                    } else if (arg instanceof net.minecraft.world.entity.Entity) {
-                                        entity = (net.minecraft.world.entity.Entity) arg;
-                                    }
-                                }
-                            }
-                            if (player != null && hand != null && entity != null) handleInteractEntity(player, hand, entity);
-                            return useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
-                        }
-                    });
-            fabricEventRegister().invoke(event, proxy);
-            markCompanionHook();
-        } catch (Throwable unavailable) {
-            System.err.println("[Allium] Fabric API's UseEntityCallback is missing, so /tppet and /tpent cannot select: " + unavailable);
-        }
+    @FunctionalInterface
+    private interface FabricInteraction {
+        boolean cancel(Player user, InteractionHand hand, Entity target);
     }
 
-    /** Reflectively registers Fabric API's {@code UseItemCallback} so Allium's XP bottles are redeemed. */
-    public static void tryHookFabricUseItemEvents() {
-        if (!FABRIC_USE_ITEM_HOOKED.compareAndSet(false, true)) return;
+    /** Fabric interaction events are optional, independently of the command API. */
+    public static void tryHookFabricInteractionEvents() {
+        if (!FABRIC_INTERACTIONS_HOOKED.compareAndSet(false, true)) return;
+        boolean item = fabricInteraction("UseItemCallback", (p, hand, target) -> handleUseItem(p, hand));
+        boolean entity = fabricInteraction("UseEntityCallback", MinecraftNativePlatform::handleTargetUse);
+        if (entity) markCompanionHook();
+        boolean block = fabricInteraction("UseBlockCallback", MinecraftNativePlatform::handleTargetUse);
+        boolean hit = fabricInteraction("AttackEntityCallback", MinecraftNativePlatform::handleAttack);
+        boolean mine = fabricInteraction("AttackBlockCallback", MinecraftNativePlatform::handleAttack);
+        if (item && entity && block && hit && mine) markPowerToolHooks();
+    }
+
+    private static boolean fabricInteraction(String name, FabricInteraction interaction) {
         try {
-            Class<?> callback = Class.forName("net.fabricmc.fabric.api.event.player.UseItemCallback");
+            Class<?> callback = Class.forName("net.fabricmc.fabric.api.event.player." + name);
             Object event = callback.getField("EVENT").get(null);
             for (Method method : callback.getMethods()) {
-                // Fails here, not on every later use, when this version's result type is not understood.
-                if (!method.isDefault() && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
-                    useItemResult(method.getReturnType(), true, ItemStack.EMPTY);
-                    useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
+                if (!java.lang.reflect.Modifier.isAbstract(method.getModifiers())) continue;
+                // Validate the callback shape and both return values once at registration.
+                Class<?>[] args = method.getParameterTypes();
+                if (args.length < 3 || args[0] != Player.class || args[2] != InteractionHand.class
+                        || name.endsWith("EntityCallback") && (args.length < 4 || args[3] != Entity.class)) {
+                    throw new IllegalStateException("Unexpected " + method);
                 }
+                useItemResult(method.getReturnType(), true, ItemStack.EMPTY);
+                useItemResult(method.getReturnType(), false, ItemStack.EMPTY);
             }
             Object proxy = Proxy.newProxyInstance(callback.getClassLoader(), new Class<?>[]{callback},
-                    new InvocationHandler() {
-                        @Override
-                        public Object invoke(Object proxy, Method method, Object[] args) {
-                            if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
-                            boolean cancel = args != null && args.length >= 3
-                                    && args[0] instanceof net.minecraft.world.entity.player.Player
-                                    && args[2] instanceof net.minecraft.world.InteractionHand
-                                    && handleUseItem((net.minecraft.world.entity.player.Player) args[0],
-                                    (net.minecraft.world.InteractionHand) args[2]);
-                            ItemStack held = args != null && args.length >= 3 && args[0] instanceof net.minecraft.world.entity.player.Player
-                                    && args[2] instanceof net.minecraft.world.InteractionHand
-                                    ? ((net.minecraft.world.entity.player.Player) args[0]).getItemInHand((net.minecraft.world.InteractionHand) args[2])
-                                    : ItemStack.EMPTY;
-                            return useItemResult(method.getReturnType(), cancel, held);
-                        }
+                    (listener, method, args) -> {
+                        if (method.getDeclaringClass() == Object.class) return objectMethod(listener, method, args);
+                        Player user = (Player) args[0];
+                        InteractionHand hand = (InteractionHand) args[2];
+                        Entity target = args.length > 3 && args[3] instanceof Entity entity ? entity : null;
+                        boolean cancel = interaction.cancel(user, hand, target);
+                        return useItemResult(method.getReturnType(), cancel, user.getItemInHand(hand));
                     });
             fabricEventRegister().invoke(event, proxy);
-        } catch (Throwable unavailable) {
-            System.err.println("[Allium] Fabric API's UseItemCallback is missing, so XP bottles cannot be redeemed: " + unavailable);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            System.err.println("[Allium] Could not register Fabric API's " + name + ": " + unavailable);
+            return false;
         }
     }
 
@@ -1065,6 +1274,7 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
     @Override
     public void reloadConfig(CommandSourceStack source) {
         config.reload();
+        VANISH_VERDICTS.clear();
     }
 
     @Override
@@ -1110,6 +1320,22 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
                 player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot()
         );
+    }
+
+    @Override
+    public Homes.Position requestLanding(ServerPlayer mover, ServerPlayer anchor) {
+        ServerLevel level = levelOf.apply(anchor);
+        Homes.Position target = positionOf(anchor);
+        MinecraftRtpWorld world = new MinecraftRtpWorld(level, target.world);
+        return NativeRequestLanding.find(target, mover.getBbWidth(), mover.getBbHeight(), world.minY(), world.maxY(),
+                world.borderCenterX(), world.borderCenterZ(), world.borderSize(), world::requestSurface);
+    }
+
+    @Override
+    public void resetRequestFall(ServerPlayer mover) {
+        mover.resetFallDistance();
+        mover.setDeltaMovement(0, 0, 0);
+        mover.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(mover));
     }
 
     @Override
@@ -1423,6 +1649,97 @@ public final class MinecraftNativePlatform implements NativePlatform<CommandSour
         ItemStack stack = player.getMainHandItem();
         if (stack.isEmpty()) return null;
         return itemIdOf.apply(stack.getItem());
+    }
+
+    /** Snapshot for an authorized host request, called with the online player on the server thread. */
+    public static ChatShare snapshot(ServerPlayer player, String type) {
+        MinecraftNativePlatform current = active;
+        if (current == null || player == null || type == null) return null;
+        MinecraftServer server = levelOf(current, player).getServer();
+        if (!server.isSameThread() || server.getPlayerList().getPlayer(player.getUUID()) != player) return null;
+        return NativeChatCommands.discordSnapshot(current, player.createCommandSourceStack(), type, MOD_STATE);
+    }
+
+    @Override
+    public ChatShare chatShare(ServerPlayer player, String type) {
+        if (player == null || type == null || !levelOf.apply(player).getServer().isSameThread()) return null;
+        List<ChatShare.Item> items = new ArrayList<>();
+        if ("item".equals(type)) {
+            addShareItem(items, selectedSlot(player), player.getMainHandItem());
+            if (items.isEmpty()) addShareItem(items, 40, player.getOffhandItem());
+        } else if ("ender".equals(type)) {
+            PlayerEnderChestContainer chest = player.getEnderChestInventory();
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) addShareItem(items, slot, chest.getItem(slot));
+        } else if ("inv".equals(type) || "armor".equals(type) || "offhand".equals(type)) {
+            if ("inv".equals(type)) {
+                Inventory inventory = player.getInventory();
+                for (int slot = 0; slot < 36; slot++) addShareItem(items, slot, inventory.getItem(slot));
+            }
+            if (!"offhand".equals(type)) {
+                addShareItem(items, 36, player.getItemBySlot(EquipmentSlot.FEET));
+                addShareItem(items, 37, player.getItemBySlot(EquipmentSlot.LEGS));
+                addShareItem(items, 38, player.getItemBySlot(EquipmentSlot.CHEST));
+                addShareItem(items, 39, player.getItemBySlot(EquipmentSlot.HEAD));
+            }
+            if (!"armor".equals(type)) addShareItem(items, 40, player.getOffhandItem());
+        } else {
+            return null;
+        }
+        return new ChatShare(name(player), type, items);
+    }
+
+    private void addShareItem(List<ChatShare.Item> items, int slot, ItemStack stack) {
+        if (stack.isEmpty()) return;
+        String label = NativePlayerInfo.stripColorCodes(stack.getHoverName().getString()).replaceAll("\\p{Cntrl}", " ").trim();
+        if (label.codePointCount(0, label.length()) > 100) label = label.substring(0, label.offsetByCodePoints(0, 99)) + "…";
+        items.add(new ChatShare.Item(slot, itemIdOf.apply(stack.getItem()), label, stack.getCount(),
+                stack.getDamageValue(), stack.getMaxDamage(), stack.isEnchanted() || stack.getItem() == net.minecraft.world.item.Items.ENCHANTED_GOLDEN_APPLE
+                        || stack.getItem() == net.minecraft.world.item.Items.ENCHANTED_BOOK));
+    }
+
+    @Override
+    public boolean installPowerTools(PowerTools<CommandSourceStack, ServerPlayer> handler) {
+        if (itemText == null || !powerToolHooksReady()) return false;
+        powerTools = handler;
+        return true;
+    }
+
+    private ToolStack toolStack(ItemStack stack) {
+        return new ToolStack() {
+            @Override public String itemId() { return itemIdOf.apply(stack.getItem()); }
+            @Override public int count() { return stack.getCount(); }
+            @Override public String binding() { return itemText.powerTool(stack); }
+            @Override public void bind(String data) { itemText.powerTool(stack, data); }
+            @Override public void consume() { stack.shrink(1); }
+        };
+    }
+
+    @Override
+    public ToolStack heldTool(ServerPlayer player) {
+        ItemStack stack = player.getMainHandItem();
+        return stack.isEmpty() ? null : toolStack(stack);
+    }
+
+    @Override
+    public boolean giveTool(ServerPlayer player, String itemId, String binding) {
+        Item item = registeredItems.get(itemId);
+        if (item == null) return false;
+        ItemStack stack = new ItemStack(item);
+        itemText.powerTool(stack, binding);
+        return player.getInventory().add(stack);
+    }
+
+    static boolean handlePowerTool(net.minecraft.world.entity.player.Player user, InteractionHand hand,
+                                   String trigger, net.minecraft.world.entity.Entity target) {
+        MinecraftNativePlatform current = active;
+        if (current == null || current.powerTools == null || !(user instanceof ServerPlayer) || hand == null) return false;
+        ServerPlayer player = (ServerPlayer) user;
+        ItemStack stack = player.getItemInHand(hand);
+        if (stack.isEmpty() || itemText.powerTool(stack) == null) return false;
+        return current.powerTools.interact(player.createCommandSourceStack(), player, current.toolStack(stack), trigger,
+                hand == InteractionHand.OFF_HAND, player.isShiftKeyDown(),
+                target instanceof ServerPlayer ? target.getScoreboardName() : target == null ? null : target.getUUID().toString(),
+                target == null ? null : target.getUUID());
     }
 
     @Override

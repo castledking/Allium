@@ -27,7 +27,11 @@ jobs:
           cache: 'gradle'
 
       - name: Test ServerManager panel
-        run: node --test addons/servermanager/src/test/js/*.test.js
+        # Use the hosted runner's Chrome binary directly. The Chromium snap launcher can
+        # exit before the loopback test page has opened.
+        run: |
+          browser=$(command -v google-chrome)
+          CHROMIUM="$browser" node --test addons/servermanager/src/test/js/*.test.js
 
       - name: Build and test Allium and all addons
         run: |

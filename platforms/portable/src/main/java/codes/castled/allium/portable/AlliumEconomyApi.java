@@ -13,6 +13,18 @@ import java.util.UUID;
 public final class AlliumEconomyApi {
     private AlliumEconomyApi() {}
 
+    /** Receipt-bearing native transfers are unavailable when another backend owns the accounts. */
+    public static boolean nativeTransfersAvailable(Path root, Object server) {
+        return server != null && EconomyCraftBridge.tryConnect(server, economy(root)) == null;
+    }
+
+    /** Returns PAID or DECLINED. A read-only lookup can also return ABSENT. */
+    public static String settleNative(Path root, Object server, UUID operation, UUID payer, UUID payee,
+                                      long cents, boolean lookup) throws java.io.IOException {
+        if (!nativeTransfersAvailable(root, server)) throw new IllegalStateException("Native economy inactive");
+        return economy(root).settle(operation, payer, payee, cents, lookup);
+    }
+
     public static BigDecimal getBalance(Path worldRoot, UUID playerId) {
         return economy(worldRoot).balance(playerId);
     }

@@ -301,6 +301,45 @@ public final class NativeEconomy implements NativeEconomyBackend {
         }
     }
 
+    /**
+     * A stable operation id binds a payment to exactly one payer, payee and cents amount.
+     * An I/O error is an unknown result. Callers must look up the SAME id before retrying.
+     * Both the receipt and the balances go into a single replacement of economy.properties.
+     */
+    public String settle(UUID operation, UUID payer, UUID payee, long cents, boolean lookup) throws IOException {
+        if (operation == null || payer == null || payee == null || payer.equals(payee) || cents <= 0)
+            throw new IllegalArgumentException("Invalid payment");
+        String key = "transfer." + operation;
+        String binding = payer + "/" + payee + "/" + cents + "/";
+        synchronized (LOCK) {
+            Properties props = read();
+            String receipt = props.getProperty(key);
+            if (receipt != null) {
+                if (receipt.equals(binding + "PAID")) return "PAID";
+                if (receipt.equals(binding + "DECLINED")) return "DECLINED";
+                throw new IllegalStateException("Payment id reused with different terms or invalid receipt");
+            }
+            if (lookup) return "ABSENT";
+            for (UUID account : new UUID[]{payer, payee}) {
+                String stored = props.getProperty("bal." + account);
+                if (stored != null && parseAmount(stored) == null)
+                    throw new IOException("Cannot settle against a malformed native account balance");
+            }
+            BigDecimal amount = BigDecimal.valueOf(cents, 2);
+            BigDecimal debit = readBalance(props, payer).subtract(amount);
+            BigDecimal credit = readBalance(props, payee).add(amount);
+            boolean paid = debit.signum() >= 0 && credit.compareTo(MAX_BALANCE) <= 0;
+            if (paid) {
+                props.setProperty("bal." + payer, debit.toPlainString());
+                props.setProperty("bal." + payee, credit.toPlainString());
+            }
+            String result = paid ? "PAID" : "DECLINED";
+            props.setProperty(key, binding + result);
+            save(props, true);
+            return result;
+        }
+    }
+
     public boolean transfer(UUID from, String fromName, UUID to, String toName, BigDecimal amount) {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) return false;
         synchronized (LOCK) {
@@ -448,6 +487,10 @@ public final class NativeEconomy implements NativeEconomyBackend {
     }
 
     private void save(Properties props) throws IOException {
+        save(props, false);
+    }
+
+    private void save(Properties props, boolean durable) throws IOException {
         Path dir = file.getParent();
         Files.createDirectories(dir);
         Path tmp = Files.createTempFile(dir, "economy-", ".tmp");
@@ -455,7 +498,17 @@ public final class NativeEconomy implements NativeEconomyBackend {
             try (Writer writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
                 props.store(writer, null);
             }
+            if (durable) {
+                try (java.nio.channels.FileChannel out = java.nio.channels.FileChannel.open(tmp, java.nio.file.StandardOpenOption.WRITE)) {
+                    out.force(true);
+                }
+            }
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            if (durable && java.io.File.separatorChar == '/') {
+                try (java.nio.channels.FileChannel parent = java.nio.channels.FileChannel.open(dir, java.nio.file.StandardOpenOption.READ)) {
+                    parent.force(true);
+                }
+            }
         } finally {
             Files.deleteIfExists(tmp);
         }

@@ -22,6 +22,14 @@ class ConsoleColorsTest {
             <RollingRandomAccessFile name="File"><PatternLayout>
               <LoggerNamePatternSelector defaultPattern="[%d{HH:mm:ss}] [%t/%level]: [%logger] %stripAnsi{%msg}%n%xEx{full}"/>
             </PatternLayout></RollingRandomAccessFile>""";
+    private static final String PAPER_PEARL = """
+            <Queue name="ServerGuiConsole"><PatternLayout pattern="%msg{nolookups}%n" /></Queue>
+            <PearlConsole name="TerminalConsole"><PatternLayout>
+              <PearlLoggerNamePatternSelector defaultPattern="%pearlHighlight{[%d{HH:mm:ss} %level]: [%logger] %msg%n%xEx{full}}"/>
+            </PatternLayout></PearlConsole>
+            <RollingRandomAccessFile name="File"><PatternLayout>
+              <PearlLoggerNamePatternSelector defaultPattern="[%d{HH:mm:ss}] [%t/%level]: [%logger] %pearlStripAnsi{%msg}%n%xEx{full}"/>
+            </PatternLayout></RollingRandomAccessFile>""";
     private static final String PAPER_1_12 = """
             <TerminalConsole name="TerminalConsole"><PatternLayout>
               <LoggerNamePatternSelector defaultPattern="%highlightError{[%d{HH:mm:ss} %level]: [%logger] %minecraftFormatting{%msg}%n%xEx}"/>
@@ -42,6 +50,22 @@ class ConsoleColorsTest {
         assertEquals(ConsoleColors.Mode.SECTION_CODES, ConsoleColors.detect(PAPER_1_12, true));
         assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(SPIGOT, true), "Spigot would print the codes and log them");
         assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(null, true));
+    }
+
+    @Test
+    void pearlRequiresAnAnsiTerminalAndAFileThatStripsColour() {
+        assertEquals(ConsoleColors.Mode.ANSI, ConsoleColors.detect(PAPER_PEARL, true));
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(PAPER_PEARL, false));
+        String plainFile = PAPER_PEARL.replace("%pearlStripAnsi{%msg}", "%msg");
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(plainFile, true));
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(plainFile.replace("%msg{nolookups}", "%pearlStripAnsi{%msg}"), true),
+                "stripping the GUI output does not keep the log file clean");
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(PAPER_PEARL.replace("</RollingRandomAccessFile>",
+                "<PatternMatch key=\"Minecraft\" pattern=\"%msg%n\"/></RollingRandomAccessFile>"), true),
+                "the unprefixed logger must strip colour too");
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(PAPER_PEARL.replace(" %msg%n", " %level%n"), true),
+                "the GUI and file patterns do not tell us what the terminal prints");
+        assertEquals(ConsoleColors.Mode.NONE, ConsoleColors.detect(PAPER_PEARL.replace(" %msg%n", " %pearlStripAnsi{%msg}%n"), true));
     }
 
     @Test

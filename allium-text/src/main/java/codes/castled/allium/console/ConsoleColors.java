@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  * <p>Colour is added only where the console shows it and the log file drops it: a console whose
  * pattern runs messages through {@code %minecraftFormatting} (Paper 1.12.2 and other older Paper)
  * gets section codes, and one that prints {@code %msg} as is while the file applies
- * {@code %stripAnsi} (modern Paper) gets ANSI escapes, but only on a terminal that supports them.
+ * {@code %stripAnsi} or {@code %pearlStripAnsi} gets ANSI escapes only on a terminal that supports them.
  * Anything else, such as Spigot, stays plain.</p>
  */
 public final class ConsoleColors {
@@ -39,6 +39,7 @@ public final class ConsoleColors {
 
     private static final char SECTION = '§';
     private static final char ESC = '\u001b';
+    private static final Pattern FILE_APPENDER = Pattern.compile("<((?:Rolling)?(?:RandomAccess)?File)\\b[^>]*>(.*?)</\\1>", Pattern.DOTALL);
     private static final Pattern TAG = Pattern.compile("^\\[([A-Za-z][A-Za-z0-9 _-]{0,23})] (.+)$", Pattern.DOTALL);
     private static final Pattern MODULE = Pattern.compile("^Module \\[([A-Za-z0-9_-]+)] (enabled|disabled)\\.$");
     private static final Pattern BRAND = Pattern.compile("^(Starting Allium\\.*|Allium API \\S+ ready|Allium \\S+ (?:enabled|disabled))(.*)$", Pattern.DOTALL);
@@ -59,7 +60,8 @@ public final class ConsoleColors {
      * cannot show colour.
      */
     public static void install(Logger logger, ClassLoader serverLoader, BooleanSupplier enabled, String name, Logger plain) {
-        install(logger, detect(log4jConfiguration(serverLoader), ansiSupported(serverLoader)), enabled, name, plain);
+        String config = log4jConfiguration(serverLoader);
+        install(logger, detect(config, ansiSupported(serverLoader, config)), enabled, name, plain);
     }
 
     static void install(Logger logger, Mode mode, BooleanSupplier enabled, String name, Logger plain) {
@@ -100,18 +102,33 @@ public final class ConsoleColors {
     /** The console mode for this log4j configuration text and terminal. */
     static Mode detect(String log4jConfiguration, boolean ansiSupported) {
         if (log4jConfiguration == null) return Mode.NONE;
-        String console = consoleSection(log4jConfiguration);
+        boolean pearl = usesPearl(log4jConfiguration);
+        String console = appender(log4jConfiguration, pearl ? "PearlConsole" : "TerminalConsole");
         if (console.contains("minecraftFormatting{%msg}")) return Mode.SECTION_CODES;
-        if (ansiSupported && log4jConfiguration.contains("stripAnsi{%msg}") && console.contains("%msg")) return Mode.ANSI;
-        return Mode.NONE;
+        if (!ansiSupported || !console.contains("%msg")) return Mode.NONE;
+        String strip = pearl ? "%pearlStripAnsi{%msg}" : "%stripAnsi{%msg}";
+        if (console.contains(strip)) return Mode.NONE;
+        // A GUI or queue can also strip ANSI. Check the file layouts themselves, including
+        // the unprefixed logger used for Allium's coloured tag.
+        Matcher files = FILE_APPENDER.matcher(log4jConfiguration);
+        boolean stripsMessages = false;
+        while (files.find()) {
+            String layout = files.group(2);
+            if (layout.replace(strip, "").contains("%msg")) return Mode.NONE;
+            if (layout.contains(strip)) stripsMessages = true;
+        }
+        return stripsMessages ? Mode.ANSI : Mode.NONE;
     }
 
-    /** The {@code TerminalConsole} appender's part of the configuration, or all of it when there is no such part. */
-    private static String consoleSection(String xml) {
-        int start = xml.indexOf("<TerminalConsole");
-        if (start < 0) return xml;
-        int end = xml.indexOf("</TerminalConsole>", start);
-        return end < 0 ? xml.substring(start) : xml.substring(start, end);
+    private static boolean usesPearl(String xml) {
+        return xml != null && xml.contains("<PearlConsole");
+    }
+
+    private static String appender(String xml, String name) {
+        int start = xml.indexOf("<" + name);
+        if (start < 0) return "";
+        int end = xml.indexOf("</" + name + ">", start);
+        return end < 0 ? "" : xml.substring(start, end);
     }
 
     /** Lines that get colour: INFO, one line, not coloured already. */
@@ -226,9 +243,15 @@ public final class ConsoleColors {
         return mode == Mode.SECTION_CODES ? SECTION + "r" : ESC + "[0m";
     }
 
-    /** True when the server's TerminalConsoleAppender reports an ANSI terminal. */
-    static boolean ansiSupported(ClassLoader serverLoader) {
+    /** Ask the active console so its own colour level and terminal overrides are respected. */
+    private static boolean ansiSupported(ClassLoader serverLoader, String config) {
         try {
+            if (usesPearl(config)) {
+                // Paper 26.4+ uses Pearl instead of TerminalConsoleAppender.
+                Class<?> colors = Class.forName("io.papermc.pearl.console.ConsoleColorLevel", false, serverLoader);
+                Object level = colors.getMethod("get").invoke(null);
+                return level instanceof Enum<?> && !"NONE".equals(((Enum<?>) level).name());
+            }
             Class<?> appender = Class.forName("net.minecrell.terminalconsole.TerminalConsoleAppender", false, serverLoader);
             return Boolean.TRUE.equals(appender.getMethod("isAnsiSupported").invoke(null));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
